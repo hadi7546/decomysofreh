@@ -124,7 +124,6 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           <SidePanel title="چی می‌ذاری؟">
             <ItemGrid onPick={(k) => {
               setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-              setShown(null)
               setStep("place")
             }} />
             {step === "place" && (
