@@ -51,7 +51,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
         {placing
           ? "بکشش و جایی که دوست داری بذارش."
           : items.length
-            ? fa(items.length) + " نفر روی این سفره هدیه گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
+            ? fa(items.length) + " نفر روی این سفره برای " + sofreh.name + " هدیه گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
             : "هنوز کسی هدیه نذاشته. اولی تو باش."}
       </p>
       <Board
