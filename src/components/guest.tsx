@@ -298,7 +298,7 @@ function WriteDrawer({
               )}
             </div>
 
-              <Button type="submit" size="xl" className="w-full" loading={busy === "send"}>
+              <Button type="submit" size="xl" className="mt-3 w-full" loading={busy === "send"}>
                 بذار روی سفره
               </Button>
           </form>
@@ -332,7 +332,7 @@ function WriteDrawer({
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {draft.kind !== "divan" ? null : fal ? (
-                <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
+                <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setFalOpen(true)}>
                     <span className="block text-sm font-bold">فال حافظ برای {sofreh.name}</span>
@@ -343,7 +343,7 @@ function WriteDrawer({
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="xl" className="w-full" loading={busy === "fal"} onClick={getFal}>
+                <Button type="button" variant="outline" size="xl" className="mb-3 w-full" loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
                   فال حافظ بگیر
                 </Button>
