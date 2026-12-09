@@ -1,8 +1,6 @@
-# Sofreh-mo Bechin (سفره‌مو بچین)
+# سفره‌مو بچین
 
 Sofreh-mo Bechin is a Persian web app for Yalda night. The owner of a sofreh picks a carpet or uploads their own photo and shares the sofreh link with friends. Each guest places one Yalda item on the sofreh, with a message and, if they want, a Hafez fal. Messages stay sealed until Yalda night, when they open for the owner.
-
-ساخته شده توسط هادی (hadi7546.ir)، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز.
 
 ## How messages are encrypted
 
