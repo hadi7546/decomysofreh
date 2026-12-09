@@ -36,8 +36,8 @@ jobs:
           push: true
           provenance: false
           tags: |
-            ghcr.io/hadi7546/decomysofreh.ir:${{ github.sha }}
-            ghcr.io/hadi7546/decomysofreh.ir:latest
+            ghcr.io/hadi7546/decomysofreh:${{ github.sha }}
+            ghcr.io/hadi7546/decomysofreh:latest
           build-args: |
             COMMIT_SHA=${{ github.sha }}
             BASE_IMAGE=node:24-alpine
@@ -45,13 +45,13 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
-          subject-name: ghcr.io/hadi7546/decomysofreh.ir
+          subject-name: ghcr.io/hadi7546/decomysofreh
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
       - name: Extract browser assets from the image
         run: |
-          IMAGE="ghcr.io/hadi7546/decomysofreh.ir@${{ steps.build.outputs.digest }}"
+          IMAGE="ghcr.io/hadi7546/decomysofreh@${{ steps.build.outputs.digest }}"
           docker pull "$IMAGE"
           CID=$(docker create "$IMAGE")
           docker cp "$CID:/app/.next/static" ./image-static
@@ -63,7 +63,7 @@ jobs:
             --dir ./image-static \
             --prefix _next/static \
             --commit ${{ github.sha }} \
-            --image "ghcr.io/hadi7546/decomysofreh.ir@${{ steps.build.outputs.digest }}" \
+            --image "ghcr.io/hadi7546/decomysofreh@${{ steps.build.outputs.digest }}" \
             --out manifest.json
           cat manifest.json
 
