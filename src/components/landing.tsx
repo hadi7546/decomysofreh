@@ -165,7 +165,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               <h1 className="text-[28px] leading-[1.5] font-extrabold text-balance lg:text-5xl lg:leading-[1.4]">
                 سفرهٔ یلداتو بنداز،
                 <br />
-                بقیه بچیننش
+                بقیه برات بچیننش
               </h1>
               <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
                 یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
@@ -184,7 +184,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           <h1 className="mt-6 text-[28px] leading-[1.5] font-extrabold text-balance">
             سفرهٔ یلداتو بنداز،
             <br />
-            بقیه بچیننش
+            بقیه برات بچیننش
           </h1>
           <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
             یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
