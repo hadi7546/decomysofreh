@@ -254,7 +254,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
               <span className="block text-[15px] font-medium">{f.file ? "عوض کردن عکس" : "انتخاب عکس سفره"}</span>
               <span className="block text-xs text-muted-foreground">JPG، PNG یا WebP تا ۵ مگابایت</span>
             </span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => f.setFile(e.target.files?.[0] ?? null)} />
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => swap("carpet", () => f.setFile(e.target.files?.[0] ?? null))} />
           </label>
         </TabsContent>
       </Tabs>
