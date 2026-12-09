@@ -229,12 +229,15 @@ form input[type="password"] {
   animation: slide-in-start 200ms var(--motion-ease) both;
 }
 
-/* Route changes (React ViewTransition default="page") */
+/* Route changes (React ViewTransition default="page"): old fades in place, new eases in from the start */
 ::view-transition-old(.page) {
-  animation: slide-out-start 180ms var(--motion-ease) both;
+  animation: fade-out 180ms var(--motion-ease) both;
 }
 ::view-transition-new(.page) {
-  animation: slide-in-end 240ms var(--motion-ease) both;
+  animation: slide-in-start 240ms var(--motion-ease) both;
+}
+::view-transition-group(.page) {
+  animation: none;
 }
 
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
