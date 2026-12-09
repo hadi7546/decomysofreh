@@ -1,0 +1,206 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  color-scheme: dark;
+  --radius: 0.75rem;
+  --shadow-elevation-sm: 0 1px 2px 0 rgb(0 0 0 / 20%);
+  --shadow-elevation-md: 0 10px 15px -3px rgb(0 0 0 / 30%), 0 4px 6px -4px rgb(0 0 0 / 30%);
+  --shadow-elevation-lg: 0 20px 25px -5px rgb(0 0 0 / 45%), 0 8px 10px -6px rgb(0 0 0 / 45%);
+  --background: #0d0a08;
+  --foreground: #f6eddd;
+  --card: #17110e;
+  --card-foreground: #f6eddd;
+  --popover: #1b1411;
+  --popover-foreground: #f6eddd;
+  --primary: #c8323c;
+  --primary-foreground: #fff7ef;
+  --secondary: rgb(255 236 210 / 8%);
+  --secondary-foreground: #f6eddd;
+  --muted: rgb(255 236 210 / 6%);
+  --muted-foreground: #cfbea6;
+  --accent: rgb(255 236 210 / 8%);
+  --accent-foreground: #f6eddd;
+  --destructive: #f06a64;
+  --destructive-foreground: #f6a19c;
+  --border: rgb(255 236 210 / 12%);
+  --input: rgb(255 236 210 / 16%);
+  --ring: #e3a94e;
+  --gold: #e7b45a;
+}
+
+@theme inline {
+  --font-sans: var(--font-vazir), system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-gold: var(--gold);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+.item-shadow {
+  filter: drop-shadow(0 4px 3px rgb(20 8 4 / 55%)) drop-shadow(0 1px 1px rgb(20 8 4 / 40%));
+}
+
+/* Fal reveal: the divan opens and its leaves turn, ported from ganjoorak's فال حافظ (spine on the right). */
+.divan-stage {
+  display: grid;
+  justify-items: center;
+  gap: 1.5rem;
+  padding: 1.5rem 0 2rem;
+  perspective: 1600px;
+}
+.divan-book {
+  position: relative;
+  width: 11rem;
+  aspect-ratio: 5 / 7;
+  transform-style: preserve-3d;
+  animation: divan-shift 1s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+.divan-face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: hidden;
+}
+.divan-face-back {
+  transform: rotateY(180deg);
+}
+.divan-block {
+  position: absolute;
+  inset: 1.5% 0 1.5% 2.5%;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  padding: 0 10%;
+  border-radius: 0.25rem 0.1rem 0.1rem 0.25rem;
+  background: #f3ead4;
+  color: #4a3322;
+  font-size: 0.72rem;
+  line-height: 1.9;
+  text-align: center;
+  box-shadow:
+    -1px 1px 0 #e3d7ba,
+    -2px 2px 0 #d8cbaa,
+    -3px 3px 0 #ccbe9b,
+    0 14px 28px -12px rgb(0 0 0 / 0.6);
+}
+.divan-preview-title {
+  font-size: 0.65rem;
+  color: #8a6a3a;
+}
+.divan-leaf {
+  position: absolute;
+  inset: 2% 0 2% 3%;
+  border-radius: 0.25rem 0.1rem 0.1rem 0.25rem;
+  transform-origin: right center;
+  transform-style: preserve-3d;
+  animation: divan-flip 0.75s cubic-bezier(0.45, 0.05, 0.3, 1) both;
+  animation-delay: calc(0.8s + var(--i) * 0.22s);
+}
+.divan-leaf .divan-face {
+  background: linear-gradient(to left, rgb(74 51 34 / 0.1), transparent 12%), #f8f1df;
+}
+.divan-leaf .divan-face-back {
+  background: linear-gradient(to right, rgb(74 51 34 / 0.1), transparent 12%), #f6eedb;
+}
+.divan-cover {
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem 0.25rem 0.25rem 0.5rem;
+  transform-origin: right center;
+  transform-style: preserve-3d;
+  animation: divan-flip 1s cubic-bezier(0.6, 0.05, 0.3, 1) both;
+}
+.divan-cover-front {
+  display: grid;
+  place-items: center;
+  background: #6e1f1c;
+  border: 1px solid #2a1611;
+  box-shadow: inset 0 0 0 3px #521514;
+}
+.divan-cover-frame {
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 1.5px solid #d49a3a;
+  color: #e7b45a;
+  font-weight: 700;
+}
+.divan-cover-frame span {
+  transform: rotate(-45deg);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.divan-endpaper {
+  background:
+    radial-gradient(circle at 50% 50%, rgb(212 154 58 / 0.35) 1.2px, transparent 1.6px) 0 0 / 14px 14px,
+    #efe2c6;
+  border-radius: 0.25rem 0.5rem 0.5rem 0.25rem;
+}
+@keyframes divan-flip {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(180deg);
+  }
+}
+@keyframes divan-shift {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.fal-reveal {
+  animation: fal-in 0.5s ease both;
+}
+@keyframes fal-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fal-reveal {
+    animation: none;
+  }
+}

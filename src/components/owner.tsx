@@ -1,0 +1,274 @@
+"use client"
+
+import { LogOutIcon, ScrollTextIcon, Share2Icon } from "lucide-react"
+import Link from "next/link"
+import { useCallback, useEffect, useState } from "react"
+
+import { ItemArt } from "@/components/art/items"
+import { FalDrawer } from "@/components/guest"
+import { jalali } from "@/components/landing"
+import { Board, fa, imageSrc, LinkBox, Placed } from "@/components/sofreh"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Spinner } from "@/components/ui/spinner"
+import { toastManager } from "@/components/ui/toast"
+import { ITEMS, type PublicItem, type Sofreh } from "@/lib/catalog"
+import type { Ghazal } from "@/lib/hafez"
+
+type OwnerItem = PublicItem & { message?: string; falId?: number | null }
+type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; items: OwnerItem[] }
+
+export function Owner({ id, name }: { id: string; name: string }) {
+  const [data, setData] = useState<Data | "login" | null>(null)
+  const [open, setOpen] = useState<OwnerItem | null>(null)
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
+    if (res?.status === 401) return setData("login")
+    if (!res?.ok) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
+    setData(await res.json())
+  }, [id])
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
+  }, [load])
+
+  if (data === null)
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        <Spinner className="size-6 text-muted-foreground" />
+      </main>
+    )
+  if (data === "login") return <Login id={id} name={name} onDone={load} />
+
+  const { sofreh, items, unlocked, unlockAt } = data
+  const shareUrl = location.origin + "/s/" + sofreh.id
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12">
+      <header className="flex h-10 items-center justify-between">
+        <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
+          <ItemArt kind="pomegranate" className="size-6" />
+          سفره‌مو بچین
+        </Link>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={async () => {
+            await fetch("/api/sofreh/" + id + "/owner/logout", { method: "POST" }).catch(() => null)
+            setData("login")
+          }}
+        >
+          <LogOutIcon />
+          خروج
+        </Button>
+      </header>
+      <div className="flex flex-col lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_24rem] lg:justify-center lg:items-start lg:gap-12">
+      <section className="contents lg:order-1 lg:block lg:min-w-0">
+      <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
+      {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
+      <Board design={sofreh.design} imageSrc={imageSrc(sofreh)} className="order-3 mx-auto mt-6 max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none">
+        {items.map((it) => (
+            <Placed key={it.id} item={it} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+          ))}
+      </Board>
+
+      </section>
+
+      <aside className="contents lg:sticky lg:top-8 lg:order-2 lg:block">
+      <div className="order-2 mt-6 space-y-2 lg:mt-0">
+        <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
+        <LinkBox url={shareUrl} label="کپی لینک سفره" />
+        {"share" in navigator && (
+          <Button variant="outline" size="xl" className="w-full" onClick={() => navigator.share({ title: "سفره‌ی یلدای " + sofreh.name, url: shareUrl }).catch(() => {})}>
+            <Share2Icon />
+            فرستادن برای دوستات
+          </Button>
+        )}
+      </div>
+
+      {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
+
+      <section className="order-4 mt-8 space-y-3 lg:mt-6">
+        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "کسایی که چیزی گذاشتن"}</h2>
+        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نذاشته. لینک سفره رو بفرست.</p>}
+        <ul className="space-y-2">
+          {items.map((it) => (
+            <li key={it.id}>
+              <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
+                <ItemArt kind={it.kind} className="item-shadow w-11 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {it.guest}
+                  </span>
+                  <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      </aside>
+      </div>
+
+      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} onClose={() => setOpen(null)} />
+    </main>
+  )
+}
+
+function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  if (now >= unlockAt) {
+    return (
+      <Button size="xl" className="mt-6 w-full" onClick={() => location.reload()}>
+        غروب یلدا شد، پیام‌ها رو باز کن
+      </Button>
+    )
+  }
+  const left = Math.floor((unlockAt - now) / 1000)
+  const parts = [
+    [Math.floor(left / 86400), "روز"],
+    [Math.floor((left % 86400) / 3600), "ساعت"],
+    [Math.floor((left % 3600) / 60), "دقیقه"],
+    [left % 60, "ثانیه"],
+  ] as const
+  return (
+    <div className="mt-6 rounded-2xl border bg-card p-5 text-center">
+      <p className="text-[15px] text-muted-foreground">
+        {count ? fa(count) + " پیام منتظرته." : "هنوز پیامی نیومده."} پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شن.
+      </p>
+      <div className="mt-4 grid grid-cols-4 gap-2">
+        {parts.map(([n, label]) => (
+          <div key={label} className="rounded-xl bg-muted py-2">
+            <div className="text-2xl font-bold text-gold tabular-nums">{fa(n)}</div>
+            <div className="text-xs text-muted-foreground">{label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Login({ id, name, onDone }: { id: string; name: string; onDone: () => void }) {
+  const [password, setPassword] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    const res = await fetch("/api/sofreh/" + id + "/owner/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    }).catch(() => null)
+    setBusy(false)
+    if (res?.ok) return onDone()
+    const data = await res?.json().catch(() => null)
+    setError(data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.")
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16">
+      <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
+        <ItemArt kind="pomegranate" className="size-6" />
+        سفره‌مو بچین
+      </Link>
+      <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name}</h1>
+      <p className="mt-1 text-[15px] text-muted-foreground">این صفحه مخصوص خودته. رمزی رو که موقع ساختن سفره گذاشتی وارد کن.</p>
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="password">رمز</Label>
+          <Input
+            id="password"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="h-11 text-base"
+            aria-invalid={!!error}
+          />
+          {error && (
+            <p role="alert" className="text-sm text-destructive-foreground">
+              {error}
+            </p>
+          )}
+        </div>
+        <Button type="submit" size="xl" className="w-full" loading={busy}>
+          ورود
+        </Button>
+      </form>
+    </main>
+  )
+}
+
+function ItemDrawer({
+  item,
+  unlocked,
+  unlockAt,
+  onClose,
+}: {
+  item: OwnerItem | null
+  unlocked: boolean
+  unlockAt: number
+  onClose: () => void
+}) {
+  const [fal, setFal] = useState<Ghazal | null>(null)
+  const [falOpen, setFalOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function openFal() {
+    if (fal?.id !== item?.falId) {
+      setBusy(true)
+      const res = await fetch("/api/fal?id=" + item?.falId).catch(() => null)
+      setBusy(false)
+      if (!res?.ok) return toastManager.add({ title: "الان به دیوان حافظ دسترسی نداریم، کمی بعد امتحان کن.", type: "error" })
+      setFal(await res.json())
+    }
+    setFalOpen(true)
+  }
+
+  return (
+    <>
+      <Drawer open={!!item} onOpenChange={(o) => !o && onClose()}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          {item && (
+            <>
+              <DrawerHeader className="flex-row items-center gap-3">
+                <ItemArt kind={item.kind} className="item-shadow w-14 shrink-0" />
+                <div>
+                  <DrawerTitle className="text-xl">{item.guest}</DrawerTitle>
+                  <DrawerDescription>{ITEMS[item.kind]}</DrawerDescription>
+                </div>
+              </DrawerHeader>
+              <DrawerPanel className="space-y-4">
+                {unlocked ? (
+                  <p className="text-[17px] leading-8 whitespace-pre-wrap">{item.message}</p>
+                ) : (
+                  <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
+                )}
+                {unlocked && item.falId ? (
+                  <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
+                    <ScrollTextIcon />
+                    فالی که برات گرفته
+                  </Button>
+                ) : null}
+              </DrawerPanel>
+            </>
+          )}
+        </DrawerPopup>
+      </Drawer>
+      <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={item ? "از طرف " + item.guest : undefined} />
+    </>
+  )
+}

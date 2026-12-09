@@ -1,0 +1,46 @@
+import { ITEMS, LIMITS } from "@/lib/catalog"
+import { MAX_ITEMS } from "@/lib/config"
+import { guestId } from "@/lib/cookies"
+import { addItem, countItems, getSofreh, guestItem, hashToken } from "@/lib/db"
+import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
+import { isGhazal } from "@/lib/hafez"
+
+const inUnit = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1
+
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (rateLimited(req, "item", 20)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+  if (Number(req.headers.get("content-length") ?? 0) > 8_000) return bad("پیام خیلی بلنده.", 413)
+  const b = await req.json().catch(() => null)
+  if (!b || typeof b !== "object") return bad("درخواست نامعتبره.")
+  if (b.website) return Response.json({ ok: true })
+  const sofreh = getSofreh(id)
+  if (!sofreh) return bad("این سفره پیدا نشد.", 404)
+  if (typeof b.kind !== "string" || !Object.hasOwn(ITEMS, b.kind)) return bad("یه چیز از سفره‌ی یلدا انتخاب کن.")
+  if (!inUnit(b.x) || !inUnit(b.y)) return bad("جای نامعتبر.")
+  const guest = cleanName(b.guest)
+  if (!guest) return bad("اسمت رو بنویس، حداکثر ۴۰ حرف.")
+  const message = cleanText(b.message, LIMITS.message, true)
+  if (!message) return bad("یه پیام بنویس، حداکثر ۵۰۰ حرف.")
+  const guestCookie = guestId(req)
+  const guestHash = hashToken(guestCookie.id)
+  if (guestItem(id, guestHash)) return bad("تو قبلاً چیزی روی این سفره گذاشتی.", 409)
+  let falId: number | null = null
+  if (b.falId != null) {
+    if (b.kind !== "divan") return bad("فال فقط کنار دیوان حافظ گذاشته می‌شه.")
+    const ok = await isGhazal(b.falId).catch(() => false)
+    if (!ok) return bad("فال پیدا نشد، دوباره بگیر.")
+    falId = b.falId
+  }
+  if (countItems(id) >= MAX_ITEMS) return bad("این سفره دیگه جا نداره.", 409)
+  let itemId: string
+  try {
+    itemId = addItem({ sofrehId: id, kind: b.kind, x: b.x, y: b.y, guest, message, falId, guestHash })
+  } catch (e) {
+    if (String(e).includes("UNIQUE")) return bad("تو قبلاً چیزی روی این سفره گذاشتی.", 409)
+    throw e
+  }
+  const res = Response.json({ id: itemId })
+  if (guestCookie.setCookie) res.headers.append("Set-Cookie", guestCookie.setCookie)
+  return res
+}

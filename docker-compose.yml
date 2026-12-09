@@ -1,0 +1,31 @@
+services:
+  sofreh:
+    image: yalda-sofreh
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:3747:3000"
+    environment:
+      SITE_URL: https://decomysofreh.ir
+      UNLOCK_AT: "2026-12-21T18:00:00+03:30"
+      # kill switch: comma-separated sofreh ids to hide, then: docker compose up -d
+      HIDDEN_SOFREHS: ""
+      # Cloudflare Web Analytics (manual snippet); empty disables it
+      CF_BEACON_TOKEN: "${CF_BEACON_TOKEN:-}"
+      # admin dashboard: /<ADMIN_PATH>, password hash scrypt$<salt>$<hash>
+      ADMIN_PATH: "${ADMIN_PATH:-}"
+      ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
+      NODE_OPTIONS: --max-old-space-size=160
+    volumes:
+      - sofreh-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 0.6
+
+volumes:
+  sofreh-data:

@@ -1,0 +1,327 @@
+"use client"
+
+import { ArrowRightIcon, ImageUpIcon } from "lucide-react"
+import Link from "next/link"
+import { useEffect, useState } from "react"
+
+import { Carpet } from "@/components/art/carpets"
+import { ItemArt } from "@/components/art/items"
+import { ContactLink } from "@/components/contact"
+import { Board, LinkBox, Placed } from "@/components/sofreh"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { toastManager } from "@/components/ui/toast"
+import { CARPETS, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { cn } from "@/lib/utils"
+
+const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
+  { kind: "watermelon", x: 0.3, y: 0.3, guest: "علی" },
+  { kind: "pomegranate", x: 0.68, y: 0.24, guest: "مریم" },
+  { kind: "candle", x: 0.5, y: 0.5, guest: "سارا" },
+  { kind: "divan", x: 0.27, y: 0.62, guest: "رضا" },
+  { kind: "ajil", x: 0.72, y: 0.6, guest: "نگار" },
+  { kind: "tea", x: 0.45, y: 0.8, guest: "امیر" },
+  { kind: "persimmon", x: 0.76, y: 0.83, guest: "زهرا" },
+]
+
+export const jalali = (t: number) =>
+  new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
+
+type Mine = { id: string; name: string }
+
+function useCreateForm() {
+  const [name, setName] = useState("")
+  const [tab, setTab] = useState<"carpet" | "upload">("carpet")
+  const [carpet, setCarpet] = useState<CarpetKey>("toranj")
+  const [file, setFile] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [password, setPassword] = useState("")
+  const [password2, setPassword2] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<Mine | null>(null)
+
+  useEffect(() => {
+    if (!file) return setPreview(null)
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
+    if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
+    const form = new FormData(e.currentTarget)
+    form.set("design", tab === "upload" ? "upload" : carpet)
+    if (tab === "upload") {
+      if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
+      if (file.size > 5 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۵ مگابایت باشه.", type: "error" })
+      form.set("image", file)
+    }
+    setBusy(true)
+    const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    const mine = { id: data.id, name: name.trim() }
+    localStorage.setItem("my-sofreh", JSON.stringify(mine))
+    setMade(mine)
+  }
+
+  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit }
+}
+
+type Form = ReturnType<typeof useCreateForm>
+
+export function Landing({ unlockAt }: { unlockAt: number }) {
+  const [open, setOpen] = useState(false)
+  const [mine, setMine] = useState<Mine | null>(null)
+  const f = useCreateForm()
+  const [showForm, setShowForm] = useState(false)
+  const [shown, setShown] = useState<number | null>(null)
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMine(JSON.parse(localStorage.getItem("my-sofreh") ?? "null"))
+    } catch {}
+  }, [])
+
+  const uploaded = f.tab === "upload" && !!f.preview
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-28 md:pb-10">
+      <header className="flex h-10 items-center justify-between">
+        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><ItemArt kind="pomegranate" className="size-6" />سفره‌مو بچین</span>
+        <div className="flex items-center gap-1">
+          <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+            درباره
+          </Link>
+          <ContactLink />
+          {mine && (
+            <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
+              سفره‌ی من
+            </Button>
+          )}
+        </div>
+      </header>
+      <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
+      <div className="md:order-2">
+      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+        {SAMPLE.map((it, i) => {
+          const text = ITEMS[it.kind] + "، از طرف " + it.guest
+          return (
+            <Placed
+              key={i}
+              item={it}
+              label={text}
+              peek={shown !== i}
+              aria-label={text}
+              aria-pressed={shown === i}
+              onClick={() => setShown(shown === i ? null : i)}
+            />
+          )
+        })}
+      </Board>
+      </div>
+      <div className="md:order-1">
+      <div className="hidden md:block">
+        <div className="mt-6 md:mt-0">
+          {showForm || f.made ? (
+            <>
+              {!f.made && (
+                <button type="button" onClick={() => setShowForm(false)} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
+                  <ArrowRightIcon className="size-4" />
+                  بازگشت
+                </button>
+              )}
+              <InlineCreate f={f} unlockAt={unlockAt} />
+            </>
+          ) : (
+            <>
+              <h1 className="text-[28px] leading-[1.5] font-extrabold text-balance lg:text-5xl lg:leading-[1.4]">
+                سفره‌ی یلداتو بنداز،
+                <br />
+                بقیه برات بچینن
+              </h1>
+              <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
+                یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
+                برات باز می‌شن.
+              </p>
+              <div className="mt-8">
+                <Button size="xl" className="w-full max-w-xs" onClick={() => setShowForm(true)}>
+                  ساختن سفره
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="md:hidden">
+          <h1 className="mt-6 text-[28px] leading-[1.5] font-extrabold text-balance">
+            سفره‌ی یلداتو بنداز،
+            <br />
+            بقیه برات بچینن
+          </h1>
+          <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
+            یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
+            برات باز می‌شن.
+          </p>
+      </div>
+      </div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden">
+          <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
+            سفره‌مو بچین
+          </Button>
+        </div>
+      <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
+    </main>
+  )
+}
+
+function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
+  const id = (n: string) => idPrefix + n
+  return (
+    <>
+      <div className="space-y-2">
+        <Label htmlFor={id("name")}>اسمت</Label>
+        <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً سارا" className="h-11 text-base" autoComplete="given-name" />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor={id("password")}>رمز صفحه‌ی خودت</Label>
+          <Input id={id("password")} name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password} onChange={(e) => f.setPassword(e.target.value)} className="h-11 text-base" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={id("password2")}>تکرار رمز</Label>
+          <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
+        </div>
+      </div>
+      <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
+      <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
+      <Tabs value={f.tab} onValueChange={(v) => f.setTab(v as typeof f.tab)}>
+        <TabsList className="w-full">
+          <TabsTrigger value="carpet" className="flex-1">طرح فرش</TabsTrigger>
+          <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
+        </TabsList>
+        <TabsContent value="carpet" className="pt-3">
+          <div className="grid grid-cols-5 gap-2">
+            {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
+              <button key={k} type="button" onClick={() => f.setCarpet(k)} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
+                <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", f.carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
+                  <Carpet design={k} className="block aspect-[3/4] w-full" />
+                </span>
+                <span className={cn("block text-xs", f.carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
+              </button>
+            ))}
+          </div>
+        </TabsContent>
+        <TabsContent value="upload" className="pt-3">
+          <label className="flex cursor-pointer items-center gap-4 rounded-xl border border-dashed border-input p-3 transition hover:bg-muted">
+            {f.preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={f.preview} alt="" className="aspect-[3/4] w-16 rounded-md object-cover" />
+            ) : (
+              <span className="flex aspect-[3/4] w-16 items-center justify-center rounded-md bg-muted">
+                <ImageUpIcon className="size-6 text-muted-foreground" />
+              </span>
+            )}
+            <span className="space-y-1">
+              <span className="block text-[15px] font-medium">{f.file ? "عوض کردن عکس" : "انتخاب عکس سفره"}</span>
+              <span className="block text-xs text-muted-foreground">JPG، PNG یا WebP تا ۵ مگابایت</span>
+            </span>
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => f.setFile(e.target.files?.[0] ?? null)} />
+          </label>
+        </TabsContent>
+      </Tabs>
+    </>
+  )
+}
+
+function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: number; button?: boolean }) {
+  const origin = typeof window === "undefined" ? "" : location.origin
+  return (
+    <div className="space-y-5">
+      <LinkBox url={origin + "/s/" + made.id} label="کپی لینک سفره" />
+      <div className="space-y-2 rounded-xl border border-gold/40 bg-gold/8 p-4">
+        <p className="text-[15px] font-bold text-gold">صفحه‌ی مخصوص خودت</p>
+        <p className="text-sm leading-6 text-foreground/90">
+          پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، توی <span dir="ltr" className="font-mono text-[13px]">{"/s/" + made.id + "/owner"}</span> با رمزی که گذاشتی برات باز می‌شن.
+        </p>
+        <LinkBox url={origin + "/s/" + made.id + "/owner"} label="کپی لینک صفحه‌ی خودت" />
+        <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
+      </div>
+      {button && (
+        <Button size="xl" className="w-full" render={<Link href={"/s/" + made.id + "/owner"} />}>
+          برو به سفره‌ام
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
+  if (f.made) {
+    return (
+      <section className="space-y-5" aria-labelledby="inline-done-title">
+        <div>
+          <h2 id="inline-done-title" className="text-2xl font-extrabold">سفره‌ات آماده‌ست</h2>
+          <p className="mt-1 text-[15px] leading-7 text-muted-foreground">این لینک رو برای دوستات بفرست تا روی سفره‌ات چیز بذارن.</p>
+        </div>
+        <CreateDone made={f.made} unlockAt={unlockAt} />
+      </section>
+    )
+  }
+  return (
+    <form onSubmit={f.submit} className="space-y-5" aria-labelledby="inline-create-title">
+      <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
+      <CreateFields f={f} idPrefix="d-" />
+      <Button type="submit" size="xl" className="w-full" loading={f.busy}>
+        ساختن سفره
+      </Button>
+    </form>
+  )
+}
+
+function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOpenChange: (o: boolean) => void; unlockAt: number; f: Form }) {
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerPopup showBar className="mx-auto max-w-md">
+        {f.made ? (
+          <>
+            <DrawerHeader>
+              <DrawerTitle className="text-xl">سفره‌ات آماده‌ست</DrawerTitle>
+              <DrawerDescription>این لینک رو برای دوستات بفرست تا روی سفره‌ات چیز بذارن.</DrawerDescription>
+            </DrawerHeader>
+            <DrawerPanel>
+              <CreateDone made={f.made} unlockAt={unlockAt} button={false} />
+            </DrawerPanel>
+            <DrawerFooter>
+              <Button size="xl" className="w-full" render={<Link href={"/s/" + f.made.id + "/owner"} />}>
+                برو به سفره‌ام
+              </Button>
+            </DrawerFooter>
+          </>
+        ) : (
+          <form onSubmit={f.submit} className="contents">
+            <DrawerHeader>
+              <DrawerTitle className="text-xl">سفره‌ی تو</DrawerTitle>
+              <DrawerDescription>پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، برات باز می‌شن.</DrawerDescription>
+            </DrawerHeader>
+            <DrawerPanel className="space-y-5">
+              <CreateFields f={f} idPrefix="" />
+            </DrawerPanel>
+            <DrawerFooter>
+              <Button type="submit" size="xl" className="w-full" loading={f.busy}>
+                ساختن سفره
+              </Button>
+            </DrawerFooter>
+          </form>
+        )}
+      </DrawerPopup>
+    </Drawer>
+  )
+}

@@ -1,0 +1,48 @@
+import { randomBytes } from "node:crypto"
+import { mkdirSync } from "node:fs"
+import { join } from "node:path"
+import sharp from "sharp"
+
+import { CARPETS } from "@/lib/catalog"
+import { createSofreh, UPLOAD_DIR } from "@/lib/db"
+import { bad, cleanName, rateLimited } from "@/lib/guard"
+
+const MAX_UPLOAD = 5 * 1024 * 1024
+const FORMATS = ["jpeg", "png", "webp", "gif", "avif", "heif"]
+
+export async function POST(req: Request) {
+  if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 100_000) return bad("عکس باید کمتر از ۵ مگابایت باشه.", 413)
+  const form = await req.formData().catch(() => null)
+  if (!form) return bad("درخواست نامعتبره.")
+  // honeypot: bots fill every field, people never see this one
+  if (form.get("website")) return Response.json({ id: newFake() })
+  const name = cleanName(form.get("name"))
+  if (!name) return bad("اسمت رو بنویس، حداکثر ۴۰ حرف.")
+  const password = form.get("password")
+  if (typeof password !== "string" || [...password].length < 8 || password.length > 200) return bad("رمز باید حداقل ۸ حرف باشه.")
+  if (form.get("password2") !== password) return bad("رمز و تکرارش یکی نیستن.")
+  const design = form.get("design")
+  let image: string | null = null
+  if (design === "upload") {
+    const file = form.get("image")
+    if (!(file instanceof File) || file.size === 0) return bad("یه عکس انتخاب کن.")
+    if (file.size > MAX_UPLOAD) return bad("عکس باید کمتر از ۵ مگابایت باشه.", 413)
+    try {
+      const img = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 })
+      const { format } = await img.metadata()
+      if (!format || !FORMATS.includes(format)) return bad("فقط عکس (JPG، PNG یا WebP) قبوله.")
+      image = randomBytes(16).toString("hex") + ".webp"
+      mkdirSync(UPLOAD_DIR, { recursive: true })
+      // re-encode: drops EXIF/GPS and anything that is not pixels
+      await img.rotate().resize(900, 1200, { fit: "cover" }).webp({ quality: 80 }).toFile(join(/*turbopackIgnore: true*/ UPLOAD_DIR, image))
+    } catch {
+      return bad("فقط عکس (JPG، PNG یا WebP) قبوله.")
+    }
+  } else if (typeof design !== "string" || !Object.hasOwn(CARPETS, design)) {
+    return bad("یه طرح انتخاب کن.")
+  }
+  return Response.json({ id: createSofreh(name, design, image, password) })
+}
+
+const newFake = () => randomBytes(12).toString("base64url")
