@@ -21,9 +21,9 @@ import { saveKey } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 
 const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
-  { kind: "watermelon", x: 0.3, y: 0.3, guest: "علی" },
+  { kind: "watermelon", x: 0.3, y: 0.3, guest: "هادی" },
   { kind: "pomegranate", x: 0.68, y: 0.24, guest: "مریم" },
-  { kind: "candle", x: 0.5, y: 0.5, guest: "سارا" },
+  { kind: "candle", x: 0.5, y: 0.5, guest: "تارا" },
   { kind: "divan", x: 0.27, y: 0.62, guest: "رضا" },
   { kind: "ajil", x: 0.72, y: 0.6, guest: "نگار" },
   { kind: "tea", x: 0.45, y: 0.8, guest: "امیر" },
@@ -209,7 +209,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
     <>
       <div className="space-y-2">
         <Label htmlFor={id("name")}>اسمت</Label>
-        <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً سارا" className="h-11 text-base" autoComplete="given-name" />
+        <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً طاها" className="h-11 text-base" autoComplete="given-name" />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">

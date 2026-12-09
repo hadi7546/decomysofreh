@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// Check that the browser code served by the live site matches the GitHub release manifest.
+// Usage: node scripts/verify [site-url] [--manifest <file>] [--commit <sha>]
+//   site-url defaults to https://decomysofreh.ir
+//   --manifest skips the GitHub release lookup and reads a local manifest file (useful for local testing)
+//   --commit overrides the commit read from the site's /about page
+// Prints PASS or FAIL per file and exits 0 only if everything matches.
+// For a private repo, set GITHUB_TOKEN so the release asset can be fetched.
+"use strict"
+
+const { createHash } = require("node:crypto")
+const fs = require("node:fs")
+const http = require("node:http")
+const https = require("node:https")
+
+const REPO = "hadi7546/decomysofreh"
+
+function get(url, headers) {
+  return new Promise((resolve, reject) => {
+    const lib = url.startsWith("https:") ? https : http
+    const req = lib.get(
+      url,
+      { headers: { "User-Agent": "decomysofreh-verify", ...(headers || {}) } },
+      (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+          const next = new URL(res.headers.location, url).toString()
+          res.resume()
+          return get(next, headers).then(resolve, reject)
+        }
+        const chunks = []
+        res.on("data", (c) => chunks.push(c))
+        res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }))
+        res.on("error", reject)
+      },
+    )
+    req.on("error", reject)
+    req.setTimeout(30000, () => req.destroy(new Error("timeout")))
+  })
+}
+
+function arg(name) {
+  const i = process.argv.indexOf(name)
+  return i === -1 || i + 1 >= process.argv.length ? null : process.argv[i + 1]
+}
+
+async function main() {
+  const site = (process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "https://decomysofreh.ir").replace(/\/+$/, "")
+  const manifestPath = arg("--manifest")
+  let commit = arg("--commit")
+  let fileFailed = 0
+  let otherFailed = 0
+
+  if (!commit) {
+    const about = await get(site + "/about")
+    if (about.status !== 200) {
+      console.log(`FAIL /about: HTTP ${about.status}`)
+      process.exit(1)
+    }
+    const m = about.body.toString("utf8").match(/github\.com\/hadi7546\/decomysofreh\/commit\/([0-9a-f]{7,40})/)
+    if (!m) {
+      console.log("FAIL: no commit shown on the site's /about page (is the running build from CI?)")
+      process.exit(1)
+    }
+    commit = m[1]
+  }
+  const short = commit.slice(0, 7)
+
+  let manifest
+  if (manifestPath) {
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"))
+  } else {
+    const headers = { Accept: "application/vnd.github+json" }
+    if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`
+    const rel = await get(`https://api.github.com/repos/${REPO}/releases/tags/build-${short}`, headers)
+    if (rel.status !== 200) {
+      console.log(`FAIL: no release build-${short} found (HTTP ${rel.status}). Has CI run for this commit?`)
+      process.exit(1)
+    }
+    const asset = JSON.parse(rel.body.toString("utf8")).assets.find((a) => a.name === "manifest.json")
+    if (!asset) {
+      console.log(`FAIL: release build-${short} has no manifest.json asset`)
+      process.exit(1)
+    }
+    const dl = await get(asset.browser_download_url, process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : undefined)
+    if (dl.status !== 200) {
+      console.log(`FAIL: could not download manifest.json (HTTP ${dl.status})`)
+      process.exit(1)
+    }
+    manifest = JSON.parse(dl.body.toString("utf8"))
+  }
+
+  if (manifest.commit && manifest.commit !== commit && !manifest.commit.startsWith(commit) && !commit.startsWith(manifest.commit)) {
+    console.log(`FAIL commit: site shows ${commit}, manifest has ${manifest.commit}`)
+    otherFailed++
+  } else {
+    console.log(`PASS commit: ${manifest.commit || commit}`)
+  }
+  if (manifest.image) console.log(`image: ${manifest.image}`)
+
+  const refs = new Set()
+  for (const page of ["/", "/about"]) {
+    const res = await get(site + page)
+    if (res.status !== 200) {
+      console.log(`FAIL ${page}: HTTP ${res.status}`)
+      otherFailed++
+      continue
+    }
+    for (const m of res.body.toString("utf8").matchAll(/\/_next\/static\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]+/g)) {
+      refs.add(m[0].replace(/^\/+/, "").split(/[?#]/)[0])
+    }
+  }
+
+  const files = [...refs].sort()
+  for (const f of files) {
+    const want = manifest.files && manifest.files[f]
+    if (!want) {
+      console.log(`FAIL ${f}: not in manifest`)
+      fileFailed++
+      continue
+    }
+    const res = await get(`${site}/${f}`)
+    if (res.status !== 200) {
+      console.log(`FAIL ${f}: HTTP ${res.status}`)
+      fileFailed++
+      continue
+    }
+    const got = createHash("sha256").update(res.body).digest("hex")
+    if (got === want) console.log(`PASS ${f}`)
+    else {
+      console.log(`FAIL ${f}: expected ${want}, got ${got}`)
+      fileFailed++
+    }
+  }
+
+  console.log(`\n${files.length - fileFailed} of ${files.length} files passed${fileFailed ? `, ${fileFailed} failed` : ""}${otherFailed ? `, ${otherFailed} other check(s) failed` : ""}`)
+  process.exit(fileFailed + otherFailed ? 1 : 0)
+}
+
+main().catch((e) => {
+  console.log(`FAIL: ${e.message}`)
+  process.exit(1)
+})
