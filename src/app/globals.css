@@ -169,7 +169,7 @@
   }
 }
 .fal-reveal {
-  animation: fade-in 180ms var(--motion-ease) both;
+  animation: slide-in-start 220ms var(--motion-ease) both;
 }
 
 /* RTL forms: everything in a form sits on the right, password text stays LTR inside */
@@ -189,7 +189,31 @@ form input[type="password"] {
   text-align: right;
 }
 
-/* Motion: one calm, short crossfade everywhere */
+/* Motion: directional slide + fade (RTL: start is right, end is left) */
+@keyframes slide-in-start {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+@keyframes slide-out-end {
+  to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@keyframes slide-in-end {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+@keyframes slide-out-start {
+  to {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -202,18 +226,44 @@ form input[type="password"] {
 }
 .fade-up,
 .stagger > * {
-  animation: fade-in 180ms var(--motion-ease) both;
+  animation: slide-in-start 200ms var(--motion-ease) both;
 }
 
-/* Route and in-place changes (React ViewTransition default="page") */
+/* Route changes (React ViewTransition default="page") */
 ::view-transition-old(.page) {
-  animation: fade-out 140ms var(--motion-ease) both;
+  animation: slide-out-start 180ms var(--motion-ease) both;
 }
 ::view-transition-new(.page) {
-  animation: fade-in 200ms var(--motion-ease) both;
+  animation: slide-in-end 240ms var(--motion-ease) both;
+}
+
+/* Hero/form swap and carpet preview, started by swap() in landing.tsx */
+.vt-panel {
+  view-transition-name: panel;
+}
+.vt-carpet {
+  view-transition-name: carpet;
+}
+html[data-vt="panel-in"]::view-transition-old(panel) {
+  animation: slide-out-end 170ms var(--motion-ease) both;
+}
+html[data-vt="panel-in"]::view-transition-new(panel) {
+  animation: slide-in-start 220ms var(--motion-ease) both;
+}
+html[data-vt="panel-out"]::view-transition-old(panel) {
+  animation: slide-out-start 170ms var(--motion-ease) both;
+}
+html[data-vt="panel-out"]::view-transition-new(panel) {
+  animation: slide-in-end 220ms var(--motion-ease) both;
+}
+html[data-vt="carpet"]::view-transition-old(carpet) {
+  animation: fade-out 160ms var(--motion-ease) both;
+}
+html[data-vt="carpet"]::view-transition-new(carpet) {
+  animation: slide-in-end 200ms var(--motion-ease) both;
 }
 ::view-transition-group(*) {
-  animation-duration: 200ms;
+  animation-duration: 220ms;
   animation-timing-function: var(--motion-ease);
 }
 

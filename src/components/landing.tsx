@@ -35,11 +35,12 @@ export const jalali = (t: number) =>
 
 type Mine = { id: string; name: string }
 
-// Runs a state change inside a plain, short crossfade (see globals.css)
-function swap(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
+// Runs a state change inside a directional view transition; data-vt picks the part (see globals.css)
+function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
   if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update()
-  doc.startViewTransition(() => flushSync(update))
+  document.documentElement.dataset.vt = part
+  doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
 }
 
 function useCreateForm() {
@@ -128,7 +129,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </header>
       <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
       <div className="md:order-2">
-      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
           return <Placed key={i} item={it} label={it.guest} aria-label={text} />
@@ -136,12 +137,12 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </Board>
       </div>
       <div className="md:order-1">
-      <div className="hidden md:block">
+      <div className="vt-panel hidden md:block">
         <div className="mt-6 md:mt-0">
           {showForm || f.made ? (
             <>
               {!f.made && (
-                <button type="button" onClick={() => swap(() => setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => swap("panel-out", () => setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
                   <ArrowRightIcon className="size-4" />
                   بازگشت
                 </button>
@@ -160,7 +161,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 برات باز می‌شن.
               </p>
               <div className="mt-8">
-                <Button size="xl" className="w-full max-w-xs" onClick={() => swap(() => setShowForm(true))}>
+                <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
                   ساختن سفره
                 </Button>
               </div>
@@ -211,7 +212,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
       </div>
       <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-      <Tabs value={f.tab} onValueChange={(v) => swap(() => f.setTab(v as typeof f.tab))}>
+      <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">
           <TabsTrigger value="carpet" className="flex-1">طرح فرش</TabsTrigger>
           <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
@@ -219,7 +220,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         <TabsContent value="carpet" className="pt-3">
           <div className="grid grid-cols-5 gap-2">
             {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
-              <button key={k} type="button" onClick={() => swap(() => f.setCarpet(k))} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
+              <button key={k} type="button" onClick={() => swap("carpet", () => f.setCarpet(k))} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
                 <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", f.carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
                   <Carpet design={k} className="block aspect-[3/4] w-full" />
                 </span>
@@ -242,7 +243,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
               <span className="block text-[15px] font-medium">{f.file ? "عوض کردن عکس" : "انتخاب عکس سفره"}</span>
               <span className="block text-xs text-muted-foreground">JPG، PNG یا WebP تا ۲ مگابایت</span>
             </span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => swap(() => f.setFile(e.target.files?.[0] ?? null))} />
+            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => swap("carpet", () => f.setFile(e.target.files?.[0] ?? null))} />
           </label>
         </TabsContent>
       </Tabs>
