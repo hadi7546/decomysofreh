@@ -5,9 +5,8 @@ import { useEffect, useRef, useState } from "react"
 
 import type { Ghazal } from "@/lib/hafez"
 
-const LEAVES = [0, 1, 2]
-// cover swing (1s) plus three leaf flips, matching fal.css timings
-const OPEN_MS = 2600
+// one short cover flip, matching the CSS timing
+const OPEN_MS = 700
 
 export function FalView({ ghazal, animate = false }: { ghazal: Ghazal; animate?: boolean }) {
   const [opening, setOpening] = useState(animate)
@@ -35,12 +34,6 @@ export function FalView({ ghazal, animate = false }: { ghazal: Ghazal; animate?:
             <span>{ghazal.couplets[0]?.[0]}</span>
             <span>{ghazal.couplets[0]?.[1]}</span>
           </div>
-          {LEAVES.map((i) => (
-            <span key={i} className="divan-leaf" style={{ "--i": i } as React.CSSProperties}>
-              <span className="divan-face" />
-              <span className="divan-face divan-face-back" />
-            </span>
-          ))}
           <span className="divan-cover">
             <span className="divan-face divan-cover-front">
               <span className="divan-cover-frame">

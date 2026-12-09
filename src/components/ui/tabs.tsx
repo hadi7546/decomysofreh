@@ -196,7 +196,7 @@ function TabsList({ className, children, ...props }: TabsPrimitive.List.Props) {
               width: rect.width,
               height: rect.height,
             }}
-            transition={{ type: "spring", bounce: 0.15, duration: 0.3 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
           />
         )}
         {children}
@@ -237,8 +237,8 @@ function TabsContent({
       <motion.div
         className={className}
         initial={false}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.15, ease: "easeOut" }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
       >
         {children}
       </motion.div>

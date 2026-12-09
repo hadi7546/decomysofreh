@@ -8,12 +8,12 @@ import { createSofreh, UPLOAD_DIR } from "@/lib/db"
 import { isAuthKey, isPublicKey, isSalt, isWrapped } from "@/lib/e2e"
 import { bad, cleanName, rateLimited } from "@/lib/guard"
 
-const MAX_UPLOAD = 5 * 1024 * 1024
+const MAX_UPLOAD = 2 * 1024 * 1024
 const FORMATS = ["jpeg", "png", "webp", "gif", "avif", "heif"]
 
 export async function POST(req: Request) {
   if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 100_000) return bad("عکس باید کمتر از ۵ مگابایت باشه.", 413)
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 100_000) return bad("عکس باید کمتر از ۲ مگابایت باشه.", 413)
   const form = await req.formData().catch(() => null)
   if (!form) return bad("درخواست نامعتبره.")
   // honeypot: bots fill every field, people never see this one
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   if (design === "upload") {
     const file = form.get("image")
     if (!(file instanceof File) || file.size === 0) return bad("یه عکس انتخاب کن.")
-    if (file.size > MAX_UPLOAD) return bad("عکس باید کمتر از ۵ مگابایت باشه.", 413)
+    if (file.size > MAX_UPLOAD) return bad("عکس باید کمتر از ۲ مگابایت باشه.", 413)
     try {
       const img = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 })
       const { format } = await img.metadata()

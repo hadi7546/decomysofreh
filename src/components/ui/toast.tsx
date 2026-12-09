@@ -126,7 +126,7 @@ function toastAppearance(variant: ToastVariant) {
 }
 
 const TOAST_ROOT_BASE = cn(
-  "absolute z-[calc(9999-var(--toast-index))] h-(--toast-calc-height) w-full origin-[50%_0%] outline-none select-none [transition:transform_.5s_cubic-bezier(.22,1,.36,1),opacity_.5s,height_.15s,background-color_.5s]",
+  "absolute z-[calc(9999-var(--toast-index))] h-(--toast-calc-height) w-full origin-[50%_0%] outline-none select-none [transition:transform_.25s_cubic-bezier(.22,1,.36,1),opacity_.25s,height_.15s,background-color_.25s]",
   "before:pointer-events-none before:absolute before:inset-0",
   // Horizontal positioning
   "data-[position*=right]:right-0 data-[position*=right]:left-auto",
