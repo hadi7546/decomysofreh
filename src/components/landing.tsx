@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
+import { saveKey } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 
 const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
@@ -62,10 +64,21 @@ function useCreateForm() {
       form.set("image", file)
     }
     setBusy(true)
+    // the password never leaves the browser: send authKey and the wrapped private key instead
+    form.delete("password")
+    form.delete("password2")
+    const kdfSalt = newSalt()
+    const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
+    const { pubKey, wrappedKey } = await newKeypair(wrapKey)
+    form.set("kdfSalt", kdfSalt)
+    form.set("authKey", authKey)
+    form.set("pubKey", pubKey)
+    form.set("wrappedKey", wrappedKey)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    await saveKey(data.id, await unwrapPrivate(wrapKey, wrappedKey))
     const mine = { id: data.id, name: name.trim() }
     localStorage.setItem("my-sofreh", JSON.stringify(mine))
     setMade(mine)

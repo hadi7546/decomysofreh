@@ -5,6 +5,7 @@ import sharp from "sharp"
 
 import { CARPETS } from "@/lib/catalog"
 import { createSofreh, UPLOAD_DIR } from "@/lib/db"
+import { isAuthKey, isPublicKey, isSalt, isWrapped } from "@/lib/e2e"
 import { bad, cleanName, rateLimited } from "@/lib/guard"
 
 const MAX_UPLOAD = 5 * 1024 * 1024
@@ -19,9 +20,9 @@ export async function POST(req: Request) {
   if (form.get("website")) return Response.json({ id: newFake() })
   const name = cleanName(form.get("name"))
   if (!name) return bad("اسمت رو بنویس، حداکثر ۴۰ حرف.")
-  const password = form.get("password")
-  if (typeof password !== "string" || [...password].length < 8 || password.length > 200) return bad("رمز باید حداقل ۸ حرف باشه.")
-  if (form.get("password2") !== password) return bad("رمز و تکرارش یکی نیستن.")
+  // the browser sends keys derived from the password, never the password itself
+  const keys = { kdfSalt: form.get("kdfSalt"), authKey: form.get("authKey"), pubKey: form.get("pubKey"), wrappedKey: form.get("wrappedKey") }
+  if (!isSalt(keys.kdfSalt) || !isAuthKey(keys.authKey) || !isWrapped(keys.wrappedKey) || !(await isPublicKey(keys.pubKey))) return bad("درخواست نامعتبره.")
   const design = form.get("design")
   let image: string | null = null
   if (design === "upload") {
@@ -42,7 +43,7 @@ export async function POST(req: Request) {
   } else if (typeof design !== "string" || !Object.hasOwn(CARPETS, design)) {
     return bad("یه طرح انتخاب کن.")
   }
-  return Response.json({ id: createSofreh(name, design, image, password) })
+  return Response.json({ id: createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }) })
 }
 
 const newFake = () => randomBytes(12).toString("base64url")

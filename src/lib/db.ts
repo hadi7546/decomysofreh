@@ -16,6 +16,7 @@ function db() {
   conn.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
+    PRAGMA secure_delete = ON;
     CREATE TABLE IF NOT EXISTS sofreh (
       id TEXT PRIMARY KEY,
       owner_salt TEXT NOT NULL,
@@ -57,6 +58,12 @@ function db() {
       expires_at INTEGER NOT NULL
     );
   `)
+  // E2E columns (added later; ALTER fails harmlessly once they exist)
+  for (const col of ["sofreh ADD COLUMN kdf_salt TEXT", "sofreh ADD COLUMN pub_key TEXT", "sofreh ADD COLUMN wrapped_key TEXT", "item ADD COLUMN enc TEXT"]) {
+    try {
+      conn.exec("ALTER TABLE " + col)
+    } catch {}
+  }
   return conn
 }
 
@@ -65,21 +72,63 @@ const hash = (token: string) => createHash("sha256").update(token).digest()
 
 const SESSION_MS = 30 * 24 * 60 * 60_000
 
-export function createSofreh(name: string, design: string, image: string | null, password: string) {
+export type Keys = { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }
+
+// The server only ever sees authKey (derived in the browser), never the password or the private key
+export function createSofreh(name: string, design: string, image: string | null, k: Keys) {
   const id = newId()
   const salt = randomBytes(16)
   db()
-    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-    .run(id, salt.toString("hex"), scryptSync(password, salt, 32).toString("hex"), name, design, image, Date.now())
+    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey)
   return id
+}
+
+export function ownerKeys(id: string) {
+  if (HIDDEN.has(id)) return undefined
+  const row = db().prepare("SELECT kdf_salt, wrapped_key FROM sofreh WHERE id = ?").get(id) as { kdf_salt: string | null; wrapped_key: string | null } | undefined
+  return row && { kdfSalt: row.kdf_salt, wrappedKey: row.wrapped_key }
+}
+
+// Legacy sofreh: password was just verified. Seal every plaintext message to the new key and wipe the plaintext.
+export async function migrateSofreh(id: string, k: Keys, sealText: (text: string) => Promise<string>) {
+  const salt = randomBytes(16)
+  const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id = ? AND enc IS NULL").all(id) as { id: string; message: string }[]
+  const apply = async (rows: { id: string; message: string }[], withKeys: boolean) => {
+    const sealed = await Promise.all(rows.map(async (r) => [r.id, await sealText(r.message)] as const))
+    const d = db()
+    d.exec("BEGIN IMMEDIATE")
+    try {
+      if (withKeys)
+        d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE id = ?").run(
+          salt.toString("hex"),
+          scryptSync(k.authKey, salt, 32).toString("hex"),
+          k.kdfSalt,
+          k.pubKey,
+          k.wrappedKey,
+          id,
+        )
+      for (const [itemId, enc] of sealed) d.prepare("UPDATE item SET enc = ?, message = '' WHERE id = ? AND enc IS NULL").run(enc, itemId)
+      d.exec("COMMIT")
+    } catch (e) {
+      d.exec("ROLLBACK")
+      throw e
+    }
+  }
+  await apply(plain(), true)
+  // a guest may have posted plaintext while we sealed; guests see the public key from now on
+  const late = plain()
+  if (late.length) await apply(late, false)
+  db().exec("PRAGMA wal_checkpoint(TRUNCATE)")
 }
 
 export function getSofreh(id: string): Sofreh | undefined {
   if (HIDDEN.has(id)) return undefined
-  const row = db().prepare("SELECT id, name, design, image FROM sofreh WHERE id = ?").get(id)
+  const row = db().prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE id = ?").get(id)
   return row && ({ ...row } as Sofreh)
 }
 
+// secret is the raw password for legacy sofrehs, authKey for E2E ones
 export function checkPassword(id: string, password: string) {
   if (HIDDEN.has(id)) return false
   const row = db().prepare("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?").get(id) as { owner_salt: string; owner_hash: string } | undefined
@@ -115,20 +164,21 @@ export function publicItems(sofrehId: string) {
 
 export function ownerItems(sofrehId: string) {
   return db()
-    .prepare("SELECT id, kind, x, y, guest, message, fal_id, reported FROM item WHERE sofreh_id = ? ORDER BY created_at")
+    .prepare("SELECT id, kind, x, y, guest, message, enc, fal_id, reported FROM item WHERE sofreh_id = ? ORDER BY created_at")
     .all(sofrehId)
-    .map((r) => ({ ...r }) as PublicItem & { message: string; fal_id: number | null; reported: number })
+    .map((r) => ({ ...r }) as PublicItem & { message: string; enc: string | null; fal_id: number | null; reported: number })
 }
 
 export function countItems(sofrehId: string) {
   return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE sofreh_id = ?").get(sofrehId) as { n: number }).n
 }
 
-export function addItem(i: Omit<PublicItem, "id"> & { sofrehId: string; message: string; falId: number | null; guestHash: string }) {
+// enc set: message is '' and only the sealed ciphertext is stored; enc null: legacy plaintext
+export function addItem(i: Omit<PublicItem, "id"> & { sofrehId: string; message: string; enc: string | null; falId: number | null; guestHash: string }) {
   const id = newId()
   db()
-    .prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, fal_id, guest_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, i.sofrehId, i.kind, i.x, i.y, i.guest, i.message, i.falId, i.guestHash, Date.now())
+    .prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, i.sofrehId, i.kind, i.x, i.y, i.guest, i.message, i.enc, i.falId, i.guestHash, Date.now())
   return id
 }
 

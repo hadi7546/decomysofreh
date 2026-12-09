@@ -15,14 +15,19 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { open as openSealed, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
+import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 
-type OwnerItem = PublicItem & { message?: string; falId?: number | null }
-type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; items: OwnerItem[] }
+type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null }
+type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; items: OwnerItem[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 export function Owner({ id, name }: { id: string; name: string }) {
   const [data, setData] = useState<Data | "login" | null>(null)
   const [open, setOpen] = useState<OwnerItem | null>(null)
+  // the private key lives only in this browser; messages are decrypted here
+  const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
+  const [plain, setPlain] = useState<Record<string, string>>({})
 
   const load = useCallback(async () => {
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
@@ -36,6 +41,18 @@ export function Owner({ id, name }: { id: string; name: string }) {
     load()
   }, [load])
 
+  useEffect(() => {
+    if (typeof data !== "object" || !data?.unlocked) return
+    loadKey(id).then((k) => setKey(k ?? null))
+  }, [data, id])
+
+  useEffect(() => {
+    if (typeof data !== "object" || !data || !key) return
+    Promise.all(data.items.filter((it) => it.enc).map(async (it) => [it.id, await openSealed(key, it.enc!).catch(() => "این پیام باز نشد.")] as const)).then((pairs) =>
+      setPlain(Object.fromEntries(pairs)),
+    )
+  }, [data, key])
+
   if (data === null)
     return (
       <main className="flex min-h-dvh items-center justify-center">
@@ -44,7 +61,9 @@ export function Owner({ id, name }: { id: string; name: string }) {
     )
   if (data === "login") return <Login id={id} name={name} onDone={load} />
 
-  const { sofreh, items, unlocked, unlockAt } = data
+  const { sofreh, unlocked, unlockAt } = data
+  const items = data.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it))
+  const needsKey = unlocked && key === null && data.items.some((it) => it.enc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   return (
@@ -59,6 +78,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
           size="sm"
           onClick={async () => {
             await fetch("/api/sofreh/" + id + "/owner/logout", { method: "POST" }).catch(() => null)
+            await forgetKey(id)
             setData("login")
           }}
         >
@@ -91,6 +111,15 @@ export function Owner({ id, name }: { id: string; name: string }) {
       </div>
 
       {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
+      {needsKey && (
+        <div className="order-2">
+          <UnlockKey onPassword={async (pw) => {
+            const k = await unlockWithPassword(id, pw, data.keys.wrappedKey).catch(() => null)
+            if (k) setKey(k)
+            return !!k
+          }} />
+        </div>
+      )}
 
       <section className="order-4 mt-8 space-y-3 lg:mt-6">
         <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "کسایی که چیزی گذاشتن"}</h2>
@@ -166,15 +195,10 @@ function Login({ id, name, onDone }: { id: string; name: string; onDone: () => v
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const res = await fetch("/api/sofreh/" + id + "/owner/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    }).catch(() => null)
+    const r = await ownerLogin(id, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
     setBusy(false)
-    if (res?.ok) return onDone()
-    const data = await res?.json().catch(() => null)
-    setError(data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.")
+    if (!r.error) return onDone()
+    setError(r.error)
   }
 
   return (
@@ -209,6 +233,32 @@ function Login({ id, name, onDone }: { id: string; name: string; onDone: () => v
         </Button>
       </form>
     </main>
+  )
+}
+
+function UnlockKey({ onPassword }: { onPassword: (password: string) => Promise<boolean> }) {
+  const [password, setPassword] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(false)
+  return (
+    <form
+      className="mt-6 space-y-3 rounded-2xl border border-gold/40 bg-card p-5"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        setBusy(true)
+        setError(false)
+        const ok = await onPassword(password)
+        setBusy(false)
+        setError(!ok)
+      }}
+    >
+      <p className="text-[15px] leading-7">پیام‌ها رمزنگاری شدن و فقط با رمز خودت باز می‌شن. رمزت رو بزن تا روی این دستگاه باز بشن.</p>
+      <Input type="password" required autoComplete="current-password" aria-label="رمز" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" aria-invalid={error} />
+      {error && <p role="alert" className="text-sm text-destructive-foreground">رمز درست نیست.</p>}
+      <Button type="submit" size="xl" className="w-full" loading={busy}>
+        باز کردن پیام‌ها
+      </Button>
+    </form>
   )
 }
 

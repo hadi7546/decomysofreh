@@ -1,0 +1,65 @@
+// The owner's unwrapped private key, kept in this browser only, as a non-extractable CryptoKey in IndexedDB
+import { deriveKeys, KDF_ITERATIONS, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
+
+const DB = "sofreh-keys"
+const STORE = "keys"
+
+function idb() {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open(DB, 1)
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE)
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+  })
+}
+
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) {
+  const d = await idb()
+  return new Promise<T>((resolve, reject) => {
+    const r = fn(d.transaction(STORE, mode).objectStore(STORE))
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+  })
+}
+
+export const loadKey = (id: string) => tx<CryptoKey | undefined>("readonly", (s) => s.get(id)).catch(() => undefined)
+export const saveKey = (id: string, key: CryptoKey) => tx("readwrite", (s) => s.put(key, id)).catch(() => {})
+export const forgetKey = (id: string) => tx("readwrite", (s) => s.delete(id)).catch(() => {})
+
+async function kdf(id: string) {
+  const res = await fetch("/api/sofreh/" + id + "/owner/login", { cache: "no-store" })
+  if (!res.ok) throw new Error("kdf")
+  return (await res.json()) as { kdfSalt: string | null; iterations: number }
+}
+
+// Logs in with keys derived from the password. Legacy sofrehs get their keypair here (server seals old messages).
+export async function ownerLogin(id: string, password: string) {
+  const { kdfSalt, iterations } = await kdf(id)
+  let body: object
+  let wrapKey: CryptoKey
+  if (kdfSalt) {
+    const k = await deriveKeys(password, kdfSalt, iterations)
+    wrapKey = k.wrapKey
+    body = { authKey: k.authKey }
+  } else {
+    const salt = newSalt()
+    const k = await deriveKeys(password, salt, KDF_ITERATIONS)
+    wrapKey = k.wrapKey
+    body = { password, setup: { kdfSalt: salt, authKey: k.authKey, ...(await newKeypair(k.wrapKey)) } }
+  }
+  const res = await fetch("/api/sofreh/" + id + "/owner/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  const data = await res.json().catch(() => null)
+  if (!res.ok) return { error: (data?.error as string) ?? "اینترنت قطع شد، دوباره امتحان کن." }
+  await saveKey(id, await unwrapPrivate(wrapKey, data.wrappedKey))
+  return { error: null }
+}
+
+// Already signed in on this device but the key is not here (other browser, cleared storage): ask for the password again
+export async function unlockWithPassword(id: string, password: string, wrappedKey: string) {
+  const { kdfSalt, iterations } = await kdf(id)
+  if (!kdfSalt) return null
+  const { wrapKey } = await deriveKeys(password, kdfSalt, iterations)
+  const key = await unwrapPrivate(wrapKey, wrappedKey).catch(() => null)
+  if (key) await saveKey(id, key)
+  return key
+}

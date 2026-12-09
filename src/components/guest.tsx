@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { seal } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done"
@@ -248,7 +249,7 @@ function WriteDrawer({
     const res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...draft, guest, message, falId: fal?.id ?? null, website: honey.current?.value }),
+      body: JSON.stringify({ ...draft, guest, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
     }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(null)

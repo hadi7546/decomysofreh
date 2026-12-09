@@ -27,4 +27,4 @@ export type ItemKind = keyof typeof ITEMS
 export const LIMITS = { name: 40, message: 500 }
 
 export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; guest: string }
-export type Sofreh = { id: string; name: string; design: CarpetKey | "upload"; image: string | null }
+export type Sofreh = { id: string; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null }
