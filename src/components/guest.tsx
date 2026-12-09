@@ -25,7 +25,6 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
   const [items, setItems] = useState(initial)
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
-  const [shown, setShown] = useState<string | null>(null)
   const board = useRef<HTMLDivElement>(null)
   const desktop = useDesktop()
 
@@ -45,14 +44,14 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           سفره‌مو بچین
         </Link>
       </header>
-      <div className="lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_24rem] lg:justify-center lg:items-start lg:gap-12">
-      <section className="min-w-0">
+      <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
+      <section className="min-w-0 lg:order-2">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       <p className="mt-1 text-[15px] text-muted-foreground">
         {placing
           ? "بکشش و جایی که دوست داری بذارش."
           : items.length
-            ? fa(items.length) + " نفر روی این سفره چیزی گذاشتن. روی هر کدوم بزن تا اسمش رو ببینی."
+            ? fa(items.length) + " نفر روی این سفره چیزی گذاشتن. اسم هر کدوم رو هم روی چیزش میبینی."
             : "هنوز کسی چیزی نذاشته. اولی تو باش."}
       </p>
       <Board
@@ -71,10 +70,9 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           <Placed
             key={it.id}
             item={it}
-            label={shown === it.id ? it.guest : null}
+            label={it.guest}
             aria-label={ITEMS[it.kind] + " از " + it.guest}
             className={(placing ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
-            onClick={() => setShown(shown === it.id ? null : it.id)}
           />
         ))}
         {draft && placing && (
@@ -94,7 +92,6 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
             <ItemGrid
               onPick={(k) => {
                 setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-                setShown(null)
                 setStep("place")
               }}
             />
@@ -122,7 +119,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           </DrawerFooter>
         </DrawerPopup>
       </Drawer>
-      <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:block">
+      <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
             <ItemGrid onPick={(k) => {

@@ -102,7 +102,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [mine, setMine] = useState<Mine | null>(null)
   const f = useCreateForm()
   const [showForm, setShowForm] = useState(false)
-  const [shown, setShown] = useState<number | null>(null)
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -132,17 +131,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
-          return (
-            <Placed
-              key={i}
-              item={it}
-              label={text}
-              peek={shown !== i}
-              aria-label={text}
-              aria-pressed={shown === i}
-              onClick={() => setShown(shown === i ? null : i)}
-            />
-          )
+          return <Placed key={i} item={it} label={it.guest} aria-label={text} />
         })}
       </Board>
       </div>

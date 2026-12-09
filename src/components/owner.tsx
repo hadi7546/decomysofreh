@@ -93,7 +93,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
       <Board design={sofreh.design} imageSrc={imageSrc(sofreh)} className="order-3 mx-auto mt-6 max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none">
         {items.map((it) => (
-            <Placed key={it.id} item={it} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+            <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
           ))}
       </Board>
 

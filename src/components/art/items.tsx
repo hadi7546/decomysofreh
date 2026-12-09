@@ -81,21 +81,23 @@ function Ajil() {
 }
 
 function Basloogh() {
-  const roll = (dx: number, dy: number) => (
-    <g transform={"translate(" + dx + " " + dy + ") rotate(-18 32 32)"}>
-      <path d="M14 22 H50 V42 H14 Z" fill="#f4ead6" {...s} />
-      <ellipse cx="50" cy="32" rx="5" ry="10" fill="#fbf5e8" {...s} />
-      <ellipse cx="50" cy="32" rx="2.4" ry="5.6" fill="#6f8f36" />
-      <ellipse cx="14" cy="32" rx="5" ry="10" fill="#e6d6b6" {...s} />
-      {[[20, 26], [27, 37], [33, 27], [39, 36], [24, 31], [44, 29]].map(([x, y], i) => (
-        <path key={i} d={"M" + x + " " + y + " l3 -1.2"} stroke="#d9c6a0" strokeWidth="1.2" strokeLinecap="round" />
+  const slice = (x: number, y: number, rx: number, ry: number, k: number) => (
+    <g key={k}>
+      <path d={"M" + (x - rx) + " " + y + " v3 a" + rx + " " + ry + " 0 0 0 " + rx * 2 + " 0 v-3 Z"} fill="#d9c49b" {...s} />
+      <ellipse cx={x} cy={y} rx={rx} ry={ry} fill="#f7ecd2" {...s} />
+      <ellipse cx={x} cy={y} rx={rx * 0.66} ry={ry * 0.66} fill="none" stroke="#cdb48a" strokeWidth="1.2" />
+      <path d={"M" + (x - rx * 0.5) + " " + (y - ry * 0.15) + " q" + rx * 0.5 + " -" + ry * 0.6 + " " + rx + " " + ry * 0.15} fill="none" stroke="#b9a07a" strokeWidth="1.2" strokeLinecap="round" />
+      <ellipse cx={x} cy={y} rx="2.1" ry="2.5" fill="#6f8f36" />
+      {[[x - rx * 0.4, y - ry * 0.45], [x + rx * 0.4, y + ry * 0.4], [x + rx * 0.3, y - ry * 0.5]].map(([px, py], i) => (
+        <circle key={i} cx={px} cy={py} r="0.9" fill="#8fa84e" />
       ))}
     </g>
   )
   return (
     <g>
-      {roll(-4, 9)}
-      {roll(4, -9)}
+      {slice(24, 38, 11, 7, 1)}
+      {slice(41, 36, 10, 6.5, 2)}
+      {slice(32, 23, 12, 8, 3)}
     </g>
   )
 }
