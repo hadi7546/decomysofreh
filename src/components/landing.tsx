@@ -3,10 +3,11 @@
 import { ArrowRightIcon, ImageUpIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
+import { flushSync } from "react-dom"
 
 import { Carpet } from "@/components/art/carpets"
 import { ItemArt } from "@/components/art/items"
-import { ContactLink } from "@/components/contact"
+import { ShareButton } from "@/components/share"
 import { Board, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
@@ -33,6 +34,14 @@ export const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
 
 type Mine = { id: string; name: string }
+
+// Runs a state change inside a view transition; data-vt picks which named part animates (see globals.css)
+function swap(part: "panel" | "carpet", update: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
+  if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update()
+  document.documentElement.dataset.vt = part
+  doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
+}
 
 function useCreateForm() {
   const [name, setName] = useState("")
@@ -112,7 +121,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
           </Link>
-          <ContactLink />
           {mine && (
             <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
               سفره‌ی من
@@ -122,7 +130,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </header>
       <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
       <div className="md:order-2">
-      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
           return (
@@ -140,12 +148,12 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </Board>
       </div>
       <div className="md:order-1">
-      <div className="hidden md:block">
+      <div className="vt-panel hidden md:block">
         <div className="mt-6 md:mt-0">
           {showForm || f.made ? (
             <>
               {!f.made && (
-                <button type="button" onClick={() => setShowForm(false)} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => swap("panel", () => setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
                   <ArrowRightIcon className="size-4" />
                   بازگشت
                 </button>
@@ -155,16 +163,16 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           ) : (
             <>
               <h1 className="text-[28px] leading-[1.5] font-extrabold text-balance lg:text-5xl lg:leading-[1.4]">
-                سفره‌ی یلداتو بنداز،
+                سفرهٔ یلداتو بنداز،
                 <br />
-                بقیه برات بچینن
+                بقیه بچیننش
               </h1>
               <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
                 یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
                 برات باز می‌شن.
               </p>
               <div className="mt-8">
-                <Button size="xl" className="w-full max-w-xs" onClick={() => setShowForm(true)}>
+                <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel", () => setShowForm(true))}>
                   ساختن سفره
                 </Button>
               </div>
@@ -174,9 +182,9 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </div>
       <div className="md:hidden">
           <h1 className="mt-6 text-[28px] leading-[1.5] font-extrabold text-balance">
-            سفره‌ی یلداتو بنداز،
+            سفرهٔ یلداتو بنداز،
             <br />
-            بقیه برات بچینن
+            بقیه بچیننش
           </h1>
           <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
             یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
@@ -215,7 +223,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
       </div>
       <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-      <Tabs value={f.tab} onValueChange={(v) => f.setTab(v as typeof f.tab)}>
+      <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">
           <TabsTrigger value="carpet" className="flex-1">طرح فرش</TabsTrigger>
           <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
@@ -223,7 +231,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         <TabsContent value="carpet" className="pt-3">
           <div className="grid grid-cols-5 gap-2">
             {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
-              <button key={k} type="button" onClick={() => f.setCarpet(k)} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
+              <button key={k} type="button" onClick={() => swap("carpet", () => f.setCarpet(k))} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
                 <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", f.carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
                   <Carpet design={k} className="block aspect-[3/4] w-full" />
                 </span>
@@ -258,7 +266,10 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
   const origin = typeof window === "undefined" ? "" : location.origin
   return (
     <div className="space-y-5">
-      <LinkBox url={origin + "/s/" + made.id} label="کپی لینک سفره" />
+      <div className="space-y-2">
+        <LinkBox url={origin + "/s/" + made.id} label="کپی لینک سفره" />
+        <ShareButton name={made.name} url={origin + "/s/" + made.id} className="w-full" />
+      </div>
       <div className="space-y-2 rounded-xl border border-gold/40 bg-gold/8 p-4">
         <p className="text-[15px] font-bold text-gold">صفحه‌ی مخصوص خودت</p>
         <p className="text-sm leading-6 text-foreground/90">
@@ -268,7 +279,7 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
         <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
       </div>
       {button && (
-        <Button size="xl" className="w-full" render={<Link href={"/s/" + made.id + "/owner"} />}>
+        <Button size="xl" variant="outline" className="w-full" render={<Link href={"/s/" + made.id + "/owner"} />}>
           برو به سفره‌ام
         </Button>
       )}
@@ -289,7 +300,7 @@ function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
     )
   }
   return (
-    <form onSubmit={f.submit} className="space-y-5" aria-labelledby="inline-create-title">
+    <form onSubmit={f.submit} className="stagger space-y-5" aria-labelledby="inline-create-title">
       <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
       <CreateFields f={f} idPrefix="d-" />
       <Button type="submit" size="xl" className="w-full" loading={f.busy}>

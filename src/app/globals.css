@@ -204,3 +204,98 @@
     animation: none;
   }
 }
+
+/* RTL forms: everything in a form sits on the right, password text stays LTR inside */
+form label,
+form input,
+form textarea,
+form p,
+form [data-slot="label"] {
+  text-align: right;
+}
+form input::placeholder,
+form textarea::placeholder {
+  text-align: right;
+}
+form input[type="password"] {
+  direction: ltr;
+  text-align: right;
+}
+
+/* Motion: calm, short, ease-out */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes fade-down-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.fade-up {
+  animation: fade-up 260ms ease-out both;
+}
+.stagger > * {
+  animation: fade-up 280ms ease-out both;
+}
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(n + 6) { animation-delay: 200ms; }
+
+/* Route changes (React ViewTransition default="page") */
+::view-transition-old(.page) {
+  animation: fade-out 160ms ease-out both;
+}
+::view-transition-new(.page) {
+  animation: fade-up 260ms ease-out both;
+}
+
+/* Hero to form swap and carpet preview, started by swap() in landing.tsx */
+.vt-panel {
+  view-transition-name: panel;
+}
+.vt-carpet {
+  view-transition-name: carpet;
+}
+html[data-vt="panel"]::view-transition-old(panel) {
+  animation: fade-down-out 180ms ease-out both;
+}
+html[data-vt="panel"]::view-transition-new(panel) {
+  animation: fade-up 260ms ease-out 60ms both;
+}
+html[data-vt="carpet"]::view-transition-old(carpet) {
+  animation: fade-out 280ms ease-out both;
+}
+html[data-vt="carpet"]::view-transition-new(carpet) {
+  animation: fade-in 280ms ease-out both;
+}
+::view-transition-group(panel),
+::view-transition-group(carpet) {
+  animation-duration: 260ms;
+  animation-timing-function: ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  .fade-up,
+  .stagger > * {
+    animation: none !important;
+  }
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { ItemArt } from "@/components/art/items"
+import { ContactForm } from "@/components/contact"
 
 const TITLE = "درباره | سفره‌مو بچین"
 const DESCRIPTION = "ساخته شده توسط هادی، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز."
@@ -24,7 +25,7 @@ export default function AboutPage() {
           سفره‌مو بچین
         </Link>
       </header>
-      <div className="flex flex-1 flex-col justify-center">
+      <div className="flex flex-1 flex-col justify-center py-10">
         <h1 className="text-2xl font-extrabold">درباره</h1>
         <p className="mt-4 text-[17px] leading-9 text-foreground/90">
           ساخته شده توسط{" "}
@@ -36,6 +37,7 @@ export default function AboutPage() {
         <Link href="/" className="mt-8 self-start text-sm text-muted-foreground transition hover:text-foreground">
           برگشت به صفحه‌ی اصلی
         </Link>
+        <ContactForm />
       </div>
     </main>
   )

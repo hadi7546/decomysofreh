@@ -25,7 +25,7 @@ const DialogDirContext = React.createContext<{
 }>({ dir: "ltr", setDir: () => {} })
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  const [dir, setDir] = React.useState<"ltr" | "rtl">("ltr")
+  const [dir, setDir] = React.useState<"ltr" | "rtl">("rtl")
   const contextValue = React.useMemo(() => ({ dir, setDir }), [dir])
 
   return (

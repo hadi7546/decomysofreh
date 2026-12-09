@@ -54,11 +54,14 @@ const lines = (a: number, color: string, width = 1.2) => (
 )
 
 // Repeats a motif along the four main-border bands; left/right motifs are turned to follow the band
-function Band({ id, period, motif, corner, upright }: { id: Ids; period: number; motif: React.ReactNode; corner?: React.ReactNode; upright?: boolean }) {
+function Band({ id, period, motif, upright }: { id: Ids; period: number; motif: React.ReactNode; upright?: boolean }) {
   const mid = (L.b0 + L.b1) / 2
+  // top and bottom runs go all the way to the edges, so the border turns the corner without a separate box
+  const hn = Math.ceil((300 - 2 * L.b0) / period)
+  const h0 = L.b0 + (300 - 2 * L.b0 - hn * period) / 2
   const horiz = (y: number, k: string) =>
-    Array.from({ length: Math.ceil((300 - 2 * L.b1) / period) }, (_, i) => (
-      <g key={k + i} transform={"translate(" + (L.b1 + i * period) + " " + (y - 12) + ")"}>
+    Array.from({ length: hn }, (_, i) => (
+      <g key={k + i} transform={"translate(" + (h0 + i * period) + " " + (y - 12) + ")"}>
         {motif}
       </g>
     ))
@@ -68,14 +71,13 @@ function Band({ id, period, motif, corner, upright }: { id: Ids; period: number;
         {motif}
       </g>
     ))
-  const c = (L.b0 + L.b1) / 2
   return (
     <>
       <defs>
         <clipPath id={id("clip")}>
           {[
-            [L.b1, 8 + L.b0, 300 - 2 * L.b1, L.b1 - L.b0],
-            [L.b1, 392 - L.b1, 300 - 2 * L.b1, L.b1 - L.b0],
+            [L.b0, 8 + L.b0, 300 - 2 * L.b0, L.b1 - L.b0],
+            [L.b0, 392 - L.b1, 300 - 2 * L.b0, L.b1 - L.b0],
             [L.b0, 8 + L.b1, L.b1 - L.b0, 384 - 2 * L.b1],
             [300 - L.b1, 8 + L.b1, L.b1 - L.b0, 384 - 2 * L.b1],
           ].map(([x, y, w, h], i) => (
@@ -89,17 +91,6 @@ function Band({ id, period, motif, corner, upright }: { id: Ids; period: number;
         {vert(mid, 1, "l")}
         {vert(300 - mid, -1, "r")}
       </g>
-      {corner &&
-        [
-          [c, 8 + c],
-          [300 - c, 8 + c],
-          [c, 392 - c],
-          [300 - c, 392 - c],
-        ].map(([x, y], i) => (
-          <g key={i} transform={"translate(" + x + " " + y + ")"}>
-            {corner}
-          </g>
-        ))}
     </>
   )
 }
@@ -152,13 +143,6 @@ function Toranj({ id }: { id: Ids }) {
             <path d="M0 9 L3 12 L0 15 L-3 12 Z M24 9 L27 12 L24 15 L21 12 Z" fill={C.gold} opacity=".9" />
           </g>
         }
-        corner={
-          <g>
-            <rect x="-11" y="-11" width="22" height="22" fill={C.navy} stroke={C.gold} strokeWidth="1" />
-            <path d="M0 -8 L8 0 L0 8 L-8 0 Z" fill={C.ivory} />
-            <circle r="2.6" fill={C.red} />
-          </g>
-        }
       />
       {field(C.madder)}
     </>
@@ -183,13 +167,6 @@ function Kashan({ id }: { id: Ids }) {
             <circle cx="14" cy="12" r="1.2" fill={C.gold} />
           </g>
         }
-        corner={
-          <g>
-            <rect x="-11" y="-11" width="22" height="22" fill={C.navy2} stroke={C.ivory} strokeWidth="1" />
-            <circle r="6" fill={C.red} stroke={C.gold} strokeWidth="1" />
-            <circle r="2.2" fill={C.ivory} />
-          </g>
-        }
       />
       {field("#74191f")}
     </>
@@ -208,12 +185,6 @@ function Qashqai({ id }: { id: Ids }) {
             <path d="M0 22 L10 4 L20 22 Z" fill={C.navy} />
             <path d="M5.5 22 L10 13 L14.5 22 Z" fill={C.rust} />
             <path d="M10 2 L12 5 L10 8 L8 5 Z" fill={C.rust} />
-          </g>
-        }
-        corner={
-          <g>
-            <rect x="-11" y="-11" width="22" height="22" fill={C.ivory} stroke={C.navy} strokeWidth="1" />
-            <polygon points={stepped(0, 0, 8, 8, 3)} fill={C.navy} />
           </g>
         }
       />
@@ -238,14 +209,6 @@ function Termeh({ id }: { id: Ids }) {
             <path d={BOTEH} transform="translate(7.5 14) scale(.4)" fill={C.wine} />
           </g>
         }
-        corner={
-          <g>
-            <rect x="-11" y="-11" width="22" height="22" fill={C.wine} stroke={C.gold} strokeWidth="1" />
-            <g transform="translate(-6 -9) scale(.55)">
-              <path d={BOTEH} fill={C.gold} />
-            </g>
-          </g>
-        }
       />
       {field("#5a151b")}
     </>
@@ -265,12 +228,6 @@ function Gelim({ id }: { id: Ids }) {
             <polygon points={stepped(11, 12, 9, 9, 3)} fill={C.navy} />
             <polygon points={stepped(11, 12, 4, 4, 2)} fill={C.ivory} />
             <path d="M0 12 L4 8 L4 16 Z M22 12 L18 8 L18 16 Z" fill={C.rust} />
-          </g>
-        }
-        corner={
-          <g>
-            <rect x="-11" y="-11" width="22" height="22" fill={C.ochre} stroke={C.navy} strokeWidth="1" />
-            <polygon points={stepped(0, 0, 7, 7, 3)} fill={C.navy} />
           </g>
         }
       />

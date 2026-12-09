@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { CSPProvider } from "@base-ui/react/csp-provider"
 import localFont from "next/font/local"
 import { headers } from "next/headers"
+import { ViewTransition } from "react"
 
 import { ToastProvider } from "@/components/ui/toast"
 import { SITE_URL } from "@/lib/config"
@@ -11,7 +12,7 @@ import "./globals.css"
 const vazir = localFont({ src: "./Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
 
 const TITLE = "سفره‌مو بچین"
-const DESCRIPTION = "سفره‌ی یلداتو بنداز، بقیه برات بچینن. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
+const DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_IMAGE = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
 
 export const metadata: Metadata = {
@@ -33,7 +34,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html lang="fa" dir="rtl" className={"dark " + vazir.variable}>
       <body className="min-h-dvh font-sans">
         <CSPProvider nonce={nonce}>
-          <ToastProvider position="top-center">{children}</ToastProvider>
+          <ToastProvider position="top-center">
+            <ViewTransition default="page">{children}</ViewTransition>
+          </ToastProvider>
         </CSPProvider>
         {beacon && (
           <script

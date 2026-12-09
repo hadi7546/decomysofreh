@@ -1,12 +1,13 @@
 "use client"
 
-import { LogOutIcon, ScrollTextIcon, Share2Icon } from "lucide-react"
+import { LogOutIcon, ScrollTextIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
 import { jalali } from "@/components/landing"
+import { ShareButton } from "@/components/share"
 import { Board, fa, imageSrc, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
@@ -102,12 +103,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
       <div className="order-2 mt-6 space-y-2 lg:mt-0">
         <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
-        {"share" in navigator && (
-          <Button variant="outline" size="xl" className="w-full" onClick={() => navigator.share({ title: "سفره‌ی یلدای " + sofreh.name, url: shareUrl }).catch(() => {})}>
-            <Share2Icon />
-            فرستادن برای دوستات
-          </Button>
-        )}
+        <ShareButton name={sofreh.name} url={shareUrl} className="w-full" />
       </div>
 
       {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
