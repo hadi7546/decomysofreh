@@ -17,7 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (b.website) return Response.json({ ok: true })
   const sofreh = getSofreh(id)
   if (!sofreh) return bad("این سفره پیدا نشد.", 404)
-  if (typeof b.kind !== "string" || !Object.hasOwn(ITEMS, b.kind)) return bad("یه چیز از سفره‌ی یلدا انتخاب کن.")
+  if (typeof b.kind !== "string" || !Object.hasOwn(ITEMS, b.kind)) return bad("یه آیتم از سفره‌ی یلدا انتخاب کن.")
   if (!inUnit(b.x) || !inUnit(b.y)) return bad("جای نامعتبر.")
   const guest = cleanName(b.guest)
   if (!guest) return bad("اسمت رو بنویس، حداکثر ۴۰ حرف.")
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const guestCookie = guestId(req)
   const guestHash = hashToken(guestCookie.id)
-  if (guestItem(id, guestHash)) return bad("تو قبلاً چیزی روی این سفره گذاشتی.", 409)
+  if (guestItem(id, guestHash)) return bad("تو قبلاً یه آیتم روی این سفره گذاشتی.", 409)
   let falId: number | null = null
   if (b.falId != null) {
     if (b.kind !== "divan") return bad("فال فقط کنار دیوان حافظ گذاشته می‌شه.")
@@ -47,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     itemId = addItem({ sofrehId: id, kind: b.kind, x: b.x, y: b.y, guest, message, enc, falId, guestHash })
   } catch (e) {
-    if (String(e).includes("UNIQUE")) return bad("تو قبلاً چیزی روی این سفره گذاشتی.", 409)
+    if (String(e).includes("UNIQUE")) return bad("تو قبلاً یه آیتم روی این سفره گذاشتی.", 409)
     throw e
   }
   const res = Response.json({ id: itemId })

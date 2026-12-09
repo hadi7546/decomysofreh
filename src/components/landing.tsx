@@ -282,7 +282,7 @@ function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
       <section className="space-y-5" aria-labelledby="inline-done-title">
         <div>
           <h2 id="inline-done-title" className="text-2xl font-extrabold">سفره‌ات آماده‌ست</h2>
-          <p className="mt-1 text-[15px] leading-7 text-muted-foreground">این لینک رو برای دوستات بفرست تا روی سفره‌ات چیز بذارن.</p>
+          <p className="mt-1 text-[15px] leading-7 text-muted-foreground">این لینک رو برای دوستات بفرست تا روی سفره‌ات آیتم بذارن.</p>
         </div>
         <CreateDone made={f.made} unlockAt={unlockAt} />
       </section>
@@ -307,7 +307,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
           <>
             <DrawerHeader>
               <DrawerTitle className="text-xl">سفره‌ات آماده‌ست</DrawerTitle>
-              <DrawerDescription>این لینک رو برای دوستات بفرست تا روی سفره‌ات چیز بذارن.</DrawerDescription>
+              <DrawerDescription>این لینک رو برای دوستات بفرست تا روی سفره‌ات آیتم بذارن.</DrawerDescription>
             </DrawerHeader>
             <DrawerPanel>
               <CreateDone made={f.made} unlockAt={unlockAt} button={false} />

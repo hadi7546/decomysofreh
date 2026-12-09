@@ -51,8 +51,8 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
         {placing
           ? "بکشش و جایی که دوست داری بذارش."
           : items.length
-            ? fa(items.length) + " نفر روی این سفره چیزی گذاشتن. اسم هر کدوم رو هم روی چیزش میبینی."
-            : "هنوز کسی چیزی نذاشته. اولی تو باش."}
+            ? fa(items.length) + " نفر روی این سفره آیتم گذاشتن. اسم هر کدوم رو هم روی آیتمش میبینی."
+            : "هنوز کسی آیتم نذاشته. اولی تو باش."}
       </p>
       <Board
         ref={board}
@@ -106,7 +106,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
             {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
             <DrawerTitle className="text-xl">گذاشتی روی سفره‌ی {sofreh.name}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات برات چیز بذارن.
+              پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات برات آیتم بذارن.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="gap-2">
@@ -159,7 +159,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
             <div className="flex flex-col items-center gap-2 text-center">
               {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
               <h2 className="text-xl font-bold">گذاشتی روی سفره‌ی {sofreh.name}</h2>
-              <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات برات چیز بذارن.</p>
+              <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات برات آیتم بذارن.</p>
               <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
                 دیدن سفره
               </Button>
@@ -185,7 +185,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
             </div>
           ) : mineId ? (
             <>
-              <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً چیزی روی این سفره گذاشتی</p>
+              <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً یه آیتم روی این سفره گذاشتی</p>
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
                 سفره‌ی خودتو بچین
               </Button>
@@ -193,7 +193,7 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           ) : (
             <>
               <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
-                یه چیز بذار روی سفره
+                یه آیتم بذار روی سفره
               </Button>
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
                 سفره‌ی خودتو بچین
@@ -410,10 +410,10 @@ function Actions({ mineId, onPick }: { mineId: string | null; onPick: () => void
   return (
     <div className="flex flex-col gap-2">
       {mineId ? (
-        <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً چیزی روی این سفره گذاشتی</p>
+        <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً یه آیتم روی این سفره گذاشتی</p>
       ) : (
         <Button size="xl" className="w-full" onClick={onPick}>
-          یه چیز بذار روی سفره
+          یه آیتم بذار روی سفره
         </Button>
       )}
       <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
