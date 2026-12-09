@@ -118,8 +118,8 @@ export function Owner({ id, name }: { id: string; name: string }) {
       )}
 
       <section className="order-4 mt-8 space-y-3 lg:mt-6">
-        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "کسایی که آیتم گذاشتن"}</h2>
-        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی آیتم نذاشته. لینک سفره رو بفرست.</p>}
+        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "کسایی که هدیه گذاشتن"}</h2>
+        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی هدیه نذاشته. لینک سفره رو بفرست.</p>}
         <ul className="space-y-2">
           {items.map((it) => (
             <li key={it.id}>

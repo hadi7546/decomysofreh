@@ -75,9 +75,9 @@ export function AdminDashboard({ stats, recent, contacts }: { stats: Stats; rece
 
   const tiles = [
     ["سفره‌ها", stats.sofrehs],
-    ["آیتم‌های گذاشته‌شده", stats.items],
+    ["هدیه‌های گذاشته‌شده", stats.items],
     ["سفره‌های امروز", stats.sofrehsToday],
-    ["آیتم‌های امروز", stats.itemsToday],
+    ["هدیه‌های امروز", stats.itemsToday],
   ] as const
 
   return (
@@ -140,7 +140,7 @@ export function AdminDashboard({ stats, recent, contacts }: { stats: Stats; rece
                   </Link>
                   <p className="text-xs text-muted-foreground">{when(s.created_at)}</p>
                 </div>
-                <span className="shrink-0 text-sm text-muted-foreground">{fa(s.items)} آیتم</span>
+                <span className="shrink-0 text-sm text-muted-foreground">{fa(s.items)} هدیه</span>
               </li>
             ))}
           </ul>
