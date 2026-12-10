@@ -8,7 +8,7 @@ export default function NotFound() {
       <h1 className="text-xl font-bold">این سفره پیدا نشد</h1>
       <p className="text-muted-foreground">شاید لینک ناقص کپی شده یا سفره برداشته شده.</p>
       <Button size="xl" render={<Link href="/" />}>
-        سفره‌ی خودتو بچین
+        سفره خودتو بنداز
       </Button>
     </main>
   )

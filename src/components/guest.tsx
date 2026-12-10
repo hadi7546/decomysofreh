@@ -139,7 +139,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
               دیدن سفره
             </Button>
             <Button size="xl" className="w-full" render={<Link href="/" />}>
-              سفره‌ی خودتو بچین
+              سفره خودتو بنداز
             </Button>
           </DrawerFooter>
         </DrawerPopup>
@@ -193,7 +193,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
                 دیدن سفره
               </Button>
               <Button size="xl" className="w-full" render={<Link href="/" />}>
-                سفره‌ی خودتو بچین
+                سفره خودتو بنداز
               </Button>
             </div>
           </SidePanel>
@@ -216,16 +216,16 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
             <>
               <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
-                سفره‌ی خودتو بچین
+                سفره خودتو بنداز
               </Button>
             </>
           ) : (
             <>
               <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
-                یه چیز بذار روی سفره
+                یه چیزی بذار روی سفره
               </Button>
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
-                سفره‌ی خودتو بچین
+                سفره خودتو بنداز
               </Button>
             </>
           )}
@@ -442,11 +442,11 @@ function Actions({ mineId, onPick }: { mineId: string | null; onPick: () => void
         <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
       ) : (
         <Button size="xl" className="w-full" onClick={onPick}>
-          یه چیز بذار روی سفره
+          یه چیزی بذار روی سفره
         </Button>
       )}
       <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
-        سفره‌ی خودتو بچین
+        سفره خودتو بنداز
       </Button>
     </div>
   )
