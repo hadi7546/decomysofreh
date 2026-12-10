@@ -62,6 +62,78 @@ const shortDay = (t: number) => shortDayFmt.format(t)
 
 const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
 
+function MultiLineChart({ series }: { series: AdminDay[] }) {
+  if (series.length === 0) return null
+  const maxSofrehs = Math.max(1, ...series.map((d) => d.sofrehs))
+  const maxItems = Math.max(1, ...series.map((d) => d.items))
+  const yMax = Math.max(maxSofrehs, maxItems)
+  // round up to a nice ceiling
+  const niceMax = yMax <= 5 ? 5 : yMax <= 10 ? 10 : Math.ceil(yMax / 5) * 5
+
+  const pad = { top: 12, right: 12, bottom: 20, left: 32 }
+  const W = 600
+  const H = 200
+  const plotW = W - pad.left - pad.right
+  const plotH = H - pad.top - pad.bottom
+  const n = series.length
+
+  const x = (i: number) => pad.left + (i / (n - 1)) * plotW
+  const y = (v: number) => pad.top + plotH - (v / niceMax) * plotH
+
+  const sofrehPoints = series.map((d, i) => `${x(i)},${y(d.sofrehs)}`).join(" ")
+  const itemPoints = series.map((d, i) => `${x(i)},${y(d.items)}`).join(" ")
+
+  const gridLines = [0, niceMax / 4, niceMax / 2, (niceMax * 3) / 4, niceMax].map((v) => (
+    <g key={v}>
+      <line x1={pad.left} y1={y(v)} x2={W - pad.right} y2={y(v)} stroke="currentColor" className="text-border/50" strokeWidth={0.5} strokeDasharray="3 3" />
+      <text x={pad.left - 5} y={y(v) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]" fontFamily="Vazirmatn, sans-serif">
+        {fa(v)}
+      </text>
+    </g>
+  ))
+
+  return (
+    <div className="mt-4" dir="ltr">
+      {/* legend */}
+      <div className="mb-2 flex items-center justify-end gap-5 text-xs" dir="rtl">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-gold" />
+          چیدنی‌ها
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-slate-400" />
+          سفره‌ها
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto overflow-visible" preserveAspectRatio="xMidYMid meet">
+        {gridLines}
+        {/* sofrehs line (slate) */}
+        <polyline points={sofrehPoints} fill="none" stroke="#94a3b8" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {series.map((d, i) => (
+          <circle key={"s" + i} cx={x(i)} cy={y(d.sofrehs)} r={3} fill="#94a3b8" stroke="#fff" strokeWidth={1.5}>
+            <title>{shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره"}</title>
+          </circle>
+        ))}
+        {/* items line (gold) */}
+        <polyline points={itemPoints} fill="none" stroke="currentColor" className="text-gold" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+        {series.map((d, i) => (
+          <circle key={"i" + i} cx={x(i)} cy={y(d.items)} r={3} fill="currentColor" className="fill-gold" stroke="#fff" strokeWidth={1.5}>
+            <title>{shortDay(d.day) + " · " + fa(d.items) + " چیدنی"}</title>
+          </circle>
+        ))}
+      </svg>
+      {/* x-axis labels */}
+      <div className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums" dir="ltr">
+        {series.map((d, i) => (
+          <span key={d.day} className={i > 0 && i < series.length - 1 ? "hidden sm:inline" : ""}>
+            {shortDay(d.day)}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
@@ -106,7 +178,6 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
   const q = query.trim()
   const shownSofrehs = q ? recent.filter((s) => s.name.includes(q)) : recent
   const shownContacts = onlyUnread ? contacts.filter((c) => !c.read) : contacts
-  const maxItems = Math.max(1, ...series.map((d) => d.items))
   const seriesItems = series.reduce((n, d) => n + d.items, 0)
   const seriesSofrehs = series.reduce((n, d) => n + d.sofrehs, 0)
 
@@ -172,24 +243,7 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
             {fa(seriesSofrehs)} سفره · {fa(seriesItems)} چیدنی
           </p>
         </div>
-        <div dir="ltr" className="mt-4 flex h-28 items-end gap-1 border-b border-border/60 pb-px">
-          {series.map((d) => (
-            <div
-              key={d.day}
-              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " چیدنی"}
-              className="flex h-full flex-1 flex-col justify-end"
-            >
-              <div
-                className={cn("w-full rounded-t-sm transition-colors", d.items ? "bg-gold/60 hover:bg-gold" : "bg-muted")}
-                style={{ height: (d.items / maxItems) * 100 + "%", minHeight: d.items ? 3 : 0 }}
-              />
-            </div>
-          ))}
-        </div>
-        <div dir="ltr" className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums">
-          <span>{shortDay(series[0].day)}</span>
-          <span>{shortDay(series[series.length - 1].day)}</span>
-        </div>
+        <MultiLineChart series={series} />
       </section>
 
       {top.length > 0 && (
