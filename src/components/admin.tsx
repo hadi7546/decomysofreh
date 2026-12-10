@@ -2,13 +2,15 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useState, useTransition } from "react"
 
+import { ItemArt } from "@/components/art/items"
 import { fa } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import type { ContactMessage } from "@/lib/db"
+import { CARPETS, ITEMS, type CarpetKey } from "@/lib/catalog"
+import type { AdminDay, AdminItem, AdminSofreh, AdminStats, ContactMessage } from "@/lib/db"
 import { cn } from "@/lib/utils"
 
 export function AdminLogin({ slug }: { slug: string }) {
@@ -51,63 +53,214 @@ export function AdminLogin({ slug }: { slug: string }) {
   )
 }
 
-type Stats = { sofrehs: number; items: number; sofrehsToday: number; itemsToday: number; unread: number }
-type Recent = { id: string; name: string; design: string; created_at: number; items: number }
+const whenFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" })
+const shortDayFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "short", timeZone: "Asia/Tehran" })
 
-const when = (t: number) =>
-  new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" }).format(t)
+const when = (t: number) => whenFmt.format(t)
 
-export function AdminDashboard({ stats, recent, contacts }: { stats: Stats; recent: Recent[]; contacts: ContactMessage[] }) {
+const shortDay = (t: number) => shortDayFmt.format(t)
+
+const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
+
+export function AdminDashboard({ stats, series, recent, items, contacts }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; contacts: ContactMessage[] }) {
   const router = useRouter()
+  const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [busyAll, setBusyAll] = useState(false)
+  const [query, setQuery] = useState("")
+  const [onlyUnread, setOnlyUnread] = useState(false)
+
+  const refresh = () => startRefresh(() => router.refresh())
 
   async function markRead(id: string, read: boolean) {
     setBusyId(id)
     await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, read }) }).catch(() => null)
     setBusyId(null)
-    router.refresh()
+    refresh()
+  }
+
+  async function markAllRead() {
+    setBusyAll(true)
+    await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
+    setBusyAll(false)
+    refresh()
   }
 
   async function logout() {
     await fetch("/api/admin/logout", { method: "POST" }).catch(() => null)
-    router.refresh()
+    refresh()
   }
 
+  const q = query.trim()
+  const shownSofrehs = q ? recent.filter((s) => s.name.includes(q)) : recent
+  const shownContacts = onlyUnread ? contacts.filter((c) => !c.read) : contacts
+  const maxItems = Math.max(1, ...series.map((d) => d.items))
+  const seriesItems = series.reduce((n, d) => n + d.items, 0)
+  const seriesSofrehs = series.reduce((n, d) => n + d.sofrehs, 0)
+
   const tiles = [
-    ["سفره‌ها", stats.sofrehs],
-    ["هدیه‌های گذاشته‌شده", stats.items],
-    ["سفره‌های امروز", stats.sofrehsToday],
-    ["هدیه‌های امروز", stats.itemsToday],
+    ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز"],
+    ["هدیه‌های گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
+    ["افراد امروز", stats.peopleToday, "روی همه‌ی سفره‌ها"],
+    ["پیام‌های نخونده", stats.unread, "از " + fa(stats.contacts) + " پیام"],
   ] as const
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-5 pt-6 pb-16">
-      <header className="flex h-10 items-center justify-between">
+    <main className="mx-auto w-full max-w-5xl px-5 pt-6 pb-16">
+      <header className="flex h-10 items-center justify-between gap-2">
         <h1 className="text-xl font-bold">مدیریت سفره‌مو بچین</h1>
-        <Button variant="ghost" size="sm" onClick={logout}>
-          خروج
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" loading={refreshing} onClick={refresh}>
+            به‌روزرسانی
+          </Button>
+          <Button variant="ghost" size="sm" onClick={logout}>
+            خروج
+          </Button>
+        </div>
       </header>
 
       <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {tiles.map(([label, n]) => (
+        {tiles.map(([label, n, hint]) => (
           <div key={label} className="rounded-2xl border bg-card p-4">
-            <p className="text-2xl font-extrabold">{fa(n)}</p>
+            <p className="text-2xl font-extrabold tabular-nums">{fa(n)}</p>
             <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+            <p className={cn("mt-0.5 text-xs", n > 0 ? "text-gold" : "text-muted-foreground/70")}>{hint}</p>
           </div>
         ))}
       </section>
 
+      <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-4">
+        {[
+          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " هدیه"],
+          ["میانگین هر سفره", fa(stats.avgItems) + " هدیه"],
+          ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
+          ["کل صفحه‌ها", fa(stats.pages)],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-card px-4 py-3">
+            <p className="text-sm font-medium tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </section>
+
+      <section className="mt-8 rounded-2xl border bg-card p-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold">۱۴ روز اخیر</h2>
+          <p className="text-sm text-muted-foreground">
+            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} هدیه
+          </p>
+        </div>
+        <div dir="ltr" className="mt-4 flex h-28 items-end gap-1 border-b border-border/60 pb-px">
+          {series.map((d) => (
+            <div
+              key={d.day}
+              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " هدیه"}
+              className="flex h-full flex-1 flex-col justify-end"
+            >
+              <div
+                className={cn("w-full rounded-t-sm transition-colors", d.items ? "bg-gold/60 hover:bg-gold" : "bg-muted")}
+                style={{ height: (d.items / maxItems) * 100 + "%", minHeight: d.items ? 3 : 0 }}
+              />
+            </div>
+          ))}
+        </div>
+        <div dir="ltr" className="mt-1 flex justify-between text-[11px] text-muted-foreground tabular-nums">
+          <span>{shortDay(series[0].day)}</span>
+          <span>{shortDay(series[series.length - 1].day)}</span>
+        </div>
+      </section>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <section className="min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">سفره‌های اخیر</h2>
+            <span className="text-xs text-muted-foreground">{fa(recent.length)} سفره</span>
+          </div>
+          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی اسم سفره" className="mt-3 h-9" />
+          {shownSofrehs.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">{recent.length === 0 ? "هنوز سفره‌ای ساخته نشده." : "سفره‌ای با این اسم پیدا نشد."}</p>
+          ) : (
+            <ul className="mt-3 divide-y rounded-2xl border bg-card">
+              {shownSofrehs.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Link href={"/s/" + s.id} className="truncate font-medium hover:text-gold">
+                        سفره‌ی {s.name}
+                      </Link>
+                      {s.pages > 1 && <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{fa(s.pages)} صفحه</span>}
+                    </div>
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {designName(s.design)} · ساخته‌شده {when(s.created_at)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-end">
+                    <p className="text-sm tabular-nums">{fa(s.items)} هدیه</p>
+                    <p className="text-[11px] text-muted-foreground">آخرین: {when(s.last)}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">آخرین هدیه‌ها</h2>
+            <span className="text-xs text-muted-foreground">{fa(items.length)} مورد</span>
+          </div>
+          {items.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">هنوز هدیه‌ای گذاشته نشده.</p>
+          ) : (
+            <ul className="mt-3 divide-y rounded-2xl border bg-card">
+              {items.map((it) => (
+                <li key={it.id}>
+                  <Link href={"/s/" + it.sofrehId} className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-muted/60">
+                    <ItemArt kind={it.kind} className="w-8 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px]">
+                        <span className="font-medium">{it.guest}</span>
+                        <span className="text-muted-foreground"> · {ITEMS[it.kind]}</span>
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        سفره‌ی {it.sofreh} · {when(it.created_at)}
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
       <section className="mt-10">
-        <h2 className="text-lg font-bold">
-          پیام‌های ارتباط
-          {stats.unread > 0 && <span className="ms-2 text-sm font-medium text-gold">{fa(stats.unread)} نخونده</span>}
-        </h2>
-        {contacts.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">هنوز پیامی نیومده.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">
+            پیام‌های ارتباط
+            {stats.unread > 0 && <span className="ms-2 text-sm font-medium text-gold">{fa(stats.unread)} نخونده</span>}
+          </h2>
+          <div className="flex items-center gap-1">
+            <Button variant={onlyUnread ? "secondary" : "ghost"} size="sm" onClick={() => setOnlyUnread((v) => !v)}>
+              فقط نخونده‌ها
+            </Button>
+            {stats.unread > 0 && (
+              <Button variant="ghost" size="sm" loading={busyAll} onClick={markAllRead}>
+                همه خوانده شد
+              </Button>
+            )}
+          </div>
+        </div>
+        {contacts.length < stats.contacts && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            نمایش {fa(contacts.length)} پیام آخر از مجموع {fa(stats.contacts)} پیام
+          </p>
+        )}
+        {shownContacts.length === 0 ? (
+          <p className="mt-3 text-sm text-muted-foreground">{contacts.length === 0 ? "هنوز پیامی نیومده." : "پیام نخونده‌ای نمونده."}</p>
         ) : (
           <ul className="mt-3 space-y-3">
-            {contacts.map((c) => (
+            {shownContacts.map((c) => (
               <li key={c.id} className={cn("rounded-2xl border bg-card p-4", c.read ? "opacity-70" : "border-gold/40")}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 text-sm text-muted-foreground">
@@ -120,27 +273,6 @@ export function AdminDashboard({ stats, recent, contacts }: { stats: Stats; rece
                   </Button>
                 </div>
                 <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.message}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section className="mt-10">
-        <h2 className="text-lg font-bold">سفره‌های اخیر</h2>
-        {recent.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">هنوز سفره‌ای ساخته نشده.</p>
-        ) : (
-          <ul className="mt-3 divide-y rounded-2xl border bg-card">
-            {recent.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                <div className="min-w-0">
-                  <Link href={"/s/" + s.id} className="font-medium hover:text-gold">
-                    سفره‌ی {s.name}
-                  </Link>
-                  <p className="text-xs text-muted-foreground">{when(s.created_at)}</p>
-                </div>
-                <span className="shrink-0 text-sm text-muted-foreground">{fa(s.items)} هدیه</span>
               </li>
             ))}
           </ul>

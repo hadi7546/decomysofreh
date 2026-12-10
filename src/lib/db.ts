@@ -243,33 +243,117 @@ export function addContact(contact: string, message: string) {
   db().prepare("INSERT INTO contact (id, contact, message, created_at) VALUES (?, ?, ?, ?)").run(newId(), contact, message, Date.now())
 }
 
-export function listContacts() {
-  return db().prepare("SELECT id, contact, message, read, created_at FROM contact ORDER BY created_at DESC LIMIT 500").all().map((r) => ({ ...r }) as ContactMessage)
+export function listContacts(limit = 50) {
+  return db().prepare("SELECT id, contact, message, read, created_at FROM contact ORDER BY created_at DESC LIMIT ?").all(limit).map((r) => ({ ...r }) as ContactMessage)
 }
 
 export function setContactRead(id: string, read: boolean) {
   db().prepare("UPDATE contact SET read = ? WHERE id = ?").run(read ? 1 : 0, id)
 }
 
-export function adminStats() {
-  // start of today, Tehran time (UTC+3:30)
-  const off = 3.5 * 3600_000
-  const dayStart = Math.floor((Date.now() + off) / 86400_000) * 86400_000 - off
-  const n = (sql: string, ...a: number[]) => (db().prepare(sql).get(...a) as { n: number }).n
-  return {
-    sofrehs: n("SELECT COUNT(*) AS n FROM sofreh"),
-    items: n("SELECT COUNT(*) AS n FROM item"),
-    sofrehsToday: n("SELECT COUNT(*) AS n FROM sofreh WHERE created_at >= ?", dayStart),
-    itemsToday: n("SELECT COUNT(*) AS n FROM item WHERE created_at >= ?", dayStart),
-    unread: n("SELECT COUNT(*) AS n FROM contact WHERE read = 0"),
-  }
+export function markAllContactsRead() {
+  db().prepare("UPDATE contact SET read = 1 WHERE read = 0").run()
 }
 
-export function recentSofrehs(limit = 20) {
+// Tehran day boundaries as fixed UTC+3:30 offsets (Iran dropped DST in 2022)
+const TEHRAN_OFFSET = 3.5 * 3600_000
+const DAY_MS = 86400_000
+const dayIndex = (t: number) => Math.floor((t + TEHRAN_OFFSET) / DAY_MS)
+const dayStart = (t: number) => dayIndex(t) * DAY_MS - TEHRAN_OFFSET
+
+// One grouped sofreh can span several physical rows ("pages"); admin counts it once
+export type AdminStats = {
+  sofrehs: number
+  items: number
+  sofrehsToday: number
+  itemsToday: number
+  peopleToday: number
+  sofrehsWeek: number
+  itemsWeek: number
+  pages: number
+  fullPages: number
+  unread: number
+  contacts: number
+  avgItems: number
+}
+
+export function adminStats(): AdminStats {
+  const today = dayStart(Date.now())
+  const week = today - 6 * DAY_MS
+  const row = db()
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh GROUP BY group_id)) AS sofrehs,
+        (SELECT COUNT(*) FROM item) AS items,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY group_id)) AS sofrehsToday,
+        (SELECT COUNT(*) FROM item WHERE created_at >= ?) AS itemsToday,
+        (SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL) AS peopleToday,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY group_id)) AS sofrehsWeek,
+        (SELECT COUNT(*) FROM item WHERE created_at >= ?) AS itemsWeek,
+        (SELECT COUNT(*) FROM sofreh) AS pages,
+        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page > 0 GROUP BY group_id)) AS fullPages,
+        (SELECT COUNT(*) FROM contact WHERE read = 0) AS unread,
+        (SELECT COUNT(*) FROM contact) AS contacts`,
+    )
+    .get(today, today, today, week, week) as Omit<AdminStats, "avgItems">
+  return { ...row, avgItems: row.sofrehs ? Math.round((row.items / row.sofrehs) * 10) / 10 : 0 }
+}
+
+export type AdminDay = { day: number; sofrehs: number; items: number }
+
+// Newest `days` days of activity, oldest first; days without data are zero-filled
+export function adminActivity(days = 14): AdminDay[] {
+  const first = dayIndex(Date.now()) - days + 1
+  const since = first * DAY_MS - TEHRAN_OFFSET
+  const count = (sql: string) =>
+    db()
+      .prepare(sql)
+      .all(TEHRAN_OFFSET, DAY_MS, since)
+      .map((r) => {
+        const { d, n } = r as { d: number; n: number }
+        return [d, n] as const
+      })
+  const items = new Map(count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM item WHERE created_at >= ? GROUP BY d"))
+  // a logical sofreh is "created" on the day its first page was made
+  const sofrehs = new Map(count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY d"))
+  return Array.from({ length: days }, (_, i) => {
+    const d = first + i
+    return { day: d * DAY_MS - TEHRAN_OFFSET, sofrehs: sofrehs.get(d) ?? 0, items: items.get(d) ?? 0 }
+  })
+}
+
+export type AdminSofreh = { id: string; name: string; design: string; created_at: number; items: number; pages: number; last: number }
+
+// One row per logical sofreh (latest page wins), newest activity first
+export function recentSofrehs(limit = 30) {
   return db()
-    .prepare("SELECT s.id, s.name, s.design, s.created_at, (SELECT COUNT(*) FROM item i WHERE i.sofreh_id = s.id) AS items FROM sofreh s ORDER BY s.created_at DESC LIMIT ?")
+    .prepare(
+      `SELECT s.id, s.name, s.design,
+        (SELECT MIN(w.created_at) FROM sofreh w WHERE w.group_id = s.group_id) AS created_at,
+        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE x.group_id = s.group_id) AS items,
+        (SELECT COUNT(*) FROM sofreh y WHERE y.group_id = s.group_id) AS pages,
+        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE x2.group_id = s.group_id), 0), s.created_at)) AS last
+      FROM sofreh s
+      WHERE s.id = (SELECT z.id FROM sofreh z WHERE z.group_id = s.group_id ORDER BY z.page DESC, z.created_at DESC LIMIT 1)
+      ORDER BY last DESC
+      LIMIT ?`,
+    )
     .all(limit)
-    .map((r) => ({ ...r }) as { id: string; name: string; design: string; created_at: number; items: number })
+    .map((r) => ({ ...r }) as AdminSofreh)
+}
+
+export type AdminItem = { id: string; guest: string; kind: PublicItem["kind"]; sofreh: string; sofrehId: string; created_at: number }
+
+export function recentItems(limit = 20) {
+  return db()
+    .prepare(
+      `SELECT i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at
+      FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+      ORDER BY i.created_at DESC
+      LIMIT ?`,
+    )
+    .all(limit)
+    .map((r) => ({ ...r }) as AdminItem)
 }
 
 export function newAdminSession() {
