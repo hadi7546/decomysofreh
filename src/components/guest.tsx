@@ -26,7 +26,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
   const [mineId, setMineId] = useState(initialMine)
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
-  const [activePage, setActivePage] = useState(0)
+  const [activePage, setActivePage] = useState(Math.max(0, initialPages.length - 1))
   const boardRefs = useRef<(HTMLDivElement | null)[]>([])
   const scroller = useRef<HTMLDivElement>(null)
   const pendingScroll = useRef<string | null>(null)
@@ -43,10 +43,12 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
   function onScroll() {
     const el = scroller.current
     if (!el) return
+    const box = el.getBoundingClientRect()
     let best = 0
     let bestDist = Infinity
     for (let i = 0; i < el.children.length; i++) {
-      const d = Math.abs((el.children[i] as HTMLElement).offsetLeft - el.scrollLeft)
+      const kid = (el.children[i] as HTMLElement).getBoundingClientRect()
+      const d = Math.abs(kid.top + kid.height / 2 - (box.top + box.height / 2))
       if (d < bestDist) {
         bestDist = d
         best = i
@@ -55,11 +57,18 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
     setActivePage(best)
   }
 
-  function scrollToPage(i: number) {
+  function scrollToPage(i: number, behavior: ScrollBehavior = "smooth") {
     const el = scroller.current
     const kid = el?.children[i] as HTMLElement | undefined
-    if (el && kid) el.scrollTo({ left: kid.offsetLeft, behavior: "smooth" })
+    if (!el || !kid) return
+    el.scrollTo({ top: kid.offsetTop - (el.clientHeight - kid.clientHeight) / 2, behavior })
   }
+
+  useEffect(() => {
+    // Open on the newest sofreh when there are several pages.
+    scrollToPage(initialPages.length - 1, "auto")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (!pendingScroll.current) return
@@ -90,7 +99,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
             ? fa(total) + " نفر روی این سفره برای " + sofreh.name + " چیزی گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
             : "هنوز کسی چیزی نذاشته. اولی تو باش."}
       </p>
-      <div ref={scroller} dir="ltr" onScroll={onScroll} className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={scroller} onScroll={onScroll} className="mt-6 flex max-h-[min(72dvh,40rem)] snap-y snap-mandatory flex-col gap-6 overflow-y-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {pages.map((p, i) => (
           <div key={p.sofreh.id} className="w-full shrink-0 snap-center">
             <Board
@@ -136,7 +145,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
           </span>
         </div>
       )}
-      {pages.length > 1 && activePage === 0 && <p className="mt-1 text-center text-sm text-muted-foreground">صفحهٔ بعد سمت راست</p>}
+      {pages.length > 1 && <p className="mt-1 text-center text-sm text-muted-foreground">برای دیدن صفحه‌های دیگه بالا و پایین برو</p>}
 
       </section>
 
