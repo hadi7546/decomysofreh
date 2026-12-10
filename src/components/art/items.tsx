@@ -265,7 +265,7 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
 }
 
 export function ItemArt({ kind, className }: { kind: ItemKind; className?: string }) {
-  const Art = ART[kind]
+  const Art = ART[kind] ?? ART.pomegranate
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <Art />

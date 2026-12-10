@@ -101,7 +101,7 @@ function Guards({ edge, outer, guard, dots, inner, line }: P) {
   const gi = (L.b1 + L.i1) / 2
   return (
     <>
-      <rect x="0" y="8" width="300" height="384" fill={edge} />
+      <rect x="0" y="0" width="300" height="400" fill={edge} />
       {ring(L.o1, L.b0, "og", { fill: outer })}
       {Array.from({ length: Math.floor((300 - 2 * g) / 8) + 1 }, (_, i) => g + i * 8)
         .filter((x, i, a) => x < a[a.length - 1] - 2 || a.length === 1)
