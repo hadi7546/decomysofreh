@@ -99,22 +99,25 @@ export function ownerKeys(id: string) {
 }
 
 // Legacy sofreh: password was just verified. Seal every plaintext message to the new key and wipe the plaintext.
+// A paged sofreh migrates as a whole group: every page gets the new keys and every page's messages get sealed,
+// otherwise later pages would stay plaintext and end up with different keys than the first page.
 export async function migrateSofreh(id: string, k: Keys, sealText: (text: string) => Promise<string>) {
   const salt = randomBytes(16)
-  const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id = ? AND enc IS NULL").all(id) as { id: string; message: string }[]
+  const groupId = groupIdOf(id) ?? id
+  const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ?) AND enc IS NULL").all(groupId) as { id: string; message: string }[]
   const apply = async (rows: { id: string; message: string }[], withKeys: boolean) => {
     const sealed = await Promise.all(rows.map(async (r) => [r.id, await sealText(r.message)] as const))
     const d = db()
     d.exec("BEGIN IMMEDIATE")
     try {
       if (withKeys)
-        d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE id = ?").run(
+        d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE group_id = ?").run(
           salt.toString("hex"),
           scryptSync(k.authKey, salt, 32).toString("hex"),
           k.kdfSalt,
           k.pubKey,
           k.wrappedKey,
-          id,
+          groupId,
         )
       for (const [itemId, enc] of sealed) d.prepare("UPDATE item SET enc = ?, message = '' WHERE id = ? AND enc IS NULL").run(enc, itemId)
       d.exec("COMMIT")
