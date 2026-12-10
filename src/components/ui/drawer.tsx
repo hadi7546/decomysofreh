@@ -190,7 +190,7 @@ function DrawerBackdrop({
     <DrawerPrimitive.Backdrop
       data-slot="drawer-backdrop"
       className={cn(
-        "fixed inset-0 z-50 bg-black/45 opacity-[calc(1-var(--drawer-swipe-progress))] backdrop-blur-md transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-swiping:duration-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-[calc(var(--drawer-swipe-strength)*250ms)] data-[starting-style]:opacity-0 supports-[-webkit-touch-callout:none]:absolute",
+        "fixed inset-0 z-50 bg-black/45 opacity-[calc(1-var(--drawer-swipe-progress))] backdrop-blur-md transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-swiping:duration-0 data-[ending-style]:opacity-0 data-[ending-style]:duration-[calc(var(--drawer-swipe-strength)*250ms)] data-[starting-style]:opacity-0 supports-[-webkit-touch-callout:none]:absolute max-sm:backdrop-blur-none",
         className
       )}
       {...props}
