@@ -1,7 +1,7 @@
 import { ITEMS, LIMITS } from "@/lib/catalog"
 import { MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, countItems, getSofreh, guestItem, hashToken } from "@/lib/db"
+import { addItem, countItems, createContinuation, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
 import { isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
@@ -34,7 +34,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const guestCookie = guestId(req)
   const guestHash = hashToken(guestCookie.id)
-  if (guestItem(id, guestHash)) return bad("تو قبلاً یه هدیه روی این سفره گذاشتی.", 409)
+  const groupId = groupIdOf(id) ?? id
+  if (guestItemInChain(groupId, guestHash)) return bad("تو قبلاً یه هدیه روی این سفره گذاشتی.", 409)
   let falId: number | null = null
   if (b.falId != null) {
     if (b.kind !== "divan") return bad("فال فقط کنار دیوان حافظ گذاشته می‌شه.")
@@ -42,15 +43,31 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!ok) return bad("فال پیدا نشد، دوباره بگیر.")
     falId = b.falId
   }
-  if (countItems(id) >= MAX_ITEMS) return bad("این سفره دیگه جا نداره.", 409)
+  // a full page spills over to the next one; a new page opens when the chain runs out
+  let targetId = id
+  let pages = sofrehPages(id)
+  for (let n = 0; n < 100; n++) {
+    if (countItems(targetId) < MAX_ITEMS) break
+    const idx = pages.findIndex((p) => p.id === targetId)
+    const next = pages[idx + 1]
+    if (next) {
+      targetId = next.id
+      continue
+    }
+    const created = createContinuation(sofreh)
+    if (!created) return bad("این سفره دیگه جا نداره.", 409)
+    targetId = created
+    pages = sofrehPages(id)
+  }
+  if (countItems(targetId) >= MAX_ITEMS) return bad("این سفره دیگه جا نداره.", 409)
   let itemId: string
   try {
-    itemId = addItem({ sofrehId: id, kind: b.kind, x: b.x, y: b.y, guest, message, enc, falId, guestHash })
+    itemId = addItem({ sofrehId: targetId, kind: b.kind, x: b.x, y: b.y, guest, message, enc, falId, guestHash })
   } catch (e) {
     if (String(e).includes("UNIQUE")) return bad("تو قبلاً یه هدیه روی این سفره گذاشتی.", 409)
     throw e
   }
-  const res = Response.json({ id: itemId })
+  const res = Response.json({ id: itemId, sofrehId: targetId })
   if (guestCookie.setCookie) res.headers.append("Set-Cookie", guestCookie.setCookie)
   return res
 }

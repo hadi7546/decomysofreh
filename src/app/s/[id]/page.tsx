@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 
 import { Guest } from "@/components/guest"
 import { GUEST_COOKIE } from "@/lib/cookies"
-import { getSofreh, guestItem, hashToken, publicItems } from "@/lib/db"
+import { getSofreh, groupIdOf, guestItemInChain, hashToken, publicItems, sofrehPages } from "@/lib/db"
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -27,5 +27,7 @@ export default async function SharePage({ params }: Props) {
   const sofreh = getSofreh((await params).id)
   if (!sofreh) notFound()
   const guest = (await cookies()).get(GUEST_COOKIE)?.value
-  return <Guest sofreh={sofreh} items={publicItems(sofreh.id)} mineId={guest ? guestItem(sofreh.id, hashToken(guest)) : null} />
+  const pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id) }))
+  const mineId = guest ? guestItemInChain(groupIdOf(sofreh.id) ?? sofreh.id, hashToken(guest)) : null
+  return <Guest pages={pages} mineId={mineId} />
 }

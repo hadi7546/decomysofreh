@@ -2,7 +2,7 @@
 
 import { BookOpenIcon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { FalView } from "@/components/fal"
@@ -20,19 +20,55 @@ import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done"
 
-export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh: Sofreh; items: PublicItem[]; mineId: string | null }) {
+export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null }) {
+  const sofreh = initialPages[0].sofreh
+  const [pages, setPages] = useState(initialPages)
   const [mineId, setMineId] = useState(initialMine)
-  const [items, setItems] = useState(initial)
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
-  const board = useRef<HTMLDivElement>(null)
+  const [activePage, setActivePage] = useState(0)
+  const boardRefs = useRef<(HTMLDivElement | null)[]>([])
+  const scroller = useRef<HTMLDivElement>(null)
+  const pendingScroll = useRef<string | null>(null)
   const desktop = useDesktop()
 
-  function moveTo(e: React.PointerEvent) {
-    const r = board.current!.getBoundingClientRect()
+  const total = pages.reduce((n, p) => n + p.items.length, 0)
+
+  function moveTo(e: React.PointerEvent, el: HTMLDivElement) {
+    const r = el.getBoundingClientRect()
     const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
     setDraft((d) => d && { ...d, x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
   }
+
+  function onScroll() {
+    const el = scroller.current
+    if (!el) return
+    let best = 0
+    let bestDist = Infinity
+    for (let i = 0; i < el.children.length; i++) {
+      const d = Math.abs((el.children[i] as HTMLElement).offsetLeft - el.scrollLeft)
+      if (d < bestDist) {
+        bestDist = d
+        best = i
+      }
+    }
+    setActivePage(best)
+  }
+
+  function scrollToPage(i: number) {
+    const el = scroller.current
+    const kid = el?.children[i] as HTMLElement | undefined
+    if (el && kid) el.scrollTo({ left: kid.offsetLeft, behavior: "smooth" })
+  }
+
+  useEffect(() => {
+    if (!pendingScroll.current) return
+    const idx = pages.findIndex((p) => p.sofreh.id === pendingScroll.current)
+    if (idx >= 0) {
+      scrollToPage(idx)
+      pendingScroll.current = null
+    }
+  }, [pages])
 
   const placing = step === "place" || step === "write"
 
@@ -50,35 +86,57 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
       <p className="mt-1 text-[15px] text-muted-foreground">
         {placing
           ? "بکشش و جایی که دوست داری بذارش."
-          : items.length
-            ? fa(items.length) + " نفر روی این سفره برای " + sofreh.name + " چیزی گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
-            : "هنوز کسی هدیه نذاشته. اولی تو باش."}
+          : total
+            ? fa(total) + " نفر روی این سفره برای " + sofreh.name + " چیزی گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
+            : "هنوز کسی چیزی نذاشته. اولی تو باش."}
       </p>
-      <Board
-        ref={board}
-        design={sofreh.design}
-        imageSrc={imageSrc(sofreh)}
-        className={"mx-auto mt-6 max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (placing ? "touch-none" : "")}
-        onPointerDown={(e) => {
-          if (step !== "place") return
-          e.currentTarget.setPointerCapture(e.pointerId)
-          moveTo(e)
-        }}
-        onPointerMove={(e) => step === "place" && e.buttons && moveTo(e)}
-      >
-        {items.map((it) => (
-          <Placed
-            key={it.id}
-            item={it}
-            label={it.guest}
-            aria-label={ITEMS[it.kind] + " از " + it.guest}
-            className={(placing ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
-          />
+      <div ref={scroller} dir="ltr" onScroll={onScroll} className="mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {pages.map((p, i) => (
+          <div key={p.sofreh.id} className="w-full shrink-0 snap-center">
+            <Board
+              ref={(el) => {
+                boardRefs.current[i] = el
+              }}
+              design={p.sofreh.design}
+              imageSrc={imageSrc(p.sofreh)}
+              className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (placing ? "touch-none" : "")}
+              onPointerDown={(e) => {
+                if (step !== "place") return
+                e.currentTarget.setPointerCapture(e.pointerId)
+                setActivePage(i)
+                moveTo(e, e.currentTarget)
+              }}
+              onPointerMove={(e) => step === "place" && e.buttons && moveTo(e, e.currentTarget)}
+            >
+              {p.items.map((it) => (
+                <Placed
+                  key={it.id}
+                  item={it}
+                  label={it.guest}
+                  aria-label={ITEMS[it.kind] + " از " + it.guest}
+                  className={(placing && activePage === i ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
+                />
+              ))}
+              {draft && placing && activePage === i && (
+                <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
+              )}
+            </Board>
+          </div>
         ))}
-        {draft && placing && (
-          <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
-        )}
-      </Board>
+      </div>
+      {pages.length > 1 && (
+        <div className="mt-3 flex items-center justify-center gap-3 text-sm text-muted-foreground">
+          <span className="tabular-nums">
+            {fa(activePage + 1)} از {fa(pages.length)}
+          </span>
+          <span className="flex items-center gap-1.5">
+            {pages.map((p, i) => (
+              <button key={p.sofreh.id} type="button" aria-label={"صفحهٔ " + fa(i + 1)} onClick={() => scrollToPage(i)} className={"size-2 rounded-full " + (i === activePage ? "bg-gold" : "bg-muted-foreground/30")} />
+            ))}
+          </span>
+        </div>
+      )}
+      {pages.length > 1 && activePage === 0 && <p className="mt-1 text-center text-sm text-muted-foreground">صفحهٔ بعد سمت راست</p>}
 
       </section>
 
@@ -147,10 +205,15 @@ export function Guest({ sofreh, items: initial, mineId: initialMine }: { sofreh:
           sofreh={sofreh}
           draft={draft}
           inline={desktop}
-          onDone={(id, guest) => {
-            setItems((list) => [...list, { id, guest, ...draft }])
+          onDone={(id, guest, sofrehId) => {
+            setPages((ps) => {
+              const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
+              if (idx >= 0) return ps.map((p, j) => (j === idx ? { ...p, items: [...p.items, { id, guest, ...draft }] } : p))
+              return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [{ id, guest, ...draft }] }]
+            })
             setMineId(id)
             setStep("done")
+            if (pages[activePage]?.sofreh.id !== sofrehId) pendingScroll.current = sofrehId
           }}
         />
       )}
@@ -219,7 +282,7 @@ function WriteDrawer({
   onOpenChange: (o: boolean) => void
   sofreh: Sofreh
   draft: { kind: ItemKind; x: number; y: number }
-  onDone: (id: string, guest: string) => void
+  onDone: (id: string, guest: string, sofrehId: string) => void
   inline?: boolean
 }) {
   const [guest, setGuest] = useState("")
@@ -250,7 +313,7 @@ function WriteDrawer({
     const data = await res?.json().catch(() => null)
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
-    onDone(data.id, guest.trim())
+    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id)
   }
 
   const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={"این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />

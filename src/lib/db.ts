@@ -64,6 +64,14 @@ function db() {
       conn.exec("ALTER TABLE " + col)
     } catch {}
   }
+  // Paged sofrehs: one logical sofreh spans several physical rows ("pages")
+  for (const col of ["sofreh ADD COLUMN group_id TEXT", "sofreh ADD COLUMN page INTEGER NOT NULL DEFAULT 0"]) {
+    try {
+      conn.exec("ALTER TABLE " + col)
+    } catch {}
+  }
+  // existing sofrehs are single-page groups of their own
+  conn.exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
   return conn
 }
 
@@ -128,6 +136,35 @@ export function getSofreh(id: string): Sofreh | undefined {
   return row && ({ ...row } as Sofreh)
 }
 
+export function groupIdOf(id: string): string | null {
+  const row = db().prepare("SELECT group_id FROM sofreh WHERE id = ?").get(id) as { group_id: string | null } | undefined
+  return row?.group_id ?? null
+}
+
+// all pages of the logical sofreh this id belongs to, in page order
+export function sofrehPages(id: string): Sofreh[] {
+  const groupId = groupIdOf(id) ?? id
+  return db()
+    .prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE group_id = ? ORDER BY page ASC, created_at ASC")
+    .all(groupId)
+    .map((r) => ({ ...r }) as Sofreh)
+}
+
+// a new physical page for the same logical sofreh; copies the owner keys so E2E decryption keeps working
+export function createContinuation(sofreh: Sofreh): string | null {
+  const d = db()
+  const row = d.prepare("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id FROM sofreh WHERE id = ?").get(sofreh.id) as
+    | { owner_salt: string; owner_hash: string; kdf_salt: string | null; pub_key: string | null; wrapped_key: string | null; group_id: string | null }
+    | undefined
+  if (!row) return null
+  const groupId = row.group_id ?? sofreh.id
+  const maxPage = (d.prepare("SELECT COALESCE(MAX(page), 0) AS m FROM sofreh WHERE group_id = ?").get(groupId) as { m: number }).m
+  const id = newId()
+  d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, row.owner_salt, row.owner_hash, sofreh.name, sofreh.design, sofreh.image, Date.now(), row.kdf_salt, row.pub_key, row.wrapped_key, groupId, maxPage + 1)
+  return id
+}
+
 // secret is the raw password for legacy sofrehs, authKey for E2E ones
 export function checkPassword(id: string, password: string) {
   if (HIDDEN.has(id)) return false
@@ -184,6 +221,14 @@ export function addItem(i: Omit<PublicItem, "id"> & { sofrehId: string; message:
 
 export function guestItem(sofrehId: string, guestHash: string) {
   const row = db().prepare("SELECT id FROM item WHERE sofreh_id = ? AND guest_hash = ?").get(sofrehId, guestHash) as { id: string } | undefined
+  return row?.id ?? null
+}
+
+// the item id if this guest already placed on ANY page of the group, else null
+export function guestItemInChain(groupId: string, guestHash: string) {
+  const row = db()
+    .prepare("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE s.group_id = ? AND i.guest_hash = ? LIMIT 1")
+    .get(groupId, guestHash) as { id: string } | undefined
   return row?.id ?? null
 }
 

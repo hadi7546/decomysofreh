@@ -21,7 +21,7 @@ import type { Ghazal } from "@/lib/hafez"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null }
-type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; items: OwnerItem[]; keys: { kdfSalt: string; wrappedKey: string } }
+type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 export function Owner({ id, name }: { id: string; name: string }) {
   const [data, setData] = useState<Data | "login" | null>(null)
@@ -49,7 +49,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
 
   useEffect(() => {
     if (typeof data !== "object" || !data || !key) return
-    Promise.all(data.items.filter((it) => it.enc).map(async (it) => [it.id, await openSealed(key, it.enc!).catch(() => "این پیام باز نشد.")] as const)).then((pairs) =>
+    Promise.all(data.pages.flatMap((p) => p.items).filter((it) => it.enc).map(async (it) => [it.id, await openSealed(key, it.enc!).catch(() => "این پیام باز نشد.")] as const)).then((pairs) =>
       setPlain(Object.fromEntries(pairs)),
     )
   }, [data, key])
@@ -63,8 +63,9 @@ export function Owner({ id, name }: { id: string; name: string }) {
   if (data === "login") return <Login id={id} name={name} onDone={load} />
 
   const { sofreh, unlocked, unlockAt } = data
-  const items = data.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it))
-  const needsKey = unlocked && key === null && data.items.some((it) => it.enc)
+  const pages = data.pages.map((p) => ({ sofreh: p.sofreh, items: p.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it)) }))
+  const items = pages.flatMap((p) => p.items)
+  const needsKey = unlocked && key === null && items.some((it) => it.enc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   return (
@@ -91,11 +92,18 @@ export function Owner({ id, name }: { id: string; name: string }) {
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
-      <Board design={sofreh.design} imageSrc={imageSrc(sofreh)} className="order-3 mx-auto mt-6 max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none">
-        {items.map((it) => (
-            <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
-          ))}
-      </Board>
+      <div dir="ltr" className="order-3 mt-6 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {pages.map((p) => (
+          <div key={p.sofreh.id} className="w-full shrink-0 snap-center">
+            <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className="mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none">
+              {p.items.map((it) => (
+                <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+              ))}
+            </Board>
+          </div>
+        ))}
+      </div>
+      {pages.length > 1 && <p className="order-3 mt-1 text-center text-sm text-muted-foreground">برای دیدن صفحه‌های بعد به راست اسکرول کن</p>}
 
       </section>
 
