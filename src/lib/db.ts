@@ -1,9 +1,9 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
-import { DATA_DIR, HIDDEN } from "@/lib/config"
+import { DATA_DIR, HIDDEN, MAX_ITEMS } from "@/lib/config"
 import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
@@ -281,8 +281,8 @@ export function addContact(contact: string, message: string) {
   db().prepare("INSERT INTO contact (id, contact, message, created_at) VALUES (?, ?, ?, ?)").run(newId(), contact, message, Date.now())
 }
 
-export function listContacts(limit = 50) {
-  return db().prepare("SELECT id, contact, message, read, created_at FROM contact ORDER BY created_at DESC LIMIT ?").all(limit).map((r) => ({ ...r }) as ContactMessage)
+export function listContacts(limit = 50, offset = 0) {
+  return db().prepare("SELECT id, contact, message, read, created_at FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?").all(limit, offset).map((r) => ({ ...r }) as ContactMessage)
 }
 
 export function setContactRead(id: string, read: boolean) {
@@ -401,15 +401,15 @@ export function topSofrehs(limit = 5) {
 
 export type AdminItem = { id: string; guest: string; kind: PublicItem["kind"]; sofreh: string; sofrehId: string; created_at: number }
 
-export function recentItems(limit = 20) {
+export function recentItems(limit = 20, offset = 0) {
   return db()
     .prepare(
       `SELECT i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at
       FROM item i JOIN sofreh s ON s.id = i.sofreh_id
       ORDER BY i.created_at DESC
-      LIMIT ?`,
+      LIMIT ? OFFSET ?`,
     )
-    .all(limit)
+    .all(limit, offset)
     .map((r) => ({ ...r }) as AdminItem)
 }
 
@@ -477,4 +477,121 @@ export function totalFiles() {
 
 export function totalFileBytes() {
   return (db().prepare("SELECT COALESCE(SUM(file_size), 0) AS n FROM item WHERE file_stored IS NOT NULL").get() as { n: number }).n
+}
+
+// ── Admin extras ───────────────────────────────────────────
+
+// Page-0 rows stand for one logical sofreh each, so counts over them count
+// logical sofrehs even when some group_id values are still NULL.
+export type AdminExtraStats = {
+  emptySofrehs: number
+  reportedItems: number
+  legacySofrehs: number
+  e2eSofrehs: number
+  guestsToday: number
+  sofrehsYesterday: number
+  itemsYesterday: number
+  sofrehsWithFiles: number
+  photoCount: number
+  photoBytes: number
+}
+
+export function adminExtraStats(): AdminExtraStats {
+  const today = dayStart(Date.now())
+  const yesterday = today - DAY_MS
+  const row = db()
+    .prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND NOT EXISTS (
+          SELECT 1 FROM item i JOIN sofreh x ON x.id = i.sofreh_id
+          WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)
+        )) AS emptySofrehs,
+        (SELECT COUNT(*) FROM item WHERE reported = 1) AS reportedItems,
+        (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NULL) AS legacySofrehs,
+        (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NOT NULL) AS e2eSofrehs,
+        (SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL) AS guestsToday,
+        (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND created_at < ?) AS sofrehsYesterday,
+        (SELECT COUNT(*) FROM item WHERE created_at >= ? AND created_at < ?) AS itemsYesterday,
+        (SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL) AS sofrehsWithFiles`,
+    )
+    .get(today, yesterday, today, yesterday, today) as Omit<AdminExtraStats, "photoCount" | "photoBytes">
+  let photoCount = 0
+  let photoBytes = 0
+  try {
+    for (const f of readdirSync(UPLOAD_DIR)) {
+      const st = statSync(join(UPLOAD_DIR, f))
+      if (st.isFile()) {
+        photoCount++
+        photoBytes += st.size
+      }
+    }
+  } catch {}
+  return { ...row, photoCount, photoBytes }
+}
+
+export type TopGuest = { guest: string; n: number; last: number }
+
+// Busiest guests by placed items (guest names are plaintext, fine for admin)
+export function topGuests(limit = 5) {
+  return db()
+    .prepare(
+      `SELECT MAX(guest) AS guest, COUNT(*) AS n, MAX(created_at) AS last
+      FROM item WHERE guest_hash IS NOT NULL GROUP BY guest_hash
+      ORDER BY n DESC, last DESC LIMIT ?`,
+    )
+    .all(limit)
+    .map((r) => ({ ...r }) as TopGuest)
+}
+
+// Reported items (guest, kind, sofreh, time only, never message text)
+export function reportedItems(limit = 50, offset = 0) {
+  return db()
+    .prepare(
+      `SELECT i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at
+      FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+      WHERE i.reported = 1 ORDER BY i.created_at DESC LIMIT ? OFFSET ?`,
+    )
+    .all(limit, offset)
+    .map((r) => ({ ...r }) as AdminItem)
+}
+
+export function setItemReported(id: string, reported: boolean) {
+  db().prepare("UPDATE item SET reported = ? WHERE id = ?").run(reported ? 1 : 0, id)
+}
+
+export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files"
+
+const FILTER_SQL: Record<SofrehFilter, string> = {
+  all: "1 = 1",
+  empty: "g.items = 0",
+  full: "g.latestItems >= " + MAX_ITEMS,
+  multi: "g.pages > 1",
+  files: "g.files > 0",
+}
+
+// Server-side search across ALL logical sofrehs: name match plus a filter.
+// The inner select computes one row per logical sofreh (page 0 stands for the group).
+export function searchSofrehs(q: string, filter: SofrehFilter, limit = 30, offset = 0) {
+  const pattern = "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%"
+  const base = `SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last
+    FROM (
+      SELECT
+        (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1) AS id,
+        s.name, s.design,
+        (SELECT MIN(w.created_at) FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id)) AS created_at,
+        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
+        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
+        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE COALESCE(x2.group_id, x2.id) = COALESCE(s.group_id, s.id)), 0), s.created_at)) AS last,
+        (SELECT COUNT(*) FROM item i3 WHERE i3.sofreh_id = (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1)) AS latestItems,
+        (SELECT COUNT(*) FROM item i4 JOIN sofreh x4 ON x4.id = i4.sofreh_id WHERE COALESCE(x4.group_id, x4.id) = COALESCE(s.group_id, s.id) AND i4.file_stored IS NOT NULL) AS files
+      FROM sofreh s
+      WHERE s.page = 0
+    ) g
+    WHERE g.name LIKE ? ESCAPE '\\' AND ${FILTER_SQL[filter]}`
+  const total = (db().prepare(`SELECT COUNT(*) AS n FROM (${base})`).get(pattern) as { n: number }).n
+  const rows = db()
+    .prepare(`${base} ORDER BY g.last DESC LIMIT ? OFFSET ?`)
+    .all(pattern, limit, offset)
+    .map((r) => ({ ...r }) as AdminSofreh)
+  return { total, rows }
 }

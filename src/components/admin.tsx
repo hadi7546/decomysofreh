@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { fa } from "@/components/sofreh"
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CARPETS, ITEMS, humanSize, type CarpetKey } from "@/lib/catalog"
-import type { AdminDay, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
+import type { AdminDay, AdminExtraStats, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyCount, ItemKindCount, SofrehFilter, TopGuest } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { DesignBars, DonutChart, HourlyChart } from "@/components/admin-charts"
 
@@ -62,6 +62,16 @@ const when = (t: number) => whenFmt.format(t)
 const shortDay = (t: number) => shortDayFmt.format(t)
 
 const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
+
+const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empty: "خالی", full: "پُر", multi: "چندصفحه‌ای", files: "فایل‌دار" }
+
+// small "today vs yesterday" hint for the tiles
+const deltaHint = (today: number, yesterday: number) => {
+  const d = today - yesterday
+  if (d > 0) return "+" + fa(d) + " نسبت به دیروز"
+  if (d < 0) return fa(-d) + " کمتر از دیروز"
+  return "مثل دیروز"
+}
 
 function MultiLineChart({ series }: { series: AdminDay[] }) {
   if (series.length === 0) return null
@@ -135,17 +145,100 @@ function MultiLineChart({ series }: { series: AdminDay[] }) {
   )
 }
 
-export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
+export function AdminDashboard({ stats, extra, series, recent, items, top, topGuests, reported, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; extra: AdminExtraStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; topGuests: TopGuest[]; reported: AdminItem[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [busyAll, setBusyAll] = useState(false)
   const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<SofrehFilter>("all")
+  const [results, setResults] = useState<AdminSofreh[] | null>(null)
+  const [searchTotal, setSearchTotal] = useState(0)
+  const [searching, setSearching] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
+  const [contactQuery, setContactQuery] = useState("")
+  const [moreItems, setMoreItems] = useState<AdminItem[]>([])
+  const [busyMoreItems, setBusyMoreItems] = useState(false)
+  const [moreContacts, setMoreContacts] = useState<ContactMessage[]>([])
+  const [busyMoreContacts, setBusyMoreContacts] = useState(false)
+  const [moreReported, setMoreReported] = useState<AdminItem[]>([])
+  const [busyMoreReported, setBusyMoreReported] = useState(false)
+  const [busyReport, setBusyReport] = useState<string | null>(null)
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
 
   const refresh = () => startRefresh(() => router.refresh())
+
+  // Server-side sofreh search (debounced). Empty query + "all" filter shows the
+  // initial recent list as before; anything else searches all sofrehs.
+  useEffect(() => {
+    const qq = query.trim()
+    if (qq === "" && filter === "all") {
+      setResults(null)
+      setSearchTotal(0)
+      return
+    }
+    let cancelled = false
+    setSearching(true)
+    const t = setTimeout(async () => {
+      const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&limit=30&offset=0`).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (cancelled) return
+      setSearching(false)
+      if (!res?.ok || !data) return
+      setResults(data.rows)
+      setSearchTotal(data.total)
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
+  }, [query, filter])
+
+  async function loadMoreSofrehs() {
+    const shown = results ?? recent
+    setSearching(true)
+    const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&limit=30&offset=${shown.length}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setSearching(false)
+    if (!res?.ok || !data) return
+    setResults([...shown, ...data.rows])
+    setSearchTotal(data.total)
+  }
+
+  async function loadMoreItems() {
+    setBusyMoreItems(true)
+    const res = await fetch(`/api/admin/more?kind=items&limit=30&offset=${items.length + moreItems.length}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyMoreItems(false)
+    if (!res?.ok || !data) return
+    setMoreItems([...moreItems, ...data.rows])
+  }
+
+  async function loadMoreContacts() {
+    setBusyMoreContacts(true)
+    const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${contacts.length + moreContacts.length}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyMoreContacts(false)
+    if (!res?.ok || !data) return
+    setMoreContacts([...moreContacts, ...data.rows])
+  }
+
+  async function loadMoreReported() {
+    setBusyMoreReported(true)
+    const res = await fetch(`/api/admin/more?kind=reported&limit=30&offset=${reported.length + moreReported.length}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyMoreReported(false)
+    if (!res?.ok || !data) return
+    setMoreReported([...moreReported, ...data.rows])
+  }
+
+  async function dismissReported(id: string) {
+    setBusyReport(id)
+    await fetch("/api/admin/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, reported: false }) }).catch(() => null)
+    setBusyReport(null)
+    refresh()
+  }
 
   async function toggleFileUpload() {
     setBusyFile(true)
@@ -176,15 +269,18 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
     refresh()
   }
 
-  const q = query.trim()
-  const shownSofrehs = q ? recent.filter((s) => s.name.includes(q)) : recent
-  const shownContacts = onlyUnread ? contacts.filter((c) => !c.read) : contacts
+  const shownSofrehs = results ?? recent
+  const allItems = [...items, ...moreItems]
+  const allContacts = [...contacts, ...moreContacts]
+  const allReported = [...reported, ...moreReported]
+  const cq = contactQuery.trim()
+  const shownContacts = allContacts.filter((c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || c.message.includes(cq)))
   const seriesItems = series.reduce((n, d) => n + d.items, 0)
   const seriesSofrehs = series.reduce((n, d) => n + d.sofrehs, 0)
 
   const tiles = [
-    ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز"],
-    ["چیدنی‌ها گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
+    ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز · " + deltaHint(stats.sofrehsToday, extra.sofrehsYesterday)],
+    ["چیدنی‌ها گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز · " + deltaHint(stats.itemsToday, extra.itemsYesterday)],
     ["افراد امروز", stats.peopleToday, "روی همه‌ی سفره‌ها"],
     ["پیام‌های نخونده", stats.unread, "از " + fa(stats.contacts) + " پیام"],
   ] as const
@@ -240,9 +336,26 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
       {/* ── second summary row ── */}
       <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3">
         {[
-          ["مهمون یکتا", fa(totalGuests) + " نفر"],
+          ["مهمون یکتا", fa(totalGuests) + " نفر · " + fa(extra.guestsToday) + " امروز"],
           ["فایل ضمیمه", fa(totalFiles) + " فایل"],
           ["حجم فایل‌ها", humanSize(totalFileBytes)],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-card px-4 py-3">
+            <p className="text-sm font-medium tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* ── third summary row: empty, reported, legacy, files, photos ── */}
+      <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3">
+        {[
+          ["سفره‌های خالی", fa(extra.emptySofrehs)],
+          ["گزارش‌شده", fa(extra.reportedItems) + " چیدنی"],
+          ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
+          ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
+          ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
+          ["عکس‌های سفره", fa(extra.photoCount) + " عکس · " + humanSize(extra.photoBytes)],
         ].map(([label, value]) => (
           <div key={label} className="bg-card px-4 py-3">
             <p className="text-sm font-medium tabular-nums">{value}</p>
@@ -305,15 +418,40 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
         </section>
       )}
 
+      {topGuests.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-bold">پرفعال‌ترین مهمون‌ها</h2>
+          <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
+          <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {topGuests.map((g, i) => (
+              <li key={g.guest + i} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{g.guest}</p>
+                  <p className="text-xs text-muted-foreground tabular-nums">{fa(g.n)} چیدنی</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section className="min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold">سفره‌های اخیر</h2>
-            <span className="text-xs text-muted-foreground">{fa(recent.length)} سفره</span>
+            <span className="text-xs text-muted-foreground">{results !== null ? fa(shownSofrehs.length) + " از " + fa(searchTotal) + " سفره" : fa(recent.length) + " سفره"}</span>
           </div>
           <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="جست‌وجوی اسم سفره" className="mt-3 h-9" />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {(Object.keys(FILTER_LABELS) as SofrehFilter[]).map((f) => (
+              <Button key={f} variant={filter === f ? "secondary" : "ghost"} size="sm" onClick={() => setFilter(f)}>
+                {FILTER_LABELS[f]}
+              </Button>
+            ))}
+          </div>
           {shownSofrehs.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">{recent.length === 0 ? "هنوز سفره‌ای ساخته نشده." : "سفره‌ای با این اسم پیدا نشد."}</p>
+            <p className="mt-3 text-sm text-muted-foreground">{results === null ? "هنوز سفره‌ای ساخته نشده." : "سفره‌ای پیدا نشد."}</p>
           ) : (
             <ul className="mt-3 divide-y rounded-2xl border bg-card">
               {shownSofrehs.map((s) => (
@@ -337,18 +475,23 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
               ))}
             </ul>
           )}
+          {(results === null ? recent.length < stats.sofrehs : shownSofrehs.length < searchTotal) && (
+            <Button variant="outline" size="sm" loading={searching} onClick={loadMoreSofrehs} className="mt-3 w-full">
+              نمایش بیشتر
+            </Button>
+          )}
         </section>
 
         <section className="min-w-0">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-lg font-bold">آخرین چیدنی‌ها</h2>
-            <span className="text-xs text-muted-foreground">{fa(items.length)} مورد</span>
+            <span className="text-xs text-muted-foreground">{fa(allItems.length)} مورد</span>
           </div>
-          {items.length === 0 ? (
+          {allItems.length === 0 ? (
             <p className="mt-3 text-sm text-muted-foreground">هنوز چیدنی‌ای گذاشته نشده.</p>
           ) : (
             <ul className="mt-3 divide-y rounded-2xl border bg-card">
-              {items.map((it) => (
+              {allItems.map((it) => (
                 <li key={it.id}>
                   <Link href={"/s/" + it.sofrehId} className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-muted/60">
                     <ItemArt kind={it.kind} className="w-8 shrink-0" />
@@ -366,8 +509,52 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
               ))}
             </ul>
           )}
+          {allItems.length < stats.items && (
+            <Button variant="outline" size="sm" loading={busyMoreItems} onClick={loadMoreItems} className="mt-3 w-full">
+              نمایش بیشتر
+            </Button>
+          )}
         </section>
       </div>
+
+      {extra.reportedItems > 0 && (
+        <section className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-bold">چیدنی‌های گزارش‌شده</h2>
+            <span className="text-xs text-muted-foreground">
+              {fa(allReported.length)} از {fa(extra.reportedItems)} مورد
+            </span>
+          </div>
+          {allReported.length === 0 ? (
+            <p className="mt-3 text-sm text-muted-foreground">موردی نیست.</p>
+          ) : (
+            <ul className="mt-3 divide-y rounded-2xl border bg-card">
+              {allReported.map((it) => (
+                <li key={it.id} className="flex items-center gap-3 px-3 py-2.5">
+                  <ItemArt kind={it.kind} className="w-8 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px]">
+                      <span className="font-medium">{it.guest}</span>
+                      <span className="text-muted-foreground"> · {ITEMS[it.kind]}</span>
+                    </p>
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      سفره‌ی {it.sofreh} · {when(it.created_at)}
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="sm" loading={busyReport === it.id} onClick={() => dismissReported(it.id)}>
+                    نادیده گرفتن
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {allReported.length < extra.reportedItems && (
+            <Button variant="outline" size="sm" loading={busyMoreReported} onClick={loadMoreReported} className="mt-3 w-full">
+              نمایش بیشتر
+            </Button>
+          )}
+        </section>
+      )}
 
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -386,13 +573,14 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
             )}
           </div>
         </div>
-        {contacts.length < stats.contacts && (
+        <Input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="جست‌وجوی اسم یا متن پیام" className="mt-3 h-9" />
+        {allContacts.length < stats.contacts && (
           <p className="mt-2 text-xs text-muted-foreground">
-            نمایش {fa(contacts.length)} پیام آخر از مجموع {fa(stats.contacts)} پیام
+            نمایش {fa(allContacts.length)} پیام آخر از مجموع {fa(stats.contacts)} پیام
           </p>
         )}
         {shownContacts.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">{contacts.length === 0 ? "هنوز پیامی نیومده." : "پیام نخونده‌ای نمونده."}</p>
+          <p className="mt-3 text-sm text-muted-foreground">{allContacts.length === 0 ? "هنوز پیامی نیومده." : "پیامی پیدا نشد."}</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {shownContacts.map((c) => (
@@ -411,6 +599,11 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
               </li>
             ))}
           </ul>
+        )}
+        {cq === "" && allContacts.length < stats.contacts && (
+          <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="mt-3 w-full">
+            نمایش بیشتر
+          </Button>
         )}
       </section>
     </main>
