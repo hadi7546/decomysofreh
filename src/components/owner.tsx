@@ -2,7 +2,7 @@
 
 import { LogOutIcon, ScrollTextIcon } from "lucide-react"
 import Link from "next/link"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
@@ -29,7 +29,6 @@ export function Owner({ id, name }: { id: string; name: string }) {
   // the private key lives only in this browser; messages are decrypted here
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
   const [plain, setPlain] = useState<Record<string, string>>({})
-  const pagesScroller = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
@@ -54,13 +53,6 @@ export function Owner({ id, name }: { id: string; name: string }) {
       setPlain(Object.fromEntries(pairs)),
     )
   }, [data, key])
-
-  useEffect(() => {
-    // Start on the newest sofreh when the table spans several pages.
-    const el = pagesScroller.current
-    const kid = el?.lastElementChild as HTMLElement | undefined
-    if (el && kid) el.scrollTo({ top: kid.offsetTop - (el.clientHeight - kid.clientHeight) / 2, behavior: "auto" })
-  }, [data])
 
   if (data === null)
     return (
@@ -100,18 +92,27 @@ export function Owner({ id, name }: { id: string; name: string }) {
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
-      <div ref={pagesScroller} className="order-3 mt-6 flex max-h-[min(72dvh,40rem)] snap-y snap-mandatory flex-col gap-6 overflow-y-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {pages.map((p) => (
-          <div key={p.sofreh.id} className="w-full shrink-0 snap-center">
-            <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className="mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none">
-              {p.items.map((it) => (
-                <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
-              ))}
-            </Board>
-          </div>
-        ))}
+      <div className="order-3 mt-6 space-y-10">
+        {[...pages].reverse().map((p, i) => {
+          const newest = i === 0
+          const n = pages.length - i
+          return (
+            <div key={p.sofreh.id} className="space-y-2">
+              {pages.length > 1 && (
+                <p className={"text-center text-sm " + (newest ? "font-bold text-gold" : "text-muted-foreground")}>
+                  {newest ? "آخرین سفره" : "سفرهٔ " + fa(n) + " از " + fa(pages.length)}
+                </p>
+              )}
+              <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)]" : "")}>
+                {p.items.map((it) => (
+                  <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+                ))}
+              </Board>
+            </div>
+          )
+        })}
       </div>
-      {pages.length > 1 && <p className="order-3 mt-1 text-center text-sm text-muted-foreground">برای دیدن صفحه‌های دیگه بالا و پایین برو</p>}
+      {pages.length > 1 && <p className="order-3 mt-4 text-center text-sm text-muted-foreground">صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.</p>}
 
       </section>
 

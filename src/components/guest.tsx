@@ -26,11 +26,8 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
   const [mineId, setMineId] = useState(initialMine)
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
-  const [activePage, setActivePage] = useState(Math.max(0, initialPages.length - 1))
-  const boardRefs = useRef<(HTMLDivElement | null)[]>([])
-  const scroller = useRef<HTMLDivElement>(null)
-  const pendingScroll = useRef<string | null>(null)
   const desktop = useDesktop()
+  const stack = useRef<HTMLDivElement>(null)
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
@@ -40,46 +37,14 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
     setDraft((d) => d && { ...d, x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
   }
 
-  function onScroll() {
-    const el = scroller.current
-    if (!el) return
-    const box = el.getBoundingClientRect()
-    let best = 0
-    let bestDist = Infinity
-    for (let i = 0; i < el.children.length; i++) {
-      const kid = (el.children[i] as HTMLElement).getBoundingClientRect()
-      const d = Math.abs(kid.top + kid.height / 2 - (box.top + box.height / 2))
-      if (d < bestDist) {
-        bestDist = d
-        best = i
-      }
-    }
-    setActivePage(best)
-  }
-
-  function scrollToPage(i: number, behavior: ScrollBehavior = "smooth") {
-    const el = scroller.current
-    const kid = el?.children[i] as HTMLElement | undefined
-    if (!el || !kid) return
-    el.scrollTo({ top: kid.offsetTop - (el.clientHeight - kid.clientHeight) / 2, behavior })
-  }
-
-  useEffect(() => {
-    // Open on the newest sofreh when there are several pages.
-    scrollToPage(initialPages.length - 1, "auto")
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!pendingScroll.current) return
-    const idx = pages.findIndex((p) => p.sofreh.id === pendingScroll.current)
-    if (idx >= 0) {
-      scrollToPage(idx)
-      pendingScroll.current = null
-    }
-  }, [pages])
-
   const placing = step === "place" || step === "write"
+  // Newest sofreh is the last page; it is shown first and is the only one you can place on.
+  const newestId = pages[pages.length - 1]?.sofreh.id
+
+  useEffect(() => {
+    // The newest sofreh sits at the top; bring it into view when placement starts.
+    if (step === "place") stack.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [step])
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10">
@@ -99,53 +64,46 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
             ? fa(total) + " نفر روی این سفره برای " + sofreh.name + " چیزی گذاشتن. اسم‌هاشون رو توی سفره می‌بینی."
             : "هنوز کسی چیزی نذاشته. اولی تو باش."}
       </p>
-      <div ref={scroller} onScroll={onScroll} className="mt-6 flex max-h-[min(72dvh,40rem)] snap-y snap-mandatory flex-col gap-6 overflow-y-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {pages.map((p, i) => (
-          <div key={p.sofreh.id} className="w-full shrink-0 snap-center">
-            <Board
-              ref={(el) => {
-                boardRefs.current[i] = el
-              }}
-              design={p.sofreh.design}
-              imageSrc={imageSrc(p.sofreh)}
-              className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (placing ? "touch-none" : "")}
-              onPointerDown={(e) => {
-                if (step !== "place") return
-                e.currentTarget.setPointerCapture(e.pointerId)
-                setActivePage(i)
-                moveTo(e, e.currentTarget)
-              }}
-              onPointerMove={(e) => step === "place" && e.buttons && moveTo(e, e.currentTarget)}
-            >
-              {p.items.map((it) => (
-                <Placed
-                  key={it.id}
-                  item={it}
-                  label={it.guest}
-                  aria-label={ITEMS[it.kind] + " از " + it.guest}
-                  className={(placing && activePage === i ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
-                />
-              ))}
-              {draft && placing && activePage === i && (
-                <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
+      <div ref={stack} className="mt-6 space-y-10">
+        {[...pages].reverse().map((p, i) => {
+          const newest = p.sofreh.id === newestId
+          const n = pages.length - i
+          return (
+            <div key={p.sofreh.id} className="space-y-2">
+              {pages.length > 1 && (
+                <p className={"text-center text-sm " + (newest ? "font-bold text-gold" : "text-muted-foreground")}>
+                  {newest ? "آخرین سفره" : "سفرهٔ " + fa(n) + " از " + fa(pages.length)}
+                </p>
               )}
-            </Board>
-          </div>
-        ))}
+              <Board
+                design={p.sofreh.design}
+                imageSrc={imageSrc(p.sofreh)}
+                className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)] " : "") + (placing && newest ? "touch-none" : "")}
+                onPointerDown={(e) => {
+                  if (step !== "place" || !newest) return
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  moveTo(e, e.currentTarget)
+                }}
+                onPointerMove={(e) => step === "place" && newest && e.buttons && moveTo(e, e.currentTarget)}
+              >
+                {p.items.map((it) => (
+                  <Placed
+                    key={it.id}
+                    item={it}
+                    label={it.guest}
+                    aria-label={ITEMS[it.kind] + " از " + it.guest}
+                    className={(placing && newest ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
+                  />
+                ))}
+                {draft && placing && newest && (
+                  <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
+                )}
+              </Board>
+            </div>
+          )
+        })}
       </div>
-      {pages.length > 1 && (
-        <div className="mt-3 flex items-center justify-center gap-3 text-sm text-muted-foreground">
-          <span className="tabular-nums">
-            {fa(activePage + 1)} از {fa(pages.length)}
-          </span>
-          <span className="flex items-center gap-1.5">
-            {pages.map((p, i) => (
-              <button key={p.sofreh.id} type="button" aria-label={"صفحهٔ " + fa(i + 1)} onClick={() => scrollToPage(i)} className={"size-2 rounded-full " + (i === activePage ? "bg-gold" : "bg-muted-foreground/30")} />
-            ))}
-          </span>
-        </div>
-      )}
-      {pages.length > 1 && <p className="mt-1 text-center text-sm text-muted-foreground">برای دیدن صفحه‌های دیگه بالا و پایین برو</p>}
+      {pages.length > 1 && <p className="mt-4 text-center text-sm text-muted-foreground">صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.</p>}
 
       </section>
 
@@ -222,7 +180,6 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
             })
             setMineId(id)
             setStep("done")
-            if (pages[activePage]?.sofreh.id !== sofrehId) pendingScroll.current = sofrehId
           }}
         />
       )}
