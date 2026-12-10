@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const s = getSofreh((await params).id)
   if (!s) return {}
   const title = "سفره‌ی یلدای " + s.name
-  const description = "یه هدیه روی سفره‌ی یلدای " + s.name + " بذار و براش پیام بنویس."
+  const description = "یه چیز روی سفره‌ی یلدای " + s.name + " بذار و براش پیام بنویس."
   const og = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
   return {
     title,

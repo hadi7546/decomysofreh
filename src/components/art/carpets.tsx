@@ -53,31 +53,37 @@ const lines = (a: number, color: string, width = 1.2) => (
   <rect x={a} y={8 + a} width={300 - 2 * a} height={384 - 2 * a} fill="none" stroke={color} strokeWidth={width} />
 )
 
-// Repeats a motif along the four main-border bands; left/right motifs are turned to follow the band
+// Repeats a motif along the four main-border bands, spaced evenly between the corner blocks,
+// then puts one turned motif in each corner block so the border turns cleanly
 function Band({ id, period, motif, upright }: { id: Ids; period: number; motif: React.ReactNode; upright?: boolean }) {
   const mid = (L.b0 + L.b1) / 2
-  // top and bottom runs go all the way to the edges, so the border turns the corner without a separate box
-  const hn = Math.ceil((300 - 2 * L.b0) / period)
-  const h0 = L.b0 + (300 - 2 * L.b0 - hn * period) / 2
-  const horiz = (y: number, k: string) =>
-    Array.from({ length: hn }, (_, i) => (
-      <g key={k + i} transform={"translate(" + (h0 + i * period) + " " + (y - 12) + ")"}>
+  const centers = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => from + ((to - from) / count) * (i + 0.5))
+  const hCount = Math.max(1, Math.floor((300 - L.b0 - L.b1 - 4) / period))
+  const vCount = Math.max(1, Math.floor((384 - 2 * L.b1 - 4) / period))
+  const horiz = (cy: number, k: string) =>
+    centers(L.b0, 300 - L.b1, hCount).map((cx, i) => (
+      <g key={k + i} transform={"translate(" + (cx - 12) + " " + (cy - 12) + ")"}>
         {motif}
       </g>
     ))
-  const vert = (x: number, dir: 1 | -1, k: string) =>
-    Array.from({ length: Math.ceil((384 - 2 * L.b1) / period) }, (_, i) => (
-      <g key={k + i} transform={"translate(" + x + " " + (8 + L.b1 + i * period) + (upright ? ")" : ") rotate(" + 90 * dir + ")") + (upright ? " translate(-12 -12)" : " translate(0 -12)")}>
+  const vert = (cx: number, dir: 1 | -1, k: string) =>
+    centers(8 + L.b1, 392 - L.b1, vCount).map((cy, i) => (
+      <g key={k + i} transform={upright ? "translate(" + (cx - 12) + " " + (cy - 12) + ")" : "translate(" + cx + " " + cy + ") rotate(" + 90 * dir + ") translate(-12 -12)"}>
         {motif}
       </g>
     ))
+  const corner = (cx: number, cy: number, k: string) => (
+    <g key={k} transform={"translate(" + cx + " " + cy + ") scale(.9) translate(-12 -12)"}>
+      {motif}
+    </g>
+  )
   return (
     <>
       <defs>
         <clipPath id={id("clip")}>
           {[
-            [L.b0, 8 + L.b0, 300 - 2 * L.b0, L.b1 - L.b0],
-            [L.b0, 392 - L.b1, 300 - 2 * L.b0, L.b1 - L.b0],
+            [L.b0, 8 + L.b0, 300 - L.b0 - L.b1, L.b1 - L.b0],
+            [L.b0, 392 - L.b1, 300 - L.b0 - L.b1, L.b1 - L.b0],
             [L.b0, 8 + L.b1, L.b1 - L.b0, 384 - 2 * L.b1],
             [300 - L.b1, 8 + L.b1, L.b1 - L.b0, 384 - 2 * L.b1],
           ].map(([x, y, w, h], i) => (
@@ -91,6 +97,10 @@ function Band({ id, period, motif, upright }: { id: Ids; period: number; motif: 
         {vert(mid, 1, "l")}
         {vert(300 - mid, -1, "r")}
       </g>
+      {corner(mid, 8 + mid, "ct1")}
+      {corner(300 - mid, 8 + mid, "ct2")}
+      {corner(mid, 392 - mid, "cb1")}
+      {corner(300 - mid, 392 - mid, "cb2")}
     </>
   )
 }

@@ -342,6 +342,25 @@ export function recentSofrehs(limit = 30) {
     .map((r) => ({ ...r }) as AdminSofreh)
 }
 
+export type AdminTopSofreh = { id: string; name: string; design: string; items: number; pages: number }
+
+// The busiest logical sofrehs by gift count (grouped pages counted together)
+export function topSofrehs(limit = 5) {
+  return db()
+    .prepare(
+      `SELECT s.id, s.name, s.design,
+        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE x.group_id = s.group_id) AS items,
+        (SELECT COUNT(*) FROM sofreh y WHERE y.group_id = s.group_id) AS pages,
+        (SELECT MAX(created_at) FROM sofreh z WHERE z.group_id = s.group_id) AS last
+      FROM sofreh s
+      WHERE s.id = (SELECT w.id FROM sofreh w WHERE w.group_id = s.group_id ORDER BY w.page DESC, w.created_at DESC LIMIT 1)
+      ORDER BY items DESC, last DESC
+      LIMIT ?`,
+    )
+    .all(limit)
+    .map((r) => ({ ...r }) as AdminTopSofreh)
+}
+
 export type AdminItem = { id: string; guest: string; kind: PublicItem["kind"]; sofreh: string; sofrehId: string; created_at: number }
 
 export function recentItems(limit = 20) {

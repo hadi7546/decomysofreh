@@ -11,7 +11,7 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
   const [open, setOpen] = useState(false)
   const { copyToClipboard, isCopied } = useCopyToClipboard()
   const title = "سفره‌ی یلدای " + name
-  const text = "سفره‌ی یلدای " + name + " رو بچین! یه هدیه روش بذار و یه پیام بنویس، شب یلدا باز می‌شه."
+  const text = "سفره‌ی یلدای " + name + " رو بچین! یه چیز روش بذار و یه پیام بنویس، شب یلدا باز می‌شه."
   const e = encodeURIComponent
   const links = [
     { label: "تلگرام", href: "https://t.me/share/url?url=" + e(url) + "&text=" + e(text) },

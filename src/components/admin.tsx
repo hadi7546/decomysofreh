@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CARPETS, ITEMS, type CarpetKey } from "@/lib/catalog"
-import type { AdminDay, AdminItem, AdminSofreh, AdminStats, ContactMessage } from "@/lib/db"
+import type { AdminDay, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage } from "@/lib/db"
 import { cn } from "@/lib/utils"
 
 export function AdminLogin({ slug }: { slug: string }) {
@@ -62,7 +62,7 @@ const shortDay = (t: number) => shortDayFmt.format(t)
 
 const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
 
-export function AdminDashboard({ stats, series, recent, items, contacts }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; contacts: ContactMessage[] }) {
+export function AdminDashboard({ stats, series, recent, items, top, contacts }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[] }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -100,7 +100,7 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
 
   const tiles = [
     ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز"],
-    ["هدیه‌های گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
+    ["چیز‌های گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
     ["افراد امروز", stats.peopleToday, "روی همه‌ی سفره‌ها"],
     ["پیام‌های نخونده", stats.unread, "از " + fa(stats.contacts) + " پیام"],
   ] as const
@@ -131,8 +131,8 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
 
       <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-4">
         {[
-          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " هدیه"],
-          ["میانگین هر سفره", fa(stats.avgItems) + " هدیه"],
+          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیز"],
+          ["میانگین هر سفره", fa(stats.avgItems) + " چیز"],
           ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
           ["کل صفحه‌ها", fa(stats.pages)],
         ].map(([label, value]) => (
@@ -147,14 +147,14 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold">۱۴ روز اخیر</h2>
           <p className="text-sm text-muted-foreground">
-            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} هدیه
+            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} چیز
           </p>
         </div>
         <div dir="ltr" className="mt-4 flex h-28 items-end gap-1 border-b border-border/60 pb-px">
           {series.map((d) => (
             <div
               key={d.day}
-              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " هدیه"}
+              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " چیز"}
               className="flex h-full flex-1 flex-col justify-end"
             >
               <div
@@ -169,6 +169,28 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
           <span>{shortDay(series[series.length - 1].day)}</span>
         </div>
       </section>
+
+      {top.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-lg font-bold">پرشورترین سفره‌ها</h2>
+          <p className="mt-1 text-xs text-muted-foreground">بیشترین چیز</p>
+          <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {top.map((s, i) => (
+              <li key={s.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                <div className="min-w-0">
+                  <Link href={"/s/" + s.id} className="truncate text-sm font-medium hover:text-gold block">
+                    سفره‌ی {s.name}
+                  </Link>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {fa(s.items)} چیز{s.pages > 1 && " · " + fa(s.pages) + " صفحه"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section className="min-w-0">
@@ -195,7 +217,7 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
                     </p>
                   </div>
                   <div className="shrink-0 text-end">
-                    <p className="text-sm tabular-nums">{fa(s.items)} هدیه</p>
+                    <p className="text-sm tabular-nums">{fa(s.items)} چیز</p>
                     <p className="text-[11px] text-muted-foreground">آخرین: {when(s.last)}</p>
                   </div>
                 </li>
@@ -206,11 +228,11 @@ export function AdminDashboard({ stats, series, recent, items, contacts }: { sta
 
         <section className="min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">آخرین هدیه‌ها</h2>
+            <h2 className="text-lg font-bold">آخرین چیز‌ها</h2>
             <span className="text-xs text-muted-foreground">{fa(items.length)} مورد</span>
           </div>
           {items.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">هنوز هدیه‌ای گذاشته نشده.</p>
+            <p className="mt-3 text-sm text-muted-foreground">هنوز چیز‌ای گذاشته نشده.</p>
           ) : (
             <ul className="mt-3 divide-y rounded-2xl border bg-card">
               {items.map((it) => (
