@@ -153,12 +153,17 @@ export function CloudflareSection({ enabled, zoneName }: { enabled: boolean; zon
       <section className="mt-8 rounded-2xl border bg-card p-4">
         <h2 className="text-lg font-bold">تحلیل کلودفلر</h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          برای فعال‌سازی تحلیل ترافیک کلودفلر، دو متغیر محیطی{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-xs">CLOUDFLARE_API_TOKEN</code> و{" "}
-          <code className="rounded bg-muted px-1.5 py-0.5 text-xs">CLOUDFLARE_ZONE_ID</code> را تنظیم کن.
+          برای فعال‌سازی تحلیل ترافیک کلودفلر، این متغیرهای محیطی را تنظیم کن:
         </p>
-        <p className="mt-1 text-xs text-muted-foreground/70">
-          توکن نیاز به دسترسی <strong>Analytics:Read</strong> روی منطقه (zone) داره.
+        <ul className="mt-2 list-inside list-disc space-y-0.5 text-xs text-muted-foreground/80">
+          <li><code className="rounded bg-muted px-1 py-0.5">CLOUDFLARE_CLIENT_ID</code></li>
+          <li><code className="rounded bg-muted px-1 py-0.5">CLOUDFLARE_CLIENT_SECRET</code></li>
+          <li><code className="rounded bg-muted px-1 py-0.5">CLOUDFLARE_REDIRECT_URI</code></li>
+          <li><code className="rounded bg-muted px-1 py-0.5">CLOUDFLARE_ZONE_ID</code></li>
+        </ul>
+        <p className="mt-2 text-xs text-muted-foreground/70">
+          یک OAuth app در داشبورد کلودفلر بساز. Redirect URI باید{" "}
+          <code className="rounded bg-muted px-1 py-0.5">/api/admin/cloudflare/callback</code> باشه.
         </p>
       </section>
     )
@@ -170,16 +175,56 @@ export function CloudflareSection({ enabled, zoneName }: { enabled: boolean; zon
 function CloudflareChart({ zoneName }: { zoneName?: string }) {
   const [data, setData] = useState<CloudflareSeries[] | null>(null)
   const [error, setError] = useState("")
+  const [notConnected, setNotConnected] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [disconnecting, setDisconnecting] = useState(false)
 
   useEffect(() => {
     fetch("/api/admin/cloudflare")
       .then(async (r) => {
         const j = await r.json()
+        if (j.error === "not_connected") {
+          setNotConnected(true)
+          return
+        }
         if (!r.ok || j.error) throw new Error(j.error ?? "failed")
         setData(j.series ?? [])
       })
       .catch((e) => setError(String(e)))
   }, [])
+
+  function connect() {
+    setConnecting(true)
+    window.location.href = "/api/admin/cloudflare/auth"
+  }
+
+  async function disconnect() {
+    setDisconnecting(true)
+    const res = await fetch("/api/admin/cloudflare", { method: "POST" }).catch(() => null)
+    setDisconnecting(false)
+    if (res?.ok) {
+      setData(null)
+      setNotConnected(true)
+    }
+  }
+
+  if (notConnected) {
+    return (
+      <section className="mt-8 rounded-2xl border bg-card p-4">
+        <h2 className="text-lg font-bold">تحلیل کلودفلر {zoneName ? `· ${zoneName}` : ""}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          برای دیدن آمار ترافیک، اول باید حساب کلودفلرت رو وصل کنی.
+        </p>
+        <button
+          onClick={connect}
+          disabled={connecting}
+          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+        >
+          {connecting ? "در حال اتصال..." : "اتصال به کلودفلر"}
+        </button>
+      </section>
+    )
+  }
 
   const maxReqs = data ? Math.max(1, ...data.map((d) => d.requests)) : 1
   const totalReqs = data ? data.reduce((s, d) => s + d.requests, 0) : 0
@@ -204,7 +249,16 @@ function CloudflareChart({ zoneName }: { zoneName?: string }) {
     <section className="mt-8 rounded-2xl border bg-card p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-lg font-bold">تحلیل کلودفلر {zoneName ? `· ${zoneName}` : ""}</h2>
-        <span className="text-xs text-muted-foreground">هفت روز اخیر</span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={disconnect}
+            disabled={disconnecting}
+            className="text-[11px] text-muted-foreground hover:text-destructive transition-colors disabled:opacity-50"
+          >
+            {disconnecting ? "..." : "قطع اتصال"}
+          </button>
+          <span className="text-xs text-muted-foreground">هفت روز اخیر</span>
+        </div>
       </div>
 
       {error && <p className="mt-3 text-sm text-destructive">{error}</p>}

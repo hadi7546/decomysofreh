@@ -13,5 +13,5 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <AdminDashboard stats={adminStats()} series={adminActivity()} recent={recentSofrehs()} items={recentItems()} top={topSofrehs()} contacts={listContacts()} fileUploadEnabled={fileUploadEnabled()} itemTypes={itemTypeDistribution()} designs={designDistribution()} hourly={hourlyActivity()} totalGuests={totalGuests()} totalFiles={totalFiles()} totalFileBytes={totalFileBytes()} cloudflareConfigured={!!process.env.CLOUDFLARE_API_TOKEN && !!process.env.CLOUDFLARE_ZONE_ID} cloudflareZoneName={process.env.CLOUDFLARE_ZONE_NAME} />
+  return <AdminDashboard stats={adminStats()} series={adminActivity()} recent={recentSofrehs()} items={recentItems()} top={topSofrehs()} contacts={listContacts()} fileUploadEnabled={fileUploadEnabled()} itemTypes={itemTypeDistribution()} designs={designDistribution()} hourly={hourlyActivity()} totalGuests={totalGuests()} totalFiles={totalFiles()} totalFileBytes={totalFileBytes()} cloudflareConfigured={!!process.env.CLOUDFLARE_CLIENT_ID && !!process.env.CLOUDFLARE_CLIENT_SECRET && !!process.env.CLOUDFLARE_REDIRECT_URI && !!process.env.CLOUDFLARE_ZONE_ID} cloudflareZoneName={process.env.CLOUDFLARE_ZONE_NAME} />
 }
