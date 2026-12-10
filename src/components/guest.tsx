@@ -331,7 +331,7 @@ function WriteDrawer({
           انتخاب فایل
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">هر پسوندی، حداکثر ۱۰ مگابایت. فقط خود {sofreh.name} می‌بینه‌اش.</p>
+      <p className="text-xs text-muted-foreground">هر پسوندی، حداکثر ۱۰ مگابایت.</p>
     </div>
   )
 

@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { ITEMS, LIMITS, type ItemKind } from "@/lib/catalog"
 import { FILE_UPLOAD_GROUPS, MAX_FILE, MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, countItems, createContinuation, FILE_DIR, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
+import { addItem, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
 import { isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
@@ -82,8 +82,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!ok) return bad("فال پیدا نشد، دوباره بگیر.")
     falId = b.falId as number
   }
-  // a file is accepted only on a file-enabled sofreh; any extension, at most MAX_FILE
-  const allowFile = FILE_UPLOAD_GROUPS.has(groupId)
+  // a file is accepted only on a file-enabled sofreh, and only while the admin toggle is on; any extension, at most MAX_FILE
+  const allowFile = FILE_UPLOAD_GROUPS.has(groupId) && fileUploadEnabled()
   if (file) {
     if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
     if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)

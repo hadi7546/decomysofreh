@@ -62,15 +62,27 @@ const shortDay = (t: number) => shortDayFmt.format(t)
 
 const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
 
-export function AdminDashboard({ stats, series, recent, items, top, contacts }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[] }) {
+export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [busyAll, setBusyAll] = useState(false)
   const [query, setQuery] = useState("")
   const [onlyUnread, setOnlyUnread] = useState(false)
+  const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
+  const [busyFile, setBusyFile] = useState(false)
 
   const refresh = () => startRefresh(() => router.refresh())
+
+  async function toggleFileUpload() {
+    setBusyFile(true)
+    const res = await fetch("/api/admin/file-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !fileUpload }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyFile(false)
+    if (!res?.ok || !data?.ok) return
+    setFileUpload(data.enabled)
+    refresh()
+  }
 
   async function markRead(id: string, read: boolean) {
     setBusyId(id)
@@ -141,6 +153,16 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
             <p className="text-xs text-muted-foreground">{label}</p>
           </div>
         ))}
+      </section>
+
+      <section className="mt-3 flex items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">ضمیمه کردن فایل روی سفره</p>
+          <p className="text-xs text-muted-foreground">مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن.</p>
+        </div>
+        <Button variant={fileUpload ? "secondary" : "outline"} size="sm" loading={busyFile} onClick={toggleFileUpload}>
+          {fileUpload ? "فعال" : "غیرفعال"}
+        </Button>
       </section>
 
       <section className="mt-8 rounded-2xl border bg-card p-4">

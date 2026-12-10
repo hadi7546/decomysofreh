@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { Guest } from "@/components/guest"
 import { FILE_UPLOAD_GROUPS } from "@/lib/config"
 import { GUEST_COOKIE } from "@/lib/cookies"
-import { getSofreh, groupIdOf, guestItemInChain, hashToken, publicItems, sofrehPages } from "@/lib/db"
+import { getSofreh, fileUploadEnabled, groupIdOf, guestItemInChain, hashToken, publicItems, sofrehPages } from "@/lib/db"
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -30,7 +30,7 @@ export default async function SharePage({ params }: Props) {
   const guest = (await cookies()).get(GUEST_COOKIE)?.value
   const pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id) }))
   const mineId = guest ? guestItemInChain(groupIdOf(sofreh.id) ?? sofreh.id, hashToken(guest)) : null
-  // file attach is only offered on Hadi's sofreh; the guest page never learns whether a file exists
-  const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id)
+  // file attach is only offered on Hadi's sofreh, and only while the admin toggle is on; the guest page never learns whether a file exists
+  const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id) && fileUploadEnabled()
   return <Guest pages={pages} mineId={mineId} allowFile={allowFile} />
 }

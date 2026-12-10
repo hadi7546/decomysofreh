@@ -59,6 +59,10 @@ function db() {
       token_hash TEXT PRIMARY KEY,
       expires_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
   `)
   // E2E columns (added later; ALTER fails harmlessly once they exist)
   for (const col of ["sofreh ADD COLUMN kdf_salt TEXT", "sofreh ADD COLUMN pub_key TEXT", "sofreh ADD COLUMN wrapped_key TEXT", "item ADD COLUMN enc TEXT"]) {
@@ -225,6 +229,21 @@ export function getItemFile(id: string) {
   return db().prepare("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?").get(id) as
     | { sofreh_id: string; file_name: string | null; file_stored: string | null; file_size: number | null; reported: number }
     | undefined
+}
+
+// Small key/value settings (admin toggles). Missing key means the default.
+export function getSetting(key: string): string | null {
+  const row = db().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined
+  return row?.value ?? null
+}
+
+export function setSetting(key: string, value: string) {
+  db().prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, value)
+}
+
+// File attach is on unless the admin turned it off (default: on).
+export function fileUploadEnabled() {
+  return getSetting("file_upload_enabled") !== "0"
 }
 
 export function countItems(sofrehId: string) {
