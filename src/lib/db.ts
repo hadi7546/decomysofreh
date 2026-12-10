@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { DATA_DIR, HIDDEN } from "@/lib/config"
-import type { PublicItem, Sofreh } from "@/lib/catalog"
+import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
 export const FILE_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "files")
@@ -428,4 +428,53 @@ export function hasAdminSession(token: string | undefined) {
 
 export function endAdminSession(token: string | undefined) {
   if (token) db().prepare("DELETE FROM admin_session WHERE token_hash = ?").run(hash(token).toString("hex"))
+}
+
+// ── Analytics ──────────────────────────────────────────────
+
+export type ItemKindCount = { kind: string; label: string; n: number }
+
+export function itemTypeDistribution(): ItemKindCount[] {
+  return db()
+    .prepare("SELECT kind, COUNT(*) AS n FROM item GROUP BY kind ORDER BY n DESC")
+    .all()
+    .map((r) => {
+      const { kind, n } = r as { kind: string; n: number }
+      return { kind, label: (ITEMS as Record<string, string>)[kind] ?? kind, n }
+    })
+}
+
+export type DesignCount = { design: string; label: string; n: number }
+
+export function designDistribution(): DesignCount[] {
+  return db()
+    .prepare("SELECT design, COUNT(*) AS n FROM sofreh WHERE page = 0 GROUP BY design ORDER BY n DESC")
+    .all()
+    .map((r) => {
+      const { design, n } = r as { design: string; n: number }
+      return { design, label: CARPETS[design as CarpetKey] ?? design, n }
+    })
+}
+
+export type HourlyCount = { hour: number; n: number }
+
+export function hourlyActivity(): HourlyCount[] {
+  const rows = db()
+    .prepare("SELECT CAST(((created_at + 12600000) % 86400000) / 3600000 AS INTEGER) AS hour, COUNT(*) AS n FROM item GROUP BY hour ORDER BY hour")
+    .all()
+    .map((r) => ({ ...r }) as HourlyCount)
+  const map = new Map(rows.map((r) => [r.hour, r.n]))
+  return Array.from({ length: 24 }, (_, h) => ({ hour: h, n: map.get(h) ?? 0 }))
+}
+
+export function totalGuests() {
+  return (db().prepare("SELECT COUNT(DISTINCT guest_hash) AS n FROM item WHERE guest_hash IS NOT NULL").get() as { n: number }).n
+}
+
+export function totalFiles() {
+  return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE file_stored IS NOT NULL").get() as { n: number }).n
+}
+
+export function totalFileBytes() {
+  return (db().prepare("SELECT COALESCE(SUM(file_size), 0) AS n FROM item WHERE file_stored IS NOT NULL").get() as { n: number }).n
 }

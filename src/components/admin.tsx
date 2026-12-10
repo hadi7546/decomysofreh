@@ -9,9 +9,10 @@ import { fa } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { CARPETS, ITEMS, type CarpetKey } from "@/lib/catalog"
-import type { AdminDay, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage } from "@/lib/db"
+import { CARPETS, ITEMS, humanSize, type CarpetKey } from "@/lib/catalog"
+import type { AdminDay, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
 import { cn } from "@/lib/utils"
+import { CloudflareSection, DesignBars, DonutChart, HourlyChart } from "@/components/admin-charts"
 
 export function AdminLogin({ slug }: { slug: string }) {
   const router = useRouter()
@@ -134,7 +135,7 @@ function MultiLineChart({ series }: { series: AdminDay[] }) {
   )
 }
 
-export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean }) {
+export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes, cloudflareConfigured, cloudflareZoneName }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number; cloudflareConfigured: boolean; cloudflareZoneName?: string }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -234,6 +235,42 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
         <Button variant={fileUpload ? "secondary" : "outline"} size="sm" loading={busyFile} onClick={toggleFileUpload}>
           {fileUpload ? "فعال" : "غیرفعال"}
         </Button>
+      </section>
+
+      {/* ── second summary row ── */}
+      <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-3">
+        {[
+          ["مهمون یکتا", fa(totalGuests) + " نفر"],
+          ["فایل ضمیمه", fa(totalFiles) + " فایل"],
+          ["حجم فایل‌ها", humanSize(totalFileBytes)],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-card px-4 py-3">
+            <p className="text-sm font-medium tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </section>
+
+      {/* ── item type distribution + design popularity ── */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border bg-card p-4">
+          <h2 className="text-lg font-bold">نوع چیدنی‌ها</h2>
+          <p className="mb-4 text-xs text-muted-foreground">توزیع چیدنی‌ها بر اساس نوع</p>
+          <DonutChart data={itemTypes} total={stats.items} />
+        </section>
+
+        <section className="rounded-2xl border bg-card p-4">
+          <h2 className="text-lg font-bold">طرح سفره‌ها</h2>
+          <p className="mb-4 text-xs text-muted-foreground">محبوبیت طرح‌های فرش</p>
+          <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
+        </section>
+      </div>
+
+      {/* ── hourly activity ── */}
+      <section className="mt-6 rounded-2xl border bg-card p-4">
+        <h2 className="text-lg font-bold">فعالیت ساعتی</h2>
+        <p className="mb-4 text-xs text-muted-foreground">چیدنی‌ها به تفکیک ساعت شبانه‌روز (وقت تهران)</p>
+        <HourlyChart data={hourly} />
       </section>
 
       <section className="mt-8 rounded-2xl border bg-card p-4">
@@ -376,6 +413,8 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
           </ul>
         )}
       </section>
+
+      <CloudflareSection enabled={cloudflareConfigured} zoneName={cloudflareZoneName} />
     </main>
   )
 }
