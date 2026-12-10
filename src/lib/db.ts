@@ -75,7 +75,7 @@ function db() {
   return conn
 }
 
-export const newId = () => randomBytes(12).toString("base64url")
+export const newId = () => randomBytes(12).toString("hex")
 const hash = (token: string) => createHash("sha256").update(token).digest()
 
 const SESSION_MS = 30 * 24 * 60 * 60_000

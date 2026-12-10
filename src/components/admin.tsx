@@ -100,7 +100,7 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
 
   const tiles = [
     ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز"],
-    ["چیز‌های گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
+    ["چیدنی‌ها گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز"],
     ["افراد امروز", stats.peopleToday, "روی همه‌ی سفره‌ها"],
     ["پیام‌های نخونده", stats.unread, "از " + fa(stats.contacts) + " پیام"],
   ] as const
@@ -131,8 +131,8 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
 
       <section className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border md:grid-cols-4">
         {[
-          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیز"],
-          ["میانگین هر سفره", fa(stats.avgItems) + " چیز"],
+          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
+          ["میانگین هر سفره", fa(stats.avgItems) + " چیدنی"],
           ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
           ["کل صفحه‌ها", fa(stats.pages)],
         ].map(([label, value]) => (
@@ -147,14 +147,14 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-bold">۱۴ روز اخیر</h2>
           <p className="text-sm text-muted-foreground">
-            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} چیز
+            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} چیدنی
           </p>
         </div>
         <div dir="ltr" className="mt-4 flex h-28 items-end gap-1 border-b border-border/60 pb-px">
           {series.map((d) => (
             <div
               key={d.day}
-              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " چیز"}
+              title={shortDay(d.day) + " · " + fa(d.sofrehs) + " سفره · " + fa(d.items) + " چیدنی"}
               className="flex h-full flex-1 flex-col justify-end"
             >
               <div
@@ -173,7 +173,7 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
       {top.length > 0 && (
         <section className="mt-8">
           <h2 className="text-lg font-bold">پرشورترین سفره‌ها</h2>
-          <p className="mt-1 text-xs text-muted-foreground">بیشترین چیز</p>
+          <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
           <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {top.map((s, i) => (
               <li key={s.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
@@ -183,7 +183,7 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
                     سفره‌ی {s.name}
                   </Link>
                   <p className="text-xs text-muted-foreground tabular-nums">
-                    {fa(s.items)} چیز{s.pages > 1 && " · " + fa(s.pages) + " صفحه"}
+                    {fa(s.items)} چیدنی{s.pages > 1 && " · " + fa(s.pages) + " صفحه"}
                   </p>
                 </div>
               </li>
@@ -217,7 +217,7 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
                     </p>
                   </div>
                   <div className="shrink-0 text-end">
-                    <p className="text-sm tabular-nums">{fa(s.items)} چیز</p>
+                    <p className="text-sm tabular-nums">{fa(s.items)} چیدنی</p>
                     <p className="text-[11px] text-muted-foreground">آخرین: {when(s.last)}</p>
                   </div>
                 </li>
@@ -228,11 +228,11 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts }: 
 
         <section className="min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-bold">آخرین چیز‌ها</h2>
+            <h2 className="text-lg font-bold">آخرین چیدنی‌ها</h2>
             <span className="text-xs text-muted-foreground">{fa(items.length)} مورد</span>
           </div>
           {items.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">هنوز چیز‌ای گذاشته نشده.</p>
+            <p className="mt-3 text-sm text-muted-foreground">هنوز چیدنی‌ای گذاشته نشده.</p>
           ) : (
             <ul className="mt-3 divide-y rounded-2xl border bg-card">
               {items.map((it) => (
