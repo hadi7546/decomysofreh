@@ -99,8 +99,8 @@ export function createSofreh(name: string, design: string, image: string | null,
   const id = newId()
   const salt = randomBytes(16)
   db()
-    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey)
+    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)")
+    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey, id)
   return id
 }
 
@@ -321,19 +321,19 @@ export function adminStats(): AdminStats {
   const row = db()
     .prepare(
       `SELECT
-        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh GROUP BY group_id)) AS sofrehs,
+        ((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)) AS sofrehs,
         (SELECT COUNT(*) FROM item) AS items,
-        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY group_id)) AS sofrehsToday,
+        ((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)) AS sofrehsToday,
         (SELECT COUNT(*) FROM item WHERE created_at >= ?) AS itemsToday,
         (SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL) AS peopleToday,
-        (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY group_id)) AS sofrehsWeek,
+        ((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)) AS sofrehsWeek,
         (SELECT COUNT(*) FROM item WHERE created_at >= ?) AS itemsWeek,
         (SELECT COUNT(*) FROM sofreh) AS pages,
         (SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page > 0 GROUP BY group_id)) AS fullPages,
         (SELECT COUNT(*) FROM contact WHERE read = 0) AS unread,
         (SELECT COUNT(*) FROM contact) AS contacts`,
     )
-    .get(today, today, today, week, week) as Omit<AdminStats, "avgItems">
+    .get(today, today, today, today, week, week, week) as Omit<AdminStats, "avgItems">
   return { ...row, avgItems: row.sofrehs ? Math.round((row.items / row.sofrehs) * 10) / 10 : 0 }
 }
 
@@ -367,12 +367,12 @@ export function recentSofrehs(limit = 30) {
   return db()
     .prepare(
       `SELECT s.id, s.name, s.design,
-        (SELECT MIN(w.created_at) FROM sofreh w WHERE w.group_id = s.group_id) AS created_at,
-        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE x.group_id = s.group_id) AS items,
-        (SELECT COUNT(*) FROM sofreh y WHERE y.group_id = s.group_id) AS pages,
-        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE x2.group_id = s.group_id), 0), s.created_at)) AS last
+        (SELECT MIN(w.created_at) FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id)) AS created_at,
+        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
+        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
+        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE COALESCE(x2.group_id, x2.id) = COALESCE(s.group_id, s.id)), 0), s.created_at)) AS last
       FROM sofreh s
-      WHERE s.id = (SELECT z.id FROM sofreh z WHERE z.group_id = s.group_id ORDER BY z.page DESC, z.created_at DESC LIMIT 1)
+      WHERE s.id = (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1)
       ORDER BY last DESC
       LIMIT ?`,
     )
@@ -387,11 +387,11 @@ export function topSofrehs(limit = 5) {
   return db()
     .prepare(
       `SELECT s.id, s.name, s.design,
-        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE x.group_id = s.group_id) AS items,
-        (SELECT COUNT(*) FROM sofreh y WHERE y.group_id = s.group_id) AS pages,
-        (SELECT MAX(created_at) FROM sofreh z WHERE z.group_id = s.group_id) AS last
+        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
+        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
+        (SELECT MAX(created_at) FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id)) AS last
       FROM sofreh s
-      WHERE s.id = (SELECT w.id FROM sofreh w WHERE w.group_id = s.group_id ORDER BY w.page DESC, w.created_at DESC LIMIT 1)
+      WHERE s.id = (SELECT w.id FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id) ORDER BY w.page DESC, w.created_at DESC LIMIT 1)
       ORDER BY items DESC, last DESC
       LIMIT ?`,
     )
