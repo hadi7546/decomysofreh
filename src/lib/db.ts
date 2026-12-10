@@ -104,19 +104,21 @@ export function ownerKeys(id: string) {
 export async function migrateSofreh(id: string, k: Keys, sealText: (text: string) => Promise<string>) {
   const salt = randomBytes(16)
   const groupId = groupIdOf(id) ?? id
-  const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ?) AND enc IS NULL").all(groupId) as { id: string; message: string }[]
+  // match the group, or the sofreh itself when its group_id is still NULL (not yet backfilled)
+  const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ? OR id = ?) AND enc IS NULL").all(groupId, groupId) as { id: string; message: string }[]
   const apply = async (rows: { id: string; message: string }[], withKeys: boolean) => {
     const sealed = await Promise.all(rows.map(async (r) => [r.id, await sealText(r.message)] as const))
     const d = db()
     d.exec("BEGIN IMMEDIATE")
     try {
       if (withKeys)
-        d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE group_id = ?").run(
+        d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE group_id = ? OR id = ?").run(
           salt.toString("hex"),
           scryptSync(k.authKey, salt, 32).toString("hex"),
           k.kdfSalt,
           k.pubKey,
           k.wrappedKey,
+          groupId,
           groupId,
         )
       for (const [itemId, enc] of sealed) d.prepare("UPDATE item SET enc = ?, message = '' WHERE id = ? AND enc IS NULL").run(enc, itemId)
@@ -145,11 +147,12 @@ export function groupIdOf(id: string): string | null {
 }
 
 // all pages of the logical sofreh this id belongs to, in page order
+// (a sofreh whose group_id is still NULL counts as its own single-page group)
 export function sofrehPages(id: string): Sofreh[] {
   const groupId = groupIdOf(id) ?? id
   return db()
-    .prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE group_id = ? ORDER BY page ASC, created_at ASC")
-    .all(groupId)
+    .prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC")
+    .all(groupId, groupId)
     .map((r) => ({ ...r }) as Sofreh)
 }
 
@@ -161,7 +164,7 @@ export function createContinuation(sofreh: Sofreh): string | null {
     | undefined
   if (!row) return null
   const groupId = row.group_id ?? sofreh.id
-  const maxPage = (d.prepare("SELECT COALESCE(MAX(page), 0) AS m FROM sofreh WHERE group_id = ?").get(groupId) as { m: number }).m
+  const maxPage = (d.prepare("SELECT COALESCE(MAX(page), 0) AS m FROM sofreh WHERE group_id = ? OR id = ?").get(groupId, groupId) as { m: number }).m
   const id = newId()
   d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .run(id, row.owner_salt, row.owner_hash, sofreh.name, sofreh.design, sofreh.image, Date.now(), row.kdf_salt, row.pub_key, row.wrapped_key, groupId, maxPage + 1)
@@ -230,8 +233,8 @@ export function guestItem(sofrehId: string, guestHash: string) {
 // the item id if this guest already placed on ANY page of the group, else null
 export function guestItemInChain(groupId: string, guestHash: string) {
   const row = db()
-    .prepare("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE s.group_id = ? AND i.guest_hash = ? LIMIT 1")
-    .get(groupId, guestHash) as { id: string } | undefined
+    .prepare("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1")
+    .get(groupId, groupId, guestHash) as { id: string } | undefined
   return row?.id ?? null
 }
 
