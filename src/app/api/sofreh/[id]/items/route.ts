@@ -1,7 +1,12 @@
-import { ITEMS, LIMITS } from "@/lib/catalog"
-import { MAX_ITEMS } from "@/lib/config"
+import { randomBytes } from "node:crypto"
+import { mkdirSync } from "node:fs"
+import { writeFile, unlink } from "node:fs/promises"
+import { join } from "node:path"
+
+import { ITEMS, LIMITS, type ItemKind } from "@/lib/catalog"
+import { FILE_UPLOAD_GROUPS, MAX_FILE, MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, countItems, createContinuation, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
+import { addItem, countItems, createContinuation, FILE_DIR, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
 import { isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
@@ -11,9 +16,43 @@ const inUnit = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (rateLimited(req, "item", 20)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-  if (Number(req.headers.get("content-length") ?? 0) > 8_000) return bad("پیام خیلی بلنده.", 413)
-  const b = await req.json().catch(() => null)
-  if (!b || typeof b !== "object") return bad("درخواست نامعتبره.")
+  // multipart (file attach) allows one file up to MAX_FILE; plain JSON stays at 8KB
+  const isForm = (req.headers.get("content-type") ?? "").includes("multipart/form-data")
+  if (Number(req.headers.get("content-length") ?? 0) > (isForm ? MAX_FILE + 200_000 : 8_000)) return bad("پیام خیلی بلنده.", 413)
+  // Normalize both bodies to one shape; file is only ever read from multipart
+  let b: { kind: unknown; x: unknown; y: unknown; guest: unknown; enc: unknown; message: unknown; falId: unknown; website: unknown }
+  let file: File | null = null
+  if (isForm) {
+    const form = await req.formData().catch(() => null)
+    if (!form) return bad("درخواست نامعتبره.")
+    const encRaw = form.get("enc")
+    let enc: unknown = null
+    if (typeof encRaw === "string" && encRaw) {
+      try {
+        enc = JSON.parse(encRaw)
+      } catch {
+        enc = null
+      }
+    }
+    const falRaw = form.get("falId")
+    const num = (v: FormDataEntryValue | null) => (typeof v === "string" && v !== "" ? Number(v) : null)
+    b = {
+      kind: form.get("kind"),
+      x: num(form.get("x")),
+      y: num(form.get("y")),
+      guest: form.get("guest"),
+      enc,
+      message: form.get("message"),
+      falId: falRaw != null && falRaw !== "" ? Number(falRaw) : null,
+      website: form.get("website"),
+    }
+    const f = form.get("file")
+    if (f instanceof File) file = f
+  } else {
+    const json = await req.json().catch(() => null)
+    if (!json || typeof json !== "object") return bad("درخواست نامعتبره.")
+    b = json as typeof b
+  }
   if (b.website) return Response.json({ ok: true })
   const sofreh = getSofreh(id)
   if (!sofreh) return bad("این سفره پیدا نشد.", 404)
@@ -41,7 +80,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (b.kind !== "divan") return bad("فال فقط کنار دیوان حافظ گذاشته می‌شه.")
     const ok = await isGhazal(b.falId).catch(() => false)
     if (!ok) return bad("فال پیدا نشد، دوباره بگیر.")
-    falId = b.falId
+    falId = b.falId as number
+  }
+  // a file is accepted only on a file-enabled sofreh; any extension, at most MAX_FILE
+  const allowFile = FILE_UPLOAD_GROUPS.has(groupId)
+  if (file) {
+    if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
+    if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
   }
   // a full page spills over to the next one; a new page opens when the chain runs out
   let targetId = id
@@ -60,14 +105,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     pages = sofrehPages(id)
   }
   if (countItems(targetId) >= MAX_ITEMS) return bad("این سفره دیگه جا نداره.", 409)
+  // store the file under a random hex name (never the user-supplied name); the original name stays only in the DB
+  let fileName: string | null = null
+  let fileStored: string | null = null
+  let fileSize: number | null = null
+  let fileType: string | null = null
+  if (file) {
+    fileStored = randomBytes(16).toString("hex")
+    fileName = file.name.slice(0, 200)
+    fileSize = file.size
+    fileType = file.type || null
+    mkdirSync(FILE_DIR, { recursive: true })
+    await writeFile(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored), Buffer.from(await file.arrayBuffer()))
+  }
   let itemId: string
   try {
-    itemId = addItem({ sofrehId: targetId, kind: b.kind, x: b.x, y: b.y, guest, message, enc, falId, guestHash })
+    itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: b.x as number, y: b.y as number, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType })
   } catch (e) {
+    if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
     if (String(e).includes("UNIQUE")) return bad("تو قبلاً این سفره رو چیدی.", 409)
     throw e
   }
-  const res = Response.json({ id: itemId, sofrehId: targetId })
+  const res = Response.json({ id: itemId, sofrehId: targetId, file: file ? { name: fileName, size: fileSize } : null })
   if (guestCookie.setCookie) res.headers.append("Set-Cookie", guestCookie.setCookie)
   return res
 }

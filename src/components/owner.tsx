@@ -1,6 +1,6 @@
 "use client"
 
-import { LogOutIcon, ScrollTextIcon } from "lucide-react"
+import { LogOutIcon, PaperclipIcon, ScrollTextIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { ITEMS, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { ITEMS, humanSize, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { open as openSealed, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
@@ -147,6 +147,14 @@ export function Owner({ id, name }: { id: string; name: string }) {
                     {it.guest}
                   </span>
                   <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
+                  {it.fileName && it.fileSize != null && (
+                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
+                      <PaperclipIcon className="size-4 shrink-0" />
+                      <span className="truncate">
+                        {it.fileName} · {humanSize(it.fileSize)}
+                      </span>
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
@@ -319,6 +327,13 @@ function ItemDrawer({
                   <p className="text-[17px] leading-8 whitespace-pre-wrap">{item.message}</p>
                 ) : (
                   <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
+                )}
+                {item.fileName && item.fileSize != null && (
+                  <a href={"/api/item/" + item.id + "/file"} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
+                    <PaperclipIcon className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
+                    <span className="shrink-0 font-normal text-muted-foreground">{humanSize(item.fileSize)}</span>
+                  </a>
                 )}
                 {unlocked && item.falId ? (
                   <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>

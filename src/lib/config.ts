@@ -5,3 +5,7 @@ export const DATA_DIR = process.env.DATA_DIR ?? "./data"
 // Admin kill switch: comma-separated sofreh ids to hide
 export const HIDDEN = new Set((process.env.HIDDEN_SOFREHS ?? "").split(",").map((s) => s.trim()).filter(Boolean))
 export const MAX_ITEMS = 35
+// Guests may attach a file when placing on these logical sofrehs (by group id).
+// Files are owner-only: only the owner can see or download them, like the letters.
+export const FILE_UPLOAD_GROUPS = new Set(["1ZLq6SgjyZi1mFWH"])
+export const MAX_FILE = 10 * 1024 * 1024

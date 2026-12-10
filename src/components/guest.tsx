@@ -14,13 +14,13 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { seal } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done"
 
-export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null }) {
+export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; allowFile?: boolean }) {
   const sofreh = initialPages[0].sofreh
   const [pages, setPages] = useState(initialPages)
   const [mineId, setMineId] = useState(initialMine)
@@ -172,6 +172,7 @@ export function Guest({ pages: initialPages, mineId: initialMine }: { pages: { s
           sofreh={sofreh}
           draft={draft}
           inline={desktop}
+          allowFile={allowFile}
           onDone={(id, guest, sofrehId) => {
             setPages((ps) => {
               const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
@@ -243,6 +244,7 @@ function WriteDrawer({
   draft,
   onDone,
   inline,
+  allowFile,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -250,12 +252,15 @@ function WriteDrawer({
   draft: { kind: ItemKind; x: number; y: number }
   onDone: (id: string, guest: string, sofrehId: string) => void
   inline?: boolean
+  allowFile?: boolean
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
   async function getFal() {
@@ -270,17 +275,65 @@ function WriteDrawer({
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
+    if (file && file.size > 10 * 1024 * 1024) return toastManager.add({ title: "فایل باید کمتر از ۱۰ مگابایت باشه.", type: "error" })
     setBusy("send")
-    const res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...draft, guest, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
-    }).catch(() => null)
+    let res: Response | null
+    if (allowFile) {
+      // multipart: the file rides along with the placement fields
+      const form = new FormData()
+      form.append("kind", draft.kind)
+      form.append("x", String(draft.x))
+      form.append("y", String(draft.y))
+      form.append("guest", guest)
+      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+      else form.append("message", message)
+      if (fal) form.append("falId", String(fal.id))
+      form.append("website", honey.current?.value ?? "")
+      if (file) form.append("file", file)
+      res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", body: form }).catch(() => null)
+    } else {
+      res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draft, guest, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
+      }).catch(() => null)
+    }
     const data = await res?.json().catch(() => null)
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id)
   }
+
+  // optional file attach, only on the file-enabled sofreh; the file is owner-only, like the letter
+  const filePicker = !allowFile ? null : (
+    <div className="space-y-2">
+      <Label>یه فایل ضمیمه کن (اختیاری)</Label>
+      <input ref={fileRef} type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      {file ? (
+        <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
+          <span className="min-w-0 flex-1 truncate text-sm font-bold">{file.name}</span>
+          <span className="shrink-0 text-sm text-muted-foreground">{humanSize(file.size)}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="برداشتن فایل"
+            onClick={() => {
+              setFile(null)
+              if (fileRef.current) fileRef.current.value = ""
+            }}
+          >
+            <XIcon />
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => fileRef.current?.click()}>
+          انتخاب فایل
+        </Button>
+      )}
+      <p className="text-xs text-muted-foreground">هر پسوندی، حداکثر ۱۰ مگابایت. فقط خود {sofreh.name} می‌بینه‌اش.</p>
+    </div>
+  )
 
   const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={"این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />
   if (inline)
@@ -308,6 +361,7 @@ function WriteDrawer({
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-28 text-base leading-7" />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
+              {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
@@ -360,6 +414,7 @@ function WriteDrawer({
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-28 text-base leading-7" />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
+              {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
