@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { CARPETS, ITEMS, humanSize, type CarpetKey } from "@/lib/catalog"
 import type { AdminDay, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { CloudflareSection, DesignBars, DonutChart, HourlyChart } from "@/components/admin-charts"
+import { DesignBars, DonutChart, HourlyChart } from "@/components/admin-charts"
 
 export function AdminLogin({ slug }: { slug: string }) {
   const router = useRouter()
@@ -135,7 +135,7 @@ function MultiLineChart({ series }: { series: AdminDay[] }) {
   )
 }
 
-export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes, cloudflareConfigured, cloudflareZoneName }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number; cloudflareConfigured: boolean; cloudflareZoneName?: string }) {
+export function AdminDashboard({ stats, series, recent, items, top, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -413,8 +413,6 @@ export function AdminDashboard({ stats, series, recent, items, top, contacts, fi
           </ul>
         )}
       </section>
-
-      <CloudflareSection enabled={cloudflareConfigured} zoneName={cloudflareZoneName} />
     </main>
   )
 }
