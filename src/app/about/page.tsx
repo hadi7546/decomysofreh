@@ -39,9 +39,6 @@ export default function AboutPage() {
           </a>
           ، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز.
         </p>
-        <p className="mt-4 text-[17px] leading-9 text-foreground/90">
-          اگه این سفره به‌دردت خورد، می‌تونی با دونیت ازش حمایت کنی. 🌱
-        </p>
         <a
           href="https://donofa.ir/decomysofreh"
           rel="noopener"
