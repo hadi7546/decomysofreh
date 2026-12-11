@@ -401,7 +401,7 @@ function WriteDrawer({
   function stopRec(tooBig: boolean) {
     if (tooBig) {
       recDiscard.current = true
-      toastManager.add({ title: "صدا بیشتر از ۲۰۰ کیلوبایت شد.", type: "error" })
+      toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
     }
     const rec = recRef.current
     if (rec && rec.state !== "inactive") {
@@ -487,7 +487,7 @@ function WriteDrawer({
     recTimer.current = setInterval(() => {
       recSecsRef.current += 1
       setRecSecs(recSecsRef.current)
-      if (recSecsRef.current >= 90) stopRec(false)
+      if (recSecsRef.current >= 480) stopRec(false)
     }, 1000)
   }
 
@@ -520,7 +520,7 @@ function WriteDrawer({
   async function send(e: React.FormEvent) {
     e.preventDefault()
     if (file && file.size > 10 * 1024 * 1024) return toastManager.add({ title: "فایل باید کمتر از ۱۰ مگابایت باشه.", type: "error" })
-    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۲۰۰ کیلوبایت شد.", type: "error" })
+    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
     setBusy("send")
     let res: Response | null
     const hasAudio = !!recBlob && !!sofreh.pubKey
@@ -615,7 +615,7 @@ function WriteDrawer({
             <MicIcon />
             ضبط صدا
           </Button>
-          <p className="text-xs text-muted-foreground">حداکثر ۲۰۰ کیلوبایت، حدود یک دقیقه.</p>
+          <p className="text-xs text-muted-foreground">حداکثر ۱ مگابایت، حدود ۸ دقیقه.</p>
         </>
       )}
     </div>

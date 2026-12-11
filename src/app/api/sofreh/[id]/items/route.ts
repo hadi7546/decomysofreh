@@ -105,7 +105,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!sofreh.pubKey) return bad("روی این سفره نمی‌شه صدا ضبط کرد.", 400)
     if (!audioEnabled()) return bad("ضبط صدا فعلاً خاموشه.", 400)
     if (!audio || !isAudioEnc(audioMeta)) return bad("صدا کامل نیست. دوباره ضبط کن.")
-    if (audio.size === 0 || audio.size > MAX_AUDIO_SEALED) return bad("صدا باید کمتر از ۲۰۰ کیلوبایت باشه.", 413)
+    if (audio.size === 0 || audio.size > MAX_AUDIO_SEALED) return bad("صدا باید کمتر از ۱ مگابایت باشه.", 413)
   }
   // a full page spills over to the next one; a new page opens when the chain runs out
   let targetId = id
