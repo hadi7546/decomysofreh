@@ -39,7 +39,8 @@ export function DonutChart({ data, total }: { data: ItemKindCount[]; total: numb
               strokeLinecap="butt"
               className="transition hover:opacity-80"
             >
-              <title>{d.label}: {fa(d.n)}</title>
+              {/* one string, not {label}: {n}: React renders a multi-child <title> empty on the server, which breaks hydration */}
+              <title>{`${d.label}: ${fa(d.n)}`}</title>
             </circle>
           )
           offset += dash
@@ -98,7 +99,7 @@ const hourLabel = (h: number) => {
   return even ? fa(h) : ""
 }
 
-export function HourlyChart({ data, caption, selected, onSelect }: { data: HourlyCount[]; caption?: string; selected?: number | null; onSelect?: (hour: number) => void }) {
+export function HourlyChart({ data, caption, selected, onSelect }: { data: HourlyCount[]; caption?: string | null; selected?: number | null; onSelect?: (hour: number) => void }) {
   if (data.length === 0) return <p className="text-sm text-muted-foreground">داده‌ای نیست.</p>
   const max = Math.max(1, ...data.map((d) => d.n))
   const total = data.reduce((s, d) => s + d.n, 0)
@@ -126,7 +127,7 @@ export function HourlyChart({ data, caption, selected, onSelect }: { data: Hourl
           </span>
         ))}
       </div>
-      <p className="mt-1 text-center text-[11px] text-muted-foreground">{caption ?? `مجموع ${fa(total)} چیدنی در شبانه‌روز (به وقت تهران)`}</p>
+      {caption !== null && <p className="mt-1 text-center text-[11px] text-muted-foreground">{caption ?? `مجموع ${fa(total)} چیدنی در شبانه‌روز (به وقت تهران)`}</p>}
     </div>
   )
 }

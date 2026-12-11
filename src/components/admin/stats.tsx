@@ -1,0 +1,101 @@
+"use client"
+
+import Link from "next/link"
+
+import { fa } from "@/components/sofreh"
+import { humanSize } from "@/lib/catalog"
+import type { AdminExtraStats, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, TopGuest } from "@/lib/db"
+import { DesignBars, DonutChart } from "@/components/admin-charts"
+import { SectionHead } from "@/components/admin/common"
+
+export function StatsPage({ stats, extra, totalGuests, totalFiles, totalFileBytes, itemTypes, designs, top, topGuests }: { stats: AdminStats; extra: AdminExtraStats; totalGuests: number; totalFiles: number; totalFileBytes: number; itemTypes: ItemKindCount[]; designs: DesignCount[]; top: AdminTopSofreh[]; topGuests: TopGuest[] }) {
+  return (
+    <div>
+      <h1 className="mb-4 text-xl font-bold">آمار</h1>
+
+      <SectionHead title="آمار کلی" />
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-3 lg:grid-cols-4">
+        {[
+          ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
+          ["میانگین هر سفره", fa(stats.avgItems) + " چیدنی"],
+          ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
+          ["کل صفحه‌ها", fa(stats.pages)],
+          ["مهمون یکتا", fa(totalGuests) + " نفر · " + fa(extra.guestsToday) + " امروز"],
+          ["فایل ضمیمه", fa(totalFiles) + " فایل"],
+          ["حجم فایل‌ها", humanSize(totalFileBytes)],
+          ["سفره‌های خالی", fa(extra.emptySofrehs)],
+          ["گزارش‌شده", fa(extra.reportedItems) + " چیدنی"],
+          ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
+          ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
+          ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
+          ["عکس‌های سفره", fa(extra.photoCount) + " عکس · " + humanSize(extra.photoBytes)],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-card px-4 py-3">
+            <p className="text-sm font-medium tabular-nums">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-10">
+        <SectionHead title="توزیع" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border bg-card p-4">
+            <h2 className="text-base font-bold">نوع چیدنی‌ها</h2>
+            <p className="mb-4 text-xs text-muted-foreground">توزیع چیدنی‌ها بر اساس نوع</p>
+            <DonutChart data={itemTypes} total={stats.items} />
+          </div>
+
+          <div className="rounded-2xl border bg-card p-4">
+            <h2 className="text-base font-bold">طرح سفره‌ها</h2>
+            <p className="mb-4 text-xs text-muted-foreground">محبوبیت طرح‌های فرش</p>
+            <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-10">
+        <SectionHead title="برترین‌ها" />
+        {top.length > 0 && (
+          <div>
+            <h2 className="text-base font-bold">پرشورترین سفره‌ها</h2>
+            <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
+            <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {top.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                  <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                  <div className="min-w-0">
+                    <Link href={"/s/" + s.id} className="truncate text-sm font-medium hover:text-gold block">
+                      سفره‌ی {s.name}
+                    </Link>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {fa(s.items)} چیدنی{s.pages > 1 && " · " + fa(s.pages) + " صفحه"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {topGuests.length > 0 && (
+          <div className="mt-6">
+            <h2 className="text-base font-bold">پرفعال‌ترین مهمون‌ها</h2>
+            <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
+            <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {topGuests.map((g, i) => (
+                <li key={g.guest + i} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                  <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{g.guest}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">{fa(g.n)} چیدنی</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
