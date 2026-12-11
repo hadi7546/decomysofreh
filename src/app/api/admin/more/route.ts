@@ -1,11 +1,12 @@
 import { adminSignedIn } from "@/lib/admin"
 import { listContacts, recentItems, reportedItems } from "@/lib/db"
-import { bad } from "@/lib/guard"
+import { bad, rateLimited } from "@/lib/guard"
 
 // "Show more" for the admin lists (recent items, contacts, reported items).
 // Unauthenticated callers get a plain 404, like the other admin routes.
 export async function GET(req: Request) {
   if (!(await adminSignedIn())) return new Response(null, { status: 404 })
+  if (rateLimited(req, "admin-more", 120)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
   const u = new URL(req.url)
   const kind = u.searchParams.get("kind")
   const limit = Math.min(100, Math.max(1, Number(u.searchParams.get("limit") ?? 30) || 30))

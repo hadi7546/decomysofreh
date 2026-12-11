@@ -1,16 +1,32 @@
 import { LIMITS } from "@/lib/catalog"
 
 const hits = new Map<string, number[]>()
+const MAX_ENTRIES = 50_000
+
+// The reverse proxy sets x-real-ip and overwrites x-forwarded-for with the
+// same address, so x-real-ip is the only header we trust. A client-supplied
+// x-forwarded-for is ignored outright.
+export const clientIp = (req: Request) => req.headers.get("x-real-ip")?.trim() || "local"
+
+// Drop the oldest buckets first (Map preserves insertion order) instead of
+// flushing the whole table, so a flood of new keys can never un-limit an
+// existing bucket.
+function evictOldest(map: Map<string, unknown>) {
+  while (map.size > MAX_ENTRIES) {
+    const first = map.keys().next().value
+    if (first === undefined) break
+    map.delete(first)
+  }
+}
 
 // shortcut: in-memory, per process; fine for one container, move to SQLite if scaled out
 export function rateLimited(req: Request, bucket: string, max: number, windowMs = 10 * 60_000) {
-  const ip = req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local"
-  const key = bucket + ":" + ip
+  const key = bucket + ":" + clientIp(req)
   const now = Date.now()
   const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs)
-  if (hits.size > 50_000) hits.clear()
   if (list.length >= max) return true
   list.push(now)
+  if (!hits.has(key)) evictOldest(hits)
   hits.set(key, list)
   return false
 }
@@ -28,17 +44,22 @@ export const cleanName = (v: unknown) => cleanText(v, LIMITS.name)
 
 export const bad = (msg: string, status = 400) => Response.json({ error: msg }, { status })
 
-// Failed owner logins, per IP and per sofreh: 5 fails in 15 minutes locks that key
+// Failed logins lock only the (IP, account) pair: 5 fails in 15 minutes.
+// A much higher per-account global threshold (50 in 15 minutes) stays as an
+// abuse backstop, so one attacker cannot lock out every other IP, and one
+// distributed attack still gets stopped.
 const fails = new Map<string, number[]>()
 const LOGIN_WINDOW = 15 * 60_000
-const clientIp = (req: Request) => req.headers.get("x-real-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local"
+const GLOBAL_FAIL_LIMIT = 50
+const pairKey = (req: Request, account: string) => "pair:" + clientIp(req) + ":" + account
+const globalKey = (account: string) => "global:" + account
 const recent = (key: string) => (fails.get(key) ?? []).filter((t) => Date.now() - t < LOGIN_WINDOW)
 
-export function loginLocked(req: Request, sofrehId: string) {
-  return recent("ip:" + clientIp(req)).length >= 5 || recent("s:" + sofrehId).length >= 5
+export function loginLocked(req: Request, account: string) {
+  return recent(pairKey(req, account)).length >= 5 || recent(globalKey(account)).length >= GLOBAL_FAIL_LIMIT
 }
 
-export function noteLoginFail(req: Request, sofrehId: string) {
-  if (fails.size > 50_000) fails.clear()
-  for (const key of ["ip:" + clientIp(req), "s:" + sofrehId]) fails.set(key, [...recent(key), Date.now()])
+export function noteLoginFail(req: Request, account: string) {
+  if (!fails.has(pairKey(req, account)) || !fails.has(globalKey(account))) evictOldest(fails)
+  for (const key of [pairKey(req, account), globalKey(account)]) fails.set(key, [...recent(key), Date.now()])
 }

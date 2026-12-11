@@ -7,15 +7,20 @@ import { CARPETS } from "@/lib/catalog"
 import { createSofreh, UPLOAD_DIR } from "@/lib/db"
 import { isAuthKey, isPublicKey, isSalt, isWrapped } from "@/lib/e2e"
 import { bad, cleanName, rateLimited } from "@/lib/guard"
+import { readFormCapped } from "@/lib/body"
 
 const MAX_UPLOAD = 2 * 1024 * 1024
 const FORMATS = ["jpeg", "png", "webp", "gif", "avif", "heif"]
 
 export async function POST(req: Request) {
   if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_UPLOAD + 100_000) return bad("عکس باید کمتر از ۲ مگابایت باشه.", 413)
-  const form = await req.formData().catch(() => null)
-  if (!form) return bad("درخواست نامعتبره.")
+  // The cap is enforced while streaming, before any parsing, so a lying or
+  // absent Content-Length header cannot make the server buffer an unbounded body.
+  // The sharp call below also caps input pixels (limitInputPixels) against
+  // decompression bombs.
+  const capped = await readFormCapped(req, MAX_UPLOAD + 100_000)
+  if (!capped.ok) return bad(capped.tooLarge ? "عکس باید کمتر از ۲ مگابایت باشه." : "درخواست نامعتبره.", capped.tooLarge ? 413 : 400)
+  const form = capped.value
   // honeypot: bots fill every field, people never see this one
   if (form.get("website")) return Response.json({ id: newFake() })
   const name = cleanName(form.get("name"))

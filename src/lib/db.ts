@@ -100,6 +100,7 @@ export const newId = () => randomBytes(12).toString("hex")
 const hash = (token: string) => createHash("sha256").update(token).digest()
 
 const SESSION_MS = 30 * 24 * 60 * 60_000
+const ADMIN_SESSION_MS = 7 * 24 * 60 * 60_000
 
 export type Keys = { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }
 
@@ -205,6 +206,8 @@ export function checkPassword(id: string, password: string) {
 export function newSession(sofrehId: string) {
   const token = randomBytes(32).toString("base64url")
   db().prepare("DELETE FROM session WHERE expires_at < ?").run(Date.now())
+  // rotate: a fresh login invalidates every earlier session for this sofreh
+  db().prepare("DELETE FROM session WHERE sofreh_id = ?").run(sofrehId)
   db().prepare("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, ?, ?)").run(hash(token).toString("hex"), sofrehId, Date.now() + SESSION_MS)
   return token
 }
@@ -462,8 +465,10 @@ export function recentItems(limit = 20, offset = 0) {
 export function newAdminSession() {
   const token = randomBytes(32).toString("base64url")
   db().prepare("DELETE FROM admin_session WHERE expires_at < ?").run(Date.now())
+  // rotate: a fresh admin login invalidates every earlier admin session
+  db().prepare("DELETE FROM admin_session").run()
   db().prepare("INSERT INTO admin_session (token_hash, expires_at) VALUES (?, ?)")
-    .run(hash(token).toString("hex"), Date.now() + SESSION_MS)
+    .run(hash(token).toString("hex"), Date.now() + ADMIN_SESSION_MS)
   return token
 }
 

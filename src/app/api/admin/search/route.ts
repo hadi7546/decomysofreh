@@ -1,6 +1,6 @@
 import { adminSignedIn } from "@/lib/admin"
 import { searchSofrehs, type SofrehFilter } from "@/lib/db"
-import { bad } from "@/lib/guard"
+import { bad, rateLimited } from "@/lib/guard"
 
 // Server-side admin search across ALL logical sofrehs (name match + filter),
 // with pagination. Unauthenticated callers get a plain 404, like the other
@@ -9,6 +9,7 @@ const FILTERS = new Set(["all", "empty", "full", "multi", "files"])
 
 export async function GET(req: Request) {
   if (!(await adminSignedIn())) return new Response(null, { status: 404 })
+  if (rateLimited(req, "admin-search", 120)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
   const u = new URL(req.url)
   const q = (u.searchParams.get("q") ?? "").slice(0, 100)
   const filter = (u.searchParams.get("filter") ?? "all") as SofrehFilter

@@ -10,23 +10,29 @@ import { addItem, AUDIO_DIR, audioEnabled, countItems, createContinuation, FILE_
 import { isAudioEnc, isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
+import { readFormCapped, readJsonCapped } from "@/lib/body"
+import { isExecutableBytes } from "@/lib/filecheck"
 
 const inUnit = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (rateLimited(req, "item", 20)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-  // multipart (file attach) allows one file up to MAX_FILE; plain JSON stays at 8KB
+  // multipart (file attach) allows one file up to MAX_FILE; plain JSON stays at 8KB.
+  // The cap is enforced while streaming, before any parsing, so a lying or
+  // absent Content-Length header cannot make the server buffer an unbounded body.
   const isForm = (req.headers.get("content-type") ?? "").includes("multipart/form-data")
-  if (Number(req.headers.get("content-length") ?? 0) > (isForm ? MAX_FILE + 200_000 : 8_000)) return bad("پیام خیلی بلنده.", 413)
+  const cap = isForm ? MAX_FILE + 200_000 : 8_000
   // Normalize both bodies to one shape; file is only ever read from multipart
   let b: { kind: unknown; x: unknown; y: unknown; guest: unknown; enc: unknown; message: unknown; falId: unknown; website: unknown }
   let file: File | null = null
+  let fileBytes: Buffer | null = null
   let audio: File | null = null
   let audioMeta: unknown = null
   if (isForm) {
-    const form = await req.formData().catch(() => null)
-    if (!form) return bad("درخواست نامعتبره.")
+    const capped = await readFormCapped(req, cap)
+    if (!capped.ok) return bad(capped.tooLarge ? "پیام خیلی بلنده." : "درخواست نامعتبره.", capped.tooLarge ? 413 : 400)
+    const form = capped.value
     const encRaw = form.get("enc")
     let enc: unknown = null
     if (typeof encRaw === "string" && encRaw) {
@@ -61,7 +67,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const a = form.get("audio")
     if (a instanceof File) audio = a
   } else {
-    const json = await req.json().catch(() => null)
+    const capped = await readJsonCapped(req, cap)
+    if (!capped.ok) return bad(capped.tooLarge ? "پیام خیلی بلنده." : "درخواست نامعتبره.", capped.tooLarge ? 413 : 400)
+    const json = capped.value
     if (!json || typeof json !== "object") return bad("درخواست نامعتبره.")
     b = json as typeof b
   }
@@ -94,11 +102,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!ok) return bad("فال پیدا نشد، دوباره بگیر.")
     falId = b.falId as number
   }
-  // a file is accepted only on a file-enabled sofreh, and only while the admin toggle is on; any extension, at most MAX_FILE
+  // a file is accepted only on a file-enabled sofreh, and only while the admin toggle is on; any extension, at most MAX_FILE.
+  // Executables and scripts are rejected by content, never by extension.
   const allowFile = FILE_UPLOAD_GROUPS.has(groupId) && fileUploadEnabled()
   if (file) {
     if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
     if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
+    fileBytes = Buffer.from(await file.arrayBuffer())
+    if (isExecutableBytes(fileBytes)) return bad("فایل اجرایی قابل قبول نیست.", 400)
   }
   // a voice note is accepted only on an E2E sofreh, sealed in the guest browser, and only while the admin toggle is on; at most MAX_AUDIO_RAW of raw audio
   if (audio || audioMeta) {
@@ -135,7 +146,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     fileSize = file.size
     fileType = file.type || null
     mkdirSync(FILE_DIR, { recursive: true })
-    await writeFile(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored), Buffer.from(await file.arrayBuffer()))
+    await writeFile(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored), fileBytes ?? Buffer.from(await file.arrayBuffer()))
   }
   // store the sealed audio under a random hex name; only its metadata (ephemeral key, IV, mime) goes in the DB
   let audioStored: string | null = null

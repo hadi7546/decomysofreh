@@ -1,6 +1,6 @@
 import { adminSignedIn } from "@/lib/admin"
 import { hourItems, type HourlyScope } from "@/lib/db"
-import { bad } from "@/lib/guard"
+import { bad, rateLimited } from "@/lib/guard"
 
 // Items placed in one hour of the day, within a scope, newest first.
 // Unauthenticated callers get a plain 404, like the other admin routes,
@@ -9,6 +9,7 @@ const SCOPES = new Set(["today", "yesterday", "week", "all"])
 
 export async function GET(req: Request) {
   if (!(await adminSignedIn())) return new Response(null, { status: 404 })
+  if (rateLimited(req, "admin-hour", 120)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
   const u = new URL(req.url)
   const scope = (u.searchParams.get("scope") ?? "today") as HourlyScope
   const hour = Number(u.searchParams.get("hour"))

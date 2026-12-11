@@ -17,6 +17,7 @@ import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
+import { validateAudioBlob } from "@/lib/filecheck"
 import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
@@ -461,7 +462,7 @@ function WriteDrawer({
       setRecBytes(total)
       if (total > MAX_AUDIO_RAW) stopRec(true)
     }
-    rec.onstop = () => {
+    rec.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop())
       recStream.current = null
       if (recTimer.current) {
@@ -476,8 +477,19 @@ function WriteDrawer({
         setRecState("idle")
         return
       }
+      const blob = new Blob(recChunks.current, { type: mime })
+      // the server can never check sealed audio bytes, so the take is
+      // validated here, before sealing: it must be a real audio container
+      if (!(await validateAudioBlob(blob))) {
+        recChunks.current = []
+        setRecBlob(null)
+        setRecMime("")
+        setRecState("idle")
+        toastManager.add({ title: "صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", type: "error" })
+        return
+      }
       setRecMime(mime)
-      setRecBlob(new Blob(recChunks.current, { type: mime }))
+      setRecBlob(blob)
       setRecState("done")
     }
     rec.start(250)

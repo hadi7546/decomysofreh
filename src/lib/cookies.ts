@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto"
 
-export const OWNER_COOKIE = "sofreh_owner"
+export const OWNER_COOKIE = "__Host-sofreh_owner"
 export const GUEST_COOKIE = "sofreh_guest"
 export const OWNER_MAX_AGE = 30 * 24 * 60 * 60
+export const ADMIN_MAX_AGE = 7 * 24 * 60 * 60
 const GUEST_MAX_AGE = 365 * 24 * 60 * 60
 
 export function readCookie(req: Request, name: string) {

@@ -3,7 +3,7 @@ import { cookies } from "next/headers"
 
 import { hasAdminSession } from "@/lib/db"
 
-export const ADMIN_COOKIE = "sofreh_admin"
+export const ADMIN_COOKIE = "__Host-sofreh_admin"
 
 // Slug from env; anything not matching it (or a missing/short slug) is a normal 404
 export function isAdminPath(slug: string) {
