@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, MicIcon, RotateCcwIcon, SquareIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -15,8 +15,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
-import { MOVE_WINDOW_MS } from "@/lib/config"
-import { seal } from "@/lib/e2e"
+import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
+import { seal, sealBytes } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
@@ -374,6 +374,125 @@ function WriteDrawer({
   const fileRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
+  // voice note recorder; shown only on E2E sofrehs, sealed in this browser
+  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
+  const [recBlob, setRecBlob] = useState<Blob | null>(null)
+  const [recMime, setRecMime] = useState("")
+  const [recSecs, setRecSecs] = useState(0)
+  const [recBytes, setRecBytes] = useState(0)
+  const [recUrl, setRecUrl] = useState<string | null>(null)
+  const recRef = useRef<MediaRecorder | null>(null)
+  const recStream = useRef<MediaStream | null>(null)
+  const recChunks = useRef<Blob[]>([])
+  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const recSecsRef = useRef(0)
+  const recDiscard = useRef(false)
+
+  useEffect(() => {
+    if (!recBlob) return
+    const url = URL.createObjectURL(recBlob)
+    setRecUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [recBlob])
+
+  function stopRec(tooBig: boolean) {
+    if (tooBig) {
+      recDiscard.current = true
+      toastManager.add({ title: "صدا بیشتر از ۲۰۰ کیلوبایت شد.", type: "error" })
+    }
+    const rec = recRef.current
+    if (rec && rec.state !== "inactive") {
+      rec.stop()
+      return
+    }
+    if (recTimer.current) {
+      clearInterval(recTimer.current)
+      recTimer.current = null
+    }
+    recStream.current?.getTracks().forEach((t) => t.stop())
+    recStream.current = null
+  }
+
+  // closing the drawer mid-recording stops the mic; the finished take, if any, is kept
+  useEffect(() => {
+    if (!open) stopRec(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open ])
+
+  async function startRec() {
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      return
+    }
+    let mime = ""
+    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
+      if (MediaRecorder.isTypeSupported(m)) {
+        mime = m
+        break
+      }
+    }
+    if (!mime) {
+      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      return
+    }
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch {
+      toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
+      return
+    }
+    recStream.current = stream
+    recChunks.current = []
+    recDiscard.current = false
+    recSecsRef.current = 0
+    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
+    recRef.current = rec
+    rec.ondataavailable = (e) => {
+      if (!e.data.size) return
+      recChunks.current.push(e.data)
+      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
+      setRecBytes(total)
+      if (total > MAX_AUDIO_RAW) stopRec(true)
+    }
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop())
+      recStream.current = null
+      if (recTimer.current) {
+        clearInterval(recTimer.current)
+        recTimer.current = null
+      }
+      if (recDiscard.current) {
+        recDiscard.current = false
+        recChunks.current = []
+        setRecBlob(null)
+        setRecMime("")
+        setRecState("idle")
+        return
+      }
+      setRecMime(mime)
+      setRecBlob(new Blob(recChunks.current, { type: mime }))
+      setRecState("done")
+    }
+    rec.start(250)
+    setRecSecs(0)
+    setRecBytes(0)
+    setRecState("recording")
+    recTimer.current = setInterval(() => {
+      recSecsRef.current += 1
+      setRecSecs(recSecsRef.current)
+      if (recSecsRef.current >= 90) stopRec(false)
+    }, 1000)
+  }
+
+  function discardRec() {
+    setRecBlob(null)
+    setRecMime("")
+    setRecSecs(0)
+    setRecBytes(0)
+    setRecState("idle")
+  }
+
   // if this browser already made a sofreh, prefill the name with it
   useEffect(() => {
     try {
@@ -395,9 +514,11 @@ function WriteDrawer({
   async function send(e: React.FormEvent) {
     e.preventDefault()
     if (file && file.size > 10 * 1024 * 1024) return toastManager.add({ title: "فایل باید کمتر از ۱۰ مگابایت باشه.", type: "error" })
+    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۲۰۰ کیلوبایت شد.", type: "error" })
     setBusy("send")
     let res: Response | null
-    if (allowFile) {
+    const hasAudio = !!recBlob && !!sofreh.pubKey
+    if (allowFile || hasAudio) {
       // multipart: the file rides along with the placement fields
       const form = new FormData()
       form.append("kind", draft.kind)
@@ -409,6 +530,11 @@ function WriteDrawer({
       if (fal) form.append("falId", String(fal.id))
       form.append("website", honey.current?.value ?? "")
       if (file) form.append("file", file)
+      if (hasAudio && recBlob && sofreh.pubKey) {
+        const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+        form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+        form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+      }
       res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", body: form }).catch(() => null)
     } else {
       res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
@@ -454,6 +580,41 @@ function WriteDrawer({
     </div>
   )
 
+  // optional voice note, only on E2E sofrehs; sealed in this browser, heard only by the owner after Yalda night
+  const recorder = !sofreh.pubKey ? null : (
+    <div className="space-y-2">
+      <Label>یه پیام صوتی هم بذار (اختیاری)</Label>
+      {recState === "recording" ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <p className="text-sm font-bold tabular-nums">در حال ضبط · {fa(recSecs)} ثانیه · {humanSize(recBytes)}</p>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+            <SquareIcon />
+            توقف
+          </Button>
+        </div>
+      ) : recState === "done" && recBlob && recUrl ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <audio controls src={recUrl} className="w-full" />
+          <p className="text-xs text-muted-foreground">
+            {fa(recSecs)} ثانیه · {humanSize(recBlob.size)}
+          </p>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={discardRec}>
+            <RotateCcwIcon />
+            دوباره ضبط کن
+          </Button>
+        </div>
+      ) : (
+        <>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+            <MicIcon />
+            ضبط صدا
+          </Button>
+          <p className="text-xs text-muted-foreground">حداکثر ۲۰۰ کیلوبایت، حدود یک دقیقه.</p>
+        </>
+      )}
+    </div>
+  )
+
   const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={"این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />
   if (inline)
     return (
@@ -481,6 +642,7 @@ function WriteDrawer({
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {filePicker}
+              {recorder}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
@@ -534,6 +696,7 @@ function WriteDrawer({
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {filePicker}
+              {recorder}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />

@@ -10,6 +10,7 @@ export function proxy(request: NextRequest) {
     // React and Base UI set positions through style attributes
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "font-src 'self'",
     "connect-src 'self' https://cloudflareinsights.com",
     "object-src 'none'",

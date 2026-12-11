@@ -4,10 +4,10 @@ import { writeFile, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import { ITEMS, LIMITS, type ItemKind } from "@/lib/catalog"
-import { FILE_UPLOAD_GROUPS, MAX_FILE, MAX_ITEMS } from "@/lib/config"
+import { FILE_UPLOAD_GROUPS, MAX_AUDIO_SEALED, MAX_FILE, MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
-import { isSealed } from "@/lib/e2e"
+import { addItem, AUDIO_DIR, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
+import { isAudioEnc, isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
 
@@ -22,6 +22,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   // Normalize both bodies to one shape; file is only ever read from multipart
   let b: { kind: unknown; x: unknown; y: unknown; guest: unknown; enc: unknown; message: unknown; falId: unknown; website: unknown }
   let file: File | null = null
+  let audio: File | null = null
+  let audioMeta: unknown = null
   if (isForm) {
     const form = await req.formData().catch(() => null)
     if (!form) return bad("درخواست نامعتبره.")
@@ -32,6 +34,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         enc = JSON.parse(encRaw)
       } catch {
         enc = null
+      }
+    }
+    const audioEncRaw = form.get("audioEnc")
+    if (typeof audioEncRaw === "string" && audioEncRaw) {
+      try {
+        audioMeta = JSON.parse(audioEncRaw)
+      } catch {
+        audioMeta = null
       }
     }
     const falRaw = form.get("falId")
@@ -48,6 +58,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     const f = form.get("file")
     if (f instanceof File) file = f
+    const a = form.get("audio")
+    if (a instanceof File) audio = a
   } else {
     const json = await req.json().catch(() => null)
     if (!json || typeof json !== "object") return bad("درخواست نامعتبره.")
@@ -88,6 +100,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
     if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
   }
+  // a voice note is accepted only on an E2E sofreh, sealed in the guest browser; at most MAX_AUDIO_RAW of raw audio
+  if (audio || audioMeta) {
+    if (!sofreh.pubKey) return bad("روی این سفره نمی‌شه صدا ضبط کرد.", 400)
+    if (!audio || !isAudioEnc(audioMeta)) return bad("صدا کامل نیست. دوباره ضبط کن.")
+    if (audio.size === 0 || audio.size > MAX_AUDIO_SEALED) return bad("صدا باید کمتر از ۲۰۰ کیلوبایت باشه.", 413)
+  }
   // a full page spills over to the next one; a new page opens when the chain runs out
   let targetId = id
   let pages = sofrehPages(id)
@@ -118,11 +136,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     mkdirSync(FILE_DIR, { recursive: true })
     await writeFile(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored), Buffer.from(await file.arrayBuffer()))
   }
+  // store the sealed audio under a random hex name; only its metadata (ephemeral key, IV, mime) goes in the DB
+  let audioStored: string | null = null
+  let audioEnc: string | null = null
+  if (audio && isAudioEnc(audioMeta)) {
+    audioStored = randomBytes(16).toString("hex")
+    audioEnc = JSON.stringify({ epk: audioMeta.epk, iv: audioMeta.iv, mime: audioMeta.mime })
+    mkdirSync(AUDIO_DIR, { recursive: true })
+    await writeFile(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored), Buffer.from(await audio.arrayBuffer()))
+  }
   let itemId: string
   try {
-    itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: b.x as number, y: b.y as number, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType })
+    itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: b.x as number, y: b.y as number, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType, audioStored, audioEnc })
   } catch (e) {
     if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
+    if (audioStored) await unlink(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored)).catch(() => null)
     if (String(e).includes("UNIQUE")) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
     throw e
   }

@@ -56,15 +56,23 @@ export async function unwrapPrivate(wrapKey: CryptoKey, wrappedKey: string) {
 export const importPublic = (pubKey: string) =>
   subtle().importKey("jwk", { ...JSON.parse(pubKey), ext: true }, { name: "ECDH", namedCurve: "P-256" }, true, [])
 
-async function messageKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+async function deriveAesKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, info: string, usage: KeyUsage) {
   const hk = await subtle().importKey("raw", secret, "HKDF", false, ["deriveKey"])
   return subtle().deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: epkRaw, info: te.encode("sofreh message v1") },
+    { name: "HKDF", hash: "SHA-256", salt: epkRaw, info: te.encode(info) },
     hk,
     { name: "AES-GCM", length: 256 },
     false,
     [usage],
   )
+}
+
+async function messageKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+  return deriveAesKey(secret, epkRaw, "sofreh message v1", usage)
+}
+
+async function audioKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+  return deriveAesKey(secret, epkRaw, "sofreh audio v1", usage)
 }
 
 export async function seal(pubKey: string, text: string): Promise<Sealed> {
@@ -86,12 +94,42 @@ export async function open(priv: CryptoKey, s: Sealed) {
   return td.decode(await subtle().decrypt({ name: "AES-GCM", iv: unb64u(s.iv) }, key, unb64u(s.ct)))
 }
 
+// Voice notes: same construction as messages, but raw bytes and a separate
+// HKDF info string, so a sealed audio can never be mistaken for a sealed message.
+export type SealedBytes = { epk: string; iv: string; ct: Uint8Array<ArrayBuffer> }
+export type AudioEnc = { epk: string; iv: string; mime: string }
+
+export async function sealBytes(pubKey: string, bytes: Uint8Array<ArrayBuffer>): Promise<SealedBytes> {
+  const recipient = await importPublic(pubKey)
+  const eph = (await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair
+  const epkRaw = new Uint8Array(await subtle().exportKey("raw", eph.publicKey))
+  const secret = await subtle().deriveBits({ name: "ECDH", public: recipient }, eph.privateKey, 256)
+  const key = await audioKey(secret, epkRaw, "encrypt")
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+  const ct = await subtle().encrypt({ name: "AES-GCM", iv }, key, bytes)
+  return { epk: b64u(epkRaw), iv: b64u(iv), ct: new Uint8Array(ct) }
+}
+
+export async function openBytes(priv: CryptoKey, meta: AudioEnc, ctBytes: Uint8Array<ArrayBuffer>) {
+  const epkRaw = unb64u(meta.epk)
+  const epk = await subtle().importKey("raw", epkRaw, { name: "ECDH", namedCurve: "P-256" }, false, [])
+  const secret = await subtle().deriveBits({ name: "ECDH", public: epk }, priv, 256)
+  const key = await audioKey(secret, epkRaw, "decrypt")
+  return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: unb64u(meta.iv) }, key, ctBytes))
+}
+
 // Shape checks for what the server accepts
 const isB64u = (v: unknown, min: number, max: number): v is string => typeof v === "string" && v.length >= min && v.length <= max && /^[A-Za-z0-9_-]+$/.test(v)
 
 export function isSealed(v: unknown): v is Sealed {
   const s = v as Sealed
   return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && isB64u(s.ct, 22, 3000)
+}
+
+// Metadata stored next to a sealed voice note: the ephemeral key, the IV, and the recorded mime type
+export function isAudioEnc(v: unknown): v is AudioEnc {
+  const s = v as AudioEnc
+  return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && typeof s.mime === "string" && s.mime.startsWith("audio/") && s.mime.length <= 100
 }
 
 export function isWrapped(v: unknown) {

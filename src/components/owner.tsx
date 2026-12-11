@@ -1,6 +1,6 @@
 "use client"
 
-import { LogOutIcon, PaperclipIcon, ScrollTextIcon } from "lucide-react"
+import { LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -16,11 +16,11 @@ import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type PublicItem, type Sofreh } from "@/lib/catalog"
-import { open as openSealed, type Sealed } from "@/lib/e2e"
+import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 
-type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null }
+type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 export function Owner({ id, name }: { id: string; name: string }) {
@@ -29,6 +29,28 @@ export function Owner({ id, name }: { id: string; name: string }) {
   // the private key lives only in this browser; messages are decrypted here
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
   const [plain, setPlain] = useState<Record<string, string>>({})
+  // decrypted voice notes, one blob URL per item, fetched only when the owner taps play
+  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
+  const [audioBusy, setAudioBusy] = useState<string | null>(null)
+
+  async function playAudio(it: OwnerItem) {
+    if (!key || !it.audioEnc || audioUrls[it.id]) return
+    setAudioBusy(it.id)
+    const res = await fetch("/api/item/" + it.id + "/audio").catch(() => null)
+    if (!res?.ok) {
+      setAudioBusy(null)
+      return toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
+    }
+    try {
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      const plainBytes = await openBytes(key, it.audioEnc, bytes)
+      const url = URL.createObjectURL(new Blob([plainBytes], { type: it.audioEnc.mime }))
+      setAudioUrls((m) => ({ ...m, [it.id]: url }))
+    } catch {
+      toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setAudioBusy(null)
+  }
 
   const load = useCallback(async () => {
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
@@ -155,6 +177,12 @@ export function Owner({ id, name }: { id: string; name: string }) {
                       </span>
                     </span>
                   )}
+                  {unlocked && it.audioEnc && (
+                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
+                      <PlayIcon className="size-4 shrink-0" />
+                      پیام صوتی
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
@@ -165,7 +193,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
       </aside>
       </div>
 
-      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} onClose={() => setOpen(null)} />
+      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} onClose={() => setOpen(null)} />
     </main>
   )
 }
@@ -287,11 +315,19 @@ function ItemDrawer({
   item,
   unlocked,
   unlockAt,
+  priv,
+  audioUrl,
+  audioBusy,
+  onPlay,
   onClose,
 }: {
   item: OwnerItem | null
   unlocked: boolean
   unlockAt: number
+  priv: CryptoKey | null
+  audioUrl?: string
+  audioBusy?: boolean
+  onPlay?: (it: OwnerItem) => void
   onClose: () => void
 }) {
   const [fal, setFal] = useState<Ghazal | null>(null)
@@ -334,6 +370,16 @@ function ItemDrawer({
                     <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
                     <span className="shrink-0 font-normal text-muted-foreground">{humanSize(item.fileSize)}</span>
                   </a>
+                )}
+                {unlocked && item.audioEnc && priv && (
+                  audioUrl ? (
+                    <audio controls autoPlay src={audioUrl} className="w-full" />
+                  ) : (
+                    <Button variant="outline" size="xl" className="w-full" loading={audioBusy} onClick={() => onPlay?.(item)}>
+                      <PlayIcon />
+                      پخش صدا
+                    </Button>
+                  )
                 )}
                 {unlocked && item.falId ? (
                   <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>

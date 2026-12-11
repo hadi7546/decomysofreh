@@ -13,7 +13,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const unlocked = Date.now() >= UNLOCK_AT
   const pages = sofrehPages(id).map((p) => ({
     sofreh: p,
-    items: ownerItems(p.id).map(({ message, enc, fal_id, ...i }) => (unlocked ? { ...i, enc: enc ? JSON.parse(enc) : null, message: enc ? undefined : message, falId: fal_id } : i)),
+    items: ownerItems(p.id).map(({ message, enc, fal_id, audioEnc, ...i }) => (unlocked ? { ...i, enc: enc ? JSON.parse(enc) : null, message: enc ? undefined : message, falId: fal_id, audioEnc: audioEnc ? JSON.parse(audioEnc) : null } : i)),
   }))
   return Response.json({ sofreh, unlockAt: UNLOCK_AT, unlocked, pages, keys: ownerKeys(id) }, { headers: noStore })
 }

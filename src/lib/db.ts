@@ -8,12 +8,14 @@ import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
 export const FILE_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "files")
+export const AUDIO_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "audio")
 
 let conn: DatabaseSync | undefined
 function db() {
   if (conn) return conn
   mkdirSync(UPLOAD_DIR, { recursive: true })
   mkdirSync(FILE_DIR, { recursive: true })
+  mkdirSync(AUDIO_DIR, { recursive: true })
   conn = new DatabaseSync(join(/*turbopackIgnore: true*/ DATA_DIR, "sofreh.db"))
   conn.exec(`
     PRAGMA journal_mode = WAL;
@@ -78,6 +80,13 @@ function db() {
   }
   // Attached files (owner-only): original name for display/download, stored name is a random hex with no extension
   for (const col of ["item ADD COLUMN file_name TEXT", "item ADD COLUMN file_stored TEXT", "item ADD COLUMN file_size INTEGER", "item ADD COLUMN file_type TEXT"]) {
+    try {
+      conn.exec("ALTER TABLE " + col)
+    } catch {}
+  }
+  // Sealed voice notes (owner-only, after unlock): ciphertext in AUDIO_DIR under a random hex name,
+  // metadata (ephemeral key, IV, mime) as JSON in audio_enc
+  for (const col of ["item ADD COLUMN audio_stored TEXT", "item ADD COLUMN audio_enc TEXT"]) {
     try {
       conn.exec("ALTER TABLE " + col)
     } catch {}
@@ -219,15 +228,22 @@ export function publicItems(sofrehId: string) {
 
 export function ownerItems(sofrehId: string) {
   return db()
-    .prepare("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name AS fileName, file_size AS fileSize FROM item WHERE sofreh_id = ? ORDER BY created_at")
+    .prepare("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name AS fileName, file_size AS fileSize, audio_enc AS audioEnc FROM item WHERE sofreh_id = ? ORDER BY created_at")
     .all(sofrehId)
-    .map((r) => ({ ...r }) as PublicItem & { message: string; enc: string | null; fal_id: number | null; reported: number })
+    .map((r) => ({ ...r }) as PublicItem & { message: string; enc: string | null; fal_id: number | null; reported: number; audioEnc: string | null })
 }
 
 // file metadata for the owner-only download route; never expose file_stored to the client
 export function getItemFile(id: string) {
   return db().prepare("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?").get(id) as
     | { sofreh_id: string; file_name: string | null; file_stored: string | null; file_size: number | null; reported: number }
+    | undefined
+}
+
+// audio metadata for the owner-only download route; never expose audio_stored to the client
+export function getItemAudio(id: string) {
+  return db().prepare("SELECT sofreh_id, audio_stored, audio_enc, reported FROM item WHERE id = ?").get(id) as
+    | { sofreh_id: string; audio_stored: string | null; audio_enc: string | null; reported: number }
     | undefined
 }
 
@@ -252,11 +268,12 @@ export function countItems(sofrehId: string) {
 
 // enc set: message is '' and only the sealed ciphertext is stored; enc null: legacy plaintext
 // file fields are all nullable; the file bytes live in FILE_DIR under fileStored (random hex, no extension)
-export function addItem(i: Omit<PublicItem, "id" | "fileName" | "fileSize"> & { sofrehId: string; message: string; enc: string | null; falId: number | null; guestHash: string; fileName?: string | null; fileStored?: string | null; fileSize?: number | null; fileType?: string | null }) {
+// audio fields are all nullable; the sealed audio bytes live in AUDIO_DIR under audioStored, metadata JSON in audioEnc
+export function addItem(i: Omit<PublicItem, "id" | "fileName" | "fileSize"> & { sofrehId: string; message: string; enc: string | null; falId: number | null; guestHash: string; fileName?: string | null; fileStored?: string | null; fileSize?: number | null; fileType?: string | null; audioStored?: string | null; audioEnc?: string | null }) {
   const id = newId()
   db()
-    .prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, i.sofrehId, i.kind, i.x, i.y, i.guest, i.message, i.enc, i.falId, i.guestHash, i.fileName ?? null, i.fileStored ?? null, i.fileSize ?? null, i.fileType ?? null, Date.now())
+    .prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, i.sofrehId, i.kind, i.x, i.y, i.guest, i.message, i.enc, i.falId, i.guestHash, i.fileName ?? null, i.fileStored ?? null, i.fileSize ?? null, i.fileType ?? null, i.audioStored ?? null, i.audioEnc ?? null, Date.now())
   return id
 }
 
