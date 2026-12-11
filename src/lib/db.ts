@@ -503,14 +503,74 @@ export function designDistribution(): DesignCount[] {
 }
 
 export type HourlyCount = { hour: number; n: number }
+export type HourlyScope = "today" | "yesterday" | "week" | "all"
+export type HourlyData = { hours: HourlyCount[]; top5: HourlyCount[]; total: number }
 
-export function hourlyActivity(): HourlyCount[] {
+// Tehran day bounds (UTC+3:30): [from, to) in epoch ms, null means open-ended
+function hourScopeBounds(scope: HourlyScope, now = Date.now()): { from: number | null; to: number | null } {
+  const day = 86_400_000
+  const todayStart = Math.floor((now + 12_600_000) / day) * day - 12_600_000
+  if (scope === "today") return { from: todayStart, to: null }
+  if (scope === "yesterday") return { from: todayStart - day, to: todayStart }
+  if (scope === "week") return { from: todayStart - 6 * day, to: null }
+  return { from: null, to: null }
+}
+
+const HOUR_SQL = "CAST(((created_at + 12600000) % 86400000) / 3600000 AS INTEGER)"
+
+export function hourlyActivity(scope: HourlyScope = "all"): HourlyData {
+  const { from, to } = hourScopeBounds(scope)
+  const where: string[] = []
+  const params: number[] = []
+  if (from !== null) {
+    where.push("created_at >= ?")
+    params.push(from)
+  }
+  if (to !== null) {
+    where.push("created_at < ?")
+    params.push(to)
+  }
+  const clause = where.length ? "WHERE " + where.join(" AND ") : ""
   const rows = db()
-    .prepare("SELECT CAST(((created_at + 12600000) % 86400000) / 3600000 AS INTEGER) AS hour, COUNT(*) AS n FROM item GROUP BY hour ORDER BY hour")
-    .all()
+    .prepare(`SELECT ${HOUR_SQL} AS hour, COUNT(*) AS n FROM item ${clause} GROUP BY hour ORDER BY hour`)
+    .all(...params)
     .map((r) => ({ ...r }) as HourlyCount)
   const map = new Map(rows.map((r) => [r.hour, r.n]))
-  return Array.from({ length: 24 }, (_, h) => ({ hour: h, n: map.get(h) ?? 0 }))
+  const hours = Array.from({ length: 24 }, (_, h) => ({ hour: h, n: map.get(h) ?? 0 }))
+  const total = hours.reduce((s, d) => s + d.n, 0)
+  // busiest hours first; ties go to the earlier hour
+  const top5 = hours
+    .filter((d) => d.n > 0)
+    .sort((a, b) => b.n - a.n || a.hour - b.hour)
+    .slice(0, 5)
+  return { hours, top5, total }
+}
+
+// Items placed in one hour of the day, within a scope; newest first
+export function hourItems(scope: HourlyScope, hour: number, limit = 20, offset = 0): { total: number; rows: AdminItem[] } {
+  const { from, to } = hourScopeBounds(scope)
+  const where = [`CAST(((i.created_at + 12600000) % 86400000) / 3600000 AS INTEGER) = ?`]
+  const params: number[] = [hour]
+  if (from !== null) {
+    where.push("i.created_at >= ?")
+    params.push(from)
+  }
+  if (to !== null) {
+    where.push("i.created_at < ?")
+    params.push(to)
+  }
+  const clause = "WHERE " + where.join(" AND ")
+  const total = (db().prepare(`SELECT COUNT(*) AS n FROM item i ${clause}`).get(...params) as { n: number }).n
+  const rows = db()
+    .prepare(
+      `SELECT i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at
+      FROM item i JOIN sofreh s ON s.id = i.sofreh_id ${clause}
+      ORDER BY i.created_at DESC
+      LIMIT ? OFFSET ?`,
+    )
+    .all(...params, limit, offset)
+    .map((r) => ({ ...r }) as AdminItem)
+  return { total, rows }
 }
 
 export function totalGuests() {

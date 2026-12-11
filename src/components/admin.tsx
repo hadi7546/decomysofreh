@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { CARPETS, ITEMS, humanSize, type CarpetKey } from "@/lib/catalog"
-import type { AdminDay, AdminExtraStats, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyCount, ItemKindCount, SofrehFilter, TopGuest } from "@/lib/db"
+import type { AdminDay, AdminExtraStats, AdminItem, AdminSofreh, AdminStats, AdminTopSofreh, ContactMessage, DesignCount, HourlyData, HourlyScope, ItemKindCount, SofrehFilter, TopGuest } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { DesignBars, DonutChart, HourlyChart } from "@/components/admin-charts"
 
@@ -56,8 +56,19 @@ export function AdminLogin({ slug }: { slug: string }) {
 
 const whenFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" })
 const shortDayFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "short", timeZone: "Asia/Tehran" })
+const hourTimeFmt = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Tehran" })
 
 const when = (t: number) => whenFmt.format(t)
+const hourTime = (t: number) => hourTimeFmt.format(t)
+const hourRange = (h: number) => fa(h) + " تا " + fa((h + 1) % 24)
+
+const HOUR_SCOPES: { id: HourlyScope; label: string }[] = [
+  { id: "today", label: "امروز" },
+  { id: "yesterday", label: "دیروز" },
+  { id: "week", label: "۷ روز اخیر" },
+  { id: "all", label: "همه‌وقت" },
+]
+const HOUR_SCOPE_NOUN: Record<HourlyScope, string> = { today: "امروز", yesterday: "دیروز", week: "در ۷ روز اخیر", all: "در همه‌وقت" }
 
 const shortDay = (t: number) => shortDayFmt.format(t)
 
@@ -145,7 +156,7 @@ function MultiLineChart({ series }: { series: AdminDay[] }) {
   )
 }
 
-export function AdminDashboard({ stats, extra, series, recent, items, top, topGuests, reported, contacts, fileUploadEnabled, audioEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; extra: AdminExtraStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; topGuests: TopGuest[]; reported: AdminItem[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; audioEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
+export function AdminDashboard({ stats, extra, series, recent, items, top, topGuests, reported, contacts, fileUploadEnabled, audioEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; extra: AdminExtraStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; topGuests: TopGuest[]; reported: AdminItem[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; audioEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyData; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -168,6 +179,59 @@ export function AdminDashboard({ stats, extra, series, recent, items, top, topGu
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
   const [busyAudio, setBusyAudio] = useState(false)
+
+  // hourly activity: scope chips, top 5 busiest hours, hour drill-down
+  const [hourScope, setHourScope] = useState<HourlyScope>("today")
+  const [hourData, setHourData] = useState(hourly)
+  const [busyHour, setBusyHour] = useState(false)
+  const [selHour, setSelHour] = useState<number | null>(null)
+  const [hourRows, setHourRows] = useState<AdminItem[]>([])
+  const [hourTotal, setHourTotal] = useState(0)
+  const [busyHourItems, setBusyHourItems] = useState(false)
+
+  async function changeHourScope(scope: HourlyScope) {
+    if (scope === hourScope) return
+    setHourScope(scope)
+    setSelHour(null)
+    setHourRows([])
+    setHourTotal(0)
+    setBusyHour(true)
+    const res = await fetch(`/api/admin/hourly?scope=${scope}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyHour(false)
+    if (!res?.ok || !data) return
+    setHourData(data)
+  }
+
+  async function selectHour(h: number) {
+    if (h === selHour) {
+      setSelHour(null)
+      setHourRows([])
+      setHourTotal(0)
+      return
+    }
+    setSelHour(h)
+    setHourRows([])
+    setHourTotal(0)
+    setBusyHourItems(true)
+    const res = await fetch(`/api/admin/hour?scope=${hourScope}&hour=${h}&limit=20&offset=0`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyHourItems(false)
+    if (!res?.ok || !data) return
+    setHourRows(data.rows)
+    setHourTotal(data.total)
+  }
+
+  async function loadMoreHourItems() {
+    if (selHour === null) return
+    setBusyHourItems(true)
+    const res = await fetch(`/api/admin/hour?scope=${hourScope}&hour=${selHour}&limit=20&offset=${hourRows.length}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyHourItems(false)
+    if (!res?.ok || !data) return
+    setHourRows([...hourRows, ...data.rows])
+    setHourTotal(data.total)
+  }
 
   const refresh = () => startRefresh(() => router.refresh())
 
@@ -403,9 +467,78 @@ export function AdminDashboard({ stats, extra, series, recent, items, top, topGu
 
       {/* ── hourly activity ── */}
       <section className="mt-6 rounded-2xl border bg-card p-4">
-        <h2 className="text-lg font-bold">فعالیت ساعتی</h2>
-        <p className="mb-4 text-xs text-muted-foreground">چیدنی‌ها به تفکیک ساعت شبانه‌روز (وقت تهران)</p>
-        <HourlyChart data={hourly} />
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold">فعالیت ساعتی</h2>
+          <span className="text-xs text-muted-foreground">{busyHour ? "…" : fa(hourData.total) + " چیدنی " + HOUR_SCOPE_NOUN[hourScope]}</span>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">چیدنی‌ها به تفکیک ساعت شبانه‌روز (وقت تهران). روی هر ساعت بزن تا چیدنی‌هاش رو ببینی.</p>
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {HOUR_SCOPES.map((s) => (
+            <Button key={s.id} variant={hourScope === s.id ? "secondary" : "ghost"} size="sm" onClick={() => changeHourScope(s.id)}>
+              {s.label}
+            </Button>
+          ))}
+        </div>
+        {hourData.top5.length > 0 && (
+          <div className="mt-4">
+            <h3 className="text-sm font-bold">شلوغ‌ترین ساعت‌ها</h3>
+            <ol className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {hourData.top5.map((d, i) => (
+                <li key={d.hour}>
+                  <button
+                    type="button"
+                    onClick={() => selectHour(d.hour)}
+                    className={cn("flex w-full items-center gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted/60", selHour === d.hour && "border-gold bg-gold/10")}
+                  >
+                    <span className="min-w-[1.5rem] font-extrabold text-xl tabular-nums text-gold/60">{fa(i + 1)}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">ساعت {hourRange(d.hour)}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums">
+                        {fa(d.n)} چیدنی{hourData.total > 0 && " · " + fa(Math.round((d.n / hourData.total) * 100)) + "٪"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <div className="mt-4">
+          <HourlyChart data={hourData.hours} caption={`مجموع ${fa(hourData.total)} چیدنی ${HOUR_SCOPE_NOUN[hourScope]} (به وقت تهران)`} selected={selHour} onSelect={selectHour} />
+        </div>
+        {selHour !== null && (
+          <div className="mt-4">
+            <h3 className="text-sm font-bold">چیدنی‌های ساعت {hourRange(selHour)}</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">{fa(hourTotal)} مورد {HOUR_SCOPE_NOUN[hourScope]}</p>
+            {hourRows.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{busyHourItems ? "…" : "موردی نیست."}</p>
+            ) : (
+              <ul className="mt-3 divide-y rounded-2xl border bg-card">
+                {hourRows.map((it) => (
+                  <li key={it.id}>
+                    <Link href={"/s/" + it.sofrehId} className="flex items-center gap-3 px-3 py-2.5 transition hover:bg-muted/60">
+                      <ItemArt kind={it.kind} className="w-8 shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px]">
+                          <span className="font-medium">{it.guest}</span>
+                          <span className="text-muted-foreground"> · {ITEMS[it.kind]}</span>
+                        </p>
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          سفره‌ی {it.sofreh} · {hourTime(it.created_at)}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hourRows.length < hourTotal && (
+              <Button variant="outline" size="sm" loading={busyHourItems} onClick={loadMoreHourItems} className="mt-3 w-full">
+                نمایش بیشتر
+              </Button>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="mt-8 rounded-2xl border bg-card p-4">

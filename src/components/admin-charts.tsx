@@ -2,6 +2,7 @@
 
 import { fa } from "@/components/sofreh"
 import type { DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
+import { cn } from "@/lib/utils"
 
 // ── shared palette ─────────────────────────────────────────
 
@@ -97,7 +98,7 @@ const hourLabel = (h: number) => {
   return even ? fa(h) : ""
 }
 
-export function HourlyChart({ data }: { data: HourlyCount[] }) {
+export function HourlyChart({ data, caption, selected, onSelect }: { data: HourlyCount[]; caption?: string; selected?: number | null; onSelect?: (hour: number) => void }) {
   if (data.length === 0) return <p className="text-sm text-muted-foreground">داده‌ای نیست.</p>
   const max = Math.max(1, ...data.map((d) => d.n))
   const total = data.reduce((s, d) => s + d.n, 0)
@@ -107,9 +108,12 @@ export function HourlyChart({ data }: { data: HourlyCount[] }) {
       <div dir="ltr" className="flex h-24 items-end gap-px">
         {data.map((d) => (
           <div key={d.hour} className="relative flex flex-1 flex-col justify-end" style={{ height: "100%" }}>
-            <div
+            <button
+              type="button"
               title={`ساعت ${fa(d.hour)} · ${fa(d.n)} چیدنی`}
-              className="w-full rounded-t-[2px] bg-gold/50 hover:bg-gold transition-colors cursor-default"
+              aria-label={`ساعت ${fa(d.hour)} · ${fa(d.n)} چیدنی`}
+              onClick={() => onSelect?.(d.hour)}
+              className={cn("w-full rounded-t-[2px] transition-colors", d.n ? (selected === d.hour ? "bg-gold" : "bg-gold/50 hover:bg-gold") : "bg-transparent", onSelect ? "cursor-pointer" : "cursor-default")}
               style={{ height: d.n ? `${Math.max(2, (d.n / max) * 100)}%` : "0%" }}
             />
           </div>
@@ -122,9 +126,7 @@ export function HourlyChart({ data }: { data: HourlyCount[] }) {
           </span>
         ))}
       </div>
-      <p className="mt-1 text-center text-[11px] text-muted-foreground">
-        مجموع {fa(total)} چیدنی در شبانه‌روز (به وقت تهران)
-      </p>
+      <p className="mt-1 text-center text-[11px] text-muted-foreground">{caption ?? `مجموع ${fa(total)} چیدنی در شبانه‌روز (به وقت تهران)`}</p>
     </div>
   )
 }
