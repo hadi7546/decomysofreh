@@ -208,9 +208,9 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
-            <DrawerTitle className="text-xl">گذاشتی روی سفره‌ی {sofreh.name}</DrawerTitle>
+            <DrawerTitle className="text-xl">سفرهٔ {sofreh.name}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات سفره‌ات رو بچینن.
+              پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="gap-2">
@@ -282,8 +282,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
           <SidePanel>
             <div className="flex flex-col items-center gap-2 text-center">
               {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
-              <h2 className="text-xl font-bold">گذاشتی روی سفره‌ی {sofreh.name}</h2>
-              <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات سفره‌ات رو بچینن.</p>
+              <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
+              <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
               {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
               <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
                 دیدن سفره
@@ -325,7 +325,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
               {canMove ? (
                 <MoveOffer remainSec={remainSec} onMove={startMove} />
               ) : (
-                <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+                <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
               )}
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
                 سفره خودتو بنداز
@@ -620,7 +620,7 @@ function Actions({ mineId, canMove, remainSec, onMove, onPick }: { mineId: strin
         canMove ? (
           <MoveOffer remainSec={remainSec} onMove={onMove} />
         ) : (
-          <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+          <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
         )
       ) : (
         <Button size="xl" className="w-full" onClick={onPick}>
