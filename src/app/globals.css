@@ -229,12 +229,14 @@ form input[type="password"] {
   animation: slide-in-start 200ms var(--motion-ease) both;
 }
 
-/* Route changes (React ViewTransition default="page"): old fades in place, new eases in from the start */
+/* Route changes (React ViewTransition default="page"): a gentle crossfade, the same
+   both ways, so going back never replays the forward motion. No slide: the old
+   page fades out in place and the new one fades in. */
 ::view-transition-old(.page) {
-  animation: fade-out 180ms var(--motion-ease) both;
+  animation: fade-out 150ms ease-out both;
 }
 ::view-transition-new(.page) {
-  animation: slide-in-start 240ms var(--motion-ease) both;
+  animation: fade-in 220ms ease-out both;
 }
 ::view-transition-group(.page) {
   animation: none;

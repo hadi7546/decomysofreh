@@ -22,6 +22,9 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
   openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: TITLE, statusBarStyle: "black-translucent" },
+  icons: { apple: "/apple-touch-icon.png" },
 }
 
 export const viewport: Viewport = { themeColor: "#0d0a08", width: "device-width", initialScale: 1 }

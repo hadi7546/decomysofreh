@@ -4,7 +4,15 @@ import { notFound } from "next/navigation"
 import { Owner } from "@/components/owner"
 import { getSofreh } from "@/lib/db"
 
-export const metadata: Metadata = { title: "سفره‌ی من", robots: { index: false, follow: false } }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params
+  return {
+    title: "سفره‌ی من",
+    robots: { index: false, follow: false },
+    // installing from here puts this sofreh on the home screen
+    manifest: "/s/" + id + "/manifest.webmanifest",
+  }
+}
 
 export default async function OwnerPage({ params }: { params: Promise<{ id: string }> }) {
   const sofreh = getSofreh((await params).id)

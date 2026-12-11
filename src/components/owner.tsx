@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
+import { InstallSofreh } from "@/components/install-sofreh"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { Board, fa, imageSrc, LinkBox, Placed } from "@/components/sofreh"
@@ -143,6 +144,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
         <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
         <ShareButton name={sofreh.name} url={shareUrl} className="w-full" />
+        <InstallSofreh />
       </div>
 
       {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
