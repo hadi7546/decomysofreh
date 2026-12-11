@@ -5,7 +5,7 @@ import { notFound } from "next/navigation"
 import { Guest } from "@/components/guest"
 import { FILE_UPLOAD_GROUPS } from "@/lib/config"
 import { GUEST_COOKIE } from "@/lib/cookies"
-import { getSofreh, fileUploadEnabled, groupIdOf, guestItemPlacedAt, hashToken, publicItems, sofrehPages } from "@/lib/db"
+import { audioEnabled, getSofreh, fileUploadEnabled, groupIdOf, guestItemPlacedAt, hashToken, publicItems, sofrehPages } from "@/lib/db"
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -32,5 +32,7 @@ export default async function SharePage({ params }: Props) {
   const mine = guest ? guestItemPlacedAt(groupIdOf(sofreh.id) ?? sofreh.id, hashToken(guest)) : null
   // file attach is only offered on Hadi's sofreh, and only while the admin toggle is on; the guest page never learns whether a file exists
   const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id) && fileUploadEnabled()
-  return <Guest pages={pages} mineId={mine?.id ?? null} minePlacedAt={mine?.created_at ?? null} allowFile={allowFile} />
+  // voice notes are offered on E2E sofrehs, and only while the admin toggle is on
+  const allowAudio = audioEnabled()
+  return <Guest pages={pages} mineId={mine?.id ?? null} minePlacedAt={mine?.created_at ?? null} allowFile={allowFile} allowAudio={allowAudio} />
 }

@@ -262,6 +262,11 @@ export function fileUploadEnabled() {
   return getSetting("file_upload_enabled") !== "0"
 }
 
+// Voice notes are on unless the admin turned them off (default: on).
+export function audioEnabled() {
+  return getSetting("audio_enabled") !== "0"
+}
+
 export function countItems(sofrehId: string) {
   return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE sofreh_id = ?").get(sofrehId) as { n: number }).n
 }

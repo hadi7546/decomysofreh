@@ -145,7 +145,7 @@ function MultiLineChart({ series }: { series: AdminDay[] }) {
   )
 }
 
-export function AdminDashboard({ stats, extra, series, recent, items, top, topGuests, reported, contacts, fileUploadEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; extra: AdminExtraStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; topGuests: TopGuest[]; reported: AdminItem[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
+export function AdminDashboard({ stats, extra, series, recent, items, top, topGuests, reported, contacts, fileUploadEnabled, audioEnabled, itemTypes, designs, hourly, totalGuests, totalFiles, totalFileBytes }: { stats: AdminStats; extra: AdminExtraStats; series: AdminDay[]; recent: AdminSofreh[]; items: AdminItem[]; top: AdminTopSofreh[]; topGuests: TopGuest[]; reported: AdminItem[]; contacts: ContactMessage[]; fileUploadEnabled: boolean; audioEnabled: boolean; itemTypes: ItemKindCount[]; designs: DesignCount[]; hourly: HourlyCount[]; totalGuests: number; totalFiles: number; totalFileBytes: number }) {
   const router = useRouter()
   const [refreshing, startRefresh] = useTransition()
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -166,6 +166,8 @@ export function AdminDashboard({ stats, extra, series, recent, items, top, topGu
   const [busyReport, setBusyReport] = useState<string | null>(null)
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
+  const [audio, setAudio] = useState(audioEnabled)
+  const [busyAudio, setBusyAudio] = useState(false)
 
   const refresh = () => startRefresh(() => router.refresh())
 
@@ -250,6 +252,16 @@ export function AdminDashboard({ stats, extra, series, recent, items, top, topGu
     refresh()
   }
 
+  async function toggleAudio() {
+    setBusyAudio(true)
+    const res = await fetch("/api/admin/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !audio }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyAudio(false)
+    if (!res?.ok || !data?.ok) return
+    setAudio(data.enabled)
+    refresh()
+  }
+
   async function markRead(id: string, read: boolean) {
     setBusyId(id)
     await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, read }) }).catch(() => null)
@@ -330,6 +342,16 @@ export function AdminDashboard({ stats, extra, series, recent, items, top, topGu
         </div>
         <Button variant={fileUpload ? "secondary" : "outline"} size="sm" loading={busyFile} onClick={toggleFileUpload}>
           {fileUpload ? "فعال" : "غیرفعال"}
+        </Button>
+      </section>
+
+      <section className="mt-3 flex items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">ضبط پیام صوتی روی سفره</p>
+          <p className="text-xs text-muted-foreground">مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن.</p>
+        </div>
+        <Button variant={audio ? "secondary" : "outline"} size="sm" loading={busyAudio} onClick={toggleAudio}>
+          {audio ? "فعال" : "غیرفعال"}
         </Button>
       </section>
 

@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { ITEMS, LIMITS, type ItemKind } from "@/lib/catalog"
 import { FILE_UPLOAD_GROUPS, MAX_AUDIO_SEALED, MAX_FILE, MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, AUDIO_DIR, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
+import { addItem, AUDIO_DIR, audioEnabled, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
 import { isAudioEnc, isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
@@ -100,9 +100,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
     if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
   }
-  // a voice note is accepted only on an E2E sofreh, sealed in the guest browser; at most MAX_AUDIO_RAW of raw audio
+  // a voice note is accepted only on an E2E sofreh, sealed in the guest browser, and only while the admin toggle is on; at most MAX_AUDIO_RAW of raw audio
   if (audio || audioMeta) {
     if (!sofreh.pubKey) return bad("روی این سفره نمی‌شه صدا ضبط کرد.", 400)
+    if (!audioEnabled()) return bad("ضبط صدا فعلاً خاموشه.", 400)
     if (!audio || !isAudioEnc(audioMeta)) return bad("صدا کامل نیست. دوباره ضبط کن.")
     if (audio.size === 0 || audio.size > MAX_AUDIO_SEALED) return bad("صدا باید کمتر از ۲۰۰ کیلوبایت باشه.", 413)
   }

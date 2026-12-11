@@ -21,7 +21,7 @@ import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean }) {
+export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile, allowAudio }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean; allowAudio?: boolean }) {
   const sofreh = initialPages[0].sofreh
   const [pages, setPages] = useState(initialPages)
   const [mineId, setMineId] = useState(initialMine)
@@ -266,6 +266,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
           draft={draft}
           inline={desktop}
           allowFile={allowFile}
+          allowAudio={allowAudio}
           onDone={(id, guest, sofrehId) => {
             setPages((ps) => {
               const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
@@ -356,6 +357,7 @@ function WriteDrawer({
   onDone,
   inline,
   allowFile,
+  allowAudio,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -364,6 +366,7 @@ function WriteDrawer({
   onDone: (id: string, guest: string, sofrehId: string) => void
   inline?: boolean
   allowFile?: boolean
+  allowAudio?: boolean
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
@@ -438,8 +441,11 @@ function WriteDrawer({
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    } catch {
-      toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
+    } catch (e) {
+      const name = (e as Error)?.name
+      if (name === "NotAllowedError") toastManager.add({ title: "دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", type: "error" })
+      else if (name === "NotFoundError") toastManager.add({ title: "میکروفونی پیدا نشد.", type: "error" })
+      else toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
       return
     }
     recStream.current = stream
@@ -580,8 +586,8 @@ function WriteDrawer({
     </div>
   )
 
-  // optional voice note, only on E2E sofrehs; sealed in this browser, heard only by the owner after Yalda night
-  const recorder = !sofreh.pubKey ? null : (
+  // optional voice note, only on E2E sofrehs and only while the admin toggle is on; sealed in this browser, heard only by the owner after Yalda night
+  const recorder = !sofreh.pubKey || !allowAudio ? null : (
     <div className="space-y-2">
       <Label>یه پیام صوتی هم بذار (اختیاری)</Label>
       {recState === "recording" ? (
