@@ -66,4 +66,4 @@ For deploying to a server, see `DEPLOY.md`.
 
 ## License
 
-MIT. The full text is in the `LICENSE` file.
+PolyForm Noncommercial 1.0.0. The full text is in the `LICENSE` file.
