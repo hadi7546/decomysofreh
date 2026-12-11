@@ -374,6 +374,14 @@ function WriteDrawer({
   const fileRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
+  // if this browser already made a sofreh, prefill the name with it
+  useEffect(() => {
+    try {
+      const mine = JSON.parse(localStorage.getItem("my-sofreh") ?? "null") as { name?: string } | null
+      if (mine?.name) setGuest(mine.name.slice(0, LIMITS.name))
+    } catch {}
+  }, [])
+
   async function getFal() {
     setBusy("fal")
     const res = await fetch("/api/fal").catch(() => null)
