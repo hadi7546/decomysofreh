@@ -74,7 +74,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const guestCookie = guestId(req)
   const guestHash = hashToken(guestCookie.id)
   const groupId = groupIdOf(id) ?? id
-  if (guestItemInChain(groupId, guestHash)) return bad("تو قبلاً این سفره رو چیدی.", 409)
+  if (guestItemInChain(groupId, guestHash)) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
   let falId: number | null = null
   if (b.falId != null) {
     if (b.kind !== "divan") return bad("فال فقط کنار دیوان حافظ گذاشته می‌شه.")
@@ -123,7 +123,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: b.x as number, y: b.y as number, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType })
   } catch (e) {
     if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
-    if (String(e).includes("UNIQUE")) return bad("تو قبلاً این سفره رو چیدی.", 409)
+    if (String(e).includes("UNIQUE")) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
     throw e
   }
   const res = Response.json({ id: itemId, sofrehId: targetId, file: file ? { name: fileName, size: fileSize } : null })
