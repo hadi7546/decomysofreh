@@ -49,6 +49,15 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image with cosign (keyless, Sigstore OIDC)
+        env:
+          COSIGN_YES: "true"
+        run: |
+          cosign sign --yes "ghcr.io/hadi7546/decomysofreh@${{ steps.build.outputs.digest }}"
+
       - name: Extract browser assets from the image
         run: |
           IMAGE="ghcr.io/hadi7546/decomysofreh@${{ steps.build.outputs.digest }}"
