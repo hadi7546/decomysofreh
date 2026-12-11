@@ -15,21 +15,45 @@ import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { MOVE_WINDOW_MS } from "@/lib/config"
 import { seal } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 
-type Step = "view" | "pick" | "place" | "write" | "done"
+type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; allowFile?: boolean }) {
+export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean }) {
   const sofreh = initialPages[0].sofreh
   const [pages, setPages] = useState(initialPages)
   const [mineId, setMineId] = useState(initialMine)
+  const [minePlacedAt, setMinePlacedAt] = useState(initialMinePlacedAt)
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
+  const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
+  const [moveBusy, setMoveBusy] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
   const desktop = useDesktop()
   const stack = useRef<HTMLDivElement>(null)
+  const mineBoardRef = useRef<HTMLDivElement>(null)
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
+
+  // the move window runs 60 seconds from the original placement and never extends
+  const remainSec = minePlacedAt == null ? 0 : Math.max(0, Math.ceil((minePlacedAt + MOVE_WINDOW_MS - now) / 1000))
+  const canMove = mineId != null && remainSec > 0
+
+  useEffect(() => {
+    if (!canMove) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [canMove])
+
+  useEffect(() => {
+    if (!canMove && step === "move") {
+      setMovePos(null)
+      setStep("view")
+    }
+  }, [canMove, step])
 
   function moveTo(e: React.PointerEvent, el: HTMLDivElement) {
     const r = el.getBoundingClientRect()
@@ -37,7 +61,49 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
     setDraft((d) => d && { ...d, x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
   }
 
+  function moveOwnTo(e: React.PointerEvent, el: HTMLDivElement) {
+    const r = el.getBoundingClientRect()
+    const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
+    setMovePos({ x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
+  }
+
+  function startMove() {
+    const mine = pages.flatMap((p) => p.items).find((it) => it.id === mineId)
+    if (!mine || !canMove) return
+    setDraft(null)
+    setMovePos({ x: mine.x, y: mine.y })
+    setStep("move")
+    mineBoardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+
+  function cancelMove() {
+    setMovePos(null)
+    setStep("view")
+  }
+
+  async function confirmMove() {
+    if (!mineId || !movePos || moveBusy) return
+    setMoveBusy(true)
+    const res = await fetch("/api/item/" + mineId, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x: movePos.x, y: movePos.y }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setMoveBusy(false)
+    if (!res?.ok) {
+      setMovePos(null)
+      setStep("view")
+      return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    }
+    setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
+    setMovePos(null)
+    setStep("view")
+  }
+
   const placing = step === "place" || step === "write"
+  const moving = step === "move"
+  const dragging = placing || moving
   // Newest sofreh is the last page; it is shown first and is the only one you can place on.
   const newestId = pages[pages.length - 1]?.sofreh.id
 
@@ -58,7 +124,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
       <section className="min-w-0 lg:order-2">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       <p className="mt-1 text-[15px] text-muted-foreground">
-        {placing
+        {dragging
           ? "بکشش و جایی که دوست داری بذارش."
           : total
             ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن. اسم‌هاشون رو توی سفره می‌بینی."
@@ -67,9 +133,10 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
       <div ref={stack} className="mt-6 space-y-10">
         {[...pages].reverse().map((p, i) => {
           const newest = p.sofreh.id === newestId
+          const hasMine = p.items.some((it) => it.id === mineId)
           const n = pages.length - i
           return (
-            <div key={p.sofreh.id} className="space-y-2">
+            <div key={p.sofreh.id} ref={hasMine ? mineBoardRef : undefined} className="space-y-2">
               {pages.length > 1 && (
                 <p className={"text-center text-sm " + (newest ? "font-bold text-gold" : "text-muted-foreground")}>
                   {newest ? "آخرین سفره" : "سفرهٔ " + fa(n) + " از " + fa(pages.length)}
@@ -78,23 +145,35 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
               <Board
                 design={p.sofreh.design}
                 imageSrc={imageSrc(p.sofreh)}
-                className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)] " : "") + (placing && newest ? "touch-none" : "")}
+                className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)] " : "") + ((placing && newest) || (moving && hasMine) ? "touch-none" : "")}
                 onPointerDown={(e) => {
-                  if (step !== "place" || !newest) return
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  moveTo(e, e.currentTarget)
+                  if (step === "place" && newest) {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    moveTo(e, e.currentTarget)
+                  } else if (step === "move" && hasMine) {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    moveOwnTo(e, e.currentTarget)
+                  }
                 }}
-                onPointerMove={(e) => step === "place" && newest && e.buttons && moveTo(e, e.currentTarget)}
+                onPointerMove={(e) => {
+                  if (step === "place" && newest && e.buttons) moveTo(e, e.currentTarget)
+                  else if (step === "move" && hasMine && e.buttons) moveOwnTo(e, e.currentTarget)
+                }}
               >
-                {p.items.map((it) => (
-                  <Placed
-                    key={it.id}
-                    item={it}
-                    label={it.guest}
-                    aria-label={ITEMS[it.kind] + " از " + it.guest}
-                    className={(placing && newest ? "pointer-events-none opacity-60 " : "") + (it.id === mineId ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "")}
-                  />
-                ))}
+                {p.items.map((it) => {
+                  const isMine = it.id === mineId
+                  const mp = moving && isMine ? movePos : null
+                  const dim = (placing && newest) || (moving && hasMine)
+                  return (
+                    <Placed
+                      key={it.id}
+                      item={mp ? { ...it, x: mp.x, y: mp.y } : it}
+                      label={it.guest}
+                      aria-label={ITEMS[it.kind] + " از " + it.guest}
+                      className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "") + (mp ? " z-10 cursor-grab" : "")}
+                    />
+                  )
+                })}
                 {draft && placing && newest && (
                   <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
                 )}
@@ -135,6 +214,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="gap-2">
+            {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
             <Button size="xl" variant="ghost" className="w-full" onClick={() => (setDraft(null), setStep("view"))}>
               دیدن سفره
             </Button>
@@ -162,7 +242,20 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
         )}
         {step === "view" && (
           <SidePanel>
-            <Actions mineId={mineId} onPick={() => setStep("pick")} />
+            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} onMove={startMove} onPick={() => setStep("pick")} />
+          </SidePanel>
+        )}
+        {step === "move" && (
+          <SidePanel>
+            <div className="flex flex-col gap-2">
+              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
+                همین‌جا خوبه
+              </Button>
+              <Button size="xl" variant="outline" className="w-full" onClick={cancelMove}>
+                بیخیال
+              </Button>
+            </div>
           </SidePanel>
         )}
       {draft && (
@@ -180,6 +273,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
               return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [{ id, guest, ...draft }] }]
             })
             setMineId(id)
+            setMinePlacedAt(Date.now())
             setStep("done")
           }}
         />
@@ -190,6 +284,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
               {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
               <h2 className="text-xl font-bold">گذاشتی روی سفره‌ی {sofreh.name}</h2>
               <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. حالا نوبت توئه: یه سفره بچین تا دوستات سفره‌ات رو بچینن.</p>
+              {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
               <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
                 دیدن سفره
               </Button>
@@ -213,9 +308,25 @@ export function Guest({ pages: initialPages, mineId: initialMine, allowFile }: {
                 عوضش کن
               </Button>
             </div>
+          ) : step === "move" ? (
+            <div className="flex flex-col gap-2">
+              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <div className="flex gap-2">
+                <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
+                  همین‌جا خوبه
+                </Button>
+                <Button size="xl" variant="outline" onClick={cancelMove}>
+                  بیخیال
+                </Button>
+              </div>
+            </div>
           ) : mineId ? (
             <>
-              <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+              {canMove ? (
+                <MoveOffer remainSec={remainSec} onMove={startMove} />
+              ) : (
+                <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+              )}
               <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
                 سفره خودتو بنداز
               </Button>
@@ -490,11 +601,27 @@ function ItemGrid({ onPick }: { onPick: (k: ItemKind) => void }) {
   )
 }
 
-function Actions({ mineId, onPick }: { mineId: string | null; onPick: () => void }) {
+// «جابه‌جاش کن» with a live countdown; shown while the 60s move window is open
+function MoveOffer({ remainSec, onMove }: { remainSec: number; onMove: () => void }) {
+  return (
+    <div className="flex w-full flex-col items-center gap-1">
+      <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
+        جابه‌جاش کن
+      </Button>
+      <p className="text-xs text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+    </div>
+  )
+}
+
+function Actions({ mineId, canMove, remainSec, onMove, onPick }: { mineId: string | null; canMove: boolean; remainSec: number; onMove: () => void; onPick: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       {mineId ? (
-        <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+        canMove ? (
+          <MoveOffer remainSec={remainSec} onMove={onMove} />
+        ) : (
+          <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلاً این سفره رو چیدی</p>
+        )
       ) : (
         <Button size="xl" className="w-full" onClick={onPick}>
           یه چیزی بذار روی سفره

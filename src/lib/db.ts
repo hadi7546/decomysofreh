@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
-import { DATA_DIR, HIDDEN, MAX_ITEMS } from "@/lib/config"
+import { DATA_DIR, HIDDEN, MAX_ITEMS, MOVE_WINDOW_MS } from "@/lib/config"
 import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
@@ -271,6 +271,30 @@ export function guestItemInChain(groupId: string, guestHash: string) {
     .prepare("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1")
     .get(groupId, groupId, guestHash) as { id: string } | undefined
   return row?.id ?? null
+}
+
+// the guest's own item in the chain, with its placement time (for the move window)
+export function guestItemPlacedAt(groupId: string, guestHash: string) {
+  const row = db()
+    .prepare("SELECT i.id, i.created_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1")
+    .get(groupId, groupId, guestHash) as { id: string; created_at: number } | undefined
+  return row ?? null
+}
+
+export type MoveResult = { ok: true; x: number; y: number } | { ok: false; reason: "missing" | "forbidden" | "expired" }
+
+// Move one item within its 60s window, position only. The window runs from the
+// original placement and never extends, even after a successful move.
+export function moveItem(itemId: string, guestHash: string, x: number, y: number): MoveResult {
+  const row = db().prepare("SELECT guest_hash, created_at FROM item WHERE id = ?").get(itemId) as { guest_hash: string | null; created_at: number } | undefined
+  if (!row) return { ok: false, reason: "missing" }
+  if (row.guest_hash !== guestHash) return { ok: false, reason: "forbidden" }
+  if (Date.now() - row.created_at > MOVE_WINDOW_MS) return { ok: false, reason: "expired" }
+  const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
+  const cx = clamp(x)
+  const cy = clamp(y)
+  db().prepare("UPDATE item SET x = ?, y = ? WHERE id = ?").run(cx, cy, itemId)
+  return { ok: true, x: cx, y: cy }
 }
 
 export const hashToken = (token: string) => hash(token).toString("hex")
