@@ -30,7 +30,7 @@ function ContactCard({
   const [busyReply, setBusyReply] = useState(false)
   const [error, setError] = useState("")
   const unchanged = draft.trim() === (c.reply ?? "")
-  const name = c.contact || "بی‌نام"
+  const name = c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
 
   async function saveReply(reply: string) {
     setBusyReply(true)
@@ -55,10 +55,21 @@ function ContactCard({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="min-w-0 truncate text-sm font-bold">{name}</p>
+              <p dir={c.telegram ? "ltr" : "auto"} className="min-w-0 truncate text-sm font-bold">{name}</p>
               {!c.read && <Badge variant="gold">نخونده</Badge>}
               {c.reply && <Badge variant="success">جواب داده‌شده</Badge>}
               {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
+              {c.telegram && (
+                <a
+                  href={"https://t.me/" + c.telegram}
+                  target="_blank"
+                  rel="noreferrer"
+                  dir="ltr"
+                  className="text-xs font-medium text-gold underline-offset-4 hover:underline"
+                >
+                  t.me/{c.telegram}
+                </a>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground" title={when(c.created_at)}>
               {relativeTime(c.created_at)} · {when(c.created_at)}
@@ -162,7 +173,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
   const allContacts = [...contacts, ...moreContacts]
   const cq = contactQuery.trim()
   const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || c.message.includes(cq) || (c.reply ?? "").includes(cq)),
+    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq)),
   )
 
   return (

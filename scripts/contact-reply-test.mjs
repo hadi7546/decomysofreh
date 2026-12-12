@@ -76,7 +76,7 @@ let firstId = ""
 let secondId = ""
 
 await t("first contact message sets a dedicated cookie and stores only its hash", async () => {
-  const r = await postContact("10.8.0.1", { contact: "تستی", message: "FIRST-CONTACT-MARKER" }, "__Host-sofreh_contact=invalid")
+  const r = await postContact("10.8.0.1", { contact: "@First_User", message: "FIRST-CONTACT-MARKER" }, "__Host-sofreh_contact=invalid")
   assert.equal(r.status, 200)
   const setCookie = r.headers.get("set-cookie") ?? ""
   assert.ok(setCookie.startsWith("__Host-sofreh_contact="), setCookie)
@@ -87,7 +87,8 @@ await t("first contact message sets a dedicated cookie and stores only its hash"
   assert.ok(setCookie.includes("Max-Age=15552000"), setCookie)
   senderCookie = setCookie.split(";")[0]
   senderToken = decodeURIComponent(senderCookie.split("=")[1])
-  const row = db.prepare("SELECT id, sender_hash, reply, reply_at, read FROM contact WHERE message = ?").get("FIRST-CONTACT-MARKER")
+  const row = db.prepare("SELECT id, telegram, sender_hash, reply, reply_at, read FROM contact WHERE message = ?").get("FIRST-CONTACT-MARKER")
+  assert.equal(row.telegram, "First_User")
   firstId = row.id
   assert.equal(row.sender_hash, createHash("sha256").update(senderToken).digest("hex"))
   assert.notEqual(row.sender_hash, senderToken)
@@ -98,7 +99,7 @@ await t("first contact message sets a dedicated cookie and stores only its hash"
 
 await new Promise((r) => setTimeout(r, 10))
 await t("second message from the same browser reuses the cookie identity", async () => {
-  const r = await postContact("10.8.0.2", { contact: "", message: "SECOND-CONTACT-MARKER" }, senderCookie)
+  const r = await postContact("10.8.0.2", { contact: "https://t.me/second_user", message: "SECOND-CONTACT-MARKER" }, senderCookie)
   assert.equal(r.status, 200)
   assert.ok(!(r.headers.get("set-cookie") ?? "").includes("__Host-sofreh_contact="))
   const rows = db.prepare("SELECT id, sender_hash FROM contact WHERE message LIKE '%-CONTACT-MARKER' AND id <> ? ORDER BY created_at").all(LEGACY_ID)
@@ -184,6 +185,8 @@ await t("admin contacts page shows the reply box and the legacy no-reply note", 
   assert.ok(html.includes("REPLY-MARKER-EDITED"))
   assert.ok(html.includes("ویرایش جواب"))
   assert.ok(html.includes("این پیام قبل از راه‌اندازی جواب داخل اپ اومده"))
+  assert.ok(html.includes("https://t.me/First_User"), "admin sees the telegram link")
+  assert.ok(html.includes("@First_User"))
   const senderHash = db.prepare("SELECT sender_hash FROM contact WHERE id = ?").get(firstId).sender_hash
   assert.ok(!html.includes(senderHash), "sender hash must not be exposed to the admin client")
 })
@@ -208,9 +211,42 @@ await t("clearing the reply removes it from the DB and sender page", async () =>
   assert.ok(secondId)
 })
 
+await t("contact way is optional: empty is accepted and stored empty", async () => {
+  const bodies = [{ message: "NO-CONTACT-MARKER" }, { contact: "   ", message: "NO-CONTACT-MARKER" }, { contact: 42, message: "NO-CONTACT-MARKER" }]
+  for (const [i, body] of bodies.entries()) {
+    const r = await postContact("10.8.4." + (1 + i), body)
+    assert.equal(r.status, 200)
+  }
+  const rows = db.prepare("SELECT contact, telegram FROM contact WHERE message = ?").all("NO-CONTACT-MARKER")
+  assert.equal(rows.length, 3)
+  assert.ok(rows.every((r) => r.telegram === null && r.contact === ""))
+})
+
+await t("non-telegram contact text is accepted and shown in admin without a t.me link", async () => {
+  const others = ["09123456789", "someone@example.com", "نام فارسی", "bad-dash"]
+  for (const [i, contact] of others.entries()) {
+    const r = await postContact("10.8.4." + (10 + i), { contact, message: "OTHER-CONTACT-MARKER-" + i })
+    assert.equal(r.status, 200, contact)
+    const row = db.prepare("SELECT contact, telegram FROM contact WHERE message = ?").get("OTHER-CONTACT-MARKER-" + i)
+    assert.equal(row.contact, contact)
+    assert.equal(row.telegram, null)
+  }
+  const html = await (await fetch(BASE + "/" + ADMIN_PATH + "/contacts", { headers: { cookie: adminCookie } })).text()
+  for (const contact of others) assert.ok(html.includes(contact), "admin sees " + contact)
+  assert.ok(!html.includes("https://t.me/09123456789"), "phone number gets no telegram link")
+  assert.ok(html.includes("https://t.me/First_User"), "telegram contact still linked")
+})
+
+await t("telegram pasted as t.me link is stored clean", async () => {
+  const row = db.prepare("SELECT telegram FROM contact WHERE message = ?").get("SECOND-CONTACT-MARKER")
+  assert.equal(row.telegram, "second_user")
+  const legacy = db.prepare("SELECT telegram FROM contact WHERE id = ?").get(LEGACY_ID)
+  assert.equal(legacy.telegram, null)
+})
+
 await t("honeypot silently drops without a row or cookie", async () => {
   const before = db.prepare("SELECT COUNT(*) AS c FROM contact").get().c
-  const r = await postContact("10.8.2.1", { contact: "bot", message: "HONEYPOT-MARKER", website: "https://example.com" })
+  const r = await postContact("10.8.2.1", { contact: "bot_user", message: "HONEYPOT-MARKER", website: "https://example.com" })
   assert.equal(r.status, 200)
   assert.ok(!(r.headers.get("set-cookie") ?? "").includes("__Host-sofreh_contact="))
   assert.equal(db.prepare("SELECT COUNT(*) AS c FROM contact").get().c, before)
@@ -218,10 +254,10 @@ await t("honeypot silently drops without a row or cookie", async () => {
 
 await t("contact rate limit still applies", async () => {
   for (let i = 0; i < 5; i++) {
-    const r = await postContact("10.8.3.1", { contact: "", message: "RATE-MARKER-" + i })
+    const r = await postContact("10.8.3.1", { contact: "rate_user", message: "RATE-MARKER-" + i })
     assert.equal(r.status, 200)
   }
-  const sixth = await postContact("10.8.3.1", { contact: "", message: "RATE-MARKER-6" })
+  const sixth = await postContact("10.8.3.1", { contact: "rate_user", message: "RATE-MARKER-6" })
   assert.equal(sixth.status, 429)
 })
 

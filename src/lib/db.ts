@@ -94,7 +94,7 @@ function db() {
   }
   // In-app support replies: only the sender cookie hash is stored, never the token.
   // Older contact rows keep a NULL sender_hash and cannot be answered in-app.
-  for (const col of ["contact ADD COLUMN reply TEXT", "contact ADD COLUMN reply_at INTEGER", "contact ADD COLUMN sender_hash TEXT"]) {
+  for (const col of ["contact ADD COLUMN reply TEXT", "contact ADD COLUMN reply_at INTEGER", "contact ADD COLUMN sender_hash TEXT", "contact ADD COLUMN telegram TEXT"]) {
     try {
       conn.exec("ALTER TABLE " + col)
     } catch {}
@@ -394,6 +394,7 @@ export const hashToken = (token: string) => hash(token).toString("hex")
 export type ContactMessage = {
   id: string
   contact: string
+  telegram: string | null
   message: string
   read: number
   created_at: number
@@ -410,14 +411,16 @@ export type SenderContactMessage = {
   created_at: number
 }
 
-export function addContact(contact: string, message: string, senderHash: string) {
-  db().prepare("INSERT INTO contact (id, contact, message, created_at, sender_hash) VALUES (?, ?, ?, ?, ?)").run(newId(), contact, message, Date.now(), senderHash)
+export function addContact(contact: string, telegram: string | null, message: string, senderHash: string) {
+  db()
+    .prepare("INSERT INTO contact (id, contact, telegram, message, created_at, sender_hash) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(newId(), contact, telegram, message, Date.now(), senderHash)
 }
 
 export function listContacts(limit = 50, offset = 0) {
   return db()
     .prepare(
-      "SELECT id, contact, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?",
+      "SELECT id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?",
     )
     .all(limit, offset)
     .map((r) => ({ ...r }) as ContactMessage)

@@ -58,8 +58,20 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
       ) : (
         <form onSubmit={submit} className="stagger mt-5 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="contact-from">نام یا راه ارتباطی (اختیاری)</Label>
-            <Input id="contact-from" maxLength={100} value={contact} onChange={(e) => setContact(e.target.value)} className="h-11 text-base" />
+            <Label htmlFor="contact-way">راه ارتباطی</Label>
+            <Input
+              id="contact-way"
+              dir="auto"
+              maxLength={100}
+              placeholder="ترجیحاً آیدی تلگرام"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              className="h-11 text-base"
+            />
           </div>
           <div className="space-y-2">
             <Label htmlFor="contact-message">پیام</Label>
