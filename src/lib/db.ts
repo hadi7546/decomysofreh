@@ -99,6 +99,10 @@ function db() {
     } catch {}
   }
   conn.exec("CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)")
+  // chain lookups (sofrehPages, countChainItems, guestItemInChain) and
+  // time-ordered admin lists (recentItems, hourItems) without full scans
+  conn.exec("CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)")
+  conn.exec("CREATE INDEX IF NOT EXISTS item_created ON item (created_at)")
   // existing sofrehs are single-page groups of their own
   conn.exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
   return conn
@@ -477,18 +481,38 @@ export function adminActivity(days = 14): AdminDay[] {
 
 export type AdminSofreh = { id: string; name: string; design: string; created_at: number; items: number; pages: number; last: number }
 
+// One aggregate row per logical sofreh (chain), computed in a single pass.
+// The correlated-subquery version of these admin lists re-scanned both tables
+// per sofreh and took seconds once sofrehs numbered in the hundreds.
+// "latest" is the chain's last page (highest page, then newest, then lowest
+// rowid on ties, matching the old ORDER BY ... LIMIT 1 scan order).
+const CHAIN_AGG = `agg AS MATERIALIZED (
+    SELECT c.k, c.pages, c.first_at, c.last_page_at,
+      l.id AS latest_id, l.name AS latest_name, l.design AS latest_design,
+      l.created_at AS latest_created_at, l.rid AS latest_rid,
+      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files,
+      COALESCE(li.n, 0) AS latestItems
+    FROM (SELECT COALESCE(group_id, id) AS k, COUNT(*) AS pages, MIN(created_at) AS first_at, MAX(created_at) AS last_page_at
+      FROM sofreh GROUP BY k) c
+    JOIN (SELECT id, name, design, created_at, k, rid FROM (
+        SELECT id, name, design, created_at, COALESCE(group_id, id) AS k, rowid AS rid,
+          ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY page DESC, created_at DESC, rowid ASC) AS rn
+        FROM sofreh) WHERE rn = 1) l ON l.k = c.k
+    LEFT JOIN (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS items, MAX(i.created_at) AS last_item,
+        SUM(i.file_stored IS NOT NULL) AS files
+      FROM item i JOIN sofreh s ON s.id = i.sofreh_id GROUP BY k) g ON g.k = c.k
+    LEFT JOIN (SELECT sofreh_id, COUNT(*) AS n FROM item GROUP BY sofreh_id) li ON li.sofreh_id = l.id
+  )`
+
 // One row per logical sofreh (latest page wins), newest activity first
 export function recentSofrehs(limit = 30) {
   return db()
     .prepare(
-      `SELECT s.id, s.name, s.design,
-        (SELECT MIN(w.created_at) FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id)) AS created_at,
-        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
-        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
-        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE COALESCE(x2.group_id, x2.id) = COALESCE(s.group_id, s.id)), 0), s.created_at)) AS last
-      FROM sofreh s
-      WHERE s.id = (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1)
-      ORDER BY last DESC
+      `WITH ${CHAIN_AGG}
+      SELECT latest_id AS id, latest_name AS name, latest_design AS design, first_at AS created_at, items, pages,
+        MAX(COALESCE(last_item, 0), latest_created_at) AS last
+      FROM agg
+      ORDER BY last DESC, latest_rid ASC
       LIMIT ?`,
     )
     .all(limit)
@@ -501,13 +525,10 @@ export type AdminTopSofreh = { id: string; name: string; design: string; items: 
 export function topSofrehs(limit = 5) {
   return db()
     .prepare(
-      `SELECT s.id, s.name, s.design,
-        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
-        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
-        (SELECT MAX(created_at) FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id)) AS last
-      FROM sofreh s
-      WHERE s.id = (SELECT w.id FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id) ORDER BY w.page DESC, w.created_at DESC LIMIT 1)
-      ORDER BY items DESC, last DESC
+      `WITH ${CHAIN_AGG}
+      SELECT latest_id AS id, latest_name AS name, latest_design AS design, items, pages, last_page_at AS last
+      FROM agg
+      ORDER BY items DESC, last DESC, latest_rid ASC
       LIMIT ?`,
     )
     .all(limit)
@@ -679,9 +700,8 @@ export function adminExtraStats(): AdminExtraStats {
   const row = db()
     .prepare(
       `SELECT
-        (SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND NOT EXISTS (
-          SELECT 1 FROM item i JOIN sofreh x ON x.id = i.sofreh_id
-          WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)
+        (SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND COALESCE(s.group_id, s.id) NOT IN (
+          SELECT COALESCE(x.group_id, x.id) FROM item i JOIN sofreh x ON x.id = i.sofreh_id
         )) AS emptySofrehs,
         (SELECT COUNT(*) FROM item WHERE reported = 1) AS reportedItems,
         (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NULL) AS legacySofrehs,
@@ -692,6 +712,15 @@ export function adminExtraStats(): AdminExtraStats {
         (SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL) AS sofrehsWithFiles`,
     )
     .get(today, yesterday, today, yesterday, today) as Omit<AdminExtraStats, "photoCount" | "photoBytes">
+  const { photoCount, photoBytes } = photoDirStats()
+  return { ...row, photoCount, photoBytes }
+}
+
+// The admin layout runs on every admin page; scanning the uploads dir each
+// time costs ~2ms per 200 files. A minute of staleness is invisible in stats.
+let photoCache: { at: number; photoCount: number; photoBytes: number } | undefined
+function photoDirStats() {
+  if (photoCache && Date.now() - photoCache.at < 60_000) return photoCache
   let photoCount = 0
   let photoBytes = 0
   try {
@@ -703,7 +732,8 @@ export function adminExtraStats(): AdminExtraStats {
       }
     }
   } catch {}
-  return { ...row, photoCount, photoBytes }
+  photoCache = { at: Date.now(), photoCount, photoBytes }
+  return photoCache
 }
 
 export type TopGuest = { guest: string; n: number; last: number }
@@ -747,28 +777,43 @@ const FILTER_SQL: Record<SofrehFilter, string> = {
 }
 
 // Server-side search across ALL logical sofrehs: name match plus a filter.
-// The inner select computes one row per logical sofreh (page 0 stands for the group).
+// Page 0 stands for the group (name/design/last base), id points at the
+// latest page. The total rides along via COUNT(*) OVER () so the aggregate
+// runs once; an empty page falls back to a count-only query.
 export function searchSofrehs(q: string, filter: SofrehFilter, limit = 30, offset = 0) {
   const pattern = "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%"
-  const base = `SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last
-    FROM (
-      SELECT
-        (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1) AS id,
-        s.name, s.design,
-        (SELECT MIN(w.created_at) FROM sofreh w WHERE COALESCE(w.group_id, w.id) = COALESCE(s.group_id, s.id)) AS created_at,
-        (SELECT COUNT(*) FROM item i JOIN sofreh x ON x.id = i.sofreh_id WHERE COALESCE(x.group_id, x.id) = COALESCE(s.group_id, s.id)) AS items,
-        (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
-        (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE COALESCE(x2.group_id, x2.id) = COALESCE(s.group_id, s.id)), 0), s.created_at)) AS last,
-        (SELECT COUNT(*) FROM item i3 WHERE i3.sofreh_id = (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1)) AS latestItems,
-        (SELECT COUNT(*) FROM item i4 JOIN sofreh x4 ON x4.id = i4.sofreh_id WHERE COALESCE(x4.group_id, x4.id) = COALESCE(s.group_id, s.id) AND i4.file_stored IS NOT NULL) AS files
+  const inner = `WITH ${CHAIN_AGG}
+      SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, s.rowid AS rid
       FROM sofreh s
+      JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
+      WHERE s.page = 0`
+  const where = `WHERE g.name LIKE ? ESCAPE '\\' AND ${FILTER_SQL[filter]}`
+  const found = db()
+    .prepare(
+      `SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, COUNT(*) OVER () AS total
+    FROM (${inner}) g
+    ${where}
+    ORDER BY g.last DESC, g.rid ASC
+    LIMIT ? OFFSET ?`,
+    )
+    .all(pattern, limit, offset)
+    .map((r) => ({ ...r }) as AdminSofreh & { total: number })
+  if (found.length) return { total: found[0].total, rows: found.map(({ total, ...r }) => r) }
+  const total = (
+    db()
+      .prepare(
+        `SELECT COUNT(*) AS n
+    FROM (
+      WITH ${CHAIN_AGG}
+      SELECT s.name, a.items, a.pages, a.latestItems, a.files
+      FROM sofreh s
+      JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0
     ) g
-    WHERE g.name LIKE ? ESCAPE '\\' AND ${FILTER_SQL[filter]}`
-  const total = (db().prepare(`SELECT COUNT(*) AS n FROM (${base})`).get(pattern) as { n: number }).n
-  const rows = db()
-    .prepare(`${base} ORDER BY g.last DESC LIMIT ? OFFSET ?`)
-    .all(pattern, limit, offset)
-    .map((r) => ({ ...r }) as AdminSofreh)
-  return { total, rows }
+    ${where}`,
+      )
+      .get(pattern) as { n: number }
+  ).n
+  return { total, rows: [] as AdminSofreh[] }
 }
