@@ -101,8 +101,9 @@ try {
     const res = await create("سومی")
     assert.equal(res.status, 409)
     assert.match((await res.json()).error, /متاسفانه برای انداختن سفره جدید جا نداریم/)
-    const home = await (await fetch(BASE + "/")).text()
-    assert.match(home, /متاسفانه برای انداختن سفره جدید جا نداریم/)
+    // home is a cached shell now; capacity reaches it via /api/status
+    const status = await (await fetch(BASE + "/api/status")).json()
+    assert.equal(status.full, true)
   })
 
   await t("continuation page still opens at the cap", async () => {

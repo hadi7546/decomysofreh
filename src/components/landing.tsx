@@ -173,7 +173,25 @@ function FullCapacity({ className }: { className?: string }) {
   )
 }
 
-export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: boolean }) {
+export function Landing({ unlockAt }: { unlockAt: number }) {
+  // The home page is a cached static shell, so capacity comes from the
+  // browser: ask /api/status on mount and every 30s. null = not known yet,
+  // the call to action stays disabled for that first moment.
+  const [full, setFull] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    const check = () =>
+      fetch("/api/status")
+        .then((r) => r.json())
+        .then((d) => live && setFull(!!d.full))
+        .catch(() => live && setFull((f) => f ?? false))
+    check()
+    const t = setInterval(check, 30_000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [])
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
   const f = useCreateForm()
@@ -243,7 +261,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
                 {full ? (
                   <FullCapacity className="max-w-xs" />
                 ) : (
-                  <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
+                  <Button size="xl" className="w-full max-w-xs" disabled={full === null} onClick={() => swap("panel-in", () => setShowForm(true))}>
                     سفره بنداز
                   </Button>
                 )}
@@ -271,7 +289,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
           {full ? (
             <FullCapacity className="mx-auto w-full max-w-md" />
           ) : (
-            <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
+            <Button size="xl" className="mx-auto flex w-full max-w-md" disabled={full === null} onClick={() => setOpen(true)}>
               سفره بنداز
             </Button>
           )}

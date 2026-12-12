@@ -1,22 +1,19 @@
 import type { Metadata, Viewport } from "next"
 import { CSPProvider } from "@base-ui/react/csp-provider"
 import localFont from "next/font/local"
-import { headers } from "next/headers"
 import { ViewTransition } from "react"
 
 import { ToastProvider } from "@/components/ui/toast"
 import { Umami } from "@/components/umami"
 import { SITE_URL } from "@/lib/config"
 
-import "./globals.css"
-
-const vazir = localFont({ src: "./Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
+const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
 
 const TITLE = "سفره‌مو بچین"
 const DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_IMAGE = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
 
-export const metadata: Metadata = {
+export const rootMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
@@ -28,11 +25,11 @@ export const metadata: Metadata = {
   icons: { apple: "/apple-touch-icon.png" },
 }
 
-export const viewport: Viewport = { themeColor: "#0d0a08", width: "device-width", initialScale: 1 }
+export const rootViewport: Viewport = { themeColor: "#0d0a08", width: "device-width", initialScale: 1 }
 
-export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  // per-request render: Next and Base UI need the CSP nonce from proxy.ts
-  const nonce = (await headers()).get("x-nonce") ?? undefined
+// Two root layouts share this shell: (site) renders per request with the CSP
+// nonce, (home) is prerendered and cached, so it gets no nonce (see proxy.ts).
+export function RootShell({ children, nonce }: Readonly<{ children: React.ReactNode; nonce?: string }>) {
   const umamiId = process.env.UMAMI_WEBSITE_ID ?? "5bcb4c6c-78c9-43e4-8dfe-b404916d836f"
   return (
     <html lang="fa" dir="rtl" className={"dark " + vazir.variable}>
