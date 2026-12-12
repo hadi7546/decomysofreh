@@ -1,13 +1,14 @@
 "use client"
 
-import { CheckIcon, CopyIcon, ImageDownIcon, Share2Icon } from "lucide-react"
+import { CheckIcon, CopyIcon, ImageDownIcon, CameraIcon, Share2Icon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
+import { renderShareImage, renderStoryImage, type ShareCard } from "@/lib/share-image"
 
-export function ShareButton({ name, url, className }: { name: string; url: string; className?: string }) {
+export function ShareButton({ name, url, card, className }: { name: string; url: string; card?: ShareCard; className?: string }) {
   const [open, setOpen] = useState(false)
   const { copyToClipboard, isCopied } = useCopyToClipboard()
   const title = "سفره‌ی یلدای " + name
@@ -19,32 +20,64 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
     { label: "ایکس", href: "https://x.com/intent/post?text=" + e(text) + "&url=" + e(url) },
   ]
 
-  // The share carries a picture of the sofreh too: the same 1200x630 image
-  // link previews use. Prefetched on mount so the click can hand it to
+  // The share carries a picture of the sofreh too: the same 1200x630 card
+  // link previews use, rendered on this device with canvas so sharing costs
+  // the server nothing. Prepared on mount so the click can hand it to
   // navigator.share synchronously (Safari drops the user gesture if we
-  // await a fetch first); any failure just falls back to link-only.
+  // await first); client render failure falls back to the server image,
+  // then to link-only.
   const imageUrl = url.replace(/\/$/, "") + "/opengraph-image"
   const fileRef = useRef<File | null>(null)
   const fetchRef = useRef<Promise<File | null> | null>(null)
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
+  const cardKey = card ? [card.design, card.imageSrc ?? "", card.count, card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
 
   function fetchImage() {
     if (!fetchRef.current) {
-      fetchRef.current = fetch(imageUrl)
-        .then((r) => (r.ok ? r.blob() : null))
-        .then((blob) => {
-          const file = blob ? new File([blob], "sofreh.png", { type: blob.type || "image/png" }) : null
-          fileRef.current = file
-          return file
-        })
-        .catch(() => null)
+      fetchRef.current = (async () => {
+        const rendered = card ? await renderShareImage(name, card) : null
+        if (rendered) {
+          fileRef.current = rendered
+          setDownloadUrl(URL.createObjectURL(rendered))
+          return rendered
+        }
+        const blob = await fetch(imageUrl)
+          .then((r) => (r.ok ? r.blob() : null))
+          .catch(() => null)
+        const file = blob ? new File([blob], "sofreh.png", { type: blob.type || "image/png" }) : null
+        fileRef.current = file
+        return file
+      })()
     }
     return fetchRef.current
   }
 
   useEffect(() => {
+    fetchRef.current = null
+    fileRef.current = null
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function") fetchImage()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imageUrl])
+  }, [imageUrl, cardKey])
+
+  const storyRef = useRef<Promise<File | null> | null>(null)
+  async function shareStory() {
+    if (!card) return
+    storyRef.current ??= renderStoryImage(name, card)
+    const file = await storyRef.current
+    if (!file) return
+    if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
+      try {
+        return await navigator.share({ files: [file], title, text: text + "\n" + url, url })
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return
+      }
+    }
+    const a = document.createElement("a")
+    a.href = URL.createObjectURL(file)
+    a.download = "sofreh-story.png"
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  }
 
   async function share() {
     if (typeof navigator.share === "function") {
@@ -86,10 +119,16 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
                 {l.label}
               </Button>
             ))}
-            <Button variant="outline" size="xl" className="w-full justify-start" render={<a href={imageUrl} download="sofreh.png" />}>
+            <Button variant="outline" size="xl" className="w-full justify-start" render={<a href={downloadUrl ?? imageUrl} download="sofreh.png" />}>
               <ImageDownIcon />
               دانلود عکس سفره
             </Button>
+            {card && (
+              <Button variant="outline" size="xl" className="w-full justify-start" onClick={shareStory}>
+                <CameraIcon />
+                عکس استوری اینستاگرام
+              </Button>
+            )}
             <Button variant="secondary" size="xl" className="w-full justify-start" onClick={() => copyToClipboard(url)}>
               {isCopied ? <CheckIcon /> : <CopyIcon />}
               {isCopied ? "کپی شد" : "کپی لینک"}

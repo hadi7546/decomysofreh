@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
-import { ItemArt } from "@/components/art/items"
+import { Logo } from "@/components/logo"
 import { FindSofreh } from "@/components/find-sofreh"
 
 export const metadata: Metadata = {
@@ -15,7 +15,7 @@ export default function FindPage() {
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pt-5 pb-10">
       <header className="flex h-10 items-center">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <ItemArt kind="pomegranate" className="size-6" />
+          <Logo className="size-6" />
           سفره‌مو بچین
         </Link>
       </header>

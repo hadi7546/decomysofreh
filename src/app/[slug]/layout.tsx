@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import Link from "next/link"
 import { CircleAlert, Mail } from "lucide-react"
 
-import { ItemArt } from "@/components/art/items"
+import { Logo } from "@/components/logo"
 import { AdminHeader } from "@/components/admin/header"
 import { AdminNav } from "@/components/admin/nav"
 import { fa } from "@/components/sofreh"
@@ -28,7 +28,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       <aside className="sticky top-0 hidden h-dvh flex-col border-e bg-card/50 lg:flex">
         <Link href={`/${slug}`} className="flex items-center gap-2.5 px-5 pt-5 pb-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-gold/25 bg-gold/10">
-            <ItemArt kind="pomegranate" className="size-7" />
+            <Logo className="size-7" />
           </span>
           <span className="min-w-0">
             <span className="block truncate text-[15px] leading-5 font-extrabold">سفره‌مو بچین</span>

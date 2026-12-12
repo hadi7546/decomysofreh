@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
+import { Logo } from "@/components/logo"
 import { FalView } from "@/components/fal"
 import { Board, fa, imageSrc, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
@@ -120,7 +121,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10">
       <header className="flex h-10 items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <ItemArt kind="pomegranate" className="size-6" />
+          <Logo className="size-6" />
           سفره‌مو بچین
         </Link>
       </header>

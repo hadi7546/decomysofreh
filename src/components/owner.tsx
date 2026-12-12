@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
 import { InstallSofreh } from "@/components/install-sofreh"
+import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { Board, fa, imageSrc, LinkBox, Placed } from "@/components/sofreh"
@@ -97,7 +98,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12">
       <header className="flex h-10 items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <ItemArt kind="pomegranate" className="size-6" />
+          <Logo className="size-6" />
           سفره‌مو بچین
         </Link>
         <Button
@@ -145,7 +146,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
       <div className="order-2 mt-6 space-y-2 lg:mt-0">
         <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
-        <ShareButton name={sofreh.name} url={shareUrl} className="w-full" />
+        <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
         <InstallSofreh />
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
       </div>
@@ -312,7 +313,7 @@ function Login({ id, name, onDone }: { id: string; name: string; onDone: () => v
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16">
       <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
-        <ItemArt kind="pomegranate" className="size-6" />
+        <Logo className="size-6" />
         سفره‌مو بچین
       </Link>
       <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name}</h1>

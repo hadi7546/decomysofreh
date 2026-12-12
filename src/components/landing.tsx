@@ -5,7 +5,7 @@ import Link from "next/link"
 import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { ItemArt } from "@/components/art/items"
+import { Logo } from "@/components/logo"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
@@ -32,7 +32,7 @@ const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
 export const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
 
-type Mine = { id: string; name: string }
+type Mine = { id: string; name: string; design?: CarpetKey | "upload"; imageSrc?: string | null }
 
 // Calm countdown to the unlock moment; disappears once the messages are open.
 function Countdown({ unlockAt }: { unlockAt: number }) {
@@ -143,7 +143,7 @@ function useCreateForm() {
     setBusy(false)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     await saveKey(data.id, await unwrapPrivate(wrapKey, wrappedKey))
-    const mine = { id: data.id, name: name.trim() }
+    const mine: Mine = { id: data.id, name: name.trim(), design: tab === "upload" ? "upload" : carpet, imageSrc: tab === "upload" ? preview : null }
     localStorage.setItem("my-sofreh", JSON.stringify(mine))
     setMade(mine)
   }
@@ -170,7 +170,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-28 md:pb-10">
       <header className="flex h-10 items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><ItemArt kind="pomegranate" className="size-6" />سفره‌مو بچین</span>
+        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
         <div className="flex items-center gap-1">
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
@@ -328,7 +328,7 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
     <div className="space-y-5">
       <div className="space-y-2">
         <LinkBox url={origin + "/s/" + made.id} label="کپی لینک سفره" />
-        <ShareButton name={made.name} url={origin + "/s/" + made.id} className="w-full" />
+        <ShareButton name={made.name} url={origin + "/s/" + made.id} card={made.design ? { design: made.design, imageSrc: made.imageSrc, items: [], count: 0 } : undefined} className="w-full" />
       </div>
       <div className="space-y-2 rounded-xl border border-gold/40 bg-gold/8 p-4">
         <p className="text-[15px] font-bold text-gold">صفحه‌ی مخصوص خودت</p>

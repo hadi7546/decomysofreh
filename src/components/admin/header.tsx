@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { useTransition } from "react"
 import { ExternalLink, LogOut, RefreshCw } from "lucide-react"
 
-import { ItemArt } from "@/components/art/items"
+import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
 
 const TITLES: Record<string, { title: string; sub: string }> = {
@@ -33,7 +33,7 @@ export function AdminHeader({ slug }: { slug: string }) {
     <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center gap-3 px-4 sm:px-6 lg:px-8">
         <Link href={`/${slug}`} className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="مدیریت سفره‌مو بچین">
-          <ItemArt kind="pomegranate" className="size-8" />
+          <Logo className="size-8" />
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg leading-6 font-extrabold">{title}</h1>
