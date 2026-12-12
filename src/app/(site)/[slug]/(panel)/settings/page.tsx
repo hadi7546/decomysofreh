@@ -3,8 +3,7 @@ import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
 import { SettingsPage } from "@/components/admin/settings"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { audioEnabled, carpetThemeEnabled, fileUploadEnabled, logicalSofrehCount, maxSofrehs } from "@/lib/db"
+import { getAdminSession, getAdminSettings } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -12,7 +11,10 @@ export const metadata: Metadata = { title: "مدیریت · تنظیمات", rob
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  if (!isAdminPath(slug)) notFound()
-  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <SettingsPage fileUploadEnabled={fileUploadEnabled()} audioEnabled={audioEnabled()} carpetThemeEnabled={carpetThemeEnabled()} maxSofrehs={maxSofrehs()} sofrehCount={logicalSofrehCount()} />
+  const session = await getAdminSession(slug)
+  if (!session?.isAdminPath) notFound()
+  if (!session.signedIn) return <AdminLogin slug={slug} />
+  const props = await getAdminSettings(slug)
+  if (!props) return <AdminLogin slug={slug} />
+  return <SettingsPage {...props} />
 }

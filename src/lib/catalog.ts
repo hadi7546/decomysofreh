@@ -26,8 +26,8 @@ export const ITEMS = {
 
 export type CarpetKey = keyof typeof CARPETS
 
-// Pre-rendered carpet image (see src/app/api/design/[key]/route.ts): the art
-// is drawn once on the server instead of as inline SVG on every phone.
+// Pre-rendered carpet image (served by the Go backend at /api/design/<key>):
+// the art is drawn once on the server instead of as inline SVG on every phone.
 // Widths: 240 picker thumbnail, 540 board, 1080 board at full phone width.
 export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => "/api/design/" + key + "?w=" + w
 export type ItemKind = keyof typeof ITEMS
@@ -38,7 +38,7 @@ export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; gue
 export type Sofreh = { id: string; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean }
 
 // CSS variable overrides that theme a sofreh page after its design
-// (computed server-side in src/lib/theme.ts, applied to the page container)
+// (computed by the Go backend, applied to the page container)
 export type ThemeVars = Record<string, string>
 
 // Persian human file size; n is bytes

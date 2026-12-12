@@ -3,7 +3,7 @@
 import { ChevronDownIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
-import type { Ghazal } from "@/lib/hafez"
+import type { Ghazal } from "@/lib/types"
 
 // one short cover flip, matching the CSS timing
 const OPEN_MS = 700

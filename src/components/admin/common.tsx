@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react"
 
 import { fa } from "@/lib/format"
-import type { HourlyScope, SofrehFilter } from "@/lib/db"
+import type { HourlyScope, SofrehFilter } from "@/lib/types"
 import type { CarpetKey } from "@/lib/catalog"
 import { CARPETS } from "@/lib/catalog"
 

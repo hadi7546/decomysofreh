@@ -6,7 +6,7 @@ import { BarChart3, ExternalLink } from "lucide-react"
 import { fa } from "@/lib/format"
 import { TrafficChart } from "@/components/admin/charts"
 import { DeltaChip, ProgressBar, SectionCard } from "@/components/admin/primitives"
-import type { UmamiMetric, UmamiRange, UmamiStats } from "@/lib/umami"
+import type { UmamiMetric, UmamiRange, UmamiStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 // Umami traffic section of the admin summary. Data comes from

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
 import { UmamiSection } from "@/components/admin/umami"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
+import { getAdminSession } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -11,7 +11,8 @@ export const metadata: Metadata = { title: "مدیریت · آمار بازدی�
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  if (!isAdminPath(slug)) notFound()
-  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
+  const session = await getAdminSession(slug)
+  if (!session?.isAdminPath) notFound()
+  if (!session.signedIn) return <AdminLogin slug={slug} />
   return <UmamiSection />
 }

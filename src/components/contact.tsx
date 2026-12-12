@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import type { SenderContactMessage } from "@/lib/db"
+import type { SenderContactMessage } from "@/lib/types"
 
 const whenFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
   day: "numeric",

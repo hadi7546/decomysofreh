@@ -16,7 +16,7 @@ import { fa } from "@/lib/format"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { CARPETS, type CarpetKey } from "@/lib/catalog"
-import type { ReferralNode } from "@/lib/db"
+import type { ReferralNode } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const jalali = (t: number) =>

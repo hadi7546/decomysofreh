@@ -21,7 +21,7 @@ import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { validateAudioBlob } from "@/lib/filecheck"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
-import type { Ghazal } from "@/lib/hafez"
+import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 

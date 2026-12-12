@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, Search } from "lucide-react"
 import { fa } from "@/lib/format"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { ReferralNode } from "@/lib/db"
+import type { ReferralNode } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { useIsDesktop } from "@/components/admin/common"
 

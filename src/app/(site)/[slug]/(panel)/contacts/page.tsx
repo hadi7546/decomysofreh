@@ -1,10 +1,9 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { ContactsPage } from "@/components/admin/contacts"
 import { AdminLogin } from "@/components/admin/login"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminCounts, listContacts } from "@/lib/db"
+import { ContactsPage } from "@/components/admin/contacts"
+import { getAdminContacts, getAdminSession } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -12,8 +11,10 @@ export const metadata: Metadata = { title: "مدیریت · پیام‌ها", ro
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  if (!isAdminPath(slug)) notFound()
-  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  const counts = adminCounts()
-  return <ContactsPage contacts={listContacts(20)} totalContacts={counts.contacts} unread={counts.unread} />
+  const session = await getAdminSession(slug)
+  if (!session?.isAdminPath) notFound()
+  if (!session.signedIn) return <AdminLogin slug={slug} />
+  const props = await getAdminContacts(slug)
+  if (!props) return <AdminLogin slug={slug} />
+  return <ContactsPage {...props} />
 }

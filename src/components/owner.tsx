@@ -21,7 +21,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
-import type { Ghazal } from "@/lib/hafez"
+import type { Ghazal } from "@/lib/types"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 

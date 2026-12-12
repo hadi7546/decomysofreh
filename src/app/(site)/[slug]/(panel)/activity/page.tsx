@@ -3,8 +3,7 @@ import { notFound } from "next/navigation"
 
 import { ActivityPage } from "@/components/admin/activity"
 import { AdminLogin } from "@/components/admin/login"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminActivity, adminCounts, hourlyActivity, recentItems } from "@/lib/db"
+import { getAdminActivity, getAdminSession } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -12,7 +11,10 @@ export const metadata: Metadata = { title: "مدیریت · فعالیت", robot
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  if (!isAdminPath(slug)) notFound()
-  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <ActivityPage hourly={hourlyActivity("today")} series={adminActivity()} items={recentItems()} totalItems={adminCounts().items} />
+  const session = await getAdminSession(slug)
+  if (!session?.isAdminPath) notFound()
+  if (!session.signedIn) return <AdminLogin slug={slug} />
+  const props = await getAdminActivity(slug)
+  if (!props) return <AdminLogin slug={slug} />
+  return <ActivityPage {...props} />
 }

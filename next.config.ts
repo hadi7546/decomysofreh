@@ -10,9 +10,6 @@ const nextConfig: NextConfig = {
     // Data can be up to 30s old; the header refresh button forces fresh.
     staleTimes: { dynamic: 30 },
   },
-  // current satori (OG images) ships a yoga wasm; keep it external so the
-  // standalone trace carries it as-is
-  serverExternalPackages: ["satori"],
   turbopack: {
     rules: {
       "*.css": {
@@ -38,9 +35,30 @@ const nextConfig: NextConfig = {
       { source: "/s/:id/owner", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ]
   },
-  // Umami analytics is first-party via route handlers (src/app/stats/*),
-  // not rewrites: rewrites forwarded the visitor's Cookie header to the
-  // analytics origin, route handlers forward only an allowlist.
+  // The Go backend owns /api/*, the first-party Umami proxy (/stats/*),
+  // the per-sofreh manifest and the OG image. In production nginx routes
+  // those straight to Go and these rewrites never fire; they exist so a
+  // single-origin local setup (next dev / next start alone) works too.
+  // NOTE: rewrites are baked into the standalone build's routes manifest,
+  // so BACKEND_URL here is read at BUILD time, unlike src/lib/backend.ts
+  // which reads it per request — set both to the same backend. The
+  // visitor's Cookie header is forwarded to our own backend (it derives
+  // guest/contact/admin identity from it); the backend is responsible for
+  // forwarding only an allowlist onward to the Umami origin.
+  // beforeFiles so /stats/* cannot be swallowed by the [slug] admin route.
+  // Nothing here matches "/" or a page route, so the ISR home shell and
+  // the CSP proxy (which already excludes /api) are untouched.
+  async rewrites() {
+    const backend = (process.env.BACKEND_URL ?? "http://172.17.0.1:3748").replace(/\/+$/, "")
+    return {
+      beforeFiles: [
+        { source: "/api/:path*", destination: backend + "/api/:path*" },
+        { source: "/stats/:path*", destination: backend + "/stats/:path*" },
+        { source: "/s/:id/manifest.webmanifest", destination: backend + "/s/:id/manifest.webmanifest" },
+        { source: "/s/:id/opengraph-image", destination: backend + "/s/:id/opengraph-image" },
+      ],
+    }
+  },
   async redirects() {
     return [{ source: "/o/:id", destination: "/s/:id/owner", permanent: true }]
   },

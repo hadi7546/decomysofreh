@@ -7,18 +7,18 @@ import { Logo } from "@/components/logo"
 import { AdminHeader } from "@/components/admin/header"
 import { AdminNav } from "@/components/admin/nav"
 import { fa } from "@/lib/format"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminCounts } from "@/lib/db"
+import { getAdminSession } from "@/lib/backend"
 import { AdminRouteAttr } from "@/components/admin/route-attr"
 
 export default async function AdminLayout({ children, params }: { children: ReactNode; params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  const session = await getAdminSession(slug)
   // Wrong slug is a plain 404, decided here above the panel loading
   // boundary so the status stays a real 404 instead of a streamed 200.
-  if (!isAdminPath(slug)) notFound()
+  if (!session?.isAdminPath) notFound()
   // Not signed in: pages render bare, exactly like today (the login form).
-  if (!(await adminSignedIn())) return <>{children}</>
-  const counts = adminCounts()
+  if (!session.signedIn || !session.counts) return <>{children}</>
+  const counts = session.counts
   const alerts = counts.unread
 
   return (

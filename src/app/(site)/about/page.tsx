@@ -1,21 +1,14 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { cookies } from "next/headers"
 
 import { Logo } from "@/components/logo"
 import { ContactForm } from "@/components/contact"
 import { Faq } from "@/components/faq"
-import { CONTACT_COOKIE, isContactToken } from "@/lib/cookies"
-import { hashToken, listSenderContacts } from "@/lib/db"
+import { getAboutPage } from "@/lib/backend"
 
 const TITLE = "درباره | سفره‌مو بچین"
 const DESCRIPTION = "ساخته شده توسط هادی، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز."
 const OG = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
-
-// Baked at image build time from the CI build arg COMMIT_SHA. Empty in local dev.
-const COMMIT_SHA = process.env.NEXT_PUBLIC_COMMIT_SHA ?? ""
-const isSha = /^[0-9a-f]{7,40}$/.test(COMMIT_SHA)
-const SHORT_SHA = COMMIT_SHA.slice(0, 7)
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -26,8 +19,15 @@ export const metadata: Metadata = {
 }
 
 export default async function AboutPage() {
-  const contactToken = (await cookies()).get(CONTACT_COOKIE)?.value
-  const contactMessages = isContactToken(contactToken) ? listSenderContacts(hashToken(contactToken)) : []
+  // The backend resolves the contact cookie to this sender's messages and
+  // reports the running build. If it is unreachable the page still renders
+  // (FAQ, disclaimer, empty form) instead of 500ing; the version line then
+  // falls back to the sha baked into this frontend build.
+  const data = await getAboutPage().catch(() => null)
+  const contactMessages = data?.messages ?? []
+  const COMMIT_SHA = data?.commitSha || process.env.NEXT_PUBLIC_COMMIT_SHA || ""
+  const isSha = /^[0-9a-f]{7,40}$/.test(COMMIT_SHA)
+  const SHORT_SHA = COMMIT_SHA.slice(0, 7)
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pt-5 pb-10">

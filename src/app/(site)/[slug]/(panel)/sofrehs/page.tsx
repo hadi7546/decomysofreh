@@ -3,8 +3,7 @@ import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
 import { SofrehsPage } from "@/components/admin/sofrehs"
-import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminCounts, recentSofrehs } from "@/lib/db"
+import { getAdminSession, getAdminSofrehs } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -12,7 +11,10 @@ export const metadata: Metadata = { title: "مدیریت · سفره‌ها", ro
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  if (!isAdminPath(slug)) notFound()
-  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <SofrehsPage recent={recentSofrehs()} totalSofrehs={adminCounts().sofrehs} />
+  const session = await getAdminSession(slug)
+  if (!session?.isAdminPath) notFound()
+  if (!session.signedIn) return <AdminLogin slug={slug} />
+  const props = await getAdminSofrehs(slug)
+  if (!props) return <AdminLogin slug={slug} />
+  return <SofrehsPage {...props} />
 }
