@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { AdminLogin } from "@/components/admin/login"
 import { SummaryPage } from "@/components/admin/summary"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminActivity, adminExtraStats, adminStats, designDistribution, itemTypeDistribution, recentSofrehs, storageStats, topGuests, topSofrehs, totalGuests } from "@/lib/db"
+import { adminActivity, adminExtraStats, adminStats, designDistribution, itemTypeDistribution, recentItems, storageStats, topGuests, topSofrehs, totalGuests } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
@@ -26,7 +26,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
       top={topSofrehs()}
       topGuests={topGuests()}
       series={adminActivity(30)}
-      recent={recentSofrehs(10)}
+      recent={recentItems(8)}
     />
   )
 }

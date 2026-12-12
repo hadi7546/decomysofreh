@@ -2,35 +2,25 @@
 
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { ExternalLinkIcon, SearchIcon } from "lucide-react"
+import { ChevronLeft, Layers, Search } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { AdminSofreh, SofrehFilter } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { FILTER_LABELS, designName, when } from "@/components/admin/common"
+import { DESIGN_TINT, FILTER_LABELS, designName, relativeTime, when } from "@/components/admin/common"
+import { EmptyState, ProgressBar } from "@/components/admin/primitives"
 
-export function SofrehsPage({
-  recent,
-  totalSofrehs,
-  initialQuery = "",
-}: {
-  recent: AdminSofreh[]
-  totalSofrehs: number
-  initialQuery?: string
-}) {
-  const [query, setQuery] = useState(initialQuery)
+export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; totalSofrehs: number }) {
+  const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<SofrehFilter>("all")
   const [results, setResults] = useState<AdminSofreh[] | null>(null)
   const [searchTotal, setSearchTotal] = useState(0)
   const [searching, setSearching] = useState(false)
-
-  // Header search lands here with ?q=; keep the toolbar in sync with it.
-  useEffect(() => setQuery(initialQuery), [initialQuery])
 
   // Server-side sofreh search (debounced). Empty query + "all" filter shows the
   // initial recent list as before; anything else searches all sofrehs.
@@ -70,107 +60,146 @@ export function SofrehsPage({
   }
 
   const shownSofrehs = results ?? recent
-  const total = results === null ? totalSofrehs : searchTotal
-  const canLoadMore = results === null ? recent.length < totalSofrehs : shownSofrehs.length < searchTotal
+  const maxItems = Math.max(1, ...shownSofrehs.map((s) => s.items))
+  const hasMore = results === null ? recent.length < totalSofrehs : shownSofrehs.length < searchTotal
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-sm">
-          <SearchIcon className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="جست‌وجوی اسم سفره…"
-            aria-label="جست‌وجوی اسم سفره"
-            className="ps-8"
-          />
-        </div>
-        <div role="group" aria-label="فیلتر سفره‌ها" className="inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground">
-          {(Object.keys(FILTER_LABELS) as SofrehFilter[]).map((f) => (
-            <button
-              key={f}
-              type="button"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-              className={cn(
-                "inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] hover:text-foreground",
-                filter === f && "bg-background text-foreground shadow-sm dark:bg-input/30",
-              )}
-            >
-              {FILTER_LABELS[f]}
-            </button>
-          ))}
-        </div>
-        <span className="ms-auto text-sm text-muted-foreground tabular-nums">
-          {fa(shownSofrehs.length)} از {fa(total)} سفره
-        </span>
-      </div>
-
-      <div className="overflow-hidden rounded-lg border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="ps-4">سفره</TableHead>
-              <TableHead>طرح</TableHead>
-              <TableHead>چیدنی</TableHead>
-              <TableHead>صفحه</TableHead>
-              <TableHead>ساخته‌شده</TableHead>
-              <TableHead>آخرین فعالیت</TableHead>
-              <TableHead className="pe-4 text-end">
-                <span className="sr-only">مشاهده</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shownSofrehs.map((s) => (
-              <TableRow key={s.id}>
-                <TableCell className="ps-4">
-                  <div className="flex items-center gap-3">
-                    <Avatar className="size-8">
-                      <AvatarFallback>{s.name.slice(0, 1)}</AvatarFallback>
-                    </Avatar>
-                    <Link href={"/s/" + s.id} className="font-medium hover:underline">
-                      سفره‌ی {s.name}
-                    </Link>
-                    {s.pages > 1 && <Badge variant="secondary">{fa(s.pages)} صفحه</Badge>}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{designName(s.design)}</Badge>
-                </TableCell>
-                <TableCell className="tabular-nums">{fa(s.items)}</TableCell>
-                <TableCell className="tabular-nums">{fa(s.pages)}</TableCell>
-                <TableCell className="text-muted-foreground">{when(s.created_at)}</TableCell>
-                <TableCell className="text-muted-foreground">{when(s.last)}</TableCell>
-                <TableCell className="pe-4 text-end">
-                  <Button variant="ghost" size="icon" className="size-8" render={<Link href={"/s/" + s.id} aria-label={"مشاهده‌ی سفره‌ی " + s.name} />}>
-                    <ExternalLinkIcon />
-                  </Button>
-                </TableCell>
-              </TableRow>
+    <div className="space-y-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="جست‌وجوی اسم سفره"
+              className="h-10 ps-9"
+              aria-label="جست‌وجوی اسم سفره"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="فیلتر سفره‌ها">
+            {(Object.keys(FILTER_LABELS) as SofrehFilter[]).map((f) => (
+              <Button
+                key={f}
+                variant={filter === f ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+                className={cn(filter === f && "bg-gold/15 font-bold text-gold hover:bg-gold/20")}
+              >
+                {FILTER_LABELS[f]}
+              </Button>
             ))}
-            {shownSofrehs.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-                  {results === null ? "هنوز سفره‌ای ساخته نشده." : "سفره‌ای پیدا نشد."}
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
+          </div>
+          <span className="ms-auto inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            <Layers className="size-4" />
+            {searching
+              ? "در حال جست‌وجو…"
+              : results !== null
+                ? fa(shownSofrehs.length) + " از " + fa(searchTotal) + " سفره"
+                : fa(shownSofrehs.length) + " از " + fa(totalSofrehs) + " سفره"}
+          </span>
+        </div>
+      </Card>
 
-      <div className="flex items-center justify-between px-2">
-        <p className="text-sm text-muted-foreground tabular-nums">
-          نمایش {fa(shownSofrehs.length)} از {fa(total)} سفره
-        </p>
-        {canLoadMore && (
-          <Button variant="outline" size="sm" loading={searching} onClick={loadMoreSofrehs}>
-            نمایش بیشتر
-          </Button>
-        )}
-      </div>
+      {shownSofrehs.length === 0 ? (
+        <Card className="p-4">
+          <EmptyState
+            title={results === null ? "هنوز سفره‌ای ساخته نشده" : "سفره‌ای پیدا نشد"}
+            hint={results === null ? "اولین سفره که ساخته بشه اینجا میاد." : "اسم یا فیلتر رو عوض کن و دوباره امتحان کن."}
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-hidden">
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>سفره</TableHead>
+                  <TableHead>طرح</TableHead>
+                  <TableHead>چیدنی‌ها</TableHead>
+                  <TableHead>صفحه‌ها</TableHead>
+                  <TableHead>ساخته‌شده</TableHead>
+                  <TableHead>آخرین فعالیت</TableHead>
+                  <TableHead className="w-10" aria-label="مشاهده" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shownSofrehs.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="max-w-64">
+                      <Link href={"/s/" + s.id} className="flex min-w-0 items-center gap-2.5 font-medium hover:text-gold">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
+                          {[...s.name.trim()][0] ?? "؟"}
+                        </span>
+                        <span className="truncate">سفره‌ی {s.name}</span>
+                      </Link>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={DESIGN_TINT[s.design]}>
+                        {designName(s.design)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-bold tabular-nums">{fa(s.items)}</span>
+                        <ProgressBar value={s.items} max={maxItems} className="w-20" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{fa(s.pages)}</TableCell>
+                    <TableCell className="text-muted-foreground" title={when(s.created_at)}>
+                      {relativeTime(s.created_at)}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground" title={when(s.last)}>
+                      {relativeTime(s.last)}
+                    </TableCell>
+                    <TableCell>
+                      <Link href={"/s/" + s.id} aria-label={"مشاهده‌ی سفره‌ی " + s.name} className="text-muted-foreground transition-colors hover:text-gold">
+                        <ChevronLeft className="size-4" />
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* Mobile cards */}
+          <ul className="divide-y md:hidden">
+            {shownSofrehs.map((s) => (
+              <li key={s.id}>
+                <Link href={"/s/" + s.id} className="flex items-center gap-3 px-4 py-3 transition-colors active:bg-muted/50">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
+                    {[...s.name.trim()][0] ?? "؟"}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-medium">سفره‌ی {s.name}</span>
+                      <Badge variant="outline" className={cn("shrink-0", DESIGN_TINT[s.design])}>
+                        {designName(s.design)}
+                      </Badge>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={when(s.last)}>
+                      {fa(s.items)} چیدنی
+                      {s.pages > 1 && " · " + fa(s.pages) + " صفحه"} · آخرین فعالیت {relativeTime(s.last)}
+                    </span>
+                  </span>
+                  <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          {hasMore && (
+            <div className="border-t p-3">
+              <Button variant="outline" size="sm" loading={searching} onClick={loadMoreSofrehs} className="w-full">
+                نمایش بیشتر
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
     </div>
   )
 }

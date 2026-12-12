@@ -1,11 +1,70 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useState, useTransition, type ComponentType } from "react"
+import { AudioLines, Paperclip, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Switch } from "@/components/ui/switch"
+import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
+import { SectionCard } from "@/components/admin/primitives"
+
+function SettingRow({
+  icon: Icon,
+  title,
+  description,
+  enabled,
+  busy,
+  onToggle,
+}: {
+  icon: ComponentType<{ className?: string }>
+  title: string
+  description: string
+  enabled: boolean
+  busy: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="flex items-center gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
+      <span
+        className={cn(
+          "grid size-11 shrink-0 place-items-center rounded-xl border transition-colors",
+          enabled ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground",
+        )}
+      >
+        <Icon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-bold">{title}</p>
+          <Badge variant={enabled ? "success" : "outline"}>{enabled ? "فعال" : "غیرفعال"}</Badge>
+        </div>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        aria-label={title}
+        disabled={busy}
+        onClick={onToggle}
+        className={cn(
+          "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+          enabled ? "border-gold/50 bg-gold" : "border-input bg-muted",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200",
+            enabled ? "start-[calc(100%-1.375rem)]" : "start-0.5",
+          )}
+        >
+          {busy && <Spinner className="size-3 text-neutral-700" />}
+        </span>
+      </button>
+    </div>
+  )
+}
 
 export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean }) {
   const router = useRouter()
@@ -37,55 +96,35 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEn
     refresh()
   }
 
-  const rows = [
-    {
-      id: "file-upload",
-      title: "ضمیمه کردن فایل روی سفره",
-      description: "مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن.",
-      checked: fileUpload,
-      busy: busyFile,
-      onToggle: toggleFileUpload,
-    },
-    {
-      id: "audio",
-      title: "ضبط پیام صوتی روی سفره",
-      description: "مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن.",
-      checked: audio,
-      busy: busyAudio,
-      onToggle: toggleAudio,
-    },
-  ]
-
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {rows.map((row) => (
-        <Card key={row.id}>
-          <CardHeader>
-            <CardTitle>{row.title}</CardTitle>
-            <CardDescription>{row.description}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
-              <div className="space-y-0.5">
-                <label htmlFor={row.id} className="text-sm font-medium">
-                  {row.checked ? "فعال" : "غیرفعال"}
-                </label>
-                <p className="text-sm text-muted-foreground">{row.busy ? "در حال ذخیره…" : "تغییر بلافاصله اعمال می‌شود."}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <Badge variant={row.checked ? "default" : "secondary"}>{row.checked ? "فعال" : "غیرفعال"}</Badge>
-                <Switch
-                  id={row.id}
-                  checked={row.checked}
-                  disabled={row.busy}
-                  onCheckedChange={() => row.onToggle()}
-                  aria-label={row.title}
-                />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+    <div className="max-w-3xl space-y-4">
+      <SectionCard
+        title="قابلیت‌های سفره"
+        description="این کلیدها بلافاصله روی همه‌ی سفره‌ها اعمال می‌شن."
+        action={<SlidersHorizontal className="size-5 text-muted-foreground" />}
+      >
+        <div className="divide-y">
+          <SettingRow
+            icon={Paperclip}
+            title="ضمیمه کردن فایل روی سفره"
+            description="مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن."
+            enabled={fileUpload}
+            busy={busyFile}
+            onToggle={toggleFileUpload}
+          />
+          <SettingRow
+            icon={AudioLines}
+            title="ضبط پیام صوتی روی سفره"
+            description="مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن."
+            enabled={audio}
+            busy={busyAudio}
+            onToggle={toggleAudio}
+          />
+        </div>
+      </SectionCard>
+      <p className="px-1 text-xs leading-5 text-muted-foreground">
+        خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
+      </p>
     </div>
   )
 }

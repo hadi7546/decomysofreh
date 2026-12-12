@@ -1,54 +1,16 @@
 "use client"
 
-import Link from "next/link"
 import { useState } from "react"
+import { CalendarDays, Clock3, Flame, Gift } from "lucide-react"
 
-import { ItemArt } from "@/components/art/items"
 import { fa } from "@/components/sofreh"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ITEMS } from "@/lib/catalog"
 import type { AdminDay, AdminItem, HourlyData, HourlyScope } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { HourlyChart } from "@/components/admin-charts"
-import { ChartAreaInteractive } from "@/components/admin/charts"
-import { HOUR_SCOPES, HOUR_SCOPE_NOUN, hourRange, hourTime, when } from "@/components/admin/common"
-
-function ItemRows({ rows, time }: { rows: AdminItem[]; time: (t: number) => string }) {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="ps-6">مهمون</TableHead>
-          <TableHead>هدیه</TableHead>
-          <TableHead>سفره</TableHead>
-          <TableHead className="pe-6">زمان</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((it) => (
-          <TableRow key={it.id}>
-            <TableCell className="ps-6 font-medium">{it.guest}</TableCell>
-            <TableCell>
-              <span className="flex items-center gap-2">
-                <ItemArt kind={it.kind} className="w-7 shrink-0" />
-                {ITEMS[it.kind]}
-              </span>
-            </TableCell>
-            <TableCell>
-              <Link href={"/s/" + it.sofrehId} className="hover:underline">
-                سفره‌ی {it.sofreh}
-              </Link>
-            </TableCell>
-            <TableCell className="pe-6 text-muted-foreground">{time(it.created_at)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  )
-}
+import { ActivityChart, HourlyChart } from "@/components/admin/charts"
+import { HOUR_SCOPES, HOUR_SCOPE_NOUN, hourRange } from "@/components/admin/common"
+import { EmptyState, ItemFeedRow, SectionCard, StatCard } from "@/components/admin/primitives"
 
 export function ActivityPage({ hourly, series, items, totalItems }: { hourly: HourlyData; series: AdminDay[]; items: AdminItem[]; totalItems: number }) {
   const [hourScope, setHourScope] = useState<HourlyScope>("today")
@@ -117,113 +79,131 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
   const allItems = [...items, ...moreItems]
   const seriesItems = series.reduce((n, d) => n + d.items, 0)
   const seriesSofrehs = series.reduce((n, d) => n + d.sofrehs, 0)
+  const peak = hourData.top5[0]
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>فعالیت ساعتی</CardTitle>
-          <CardDescription>چیدنی‌ها به تفکیک ساعت شبانه‌روز (وقت تهران). روی هر ساعت بزن تا چیدنی‌هاش رو ببینی.</CardDescription>
-          <CardAction>
-            <div role="group" aria-label="بازه‌ی فعالیت ساعتی" className="inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground">
-              {HOUR_SCOPES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  aria-pressed={hourScope === s.id}
-                  onClick={() => changeHourScope(s.id)}
-                  className={cn(
-                    "inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] hover:text-foreground",
-                    hourScope === s.id && "bg-background text-foreground shadow-sm dark:bg-input/30",
-                  )}
-                >
-                  {s.label}
-                </button>
+    <div className="space-y-4 lg:space-y-5">
+      <section className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های فعالیت">
+        <StatCard label={"چیدنی " + HOUR_SCOPE_NOUN[hourScope]} value={fa(hourData.total)} icon={Gift} hint="بر اساس بازه‌ی انتخابی پایین" />
+        <StatCard
+          label="شلوغ‌ترین ساعت"
+          value={peak ? fa(peak.hour) : fa(0)}
+          icon={Flame}
+          hint={peak ? fa(peak.n) + " چیدنی در ساعت " + hourRange(peak.hour) : "داده‌ای نیست"}
+        />
+        <StatCard label="چیدنی ۱۴ روز اخیر" value={fa(seriesItems)} icon={CalendarDays} spark={series.map((d) => d.items)} />
+        <StatCard label="سفره‌ی ۱۴ روز اخیر" value={fa(seriesSofrehs)} icon={Clock3} spark={series.map((d) => d.sofrehs)} sparkColor="#9db4c8" />
+      </section>
+
+      <SectionCard
+        title="فعالیت ساعتی"
+        description="چیدنی‌ها به تفکیک ساعت شبانه‌روز (وقت تهران). روی هر ساعت بزن تا چیدنی‌هاش رو ببینی."
+        action={
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="بازه‌ی فعالیت ساعتی">
+            {HOUR_SCOPES.map((s) => (
+              <Button
+                key={s.id}
+                variant={hourScope === s.id ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={hourScope === s.id}
+                onClick={() => changeHourScope(s.id)}
+                className={cn(hourScope === s.id && "bg-gold/15 font-bold text-gold hover:bg-gold/20")}
+              >
+                {s.label}
+              </Button>
+            ))}
+          </div>
+        }
+      >
+        <div className={cn("transition-opacity", busyHour && "pointer-events-none opacity-50")}>
+          <HourlyChart data={hourData.hours} selected={selHour} onSelect={selectHour} />
+        </div>
+
+        {hourData.top5.length > 0 && (
+          <div className="mt-5 border-t pt-4">
+            <h3 className="mb-2.5 text-sm font-bold">شلوغ‌ترین ساعت‌ها</h3>
+            <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+              {hourData.top5.map((d, i) => (
+                <li key={d.hour}>
+                  <button
+                    type="button"
+                    onClick={() => selectHour(d.hour)}
+                    aria-pressed={selHour === d.hour}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-xl border bg-muted/30 p-3 text-start transition-colors hover:bg-muted/60",
+                      selHour === d.hour && "border-primary/60 bg-primary/10",
+                    )}
+                  >
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full border bg-card text-[13px] font-extrabold tabular-nums">
+                      {fa(i + 1)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium">ساعت {hourRange(d.hour)}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums">
+                        {fa(d.n)} چیدنی{hourData.total > 0 && " · " + fa(Math.round((d.n / hourData.total) * 100)) + "٪"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
               ))}
+            </ol>
+          </div>
+        )}
+
+        {selHour !== null && (
+          <div className="mt-5 border-t pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-bold">چیدنی‌های ساعت {hourRange(selHour)}</h3>
+              <Badge variant="secondary">
+                {fa(hourTotal)} مورد {HOUR_SCOPE_NOUN[hourScope]}
+              </Badge>
             </div>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {busyHour ? "…" : fa(hourData.total) + " چیدنی " + HOUR_SCOPE_NOUN[hourScope]}
-          </p>
-          {hourData.top5.length > 0 && (
-            <div>
-              <h3 className="mb-3 text-sm font-medium">شلوغ‌ترین ساعت‌ها</h3>
-              <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                {hourData.top5.map((d, i) => (
-                  <li key={d.hour}>
-                    <button
-                      type="button"
-                      onClick={() => selectHour(d.hour)}
-                      aria-pressed={selHour === d.hour}
-                      className={cn(
-                        "flex w-full cursor-pointer flex-col gap-1 rounded-xl border bg-card p-4 text-start shadow-sm transition-colors hover:bg-muted/50",
-                        selHour === d.hour && "border-ring bg-accent",
-                      )}
-                    >
-                      <span className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-                        ساعت {hourRange(d.hour)}
-                        <Badge variant="outline">{fa(i + 1)}</Badge>
-                      </span>
-                      <span className="text-2xl font-semibold tabular-nums">{fa(d.n)}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        چیدنی{hourData.total > 0 && " · " + fa(Math.round((d.n / hourData.total) * 100)) + "٪"}
-                      </span>
-                    </button>
-                  </li>
+            {hourRows.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">{busyHourItems ? "در حال بارگذاری…" : "موردی نیست."}</p>
+            ) : (
+              <div className="mt-2 grid gap-x-6 md:grid-cols-2">
+                {hourRows.map((it) => (
+                  <ItemFeedRow key={it.id} item={it} time="hour" />
                 ))}
-              </ol>
-            </div>
-          )}
-          <HourlyChart data={hourData.hours} caption={null} selected={selHour} onSelect={selectHour} />
-          {selHour !== null && (
-            <div className="space-y-3 border-t pt-6">
-              <div>
-                <h3 className="text-sm font-medium">چیدنی‌های ساعت {hourRange(selHour)}</h3>
-                <p className="text-sm text-muted-foreground tabular-nums">{fa(hourTotal)} مورد {HOUR_SCOPE_NOUN[hourScope]}</p>
               </div>
-              {hourRows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{busyHourItems ? "…" : "موردی نیست."}</p>
-              ) : (
-                <div className="-mx-6 overflow-hidden">
-                  <ItemRows rows={hourRows} time={hourTime} />
-                </div>
-              )}
-              {hourRows.length < hourTotal && (
-                <Button variant="outline" size="sm" loading={busyHourItems} onClick={loadMoreHourItems} className="w-full">
-                  نمایش بیشتر
-                </Button>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <ChartAreaInteractive series={series} title="۱۴ روز اخیر" showRange={false} />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>آخرین چیدنی‌ها</CardTitle>
-          <CardDescription>
-            {fa(allItems.length)} مورد از {fa(totalItems)} چیدنی · {fa(seriesSofrehs)} سفره و {fa(seriesItems)} چیدنی در ۱۴ روز اخیر
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          {allItems.length === 0 ? (
-            <p className="px-6 text-sm text-muted-foreground">هنوز چیدنی‌ای گذاشته نشده.</p>
-          ) : (
-            <ItemRows rows={allItems} time={when} />
-          )}
-          {allItems.length < totalItems && (
-            <div className="px-6 pt-4">
-              <Button variant="outline" size="sm" loading={busyMoreItems} onClick={loadMoreItems} className="w-full">
+            )}
+            {hourRows.length < hourTotal && (
+              <Button variant="outline" size="sm" loading={busyHourItems} onClick={loadMoreHourItems} className="mt-3 w-full">
                 نمایش بیشتر
               </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </>
+            )}
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="۱۴ روز اخیر"
+        description="روند ساخته‌شدن سفره‌ها و گذاشته‌شدن چیدنی‌ها"
+        action={
+          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {fa(seriesSofrehs)} سفره · {fa(seriesItems)} چیدنی
+          </span>
+        }
+      >
+        <ActivityChart series={series} showRange={false} />
+      </SectionCard>
+
+      <SectionCard title="آخرین چیدنی‌ها" description="تازه‌ترین هدیه‌ها روی همه‌ی سفره‌ها" action={<Badge variant="secondary">{fa(allItems.length)} مورد</Badge>}>
+        {allItems.length === 0 ? (
+          <EmptyState title="هنوز چیدنی‌ای گذاشته نشده" />
+        ) : (
+          <div className="grid gap-x-6 md:grid-cols-2">
+            {allItems.map((it) => (
+              <ItemFeedRow key={it.id} item={it} />
+            ))}
+          </div>
+        )}
+        {allItems.length < totalItems && (
+          <Button variant="outline" size="sm" loading={busyMoreItems} onClick={loadMoreItems} className="mt-3 w-full">
+            نمایش بیشتر
+          </Button>
+        )}
+      </SectionCard>
+    </div>
   )
 }
