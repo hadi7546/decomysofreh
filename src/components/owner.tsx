@@ -1,6 +1,6 @@
 "use client"
 
-import { LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon } from "lucide-react"
+import { EyeOffIcon, LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -20,6 +20,7 @@ import { ITEMS, humanSize, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
@@ -145,6 +146,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
         <ShareButton name={sofreh.name} url={shareUrl} className="w-full" />
         <InstallSofreh />
+        <HideNamesToggle id={id} initial={sofreh.hideNames} />
       </div>
 
       {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
@@ -197,6 +199,57 @@ export function Owner({ id, name }: { id: string; name: string }) {
 
       <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} onClose={() => setOpen(null)} />
     </main>
+  )
+}
+
+function HideNamesToggle({ id, initial }: { id: string; initial: boolean }) {
+  const [hideNames, setHideNames] = useState(initial)
+  const [busy, setBusy] = useState(false)
+
+  async function toggle() {
+    const next = !hideNames
+    setHideNames(next)
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/hide-names", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hideNames: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) {
+      setHideNames(!next)
+      return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setHideNames(data.hideNames)
+  }
+
+  return (
+    <div className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", hideNames ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
+        <EyeOffIcon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">پنهان کردن اسم‌ها</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">اسم مهمون‌ها روی سفره دیده نمی‌شه. خودت همچنان اسم‌ها رو می‌بینی.</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={hideNames}
+        aria-label="پنهان کردن اسم‌ها"
+        disabled={busy}
+        onClick={toggle}
+        className={cn(
+          "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+          hideNames ? "border-gold/50 bg-gold" : "border-input bg-muted",
+        )}
+      >
+        <span className={cn("absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200", hideNames ? "start-[calc(100%-1.375rem)]" : "start-0.5")}>
+          {busy && <Spinner className="size-3 text-neutral-700" />}
+        </span>
+      </button>
+    </div>
   )
 }
 

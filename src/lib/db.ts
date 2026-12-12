@@ -107,6 +107,11 @@ function db() {
     conn.exec("ALTER TABLE sofreh ADD COLUMN referrer_id TEXT")
   } catch {}
   conn.exec("CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)")
+  // Owner option: hide guest names from everyone on the guest page.
+  // Chain-wide (set on every page); default off, existing sofrehs unchanged.
+  try {
+    conn.exec("ALTER TABLE sofreh ADD COLUMN hide_names INTEGER NOT NULL DEFAULT 0")
+  } catch {}
   // chain lookups (sofrehPages, countChainItems, guestItemInChain) and
   // time-ordered admin lists (recentItems, hourItems) without full scans
   conn.exec("CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)")
@@ -188,8 +193,8 @@ export async function migrateSofreh(id: string, k: Keys, sealText: (text: string
 
 export function getSofreh(id: string): Sofreh | undefined {
   if (HIDDEN.has(id)) return undefined
-  const row = db().prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE id = ?").get(id)
-  return row && ({ ...row } as Sofreh)
+  const row = db().prepare("SELECT id, name, design, image, pub_key AS pubKey, hide_names AS hideNames FROM sofreh WHERE id = ?").get(id) as (Omit<Sofreh, "hideNames"> & { hideNames: number }) | undefined
+  return row && { ...row, hideNames: !!row.hideNames }
 }
 
 export function groupIdOf(id: string): string | null {
@@ -202,24 +207,32 @@ export function groupIdOf(id: string): string | null {
 export function sofrehPages(id: string): Sofreh[] {
   const groupId = groupIdOf(id) ?? id
   return db()
-    .prepare("SELECT id, name, design, image, pub_key AS pubKey FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC")
+    .prepare("SELECT id, name, design, image, pub_key AS pubKey, hide_names AS hideNames FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC")
     .all(groupId, groupId)
-    .map((r) => ({ ...r }) as Sofreh)
+    .map((r) => ({ ...(r as object), hideNames: !!(r as { hideNames: number }).hideNames }) as Sofreh)
 }
 
 // a new physical page for the same logical sofreh; copies the owner keys so E2E decryption keeps working
 export function createContinuation(sofreh: Sofreh): string | null {
   const d = db()
-  const row = d.prepare("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id FROM sofreh WHERE id = ?").get(sofreh.id) as
-    | { owner_salt: string; owner_hash: string; kdf_salt: string | null; pub_key: string | null; wrapped_key: string | null; group_id: string | null }
+  const row = d.prepare("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names FROM sofreh WHERE id = ?").get(sofreh.id) as
+    | { owner_salt: string; owner_hash: string; kdf_salt: string | null; pub_key: string | null; wrapped_key: string | null; group_id: string | null; hide_names: number }
     | undefined
   if (!row) return null
   const groupId = row.group_id ?? sofreh.id
   const maxPage = (d.prepare("SELECT COALESCE(MAX(page), 0) AS m FROM sofreh WHERE group_id = ? OR id = ?").get(groupId, groupId) as { m: number }).m
   const id = newId()
-  d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(id, row.owner_salt, row.owner_hash, sofreh.name, sofreh.design, sofreh.image, Date.now(), row.kdf_salt, row.pub_key, row.wrapped_key, groupId, maxPage + 1)
+  d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(id, row.owner_salt, row.owner_hash, sofreh.name, sofreh.design, sofreh.image, Date.now(), row.kdf_salt, row.pub_key, row.wrapped_key, groupId, maxPage + 1, row.hide_names)
   return id
+}
+
+// Owner toggle: hide guest names from everyone. Chain-wide, so every page
+// of the logical sofreh gets the same value and reads stay consistent.
+export function setHideNames(id: string, hide: boolean) {
+  const groupId = groupIdOf(id) ?? id
+  db().prepare("UPDATE sofreh SET hide_names = ? WHERE group_id = ? OR id = ?").run(hide ? 1 : 0, groupId, groupId)
+  return hide
 }
 
 // secret is the raw password for legacy sofrehs, authKey for E2E ones

@@ -131,7 +131,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
         {dragging
           ? "بکشش و جایی که دوست داری بذارش."
           : total
-            ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن. اسم‌هاشون رو توی سفره می‌بینی."
+            ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
             : "هنوز کسی چیزی نچیده. اولی تو باش."}
       </p>
       <div ref={stack} className="mt-6 space-y-10">
@@ -172,8 +172,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
                     <Placed
                       key={it.id}
                       item={mp ? { ...it, x: mp.x, y: mp.y } : it}
-                      label={it.guest}
-                      aria-label={ITEMS[it.kind] + " از " + it.guest}
+                      label={sofreh.hideNames ? null : it.guest}
+                      aria-label={ITEMS[it.kind] + (sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
                       className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "") + (mp ? " z-10 cursor-grab" : "")}
                     />
                   )
