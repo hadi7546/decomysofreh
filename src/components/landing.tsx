@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRightIcon, ImageUpIcon } from "lucide-react"
+import { ArrowRightIcon, ImageUpIcon, SendIcon } from "lucide-react"
 import Link from "next/link"
 import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
@@ -214,6 +214,10 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           </Link>
           <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             دونیت
+          </a>
+          <a href="https://t.me/decomysofreh" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 px-2 text-sm text-muted-foreground transition hover:text-foreground">
+            <SendIcon className="size-3.5 -scale-x-100" />
+            تلگرام
           </a>
           {mine && (
             <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
