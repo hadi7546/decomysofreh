@@ -1,6 +1,8 @@
 "use client"
 
-import { fa } from "@/components/sofreh"
+import { useSyncExternalStore } from "react"
+
+import { fa } from "@/lib/format"
 import type { HourlyScope, SofrehFilter } from "@/lib/db"
 import type { CarpetKey } from "@/lib/catalog"
 import { CARPETS } from "@/lib/catalog"
@@ -55,4 +57,20 @@ export function deltaOf(today: number, yesterday: number) {
   if (d > 0) return { dir: "up" as const, text: "+" + fa(d) + " نسبت به دیروز" }
   if (d < 0) return { dir: "down" as const, text: fa(-d) + " کمتر از دیروز" }
   return { dir: "flat" as const, text: "مثل دیروز" }
+}
+
+// Render only the layout the viewport actually shows. The admin lists used
+// to render desktop table AND mobile cards and hide one with CSS, doubling
+// DOM + hydration cost on every page. Server snapshot = desktop (matches
+// first paint on wide screens; phones swap right after hydration).
+export function useIsDesktop() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia("(min-width: 768px)")
+      mq.addEventListener("change", onChange)
+      return () => mq.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia("(min-width: 768px)").matches,
+    () => true,
+  )
 }

@@ -6,13 +6,13 @@ import { useState, useTransition } from "react"
 import { CheckCheck, ShieldAlert } from "lucide-react"
 
 import { ItemArt } from "@/components/art/items"
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ITEMS } from "@/lib/catalog"
 import type { AdminItem } from "@/lib/db"
-import { relativeTime, when } from "@/components/admin/common"
+import { relativeTime, useIsDesktop, when } from "@/components/admin/common"
 import { EmptyState, SectionCard } from "@/components/admin/primitives"
 
 export function ReportedPage({ reported, totalReported }: { reported: AdminItem[]; totalReported: number }) {
@@ -20,7 +20,8 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
   const [, startRefresh] = useTransition()
   const [moreReported, setMoreReported] = useState<AdminItem[]>([])
   const [busyMoreReported, setBusyMoreReported] = useState(false)
-  const [busyReport, setBusyReport] = useState<string | null>(null)
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set())
+  const isDesktop = useIsDesktop()
 
   const refresh = () => startRefresh(() => router.refresh())
 
@@ -34,33 +35,42 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
   }
 
   async function dismissReported(id: string) {
-    setBusyReport(id)
-    await fetch("/api/admin/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, reported: false }) }).catch(() => null)
-    setBusyReport(null)
-    refresh()
+    // Optimistic: row leaves instantly; a full router.refresh() re-rendered
+    // the whole page on the busy server for one dismissal.
+    setDismissed((d) => new Set(d).add(id))
+    const res = await fetch("/api/admin/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, reported: false }) }).catch(() => null)
+    if (!res?.ok) {
+      setDismissed((d) => {
+        const next = new Set(d)
+        next.delete(id)
+        return next
+      })
+      refresh()
+    }
   }
 
-  const allReported = [...reported, ...moreReported]
+  const allReported = [...reported, ...moreReported].filter((it) => !dismissed.has(it.id))
+  const remaining = Math.max(0, totalReported - dismissed.size)
 
   return (
     <div className="space-y-4">
       <div
         className={
           "flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm " +
-          (totalReported > 0 ? "border-primary/40 bg-primary/5" : "border-emerald-400/30 bg-emerald-400/5")
+          (remaining > 0 ? "border-primary/40 bg-primary/5" : "border-emerald-400/30 bg-emerald-400/5")
         }
       >
-        <span className={"grid size-10 shrink-0 place-items-center rounded-lg border " + (totalReported > 0 ? "border-primary/40 bg-primary/10 text-primary" : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300")}>
-          {totalReported > 0 ? <ShieldAlert className="size-5" /> : <CheckCheck className="size-5" />}
+        <span className={"grid size-10 shrink-0 place-items-center rounded-lg border " + (remaining > 0 ? "border-primary/40 bg-primary/10 text-primary" : "border-emerald-400/30 bg-emerald-400/10 text-emerald-300")}>
+          {remaining > 0 ? <ShieldAlert className="size-5" /> : <CheckCheck className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-bold">{totalReported > 0 ? fa(totalReported) + " چیدنی گزارش‌شده منتظر بررسیه" : "گزارش بررسی‌نشده‌ای نیست"}</p>
+          <p className="font-bold">{remaining > 0 ? fa(remaining) + " چیدنی گزارش‌شده منتظر بررسیه" : "گزارش بررسی‌نشده‌ای نیست"}</p>
           <p className="text-xs text-muted-foreground">
-            {totalReported > 0 ? "اگه موردی مشکلی نداره، نادیده‌ش بگیر تا از این فهرست بره." : "همه‌ی گزارش‌ها رسیدگی شدن."}
+            {remaining > 0 ? "اگه موردی مشکلی نداره، نادیده‌ش بگیر تا از این فهرست بره." : "همه‌ی گزارش‌ها رسیدگی شدن."}
           </p>
         </div>
-        <Badge variant={totalReported > 0 ? "destructive" : "success"}>
-          {fa(allReported.length)} از {fa(totalReported)} مورد
+        <Badge variant={remaining > 0 ? "destructive" : "success"}>
+          {fa(allReported.length)} از {fa(remaining)} مورد
         </Badge>
       </div>
 
@@ -71,7 +81,8 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
           </div>
         ) : (
           <>
-            <div className="hidden md:block">
+            {isDesktop ? (
+            <div>
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -103,7 +114,7 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
                         {relativeTime(it.created_at)}
                       </TableCell>
                       <TableCell className="text-end">
-                        <Button variant="outline" size="sm" loading={busyReport === it.id} onClick={() => dismissReported(it.id)}>
+                        <Button variant="outline" size="sm" onClick={() => dismissReported(it.id)}>
                           نادیده گرفتن
                         </Button>
                       </TableCell>
@@ -112,7 +123,8 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
                 </TableBody>
               </Table>
             </div>
-            <ul className="divide-y md:hidden">
+            ) : (
+            <ul className="divide-y">
               {allReported.map((it) => (
                 <li key={it.id} className="flex items-center gap-3 px-4 py-3">
                   <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted/40">
@@ -127,15 +139,16 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
                       سفره‌ی {it.sofreh} · {relativeTime(it.created_at)}
                     </Link>
                   </span>
-                  <Button variant="outline" size="sm" loading={busyReport === it.id} onClick={() => dismissReported(it.id)}>
+                  <Button variant="outline" size="sm" onClick={() => dismissReported(it.id)}>
                     نادیده گرفتن
                   </Button>
                 </li>
               ))}
             </ul>
+            )}
           </>
         )}
-        {allReported.length < totalReported && (
+        {allReported.length < remaining && (
           <div className="border-t p-3">
             <Button variant="outline" size="sm" loading={busyMoreReported} onClick={loadMoreReported} className="w-full">
               نمایش بیشتر

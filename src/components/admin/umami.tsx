@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { BarChart3, ExternalLink } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { TrafficChart } from "@/components/admin/charts"
 import { DeltaChip, ProgressBar, SectionCard } from "@/components/admin/primitives"
 import type { UmamiMetric, UmamiRange, UmamiStats } from "@/lib/umami"
@@ -88,14 +88,25 @@ function TopList({ title, rows, label, ltr = false }: { title: string; rows: Uma
 export function UmamiSection() {
   const [range, setRange] = useState<UmamiRange>("today")
   const [data, setData] = useState<UmamiStats | null | undefined>(undefined)
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     let live = true
-    setData(undefined)
+    // Keep the previous range on screen (dimmed) instead of flashing the
+    // skeleton on every toggle; only the first load shows the skeleton.
+    setLoading(true)
     fetch("/api/admin/umami?range=" + range)
       .then((r) => (r.ok ? r.json() : null))
-      .then((body) => live && setData(body?.data ?? null))
-      .catch(() => live && setData(null))
+      .then((body) => {
+        if (!live) return
+        setData(body?.data ?? null)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!live) return
+        setData(null)
+        setLoading(false)
+      })
     return () => {
       live = false
     }
@@ -175,7 +186,7 @@ export function UmamiSection() {
           آمار در دسترس نیست.
         </p>
       ) : (
-        <>
+        <div className={cn("transition-opacity duration-200", loading && "pointer-events-none opacity-50")}>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {stats.map((s) => (
               <div key={s.label} className="rounded-xl border bg-muted/30 px-3.5 py-3">
@@ -199,7 +210,7 @@ export function UmamiSection() {
             <TopList title="مرورگرها" rows={data.browsers} label={(x) => BROWSERS[x] ?? x} />
             <TopList title="کشورها" rows={data.countries} label={countryLabel} />
           </div>
-        </>
+        </div>
       )}
     </SectionCard>
   )

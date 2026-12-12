@@ -12,6 +12,7 @@ const TITLES: Record<string, { title: string; sub: string }> = {
   "": { title: "خلاصه", sub: "نمای کلی سفره‌ها و فعالیت امروز" },
   sofrehs: { title: "سفره‌ها", sub: "جست‌وجو و مرور همه‌ی سفره‌ها" },
   activity: { title: "فعالیت", sub: "چیدنی‌ها به تفکیک ساعت و روز" },
+  traffic: { title: "آمار بازدید", sub: "بازدیدهای سایت از اومامی" },
   referrals: { title: "مرجع‌ها", sub: "سفره‌ها از کجا اومدن؛ گراف و لیست زنجیره‌ها" },
   reported: { title: "گزارش‌ها", sub: "چیدنی‌های گزارش‌شده" },
   contacts: { title: "پیام‌ها", sub: "پیام‌های ارتباط و جواب داخل اپ" },

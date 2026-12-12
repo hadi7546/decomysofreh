@@ -1,13 +1,14 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useDeferredValue, useMemo, useState } from "react"
 import { ArrowDown, ArrowUp, Search } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { ReferralNode } from "@/lib/db"
 import { cn } from "@/lib/utils"
+import { useIsDesktop } from "@/components/admin/common"
 
 const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Tehran" }).format(t)
@@ -16,6 +17,8 @@ const jalali = (t: number) =>
 const norm = (s: string) => s.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/‌/g, " ").trim()
 
 type Row = ReferralNode & {
+  searchName: string
+  searchReferrer: string
   referrerName: string | null
   direct: number
   descendants: number
@@ -57,6 +60,8 @@ function buildRows(nodes: ReferralNode[]): Row[] {
 
   return nodes.map((n) => ({
     ...n,
+    searchName: norm(n.name),
+    searchReferrer: parent.has(n.id) ? norm(byId.get(parent.get(n.id)!)!.name) : "",
     referrerName: parent.has(n.id) ? byId.get(parent.get(n.id)!)!.name : null,
     direct: children.get(n.id)!.length,
     descendants: descendants.get(n.id) ?? 0,
@@ -72,13 +77,17 @@ export function ReferralList({ nodes }: { nodes: ReferralNode[] }) {
   const [shown, setShown] = useState(PAGE)
 
   const rows = useMemo(() => buildRows(nodes), [nodes])
+  const isDesktop = useIsDesktop()
+  // Typing stays responsive: filtering/sorting 1,700 rows runs on the
+  // deferred value, not on every keystroke's render.
+  const deferredQuery = useDeferredValue(query)
 
   const visible = useMemo(() => {
-    const q = norm(query)
+    const q = norm(deferredQuery)
     const filtered = rows.filter((r) => {
       if (filter === "referrer" && r.direct === 0) return false
       if (filter === "referred" && !r.referrerName) return false
-      if (q && !norm(r.name).includes(q) && !(r.referrerName && norm(r.referrerName).includes(q))) return false
+      if (q && !r.searchName.includes(q) && !r.searchReferrer.includes(q)) return false
       return true
     })
     const val = (r: Row) => (sortKey === "referrerName" ? (r.referrerName ?? "") : r[sortKey])
@@ -90,7 +99,7 @@ export function ReferralList({ nodes }: { nodes: ReferralNode[] }) {
       // stable, useful tie-breaks whatever the column
       return b.descendants - a.descendants || b.direct - a.direct || b.gifts - a.gifts || b.createdAt - a.createdAt
     })
-  }, [rows, query, filter, sortKey, sortDir])
+  }, [rows, deferredQuery, filter, sortKey, sortDir])
 
   const page = visible.slice(0, shown)
 
@@ -184,8 +193,8 @@ export function ReferralList({ nodes }: { nodes: ReferralNode[] }) {
         <p className="rounded-2xl border bg-card px-4 py-10 text-center text-sm text-muted-foreground">سفره‌ای با این جست‌وجو و فیلتر نیست.</p>
       ) : (
         <>
-          {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-2xl border bg-card md:block">
+          {isDesktop ? (
+          <div className="overflow-hidden rounded-2xl border bg-card">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -216,8 +225,8 @@ export function ReferralList({ nodes }: { nodes: ReferralNode[] }) {
             </Table>
           </div>
 
-          {/* Mobile cards */}
-          <div className="space-y-2 md:hidden">
+          ) : (
+          <div className="space-y-2">
             {page.map((r) => (
               <div key={r.id} className="rounded-2xl border bg-card px-4 py-3">
                 <div className="flex items-baseline justify-between gap-2">
@@ -237,6 +246,7 @@ export function ReferralList({ nodes }: { nodes: ReferralNode[] }) {
             ))}
           </div>
 
+          )}
           {shown < visible.length && (
             <button
               type="button"

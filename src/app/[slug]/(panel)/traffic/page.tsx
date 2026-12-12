@@ -1,0 +1,17 @@
+import type { Metadata } from "next"
+import { notFound } from "next/navigation"
+
+import { AdminLogin } from "@/components/admin/login"
+import { UmamiSection } from "@/components/admin/umami"
+import { adminSignedIn, isAdminPath } from "@/lib/admin"
+
+export const dynamic = "force-dynamic"
+
+export const metadata: Metadata = { title: "مدیریت · آمار بازدید", robots: { index: false, follow: false, nocache: true } }
+
+export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params
+  if (!isAdminPath(slug)) notFound()
+  if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
+  return <UmamiSection />
+}

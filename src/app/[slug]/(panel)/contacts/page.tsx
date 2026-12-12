@@ -15,5 +15,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
   const counts = adminCounts()
-  return <ContactsPage contacts={listContacts()} totalContacts={counts.contacts} unread={counts.unread} />
+  return <ContactsPage contacts={listContacts(20)} totalContacts={counts.contacts} unread={counts.unread} />
 }

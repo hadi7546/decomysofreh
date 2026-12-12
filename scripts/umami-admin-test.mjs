@@ -157,12 +157,17 @@ try {
     assert.equal(shareHits, 1)
   })
 
-  await t("admin summary renders the section shell", async () => {
-    const r = await fetch(`${BASE}/${SLUG}`, { headers: auth })
+  await t("traffic page renders the section, summary only links to it", async () => {
+    const r = await fetch(`${BASE}/${SLUG}/traffic`, { headers: auth })
     assert.equal(r.status, 200)
     const html = await r.text()
     assert.ok(html.includes("آمار بازدید"))
     assert.ok(html.includes("داشبورد کامل"))
+    const summary = await (await fetch(`${BASE}/${SLUG}`, { headers: auth })).text()
+    assert.ok(summary.includes("آمار بازدید سایت"))
+    assert.ok(!summary.includes("داشبورد کامل"))
+    const anon = await fetch(`${BASE}/${SLUG}/traffic`)
+    assert.ok(!(await anon.text()).includes("داشبورد کامل"))
   })
 
   await t("umami down degrades to data:null, dashboard still 200", async () => {

@@ -1,10 +1,10 @@
 "use client"
 
 import Link from "next/link"
-import { Fragment, useEffect, useState } from "react"
+import { Fragment, memo, useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronLeft, EyeOff, Layers, Mic, Paperclip, Search, Users } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -13,12 +13,34 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ITEMS } from "@/lib/catalog"
 import type { AdminGuest, AdminSofreh, SofrehFilter } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { DESIGN_TINT, FILTER_LABELS, designName, relativeTime, when } from "@/components/admin/common"
+import { DESIGN_TINT, FILTER_LABELS, designName, relativeTime, useIsDesktop, when } from "@/components/admin/common"
 import { EmptyState, ProgressBar } from "@/components/admin/primitives"
 
 type GuestsState = { rows: AdminGuest[]; total: number } | "loading" | "error"
 
+const SearchBox = memo(function SearchBox({ onQuery }: { onQuery: (q: string) => void }) {
+  const [value, setValue] = useState("")
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  return (
+    <div className="relative min-w-56 flex-1">
+      <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value)
+          if (timer.current) clearTimeout(timer.current)
+          timer.current = setTimeout(() => onQuery(e.target.value), 180)
+        }}
+        placeholder="جست‌وجوی اسم سفره"
+        className="h-10 ps-9"
+        aria-label="جست‌وجوی اسم سفره"
+      />
+    </div>
+  )
+})
+
 export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; totalSofrehs: number }) {
+  const isDesktop = useIsDesktop()
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<SofrehFilter>("all")
   const [results, setResults] = useState<AdminSofreh[] | null>(null)
@@ -84,16 +106,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
     <div className="space-y-4">
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-56 flex-1">
-            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="جست‌وجوی اسم سفره"
-              className="h-10 ps-9"
-              aria-label="جست‌وجوی اسم سفره"
-            />
-          </div>
+          <SearchBox onQuery={setQuery} />
           <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="فیلتر سفره‌ها">
             {(Object.keys(FILTER_LABELS) as SofrehFilter[]).map((f) => (
               <Button
@@ -128,8 +141,8 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
         </Card>
       ) : (
         <Card className="overflow-hidden">
-          {/* Desktop table */}
-          <div className="hidden md:block">
+          {isDesktop ? (
+          <div>
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -207,8 +220,8 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
             </Table>
           </div>
 
-          {/* Mobile cards */}
-          <ul className="divide-y md:hidden">
+          ) : (
+          <ul className="divide-y">
             {shownSofrehs.map((s) => (
               <li key={s.id}>
                 <div className="flex items-center gap-1 pe-2">
@@ -251,6 +264,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
               </li>
             ))}
           </ul>
+          )}
 
           {hasMore && (
             <div className="border-t p-3">

@@ -1,10 +1,9 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { memo, useCallback, useDeferredValue, useState } from "react"
 import { CheckCheck, Mail, MailOpen, Search } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -15,7 +14,7 @@ import { cn } from "@/lib/utils"
 import { relativeTime, when } from "@/components/admin/common"
 import { EmptyState } from "@/components/admin/primitives"
 
-function ContactCard({
+const ContactCard = memo(function ContactCard({
   contact: c,
   busyRead,
   onMarkRead,
@@ -47,7 +46,7 @@ function ContactCard({
   }
 
   return (
-    <li>
+    <li className="[content-visibility:auto] [contain-intrinsic-size:auto_240px]">
       <Card className={cn("p-4 sm:p-5", !c.read && "border-gold/40", c.read && "opacity-80")}>
         <div className="flex items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
@@ -128,19 +127,16 @@ function ContactCard({
       </Card>
     </li>
   )
-}
+})
 
 export function ContactsPage({ contacts, totalContacts, unread }: { contacts: ContactMessage[]; totalContacts: number; unread: number }) {
-  const router = useRouter()
-  const [, startRefresh] = useTransition()
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [readOverrides, setReadOverrides] = useState<Record<string, boolean>>({})
+  const [replyOverrides, setReplyOverrides] = useState<Record<string, { reply: string | null; reply_at: number | null }>>({})
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
   const [moreContacts, setMoreContacts] = useState<ContactMessage[]>([])
   const [busyMoreContacts, setBusyMoreContacts] = useState(false)
-
-  const refresh = () => startRefresh(() => router.refresh())
 
   async function loadMoreContacts() {
     setBusyMoreContacts(true)
@@ -151,27 +147,40 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     setMoreContacts([...moreContacts, ...data.rows])
   }
 
-  async function markRead(id: string, read: boolean) {
-    setBusyId(id)
-    await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, read }) }).catch(() => null)
-    setBusyId(null)
-    refresh()
-  }
+  // Optimistic read/reply state: no router.refresh() full-page re-render
+  // on the busy server for one card action.
+  const markRead = useCallback(async (id: string, read: boolean) => {
+    setReadOverrides((o) => ({ ...o, [id]: read }))
+    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, read }) }).catch(() => null)
+    if (!res?.ok) setReadOverrides((o) => ({ ...o, [id]: !read }))
+  }, [])
 
   async function markAllRead() {
     setBusyAll(true)
-    await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
+    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
     setBusyAll(false)
-    refresh()
+    if (res?.ok) {
+      setReadOverrides((o) => {
+        const next = { ...o }
+        for (const c of [...contacts, ...moreContacts]) next[c.id] = true
+        return next
+      })
+    }
   }
 
-  function replySaved(id: string, reply: string | null) {
-    setMoreContacts((rows) => rows.map((row) => (row.id === id ? { ...row, reply, reply_at: reply ? Date.now() : null, read: 1 } : row)))
-    refresh()
-  }
+  const replySaved = useCallback((id: string, reply: string | null) => {
+    setReplyOverrides((o) => ({ ...o, [id]: { reply, reply_at: reply ? Date.now() : null } }))
+    setReadOverrides((o) => ({ ...o, [id]: true }))
+  }, [])
 
-  const allContacts = [...contacts, ...moreContacts]
-  const cq = contactQuery.trim()
+  const allContacts = [...contacts, ...moreContacts].map((c) => {
+    const ro = replyOverrides[c.id]
+    const read = readOverrides[c.id]
+    if (!ro && read === undefined) return c
+    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0 }
+  })
+  const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
+  const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
     (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq)),
   )
@@ -199,9 +208,9 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
           >
             <Mail />
             فقط نخونده‌ها
-            {unread > 0 && <Badge variant="gold">{fa(unread)}</Badge>}
+            {unreadNow > 0 && <Badge variant="gold">{fa(unreadNow)}</Badge>}
           </Button>
-          {unread > 0 && (
+          {unreadNow > 0 && (
             <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
               <CheckCheck />
               همه خوانده شد
@@ -228,7 +237,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
       ) : (
         <ul className="space-y-3">
           {shownContacts.map((c) => (
-            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={busyId === c.id} onMarkRead={markRead} onReplySaved={replySaved} />
+            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={false} onMarkRead={markRead} onReplySaved={replySaved} />
           ))}
         </ul>
       )}

@@ -1,10 +1,18 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import { List, Maximize, Minus, Network, Plus, Search, X } from "lucide-react"
 
-import { ReferralList } from "@/components/admin/referral-list"
-import { fa } from "@/components/sofreh"
+// List view code-splits out of the graph route bundle; loads on toggle.
+const ReferralList = dynamic(() => import("@/components/admin/referral-list").then((m) => m.ReferralList), {
+  loading: () => (
+    <div className="grid min-h-64 place-items-center">
+      <Spinner className="size-6 text-muted-foreground" />
+    </div>
+  ),
+})
+import { fa } from "@/lib/format"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { CARPETS, type CarpetKey } from "@/lib/catalog"
@@ -124,16 +132,127 @@ function layout(nodes: ReferralNode[], chainsOnly: boolean) {
   return { placed, parent, children, depth, descendants, width, height, orphanCount: orphans.length, treesBottom }
 }
 
+// Memoized node/edge layer: search typing, selection card and pan gestures
+// must not re-render ~1,000 SVG nodes. Only layout, highlight, selection or
+// the label zoom bucket re-render it.
+const GraphLayer = memo(function GraphLayer({
+  placedList,
+  placed,
+  parent,
+  highlighted,
+  selectedId,
+  labelK,
+  dragMoved,
+  onSelect,
+}: {
+  placedList: Placed[]
+  placed: Map<string, Placed>
+  parent: Map<string, string>
+  highlighted: Set<string> | null
+  selectedId: string | null
+  labelK: number
+  dragMoved: () => boolean
+  onSelect: (id: string | null) => void
+}) {
+  return (
+    <>
+      {placedList.map((p) => {
+        const pid = parent.get(p.id)
+        const par = pid ? placed.get(pid) : undefined
+        if (!par) return null
+        const dim = highlighted && !(highlighted.has(p.id) && highlighted.has(pid!))
+        return (
+          <path
+            key={"e" + p.id}
+            d={`M ${par.x} ${par.y} C ${par.x} ${par.y + DY / 2}, ${p.x} ${p.y - DY / 2}, ${p.x} ${p.y}`}
+            fill="none"
+            stroke={dim ? "rgb(255 255 255 / 0.05)" : "rgb(231 180 90 / 0.35)"}
+            strokeWidth={1.4 / labelK}
+          />
+        )
+      })}
+      {placedList.map((p) => {
+        const kids = p.children.length
+        const r = 5 + Math.min(10, Math.sqrt(p.gifts) * 1.6) + Math.min(5, kids)
+        const dim = highlighted && !highlighted.has(p.id)
+        const isSel = p.id === selectedId
+        const showLabel = labelK > 0.5 || kids >= 3 || isSel || p.depth === 0
+        return (
+          <g
+            key={p.id}
+            transform={`translate(${p.x} ${p.y})`}
+            opacity={dim ? 0.25 : 1}
+            className="cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!dragMoved()) onSelect(isSel ? null : p.id)
+            }}
+          >
+            <title>{`${p.name} · ${fa(p.gifts)} هدیه`}</title>
+            <circle r={r + 7} fill="transparent" />
+            <circle
+              r={r}
+              fill={kids >= 3 ? "#e7b45a" : p.depth === 0 ? "#ebdcbc" : "#9c4a3c"}
+              stroke={isSel ? "#fff" : "rgb(0 0 0 / 0.45)"}
+              strokeWidth={(isSel ? 2.4 : 1.2) / labelK}
+            />
+            {showLabel && (
+              <text
+                y={r + 13 / labelK}
+                textAnchor="middle"
+                fontSize={Math.min(30, 11.5 / labelK)}
+                fill="rgb(245 238 225 / 0.92)"
+                style={{ paintOrder: "stroke", stroke: "rgb(13 10 8 / 0.85)", strokeWidth: 3 / labelK }}
+              >
+                {p.name.length > 14 ? p.name.slice(0, 14) + "…" : p.name}
+              </text>
+            )}
+          </g>
+        )
+      })}
+    </>
+  )
+})
+
 function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   const [chainsOnly, setChainsOnly] = useState(true)
   const [query, setQuery] = useState("")
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 })
+  // Pan/zoom live in a ref and are applied straight to the <g> transform:
+  // setState per pointermove re-rendered ~1,000 SVG nodes and made dragging
+  // lag. React state only tracks the zoom bucket that label/stroke sizing
+  // depends on, synced when a gesture ends or the bucket changes.
+  const viewRef = useRef<View>({ x: 0, y: 0, k: 1 })
+  const [labelK, setLabelKState] = useState(1)
+  const labelKRef = useRef(1)
+  const setLabelK = useCallback((k: number) => {
+    labelKRef.current = k
+    setLabelKState(k)
+  }, [])
   const boxRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  const gRef = useRef<SVGGElement>(null)
+  const rafRef = useRef(0)
+
+  const applyView = useCallback((syncLabels = false) => {
+    cancelAnimationFrame(rafRef.current)
+    rafRef.current = requestAnimationFrame(() => {
+      const v = viewRef.current
+      gRef.current?.setAttribute("transform", `translate(${v.x} ${v.y}) scale(${v.k})`)
+    })
+    if (syncLabels) setLabelK(viewRef.current.k)
+  }, [])
+  const setView = useCallback(
+    (fn: (v: View) => View) => {
+      viewRef.current = fn(viewRef.current)
+      applyView(true)
+    },
+    [applyView],
+  )
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const drag = useRef<{ moved: boolean; lastX: number; lastY: number; pinch: number } | null>(null)
 
+  const dragMoved = useCallback(() => !!drag.current?.moved, [])
   const graph = useMemo(() => layout(nodes, chainsOnly), [nodes, chainsOnly])
 
   const fit = useCallback(() => {
@@ -141,8 +260,8 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
     if (!box || !graph) return
     const { width: bw, height: bh } = box.getBoundingClientRect()
     const k = Math.min(bw / (graph.width + 40), bh / (graph.height + 40), 1.1)
-    setView({ k, x: (bw - graph.width * k) / 2, y: Math.max(12, (bh - graph.height * k) / 2) })
-  }, [graph])
+    setView(() => ({ k, x: (bw - graph.width * k) / 2, y: Math.max(12, (bh - graph.height * k) / 2) }))
+  }, [graph, setView])
 
   useEffect(() => {
     fit()
@@ -157,14 +276,14 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
       const rect = svg.getBoundingClientRect()
       const mx = e.clientX - rect.left
       const my = e.clientY - rect.top
-      setView((v) => {
-        const k = Math.min(2.5, Math.max(0.05, v.k * Math.exp(-e.deltaY * 0.0016)))
-        return { k, x: mx - ((mx - v.x) / v.k) * k, y: my - ((my - v.y) / v.k) * k }
-      })
+      const v = viewRef.current
+      const k = Math.min(2.5, Math.max(0.05, v.k * Math.exp(-e.deltaY * 0.0016)))
+      viewRef.current = { k, x: mx - ((mx - v.x) / v.k) * k, y: my - ((my - v.y) / v.k) * k }
+      applyView(Math.abs(k - labelKRef.current) / labelKRef.current > 0.35)
     }
     svg.addEventListener("wheel", onWheel, { passive: false })
     return () => svg.removeEventListener("wheel", onWheel)
-  }, [nodes])
+  }, [nodes, applyView])
 
   const matches = useMemo(() => {
     const q = query.trim()
@@ -223,7 +342,7 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   const selected = selectedId ? graph.placed.get(selectedId) : undefined
   const selectedParent = selectedId ? graph.parent.get(selectedId) : undefined
   const parentName = selectedParent ? nodes.find((n) => n.id === selectedParent)?.name : undefined
-  const placedList = [...graph.placed.values()]
+  const placedList = useMemo(() => [...graph.placed.values()], [graph])
 
   return (
     <div className="space-y-4">
@@ -296,7 +415,9 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
               const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)
               if (drag.current.pinch > 0) {
                 const ratio = dist / drag.current.pinch
-                setView((v) => ({ ...v, k: Math.min(2.5, Math.max(0.05, v.k * ratio)) }))
+                const v = viewRef.current
+                viewRef.current = { ...v, k: Math.min(2.5, Math.max(0.05, v.k * ratio)) }
+                applyView()
               }
               drag.current.pinch = dist
               drag.current.moved = true
@@ -307,11 +428,16 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
             if (Math.abs(dx) + Math.abs(dy) > 2) drag.current.moved = true
             drag.current.lastX = e.clientX
             drag.current.lastY = e.clientY
-            if (drag.current.moved) setView((v) => ({ ...v, x: v.x + dx, y: v.y + dy }))
+            if (drag.current.moved) {
+              const v = viewRef.current
+              viewRef.current = { ...v, x: v.x + dx, y: v.y + dy }
+              applyView()
+            }
           }}
           onPointerUp={(e) => {
             pointers.current.delete(e.pointerId)
             if (drag.current && !drag.current.moved && e.target === svgRef.current) setSelectedId(null)
+            if (drag.current?.moved) setLabelK(viewRef.current.k)
             drag.current = null
           }}
           onPointerCancel={(e) => {
@@ -319,61 +445,17 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
             drag.current = null
           }}
         >
-          <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-            {placedList.map((p) => {
-              const pid = graph.parent.get(p.id)
-              const par = pid ? graph.placed.get(pid) : undefined
-              if (!par) return null
-              const dim = highlighted && !(highlighted.has(p.id) && highlighted.has(pid!))
-              return (
-                <path
-                  key={"e" + p.id}
-                  d={`M ${par.x} ${par.y} C ${par.x} ${par.y + DY / 2}, ${p.x} ${p.y - DY / 2}, ${p.x} ${p.y}`}
-                  fill="none"
-                  stroke={dim ? "rgb(255 255 255 / 0.05)" : "rgb(231 180 90 / 0.35)"}
-                  strokeWidth={1.4 / view.k}
-                />
-              )
-            })}
-            {placedList.map((p) => {
-              const kids = p.children.length
-              const r = 5 + Math.min(10, Math.sqrt(p.gifts) * 1.6) + Math.min(5, kids)
-              const dim = highlighted && !highlighted.has(p.id)
-              const isSel = p.id === selectedId
-              const showLabel = view.k > 0.5 || kids >= 3 || isSel || p.depth === 0
-              return (
-                <g
-                  key={p.id}
-                  transform={`translate(${p.x} ${p.y})`}
-                  opacity={dim ? 0.25 : 1}
-                  className="cursor-pointer"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (!drag.current?.moved) setSelectedId(isSel ? null : p.id)
-                  }}
-                >
-                  <title>{`${p.name} · ${fa(p.gifts)} هدیه`}</title>
-                  <circle r={r + 7} fill="transparent" />
-                  <circle
-                    r={r}
-                    fill={kids >= 3 ? "#e7b45a" : p.depth === 0 ? "#ebdcbc" : "#9c4a3c"}
-                    stroke={isSel ? "#fff" : "rgb(0 0 0 / 0.45)"}
-                    strokeWidth={(isSel ? 2.4 : 1.2) / view.k}
-                  />
-                  {showLabel && (
-                    <text
-                      y={r + 13 / view.k}
-                      textAnchor="middle"
-                      fontSize={Math.min(30, 11.5 / view.k)}
-                      fill="rgb(245 238 225 / 0.92)"
-                      style={{ paintOrder: "stroke", stroke: "rgb(13 10 8 / 0.85)", strokeWidth: 3 / view.k }}
-                    >
-                      {p.name.length > 14 ? p.name.slice(0, 14) + "…" : p.name}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
+          <g ref={gRef} transform={`translate(${viewRef.current.x} ${viewRef.current.y}) scale(${viewRef.current.k})`}>
+            <GraphLayer
+              placedList={placedList}
+              placed={graph.placed}
+              parent={graph.parent}
+              highlighted={highlighted}
+              selectedId={selectedId}
+              labelK={labelK}
+              dragMoved={dragMoved}
+              onSelect={setSelectedId}
+            />
           </g>
         </svg>
 

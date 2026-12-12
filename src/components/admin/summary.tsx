@@ -1,16 +1,15 @@
 "use client"
 
 import Link from "next/link"
-import { AudioLines, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
+import { AudioLines, ChartColumn, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { humanSize } from "@/lib/catalog"
 import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, ReferralStats, StorageStats, TopGuest } from "@/lib/db"
 import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
 import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
 import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
-import { UmamiSection } from "@/components/admin/umami"
 import { cn } from "@/lib/utils"
 
 export function SummaryPage({
@@ -150,7 +149,16 @@ export function SummaryPage({
         </SectionCard>
       </section>
 
-      <UmamiSection />
+      <Link
+        href={`/${slug}/traffic`}
+        prefetch
+        className="flex items-center gap-2.5 rounded-2xl border bg-card px-4 py-3.5 text-sm font-bold transition-all duration-150 hover:border-gold/35 hover:text-gold active:scale-[0.99]"
+      >
+        <ChartColumn className="size-5 text-gold" />
+        آمار بازدید سایت
+        <span className="text-xs font-normal text-muted-foreground">بازدیدکننده، صفحات برتر و ارجاع‌دهنده‌ها</span>
+        <ChevronLeft className="ms-auto size-4 text-muted-foreground" />
+      </Link>
 
       <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard title="طرح سفره‌ها" description="محبوبیت طرح‌های فرش و عکس دلخواه">

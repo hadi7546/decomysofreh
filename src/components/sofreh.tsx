@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/ui/copy-button"
 import { designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
-export const fa = (n: number) => n.toLocaleString("fa-IR")
+export { fa } from "@/lib/format"
 
 // Full-viewport themed background for guest/owner pages: the page container
 // is a centered column, so the tint and its soft top glow live on this fixed

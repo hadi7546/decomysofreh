@@ -1,7 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useState, useTransition, type ComponentType } from "react"
+import { useState, type ComponentType } from "react"
 import { AudioLines, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -67,8 +66,6 @@ function SettingRow({
 }
 
 export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean }) {
-  const router = useRouter()
-  const [, startRefresh] = useTransition()
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -76,36 +73,43 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
   const [carpetTheme, setCarpetTheme] = useState(carpetThemeEnabled)
   const [busyTheme, setBusyTheme] = useState(false)
 
-  const refresh = () => startRefresh(() => router.refresh())
-
   async function toggleFileUpload() {
+    // Optimistic: switch flips instantly, rolls back on failure. No
+    // router.refresh() — local state is already the truth.
+    const next = !fileUpload
+    setFileUpload(next)
     setBusyFile(true)
-    const res = await fetch("/api/admin/file-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !fileUpload }) }).catch(() => null)
+    const res = await fetch("/api/admin/file-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusyFile(false)
-    if (!res?.ok || !data?.ok) return
-    setFileUpload(data.enabled)
-    refresh()
+    if (!res?.ok || !data?.ok) setFileUpload(!next)
+    else setFileUpload(data.enabled)
   }
 
   async function toggleAudio() {
+    // Optimistic: switch flips instantly, rolls back on failure. No
+    // router.refresh() — local state is already the truth.
+    const next = !audio
+    setAudio(next)
     setBusyAudio(true)
-    const res = await fetch("/api/admin/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !audio }) }).catch(() => null)
+    const res = await fetch("/api/admin/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusyAudio(false)
-    if (!res?.ok || !data?.ok) return
-    setAudio(data.enabled)
-    refresh()
+    if (!res?.ok || !data?.ok) setAudio(!next)
+    else setAudio(data.enabled)
   }
 
   async function toggleCarpetTheme() {
+    // Optimistic: switch flips instantly, rolls back on failure. No
+    // router.refresh() — local state is already the truth.
+    const next = !carpetTheme
+    setCarpetTheme(next)
     setBusyTheme(true)
-    const res = await fetch("/api/admin/carpet-theme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !carpetTheme }) }).catch(() => null)
+    const res = await fetch("/api/admin/carpet-theme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusyTheme(false)
-    if (!res?.ok || !data?.ok) return
-    setCarpetTheme(data.enabled)
-    refresh()
+    if (!res?.ok || !data?.ok) setCarpetTheme(!next)
+    else setCarpetTheme(data.enabled)
   }
 
   return (

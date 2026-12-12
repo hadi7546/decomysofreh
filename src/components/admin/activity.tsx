@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { CalendarDays, Clock3, Flame, Gift } from "lucide-react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { AdminDay, AdminItem, HourlyData, HourlyScope } from "@/lib/db"

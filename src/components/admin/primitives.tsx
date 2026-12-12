@@ -5,7 +5,7 @@ import type { ComponentType, ReactNode } from "react"
 import { Inbox, Minus, TrendingDown, TrendingUp } from "lucide-react"
 
 import { ItemArt } from "@/components/art/items"
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ITEMS } from "@/lib/catalog"

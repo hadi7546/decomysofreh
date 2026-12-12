@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react"
 
-import { fa } from "@/components/sofreh"
+import { fa } from "@/lib/format"
 import type { AdminDay, DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { hourTime, shortDay } from "@/components/admin/common"
