@@ -100,6 +100,13 @@ function db() {
     } catch {}
   }
   conn.exec("CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)")
+  // Referral source: the logical sofreh a new sofreh was created from
+  // (guest tapped «سفره خودتو بنداز» there). NULL = direct or unknown;
+  // rows from before this column existed stay NULL.
+  try {
+    conn.exec("ALTER TABLE sofreh ADD COLUMN referrer_id TEXT")
+  } catch {}
+  conn.exec("CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)")
   // chain lookups (sofrehPages, countChainItems, guestItemInChain) and
   // time-ordered admin lists (recentItems, hourItems) without full scans
   conn.exec("CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)")
@@ -118,13 +125,22 @@ const ADMIN_SESSION_MS = 7 * 24 * 60 * 60_000
 export type Keys = { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }
 
 // The server only ever sees authKey (derived in the browser), never the password or the private key
-export function createSofreh(name: string, design: string, image: string | null, k: Keys) {
+export function createSofreh(name: string, design: string, image: string | null, k: Keys, referrerId: string | null = null) {
   const id = newId()
   const salt = randomBytes(16)
   db()
-    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)")
-    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey, id)
+    .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
+    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey, id, referrerId)
   return id
+}
+
+// A ?from= value naming an existing sofreh (any page of it) resolves to that
+// chain's logical id; anything else is not a referral. Never an error:
+// a bad or stale link still creates the sofreh, just counted as direct.
+export function resolveReferrer(from: unknown): string | null {
+  if (typeof from !== "string" || !from || from.length > 64 || HIDDEN.has(from)) return null
+  const row = db().prepare("SELECT COALESCE(group_id, id) AS k FROM sofreh WHERE id = ?").get(from) as { k: string } | undefined
+  return row && !HIDDEN.has(row.k) ? row.k : null
 }
 
 export function ownerKeys(id: string) {
@@ -593,6 +609,38 @@ export function designDistribution(): DesignCount[] {
       const { design, n } = r as { design: string; n: number }
       return { design, label: CARPETS[design as CarpetKey] ?? design, n }
     })
+}
+
+export type ReferralStats = {
+  total: number
+  referred: number
+  direct: number
+  top: { id: string; name: string; n: number }[]
+}
+
+// Where new sofrehs come from: created from another sofreh's page
+// (referrer_id set) vs direct/unknown. Page-0 rows are the logical
+// sofrehs; the referrer name comes from its chain's page 0.
+export function referralStats(limit = 5): ReferralStats {
+  const counts = db()
+    .prepare(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(referrer_id IS NOT NULL), 0) AS referred
+      FROM sofreh WHERE page = 0`,
+    )
+    .get() as { total: number; referred: number }
+  const top = db()
+    .prepare(
+      `SELECT s.referrer_id AS id, COALESCE(r.name, '') AS name, COUNT(*) AS n
+      FROM sofreh s
+      LEFT JOIN sofreh r ON COALESCE(r.group_id, r.id) = s.referrer_id AND r.page = 0
+      WHERE s.page = 0 AND s.referrer_id IS NOT NULL
+      GROUP BY s.referrer_id
+      ORDER BY n DESC, MAX(s.created_at) DESC
+      LIMIT ?`,
+    )
+    .all(limit)
+    .map((r) => ({ ...r }) as { id: string; name: string; n: number })
+  return { total: counts.total, referred: counts.referred, direct: counts.total - counts.referred, top }
 }
 
 export type HourlyCount = { hour: number; n: number }

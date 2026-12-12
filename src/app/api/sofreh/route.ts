@@ -4,7 +4,7 @@ import { join } from "node:path"
 import sharp from "sharp"
 
 import { CARPETS } from "@/lib/catalog"
-import { createSofreh, UPLOAD_DIR } from "@/lib/db"
+import { createSofreh, resolveReferrer, UPLOAD_DIR } from "@/lib/db"
 import { isAuthKey, isPublicKey, isSalt, isWrapped } from "@/lib/e2e"
 import { bad, cleanName, rateLimited } from "@/lib/guard"
 import { readFormCapped } from "@/lib/body"
@@ -48,7 +48,10 @@ export async function POST(req: Request) {
   } else if (typeof design !== "string" || !Object.hasOwn(CARPETS, design)) {
     return bad("یه طرح انتخاب کن.")
   }
-  return Response.json({ id: createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }) })
+  // referral source (?from= on the landing link, forwarded by the form);
+  // unknown values count as direct, never block the creation
+  const referrerId = resolveReferrer(form.get("from"))
+  return Response.json({ id: createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }, referrerId) })
 }
 
 const newFake = () => randomBytes(12).toString("base64url")

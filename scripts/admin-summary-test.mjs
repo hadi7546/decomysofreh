@@ -132,7 +132,7 @@ const s3Env = { S3_ENDPOINT: "http://127.0.0.1:3764", S3_BUCKET: "test-bucket", 
       const r = await fetch(`${base}/${SLUG}`, { headers: cookie })
       assert.equal(r.status, 200)
       const html = await r.text()
-      for (const s of ["خلاصه", "آمار کلی", "نمودار فعالیت", "نوع چیدنی‌ها", "طرح سفره‌ها", "پرشورترین سفره‌ها", "پرفعال‌ترین مهمون‌ها", "آخرین چیدنی‌ها", "فضای ذخیره‌سازی", "عکس‌های سفره", "پیام‌های صوتی", "فایل‌های ضمیمه"]) assert.ok(html.includes(s), s)
+      for (const s of ["خلاصه", "آمار کلی", "نمودار فعالیت", "نوع چیدنی‌ها", "طرح سفره‌ها", "پرشورترین سفره‌ها", "پرفعال‌ترین مهمون‌ها", "مرجع سفره‌های جدید", "از سفره‌ی دیگه", "مستقیم", "آخرین چیدنی‌ها", "فضای ذخیره‌سازی", "عکس‌های سفره", "پیام‌های صوتی", "فایل‌های ضمیمه"]) assert.ok(html.includes(s), s)
       const tickBlock = html.match(/data-y-ticks[^>]*>(.*?)<\/div>/s)?.[1] ?? ""
       const tickLabels = [...tickBlock.matchAll(/>([۰-۹,٬]+)<\/span>/g)].map((m) => m[1])
       assert.deepEqual(tickLabels, [fa(0), fa(10)], "small-peak y ticks subdivide to 0/10")

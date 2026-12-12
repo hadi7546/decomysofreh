@@ -1,12 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import { AudioLines, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Trophy, Users } from "lucide-react"
+import { AudioLines, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
 import { Badge } from "@/components/ui/badge"
 import { humanSize } from "@/lib/catalog"
-import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, StorageStats, TopGuest } from "@/lib/db"
+import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, ReferralStats, StorageStats, TopGuest } from "@/lib/db"
 import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
 import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
 import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
@@ -22,6 +22,7 @@ export function SummaryPage({
   designs,
   top,
   topGuests,
+  referrals,
   series,
   recent,
 }: {
@@ -34,6 +35,7 @@ export function SummaryPage({
   designs: DesignCount[]
   top: AdminTopSofreh[]
   topGuests: TopGuest[]
+  referrals: ReferralStats
   series: AdminDay[]
   recent: AdminItem[]
 }) {
@@ -44,6 +46,7 @@ export function SummaryPage({
   ]
   const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes
   const voiceShare = stats.items > 0 ? Math.round((storage.audio.count / stats.items) * 100) : 0
+  const referredShare = referrals.total > 0 ? Math.round((referrals.referred / referrals.total) * 100) : 0
 
   const facts: [string, string][] = [
     ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
@@ -245,6 +248,53 @@ export function SummaryPage({
           )}
         </SectionCard>
       </section>
+
+      <SectionCard
+        title="مرجع سفره‌های جدید"
+        description="سفره‌ها از کجا ساخته شدن؛ سفره‌های قبل از شروع این شمارش، مستقیم حساب می‌شن"
+        action={<Share2 className="size-5 text-gold" />}
+      >
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div>
+            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+              <span className="text-sm text-muted-foreground">
+                از سفره‌ی دیگه{" "}
+                <span className="text-lg font-extrabold text-foreground tabular-nums">{fa(referrals.referred)}</span>{" "}
+                <span className="tabular-nums">({fa(referredShare)}٪)</span>
+              </span>
+              <span className="text-sm text-muted-foreground">
+                مستقیم <span className="text-lg font-extrabold text-foreground tabular-nums">{fa(referrals.direct)}</span>{" "}
+                <span className="tabular-nums">({fa(referrals.total > 0 ? 100 - referredShare : 0)}٪)</span>
+              </span>
+            </div>
+            <ProgressBar value={referrals.referred} max={Math.max(1, referrals.total)} className="mt-3" />
+            <p className="mt-2 text-xs text-muted-foreground">از مجموع {fa(referrals.total)} سفره</p>
+          </div>
+          <div>
+            <p className="mb-1 text-[13px] font-bold">سفره‌هایی که بیشترین سفره‌ی جدید آوردن</p>
+            {referrals.top.length === 0 ? (
+              <p className="py-2 text-sm text-muted-foreground">هنوز سفره‌ای از روی سفره‌ی دیگه ساخته نشده.</p>
+            ) : (
+              <ol className="space-y-1">
+                {referrals.top.map((r, i) => (
+                  <li key={r.id}>
+                    <Link href={"/s/" + r.id} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
+                      <RankBadge rank={i + 1} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">سفره‌ی {r.name || "بدون نام"}</span>
+                        <ProgressBar value={r.n} max={referrals.top[0].n} className="mt-1.5 max-w-56" />
+                      </span>
+                      <span className="shrink-0 text-sm font-bold tabular-nums">
+                        {fa(r.n)} <span className="text-xs font-normal text-muted-foreground">سفره‌ی جدید</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      </SectionCard>
 
       <SectionCard
         title="آخرین چیدنی‌ها"

@@ -24,6 +24,9 @@ type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
 export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile, allowAudio }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean; allowAudio?: boolean }) {
   const sofreh = initialPages[0].sofreh
+  // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
+  // admin can see which sofrehs bring new ones (first page id = logical id)
+  const createHref = "/?from=" + sofreh.id
   const [pages, setPages] = useState(initialPages)
   const [mineId, setMineId] = useState(initialMine)
   const [minePlacedAt, setMinePlacedAt] = useState(initialMinePlacedAt)
@@ -219,7 +222,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
             <Button size="xl" variant="ghost" className="w-full" onClick={() => (setDraft(null), setStep("view"))}>
               دیدن سفره
             </Button>
-            <Button size="xl" className="w-full" render={<Link href="/" />}>
+            <Button size="xl" className="w-full" render={<Link href={createHref} />}>
               سفره خودتو بنداز
             </Button>
           </DrawerFooter>
@@ -243,7 +246,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
         )}
         {step === "view" && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} onMove={startMove} onPick={() => setStep("pick")} />
+            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} />
           </SidePanel>
         )}
         {step === "move" && (
@@ -290,7 +293,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
               <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
                 دیدن سفره
               </Button>
-              <Button size="xl" className="w-full" render={<Link href="/" />}>
+              <Button size="xl" className="w-full" render={<Link href={createHref} />}>
                 سفره خودتو بنداز
               </Button>
             </div>
@@ -329,7 +332,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
               ) : (
                 <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
               )}
-              <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
+              <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
                 سفره خودتو بنداز
               </Button>
             </>
@@ -338,7 +341,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
               <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
                 یه چیزی بذار روی سفره
               </Button>
-              <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
+              <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
                 سفره خودتو بنداز
               </Button>
             </>
@@ -802,7 +805,7 @@ function MoveOffer({ remainSec, onMove }: { remainSec: number; onMove: () => voi
   )
 }
 
-function Actions({ mineId, canMove, remainSec, onMove, onPick }: { mineId: string | null; canMove: boolean; remainSec: number; onMove: () => void; onPick: () => void }) {
+function Actions({ mineId, canMove, remainSec, onMove, onPick, createHref }: { mineId: string | null; canMove: boolean; remainSec: number; onMove: () => void; onPick: () => void; createHref: string }) {
   return (
     <div className="flex flex-col gap-2">
       {mineId ? (
@@ -816,7 +819,7 @@ function Actions({ mineId, canMove, remainSec, onMove, onPick }: { mineId: strin
           یه چیزی بذار روی سفره
         </Button>
       )}
-      <Button variant="link" className="text-muted-foreground" render={<Link href="/" />}>
+      <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
         سفره خودتو بنداز
       </Button>
     </div>

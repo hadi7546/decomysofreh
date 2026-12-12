@@ -98,6 +98,13 @@ function useCreateForm() {
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState<Mine | null>(null)
+  // referral source: a guest who tapped «سفره خودتو بنداز» on another
+  // sofreh arrives with ?from=<that sofreh>; kept here through the form
+  // steps and forwarded on submit (the server validates it)
+  const [from, setFrom] = useState<string | null>(null)
+  useEffect(() => {
+    setFrom(new URLSearchParams(location.search).get("from"))
+  }, [])
 
   useEffect(() => {
     if (!file) return setPreview(null)
@@ -128,6 +135,7 @@ function useCreateForm() {
     form.set("authKey", authKey)
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
+    if (from) form.set("from", from)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
