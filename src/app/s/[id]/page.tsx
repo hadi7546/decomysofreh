@@ -28,7 +28,7 @@ export default async function SharePage({ params }: Props) {
   const sofreh = getSofreh((await params).id)
   if (!sofreh) notFound()
   const guest = (await cookies()).get(GUEST_COOKIE)?.value
-  const pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id) }))
+  const pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id, p.hideNames) }))
   const mine = guest ? guestItemPlacedAt(groupIdOf(sofreh.id) ?? sofreh.id, hashToken(guest)) : null
   // file attach is only offered on Hadi's sofreh, and only while the admin toggle is on; the guest page never learns whether a file exists
   const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id) && fileUploadEnabled()

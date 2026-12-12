@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
-import { ChevronLeft, Layers, Search } from "lucide-react"
+import { Fragment, useEffect, useState } from "react"
+import { ChevronDown, ChevronLeft, EyeOff, Layers, Mic, Paperclip, Search, Users } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
 import { Badge } from "@/components/ui/badge"
@@ -10,10 +10,13 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import type { AdminSofreh, SofrehFilter } from "@/lib/db"
+import { ITEMS } from "@/lib/catalog"
+import type { AdminGuest, AdminSofreh, SofrehFilter } from "@/lib/db"
 import { cn } from "@/lib/utils"
 import { DESIGN_TINT, FILTER_LABELS, designName, relativeTime, when } from "@/components/admin/common"
 import { EmptyState, ProgressBar } from "@/components/admin/primitives"
+
+type GuestsState = { rows: AdminGuest[]; total: number } | "loading" | "error"
 
 export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; totalSofrehs: number }) {
   const [query, setQuery] = useState("")
@@ -21,6 +24,20 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   const [results, setResults] = useState<AdminSofreh[] | null>(null)
   const [searchTotal, setSearchTotal] = useState(0)
   const [searching, setSearching] = useState(false)
+  // Expanded guest list per sofreh (names stay visible here even when the
+  // owner hid them on the guest page)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [guests, setGuests] = useState<Record<string, GuestsState>>({})
+
+  async function toggleGuests(id: string) {
+    if (openId === id) return setOpenId(null)
+    setOpenId(id)
+    if (guests[id] && guests[id] !== "error") return
+    setGuests((g) => ({ ...g, [id]: "loading" }))
+    const res = await fetch(`/api/admin/guests?id=${encodeURIComponent(id)}`).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setGuests((g) => ({ ...g, [id]: res?.ok && data ? data : "error" }))
+  }
 
   // Server-side sofreh search (debounced). Empty query + "all" filter shows the
   // initial recent list as before; anything else searches all sofrehs.
@@ -122,12 +139,13 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                   <TableHead>صفحه‌ها</TableHead>
                   <TableHead>ساخته‌شده</TableHead>
                   <TableHead>آخرین فعالیت</TableHead>
-                  <TableHead className="w-10" aria-label="مشاهده" />
+                  <TableHead className="w-24" aria-label="مهمون‌ها و مشاهده" />
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {shownSofrehs.map((s) => (
-                  <TableRow key={s.id}>
+                  <Fragment key={s.id}>
+                  <TableRow>
                     <TableCell className="max-w-64">
                       <Link href={"/s/" + s.id} className="flex min-w-0 items-center gap-2.5 font-medium hover:text-gold">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
@@ -137,9 +155,12 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                       </Link>
                     </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className={DESIGN_TINT[s.design]}>
-                        {designName(s.design)}
-                      </Badge>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="outline" className={DESIGN_TINT[s.design]}>
+                          {designName(s.design)}
+                        </Badge>
+                        {s.hideNames && <HiddenNamesBadge />}
+                      </span>
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
@@ -155,11 +176,32 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                       {relativeTime(s.last)}
                     </TableCell>
                     <TableCell>
-                      <Link href={"/s/" + s.id} aria-label={"مشاهده‌ی سفره‌ی " + s.name} className="text-muted-foreground transition-colors hover:text-gold">
-                        <ChevronLeft className="size-4" />
-                      </Link>
+                      <span className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-expanded={openId === s.id}
+                          onClick={() => toggleGuests(s.id)}
+                          className={cn("gap-1 text-muted-foreground", openId === s.id && "bg-gold/15 font-bold text-gold hover:bg-gold/20 hover:text-gold")}
+                        >
+                          <Users className="size-4" />
+                          مهمون‌ها
+                          <ChevronDown className={cn("size-3.5 transition-transform", openId === s.id && "rotate-180")} />
+                        </Button>
+                        <Link href={"/s/" + s.id} aria-label={"مشاهده‌ی سفره‌ی " + s.name} className="p-1 text-muted-foreground transition-colors hover:text-gold">
+                          <ChevronLeft className="size-4" />
+                        </Link>
+                      </span>
                     </TableCell>
                   </TableRow>
+                  {openId === s.id && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={7} className="bg-muted/20 p-0">
+                        <GuestList state={guests[s.id]} pages={s.pages} />
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  </Fragment>
                 ))}
               </TableBody>
             </Table>
@@ -169,24 +211,43 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
           <ul className="divide-y md:hidden">
             {shownSofrehs.map((s) => (
               <li key={s.id}>
-                <Link href={"/s/" + s.id} className="flex items-center gap-3 px-4 py-3 transition-colors active:bg-muted/50">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
-                    {[...s.name.trim()][0] ?? "؟"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-sm font-medium">سفره‌ی {s.name}</span>
-                      <Badge variant="outline" className={cn("shrink-0", DESIGN_TINT[s.design])}>
-                        {designName(s.design)}
-                      </Badge>
+                <div className="flex items-center gap-1 pe-2">
+                  <Link href={"/s/" + s.id} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors active:bg-muted/50">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
+                      {[...s.name.trim()][0] ?? "؟"}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={when(s.last)}>
-                      {fa(s.items)} چیدنی
-                      {s.pages > 1 && " · " + fa(s.pages) + " صفحه"} · آخرین فعالیت {relativeTime(s.last)}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-medium">سفره‌ی {s.name}</span>
+                        <Badge variant="outline" className={cn("shrink-0", DESIGN_TINT[s.design])}>
+                          {designName(s.design)}
+                        </Badge>
+                        {s.hideNames && <HiddenNamesBadge />}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={when(s.last)}>
+                        {fa(s.items)} چیدنی
+                        {s.pages > 1 && " · " + fa(s.pages) + " صفحه"} · آخرین فعالیت {relativeTime(s.last)}
+                      </span>
                     </span>
-                  </span>
-                  <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-                </Link>
+                    <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+                  </Link>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={openId === s.id}
+                    aria-label={"مهمون‌های سفره‌ی " + s.name}
+                    onClick={() => toggleGuests(s.id)}
+                    className={cn("shrink-0 gap-1 text-muted-foreground", openId === s.id && "bg-gold/15 font-bold text-gold hover:bg-gold/20 hover:text-gold")}
+                  >
+                    <Users className="size-4" />
+                    مهمون‌ها
+                  </Button>
+                </div>
+                {openId === s.id && (
+                  <div className="border-t bg-muted/20">
+                    <GuestList state={guests[s.id]} pages={s.pages} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
@@ -199,6 +260,53 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
             </div>
           )}
         </Card>
+      )}
+    </div>
+  )
+}
+
+// Owner hid guest names on the guest page; admin still sees them below.
+function HiddenNamesBadge() {
+  return (
+    <Badge variant="outline" className="shrink-0 border-rose-300/30 bg-rose-300/10 text-rose-200" title="صاحب سفره اسم مهمون‌ها رو از بقیه پنهان کرده">
+      <EyeOff className="size-3" />
+      اسم‌ها پنهان
+    </Badge>
+  )
+}
+
+function GuestList({ state, pages }: { state: GuestsState | undefined; pages: number }) {
+  if (!state || state === "loading") return <p className="px-4 py-3 text-sm text-muted-foreground">در حال آوردن مهمون‌ها…</p>
+  if (state === "error") return <p className="px-4 py-3 text-sm text-rose-300">مهمون‌ها نیومدن؛ دوباره روی «مهمون‌ها» بزن.</p>
+  if (state.rows.length === 0) return <p className="px-4 py-3 text-sm text-muted-foreground">هنوز کسی روی این سفره چیزی نذاشته.</p>
+  return (
+    <div className="px-2 py-2">
+      <ul className="max-h-80 divide-y divide-border/50 overflow-y-auto">
+        {state.rows.map((g) => (
+          <li key={g.id} className="flex items-center gap-3 rounded-lg px-2 py-2">
+            <span className="grid size-8 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-xs font-extrabold text-gold">
+              {[...g.guest.trim()][0] ?? "؟"}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{g.guest}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {ITEMS[g.kind] ?? g.kind}
+                {pages > 1 && " · صفحه‌ی " + fa(g.page + 1)}
+                {g.reported && " · گزارش‌شده"}
+              </span>
+            </span>
+            {g.voice && <Mic className="size-4 shrink-0 text-muted-foreground" aria-label="پیام صوتی داره" />}
+            {g.file && <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-label="فایل ضمیمه داره" />}
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground" title={when(g.created_at)}>
+              {relativeTime(g.created_at)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {state.total > state.rows.length && (
+        <p className="px-2 pt-2 text-xs text-muted-foreground">
+          {fa(state.rows.length)} از {fa(state.total)} چیدنی نشون داده می‌شه.
+        </p>
       )}
     </div>
   )

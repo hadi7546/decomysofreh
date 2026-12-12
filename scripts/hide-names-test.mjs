@@ -1,7 +1,8 @@
 // HTTP tests for the owner "hide names" toggle: chain-wide hide_names,
-// owner-session-only API, guest page renders no name labels while on
-// (names may stay in the payload; Hadi asked for visual hiding only),
-// owner still sees names, continuation pages follow the setting.
+// owner-session-only API, guest page renders no name labels while on and
+// names are stripped server-side from the guest payload (inspect element /
+// API reveal nothing), owner and admin still see names (admin never sees
+// message text), continuation pages follow the setting.
 // Run after `npm run build` with: node scripts/hide-names-test.mjs
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
@@ -90,9 +91,9 @@ try {
     d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, group_id, page) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 1)").run(
       pageId, "00".repeat(16), "00".repeat(32), "تارا", "toranj", Date.now(), id,
     )
-    const item = d.prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at) VALUES (?, ?, 'pomegranate', 0.5, 0.5, ?, '', ?)")
-    item.run("a".repeat(24), id, GUEST1, Date.now())
-    item.run("b".repeat(24), pageId, GUEST2, Date.now())
+    const item = d.prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at) VALUES (?, ?, 'pomegranate', 0.5, 0.5, ?, ?, ?)")
+    item.run("a".repeat(24), id, GUEST1, "متن‌مخفی‌خاص", Date.now())
+    item.run("b".repeat(24), pageId, GUEST2, "", Date.now())
     d.prepare("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, ?, ?)").run(createHash("sha256").update(token).digest("hex"), id, Date.now() + 3600_000)
     d.close()
     assert.deepEqual(hideNamesOf(id), [0, 0])
@@ -121,8 +122,8 @@ try {
     assert.deepEqual(await res.json(), { ok: true, hideNames: true })
     assert.deepEqual(hideNamesOf(id), [1, 1], "both pages updated")
     const html = await (await fetch(`${BASE}/s/${id}`)).text()
-    assert.ok(!html.includes(`aria-label="انار از ${GUEST1}"`), "page 1 label hidden")
-    assert.ok(!html.includes(`aria-label="انار از ${GUEST2}"`), "continuation page label hidden")
+    assert.ok(!html.includes(GUEST1), "page 1 name stripped from guest payload")
+    assert.ok(!html.includes(GUEST2), "continuation page name stripped from guest payload")
     assert.ok(!html.includes("اسم‌هاشون رو توی سفره می‌بینی"), "count line no longer promises names")
   })
 
@@ -135,6 +136,23 @@ try {
     assert.deepEqual(guests.sort(), [GUEST1, GUEST2].sort())
   })
 
+  await t("admin sees guest names chain-wide, never message text; unauthenticated blocked", async () => {
+    const anon = await fetch(`${BASE}/api/admin/guests?id=${id}`)
+    assert.equal(anon.status, 404, "unauthenticated admin guests blocked")
+    const d = db()
+    d.prepare("INSERT INTO admin_session (token_hash, expires_at) VALUES (?, ?)").run(
+      createHash("sha256").update("test-admin-token").digest("hex"), Date.now() + 3600_000,
+    )
+    d.close()
+    const res = await fetch(`${BASE}/api/admin/guests?id=${id}`, { headers: { Cookie: "__Host-sofreh_admin=test-admin-token" } })
+    assert.equal(res.status, 200)
+    const text = await res.text()
+    assert.ok(!text.includes("متن‌مخفی‌خاص"), "message text never reaches admin")
+    const data = JSON.parse(text)
+    assert.equal(data.total, 2)
+    assert.deepEqual(data.rows.map((r) => r.guest).sort(), [GUEST1, GUEST2].sort(), "admin sees names while hidden from guests")
+  })
+
   await t("owner toggles off: names back on the guest page", async () => {
     const res = await fetch(`${BASE}/api/sofreh/${id}/owner/hide-names`, {
       method: "POST",
@@ -145,6 +163,7 @@ try {
     assert.deepEqual(hideNamesOf(id), [0, 0])
     const html = await (await fetch(`${BASE}/s/${id}`)).text()
     assert.ok(html.includes(`aria-label="انار از ${GUEST1}"`), "name label back")
+    assert.ok(html.includes(GUEST2), "names back in guest payload")
   })
 
   await t("bad body is rejected", async () => {
