@@ -154,6 +154,19 @@ function useCreateForm() {
 type Form = ReturnType<typeof useCreateForm>
 
 const FULL_MESSAGE = "ظرفیت سفره‌ها فعلاً پر شده؛ یه کم دیگه سر بزن."
+const FULL_DONATE_TEXT = "ما در تلاش هستیم تا ظرفیت سرورها رو ارتقا بدیم تا شما بتونید سفره‌های بیشتری پهن کنید؛ می‌تونید از ما در لینک زیر حمایت کنید."
+
+function FullCapacity({ className }: { className?: string }) {
+  return (
+    <div className={className}>
+      <p className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_DONATE_TEXT}</p>
+      <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
+        حمایت از ما
+      </Button>
+    </div>
+  )
+}
 
 export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: boolean }) {
   const [open, setOpen] = useState(false)
@@ -170,7 +183,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
   const uploaded = f.tab === "upload" && !!f.preview
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-28 md:pb-10">
+    <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-80" : "pb-28")}>
       <header className="flex h-10 items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
         <div className="flex items-center gap-1">
@@ -223,7 +236,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
               <Countdown unlockAt={unlockAt} />
               <div className="mt-8">
                 {full ? (
-                  <p className="max-w-xs rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+                  <FullCapacity className="max-w-xs" />
                 ) : (
                   <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
                     سفره بنداز
@@ -248,9 +261,9 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
       </div>
       </div>
       </div>
-      <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden">
+      <div className={cn("fixed inset-x-0 bottom-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden", full ? "bg-background" : "bg-background/95")}>
           {full ? (
-            <p className="mx-auto w-full max-w-md rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+            <FullCapacity className="mx-auto w-full max-w-md" />
           ) : (
             <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
               سفره بنداز
