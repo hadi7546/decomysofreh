@@ -1,4 +1,4 @@
-module github.com/hadi7546/decomysofreh/decomysofreh-backend
+module github.com/hadi7546/decomysofreh/backend
 
 go 1.26.0
 

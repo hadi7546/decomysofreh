@@ -1,11 +1,11 @@
-name: decomysofreh-backend
+name: Backend
 
 on:
   push:
     branches: [master]
     paths:
-      - "decomysofreh-backend/**"
-      - ".github/workflows/decomysofreh-backend.yml"
+      - "backend/**"
+      - ".github/workflows/backend.yml"
 
 permissions:
   contents: read
@@ -16,13 +16,13 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: decomysofreh-backend
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-go@v5
         with:
-          go-version-file: decomysofreh-backend/go.mod
+          go-version-file: backend/go.mod
 
       - run: go vet ./...
       - run: go build ./...
@@ -41,7 +41,7 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
-          context: decomysofreh-backend
+          context: backend
           platforms: linux/amd64
           push: true
           provenance: false
