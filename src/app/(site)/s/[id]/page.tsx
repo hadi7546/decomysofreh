@@ -7,6 +7,8 @@ import { FILE_UPLOAD_GROUPS } from "@/lib/config"
 import { GUEST_COOKIE } from "@/lib/cookies"
 import { audioEnabled, carpetThemeEnabled, getSofreh, fileUploadEnabled, groupIdOf, guestItemPlacedAt, hashToken, publicItems, sofrehPages } from "@/lib/db"
 import { sofrehThemeStyle } from "@/lib/theme"
+import { guestPagesCacheGet, guestPagesCacheSet } from "@/lib/board-cache"
+import type { PublicItem, Sofreh } from "@/lib/catalog"
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -29,7 +31,15 @@ export default async function SharePage({ params }: Props) {
   const sofreh = getSofreh((await params).id)
   if (!sofreh) notFound()
   const guest = (await cookies()).get(GUEST_COOKIE)?.value
-  const pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id, p.hideNames) }))
+  // pages+items are the same for every guest and bust on place/move/
+  // hide-names (board-cache), so a 5s memo removes the per-request queries
+  // without anyone seeing a stale board after a gift lands
+  type GuestPages = { sofreh: Sofreh; items: PublicItem[] }[]
+  let pages = guestPagesCacheGet<GuestPages>(sofreh.id)
+  if (!pages) {
+    pages = sofrehPages(sofreh.id).map((p) => ({ sofreh: p, items: publicItems(p.id, p.hideNames) }))
+    guestPagesCacheSet(sofreh.id, pages, pages.map((p) => p.sofreh.id))
+  }
   const mine = guest ? guestItemPlacedAt(groupIdOf(sofreh.id) ?? sofreh.id, hashToken(guest)) : null
   // file attach is only offered on Hadi's sofreh, and only while the admin toggle is on; the guest page never learns whether a file exists
   const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id) && fileUploadEnabled()

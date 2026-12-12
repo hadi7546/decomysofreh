@@ -221,7 +221,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params
   const sofreh = getSofreh(id)
   if (!sofreh) return bad("این سفره پیدا نشد.", 404)
-  // Real 2s in-process memo (board-cache), keyed by id + hide_names state;
+  // Real 5s in-process memo (board-cache), keyed by id + hide_names state;
   // placement/move bust the chain, so pollers never wait out the TTL for
   // a gift that just landed.
   const key = id + "|" + (sofreh.hideNames ? "1" : "0")
@@ -242,7 +242,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     hit = { body, etag }
   }
   const { body, etag } = hit
-  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=2, stale-while-revalidate=3", ETag: etag }
+  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=5, stale-while-revalidate=5", ETag: etag }
   if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers })
   return new Response(body, { headers })
 }

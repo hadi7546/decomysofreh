@@ -268,14 +268,28 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
   shirini: Shirini,
 }
 
+// Served as a cached image (src/app/api/item-art/[kind]/route.ts), like the
+// carpets: inline SVG put ~2KB of markup per gift into every SSR page (a
+// full board was ~79KB of SVG in a 116KB HTML) and made the server render
+// thousands of nodes per request. The art below stays the source.
 export const ItemArt = memo(function ItemArt({ kind, className }: { kind: ItemKind; className?: string }) {
-  const Art = ART[kind] ?? ART.pomegranate
+  const k = ART[kind] ? kind : "pomegranate"
   return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={"/api/item-art/" + k} alt="" aria-hidden draggable={false} className={className} />
+  )
+})
+
+// Standalone SVG markup of one gift at board size, for the item-art route.
+export function itemArtSvg(kind: ItemKind): string | null {
+  const Art = ART[kind]
+  if (!Art) return null
+  return serializeSvg(
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
       <Art />
     </svg>
   )
-})
+}
 
 // Standalone SVG markup of one gift, for server-side rasterizing (the OG
 // share image). The viewBox is padded by 4 units a side so the drop shadow

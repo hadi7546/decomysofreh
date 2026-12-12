@@ -125,6 +125,20 @@ function db() {
   conn.exec("CREATE INDEX IF NOT EXISTS item_created ON item (created_at)")
   // existing sofrehs are single-page groups of their own
   conn.exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
+  // Prepared-statement cache: every helper below used to re-prepare its SQL
+  // on every call (~20-45us of the ~50-150us a hot query costs). Statements
+  // are reusable across calls; the SQL set is fixed in this file, so the
+  // cache stays bounded.
+  const stmts = new Map<string, ReturnType<DatabaseSync["prepare"]>>()
+  const prepare = conn.prepare.bind(conn)
+  conn.prepare = (sql: string) => {
+    let stmt = stmts.get(sql)
+    if (!stmt) {
+      stmt = prepare(sql)
+      stmts.set(sql, stmt)
+    }
+    return stmt
+  }
   return conn
 }
 
