@@ -6,7 +6,7 @@ export const CARPETS = {
   gelim: "گلیم",
   lori: "لری",
   balochi: "بلوچی",
-  golvani: "گلوانی",
+  golvani: "گلونی",
 } as const
 
 export const ITEMS = {
