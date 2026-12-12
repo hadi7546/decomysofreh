@@ -2,14 +2,18 @@
 
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
+import { CheckCheck, Mail, MailOpen, Search } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import type { ContactMessage } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { when } from "@/components/admin/common"
+import { relativeTime, when } from "@/components/admin/common"
+import { EmptyState } from "@/components/admin/primitives"
 
 function ContactCard({
   contact: c,
@@ -26,6 +30,7 @@ function ContactCard({
   const [busyReply, setBusyReply] = useState(false)
   const [error, setError] = useState("")
   const unchanged = draft.trim() === (c.reply ?? "")
+  const name = c.contact || "بی‌نام"
 
   async function saveReply(reply: string) {
     setBusyReply(true)
@@ -42,62 +47,74 @@ function ContactCard({
   }
 
   return (
-    <li className={cn("rounded-2xl border bg-card p-4", c.read ? "opacity-70" : "border-gold/40")}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 text-sm text-muted-foreground">
-          <span className="text-foreground">{c.contact || "بی‌نام"}</span>
-          <span className="mx-2">·</span>
-          {when(c.created_at)}
-        </div>
-        <Button variant="ghost" size="sm" loading={busyRead} onClick={() => onMarkRead(c.id, !c.read)}>
-          {c.read ? "نخونده" : "خونده شد"}
-        </Button>
-      </div>
-      <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.message}</p>
-
-      {c.can_reply ? (
-        <div className="mt-4 border-t border-border/60 pt-4">
-          {c.reply && (
-            <div className="mb-3 rounded-xl border border-gold/40 bg-gold/5 p-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-bold text-gold">جواب تو</p>
-                {c.reply_at && <p className="text-xs text-muted-foreground">{when(c.reply_at)}</p>}
-              </div>
-              <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.reply}</p>
+    <li>
+      <Card className={cn("p-4 sm:p-5", !c.read && "border-gold/40", c.read && "opacity-80")}>
+        <div className="flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
+            {[...name.trim()][0] ?? "؟"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 truncate text-sm font-bold">{name}</p>
+              {!c.read && <Badge variant="gold">نخونده</Badge>}
+              {c.reply && <Badge variant="success">جواب داده‌شده</Badge>}
+              {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
             </div>
-          )}
-          <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
-            {c.reply ? "ویرایش جواب" : "جواب داخل اپ"}
-          </label>
-          <Textarea
-            id={"contact-reply-" + c.id}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            maxLength={2000}
-            rows={4}
-            className="mt-2 text-base"
-            placeholder="جوابت رو اینجا بنویس"
-          />
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Button size="sm" loading={busyReply} disabled={unchanged || !draft.trim()} onClick={() => saveReply(draft)}>
-              {c.reply ? "ثبت تغییر" : "فرستادن جواب"}
-            </Button>
-            {c.reply && (
-              <Button variant="ghost" size="sm" disabled={busyReply} onClick={() => saveReply("")}>
-                پاک کردن جواب
-              </Button>
-            )}
-            <span className="ms-auto text-xs text-muted-foreground">
-              {fa([...draft].length)} از {fa(2000)} حرف
-            </span>
+            <p className="mt-0.5 text-xs text-muted-foreground" title={when(c.created_at)}>
+              {relativeTime(c.created_at)} · {when(c.created_at)}
+            </p>
           </div>
-          {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+          <Button variant="ghost" size="sm" loading={busyRead} onClick={() => onMarkRead(c.id, !c.read)}>
+            {c.read ? <Mail /> : <MailOpen />}
+            {c.read ? "نخونده" : "خونده شد"}
+          </Button>
         </div>
-      ) : (
-        <p className="mt-4 border-t border-border/60 pt-3 text-sm text-muted-foreground">
-          این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.
-        </p>
-      )}
+        <p className="mt-3 text-[15px] leading-7 whitespace-pre-wrap">{c.message}</p>
+
+        {c.can_reply ? (
+          <div className="mt-4 border-t border-border/60 pt-4">
+            {c.reply && (
+              <div className="mb-3 rounded-xl border border-gold/40 bg-gold/5 p-3.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="text-sm font-bold text-gold">جواب تو</p>
+                  {c.reply_at && <p className="text-xs text-muted-foreground">{when(c.reply_at)}</p>}
+                </div>
+                <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.reply}</p>
+              </div>
+            )}
+            <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
+              {c.reply ? "ویرایش جواب" : "جواب داخل اپ"}
+            </label>
+            <Textarea
+              id={"contact-reply-" + c.id}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={2000}
+              rows={4}
+              className="mt-2 text-base"
+              placeholder="جوابت رو اینجا بنویس"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button size="sm" loading={busyReply} disabled={unchanged || !draft.trim()} onClick={() => saveReply(draft)}>
+                {c.reply ? "ثبت تغییر" : "فرستادن جواب"}
+              </Button>
+              {c.reply && (
+                <Button variant="ghost" size="sm" disabled={busyReply} onClick={() => saveReply("")}>
+                  پاک کردن جواب
+                </Button>
+              )}
+              <span className="ms-auto text-xs text-muted-foreground tabular-nums">
+                {fa([...draft].length)} از {fa(2000)} حرف
+              </span>
+            </div>
+            {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+          </div>
+        ) : (
+          <p className="mt-4 border-t border-border/60 pt-3 text-sm text-muted-foreground">
+            این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.
+          </p>
+        )}
+      </Card>
     </li>
   )
 }
@@ -149,46 +166,63 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
   )
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">
-          پیام‌های ارتباط
-          {unread > 0 && <span className="ms-2 text-sm font-medium text-gold">{fa(unread)} نخونده</span>}
-        </h1>
-        <div className="flex items-center gap-1">
-          <Button variant={onlyUnread ? "secondary" : "ghost"} size="sm" onClick={() => setOnlyUnread((v) => !v)}>
+    <div className="space-y-4">
+      <Card className="p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-56 flex-1">
+            <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={contactQuery}
+              onChange={(e) => setContactQuery(e.target.value)}
+              placeholder="جست‌وجوی اسم یا متن پیام"
+              className="h-10 ps-9"
+              aria-label="جست‌وجوی اسم یا متن پیام"
+            />
+          </div>
+          <Button
+            variant={onlyUnread ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={onlyUnread}
+            onClick={() => setOnlyUnread((v) => !v)}
+            className={cn(onlyUnread && "bg-gold/15 font-bold text-gold hover:bg-gold/20")}
+          >
+            <Mail />
             فقط نخونده‌ها
+            {unread > 0 && <Badge variant="gold">{fa(unread)}</Badge>}
           </Button>
           {unread > 0 && (
-            <Button variant="ghost" size="sm" loading={busyAll} onClick={markAllRead}>
+            <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
+              <CheckCheck />
               همه خوانده شد
             </Button>
           )}
+          <span className="ms-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {fa(shownContacts.length)} از {fa(totalContacts)} پیام
+          </span>
         </div>
-      </div>
-      <Input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="جست‌وجوی اسم یا متن پیام" className="mt-3 h-9" />
-      {allContacts.length < totalContacts && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          نمایش {fa(allContacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
-        </p>
-      )}
+        {allContacts.length < totalContacts && (
+          <p className="mt-2.5 text-xs text-muted-foreground">
+            نمایش {fa(allContacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
+          </p>
+        )}
+      </Card>
+
       {shownContacts.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">{allContacts.length === 0 ? "هنوز پیامی نیومده." : "پیامی پیدا نشد."}</p>
+        <Card className="p-4">
+          <EmptyState
+            title={allContacts.length === 0 ? "هنوز پیامی نیومده" : "پیامی پیدا نشد"}
+            hint={allContacts.length === 0 ? "پیام‌های فرم ارتباط اینجا میان." : "جست‌وجو یا فیلتر رو عوض کن."}
+          />
+        </Card>
       ) : (
-        <ul className="mt-3 space-y-3">
+        <ul className="space-y-3">
           {shownContacts.map((c) => (
-            <ContactCard
-              key={c.id + ":" + (c.reply_at ?? 0)}
-              contact={c}
-              busyRead={busyId === c.id}
-              onMarkRead={markRead}
-              onReplySaved={replySaved}
-            />
+            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={busyId === c.id} onMarkRead={markRead} onReplySaved={replySaved} />
           ))}
         </ul>
       )}
       {cq === "" && allContacts.length < totalContacts && (
-        <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="mt-3 w-full">
+        <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="w-full">
           نمایش بیشتر
         </Button>
       )}
