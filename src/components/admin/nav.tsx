@@ -62,6 +62,7 @@ export function AdminNav({
             <Link
               key={it.href}
               href={it.href}
+              prefetch={false}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] transition-colors",

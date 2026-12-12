@@ -147,7 +147,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                   <Fragment key={s.id}>
                   <TableRow>
                     <TableCell className="max-w-64">
-                      <Link href={"/s/" + s.id} className="flex min-w-0 items-center gap-2.5 font-medium hover:text-gold">
+                      <Link href={"/s/" + s.id} prefetch={false} className="flex min-w-0 items-center gap-2.5 font-medium hover:text-gold">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
                           {[...s.name.trim()][0] ?? "؟"}
                         </span>
@@ -188,7 +188,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                           مهمون‌ها
                           <ChevronDown className={cn("size-3.5 transition-transform", openId === s.id && "rotate-180")} />
                         </Button>
-                        <Link href={"/s/" + s.id} aria-label={"مشاهده‌ی سفره‌ی " + s.name} className="p-1 text-muted-foreground transition-colors hover:text-gold">
+                        <Link href={"/s/" + s.id} prefetch={false} aria-label={"مشاهده‌ی سفره‌ی " + s.name} className="p-1 text-muted-foreground transition-colors hover:text-gold">
                           <ChevronLeft className="size-4" />
                         </Link>
                       </span>
@@ -212,7 +212,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
             {shownSofrehs.map((s) => (
               <li key={s.id}>
                 <div className="flex items-center gap-1 pe-2">
-                  <Link href={"/s/" + s.id} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors active:bg-muted/50">
+                  <Link href={"/s/" + s.id} prefetch={false} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition-colors active:bg-muted/50">
                     <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
                       {[...s.name.trim()][0] ?? "؟"}
                     </span>

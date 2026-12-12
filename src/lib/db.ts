@@ -648,7 +648,7 @@ export function referralStats(limit = 5): ReferralStats {
     .prepare(
       `SELECT s.referrer_id AS id, COALESCE(r.name, '') AS name, COUNT(*) AS n
       FROM sofreh s
-      LEFT JOIN sofreh r ON COALESCE(r.group_id, r.id) = s.referrer_id AND r.page = 0
+      LEFT JOIN sofreh r ON r.id = s.referrer_id AND r.page = 0
       WHERE s.page = 0 AND s.referrer_id IS NOT NULL
       GROUP BY s.referrer_id
       ORDER BY n DESC, MAX(s.created_at) DESC
@@ -770,6 +770,25 @@ export function adminExtraStats(): AdminExtraStats {
   return { ...row }
 }
 
+// Light counts for the admin layout (nav badges + footer totals) and the
+// pages that only need one number. The layout renders on every admin
+// navigation and every nav-link prefetch, so it must not run the full
+// adminStats/adminExtraStats aggregates.
+export type AdminCounts = { sofrehs: number; items: number; unread: number; contacts: number; reportedItems: number }
+
+export function adminCounts(): AdminCounts {
+  return db()
+    .prepare(
+      `SELECT
+        ((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)) AS sofrehs,
+        (SELECT COUNT(*) FROM item) AS items,
+        (SELECT COUNT(*) FROM contact WHERE read = 0) AS unread,
+        (SELECT COUNT(*) FROM contact) AS contacts,
+        (SELECT COUNT(*) FROM item WHERE reported = 1) AS reportedItems`,
+    )
+    .get() as AdminCounts
+}
+
 // ── Storage stats (admin summary) ──────────────────────────
 
 // Count + size of the stored bytes per kind. S3 is the source of truth when
@@ -813,16 +832,25 @@ async function fetchStorageStats(): Promise<StorageStats> {
 }
 
 export function storageStats(): Promise<StorageStats> {
-  if (storageCache && Date.now() - storageCache.at < 60_000) return Promise.resolve(storageCache.stats)
-  storageInflight ??= fetchStorageStats()
-    .then((stats) => {
-      storageCache = { at: Date.now(), stats }
-      return stats
-    })
-    .finally(() => {
-      storageInflight = undefined
-    })
-  return storageInflight
+  const fresh = storageCache && Date.now() - storageCache.at < 60_000
+  if (!fresh && !storageInflight) {
+    storageInflight = fetchStorageStats()
+      .then((stats) => {
+        storageCache = { at: Date.now(), stats }
+        return stats
+      })
+      .finally(() => {
+        storageInflight = undefined
+      })
+    // a failed background refresh must not surface as an unhandled rejection;
+    // the next call retries because the cache stays stale
+    storageInflight.catch(() => {})
+  }
+  // Stale-while-revalidate: once we have numbers, never block the summary
+  // page on an S3 listing again; refresh in the background instead. Only
+  // the first call after boot waits.
+  if (storageCache) return Promise.resolve(storageCache.stats)
+  return storageInflight!
 }
 
 export type TopGuest = { guest: string; n: number; last: number }

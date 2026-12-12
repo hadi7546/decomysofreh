@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { AdminLogin } from "@/components/admin/login"
 import { ReportedPage } from "@/components/admin/reported"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminExtraStats, reportedItems } from "@/lib/db"
+import { adminCounts, reportedItems } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
@@ -14,5 +14,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <ReportedPage reported={reportedItems()} totalReported={adminExtraStats().reportedItems} />
+  return <ReportedPage reported={reportedItems()} totalReported={adminCounts().reportedItems} />
 }

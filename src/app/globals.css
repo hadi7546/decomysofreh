@@ -250,6 +250,15 @@ form input[type="password"] {
   animation: none;
 }
 
+/* Admin (html[data-admin], set by AdminRouteAttr): navigation is a tool,
+   not a page turn; keep the crossfade but make it near-instant. */
+html[data-admin]::view-transition-old(.page) {
+  animation-duration: 60ms;
+}
+html[data-admin]::view-transition-new(.page) {
+  animation-duration: 90ms;
+}
+
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {
   view-transition-name: panel;

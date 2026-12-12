@@ -95,7 +95,7 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
                       </TableCell>
                       <TableCell>{it.guest}</TableCell>
                       <TableCell>
-                        <Link href={"/s/" + it.sofrehId} className="hover:text-gold">
+                        <Link href={"/s/" + it.sofrehId} prefetch={false} className="hover:text-gold">
                           سفره‌ی {it.sofreh}
                         </Link>
                       </TableCell>
@@ -123,7 +123,7 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
                       <span className="font-medium">{it.guest}</span>
                       <span className="text-muted-foreground"> · {ITEMS[it.kind]}</span>
                     </span>
-                    <Link href={"/s/" + it.sofrehId} className="block truncate text-xs text-muted-foreground" title={when(it.created_at)}>
+                    <Link href={"/s/" + it.sofrehId} prefetch={false} className="block truncate text-xs text-muted-foreground" title={when(it.created_at)}>
                       سفره‌ی {it.sofreh} · {relativeTime(it.created_at)}
                     </Link>
                   </span>

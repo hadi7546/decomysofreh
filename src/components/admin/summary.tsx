@@ -202,7 +202,7 @@ export function SummaryPage({
             <ol className="space-y-1">
               {top.map((s, i) => (
                 <li key={s.id}>
-                  <Link href={"/s/" + s.id} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
+                  <Link href={"/s/" + s.id} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
                     <RankBadge rank={i + 1} />
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-2">
@@ -278,7 +278,7 @@ export function SummaryPage({
               <ol className="space-y-1">
                 {referrals.top.map((r, i) => (
                   <li key={r.id}>
-                    <Link href={"/s/" + r.id} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
+                    <Link href={"/s/" + r.id} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
                       <RankBadge rank={i + 1} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">سفره‌ی {r.name || "بدون نام"}</span>

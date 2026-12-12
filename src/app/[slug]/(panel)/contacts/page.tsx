@@ -1,18 +1,19 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { ActivityPage } from "@/components/admin/activity"
+import { ContactsPage } from "@/components/admin/contacts"
 import { AdminLogin } from "@/components/admin/login"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminActivity, adminStats, hourlyActivity, recentItems } from "@/lib/db"
+import { adminCounts, listContacts } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
-export const metadata: Metadata = { title: "مدیریت · فعالیت", robots: { index: false, follow: false, nocache: true } }
+export const metadata: Metadata = { title: "مدیریت · پیام‌ها", robots: { index: false, follow: false, nocache: true } }
 
 export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <ActivityPage hourly={hourlyActivity("today")} series={adminActivity()} items={recentItems()} totalItems={adminStats().items} />
+  const counts = adminCounts()
+  return <ContactsPage contacts={listContacts()} totalContacts={counts.contacts} unread={counts.unread} />
 }

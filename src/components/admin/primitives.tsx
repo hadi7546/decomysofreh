@@ -116,7 +116,7 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
 // One row of the recent-items feed, shared by summary and activity.
 export function ItemFeedRow({ item, time = "relative" }: { item: AdminItem; time?: "relative" | "exact" | "hour" }) {
   return (
-    <Link href={"/s/" + item.sofrehId} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
+    <Link href={"/s/" + item.sofrehId} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted/40">
         <ItemArt kind={item.kind} className="w-7" />
       </span>
