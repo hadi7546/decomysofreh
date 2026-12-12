@@ -1,3 +1,5 @@
+import { memo } from "react"
+
 import { Carpet } from "@/components/art/carpets"
 import { ItemArt } from "@/components/art/items"
 import { CopyButton } from "@/components/ui/copy-button"
@@ -30,7 +32,9 @@ export function Board({
 
 export const imageSrc = (s: Sofreh) => (s.image ? "/api/sofreh/" + s.id + "/image" : null)
 
-export function Placed({
+// Memoized: a full board is 35 of these, and parent state changes (drawer
+// open, form typing) should not re-render every gift on the board.
+export const Placed = memo(function Placed({
   item,
   label,
   className,
@@ -51,7 +55,7 @@ export function Placed({
       )}
     </button>
   )
-}
+})
 
 export function LinkBox({ url, label }: { url: string; label: string }) {
   return (

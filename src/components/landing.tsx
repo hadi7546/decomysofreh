@@ -2,7 +2,7 @@
 
 import { ArrowRightIcon, ImageUpIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { Carpet } from "@/components/art/carpets"
@@ -83,6 +83,9 @@ function Countdown({ unlockAt }: { unlockAt: number }) {
 // Runs a state change inside a directional view transition; data-vt picks the part (see globals.css)
 function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
+  // On phones the carpet snapshot/crossfade over the sheet was a visible
+  // hitch on every design tap; swap instantly there, keep it on desktop.
+  if (part === "carpet" && matchMedia("(max-width: 767px)").matches) return update()
   if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update()
   document.documentElement.dataset.vt = part
   doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
@@ -250,8 +253,37 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   )
 }
 
-function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
+// Memoized with grain-free thumbnails: form typing re-renders the landing
+// tree, and re-rendering 8 carpet SVGs per keystroke made the sheet heavy.
+const DesignPicker = memo(function DesignPicker({ carpet, onPick }: { carpet: CarpetKey; onPick: (k: CarpetKey) => void }) {
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
+        <button key={k} type="button" onClick={() => onPick(k)} aria-pressed={carpet === k} className="group space-y-1.5 text-center outline-none">
+          <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
+            <Carpet design={k} grain={false} className="block aspect-[3/4] w-full" />
+          </span>
+          <span className={cn("block text-xs", carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
+        </button>
+      ))}
+    </div>
+  )
+})
+
+function CreateFields({ f, idPrefix, deferPicker = false }: { f: Form; idPrefix: string; deferPicker?: boolean }) {
   const id = (n: string) => idPrefix + n
+  const { setCarpet } = f
+  const pickCarpet = useCallback((k: CarpetKey) => swap("carpet", () => setCarpet(k)), [setCarpet])
+  // In the mobile sheet the 8 carpet thumbnails are the heaviest part to
+  // mount; rendering them in the same task as the sheet opening made the
+  // slide-up jank. Mount them just after the opening animation instead,
+  // over a same-height placeholder so nothing shifts.
+  const [pickerReady, setPickerReady] = useState(!deferPicker)
+  useEffect(() => {
+    if (!deferPicker) return
+    const t = setTimeout(() => setPickerReady(true), 500)
+    return () => clearTimeout(t)
+  }, [deferPicker])
   return (
     <>
       <div className="space-y-2">
@@ -276,16 +308,18 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
           <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
         </TabsList>
         <TabsContent value="carpet" className="pt-3">
-          <div className="grid grid-cols-4 gap-2">
-            {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
-              <button key={k} type="button" onClick={() => swap("carpet", () => f.setCarpet(k))} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
-                <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", f.carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
-                  <Carpet design={k} className="block aspect-[3/4] w-full" />
-                </span>
-                <span className={cn("block text-xs", f.carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
-              </button>
-            ))}
-          </div>
+          {pickerReady ? (
+            <DesignPicker carpet={f.carpet} onPick={pickCarpet} />
+          ) : (
+            <div className="grid grid-cols-4 gap-2" aria-hidden>
+              {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
+                <div key={k} className="space-y-1.5">
+                  <div className="aspect-[3/4] rounded-md bg-muted/40" />
+                  <div className="h-4" />
+                </div>
+              ))}
+            </div>
+          )}
         </TabsContent>
         <TabsContent value="upload" className="pt-3">
           <label className="flex cursor-pointer items-center gap-4 rounded-xl border border-dashed border-input p-3 transition hover:bg-muted">
@@ -383,7 +417,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
               <DrawerDescription>پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، برات باز می‌شن.</DrawerDescription>
             </DrawerHeader>
             <DrawerPanel className="space-y-5">
-              <CreateFields f={f} idPrefix="" />
+              <CreateFields f={f} idPrefix="" deferPicker />
             </DrawerPanel>
             <DrawerFooter>
               <Button type="submit" size="xl" className="w-full" loading={f.busy}>

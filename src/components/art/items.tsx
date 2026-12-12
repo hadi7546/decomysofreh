@@ -1,3 +1,5 @@
+import { memo } from "react"
+
 import type { ItemKind } from "@/lib/catalog"
 
 import { serializeSvg } from "./serialize"
@@ -266,14 +268,14 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
   shirini: Shirini,
 }
 
-export function ItemArt({ kind, className }: { kind: ItemKind; className?: string }) {
+export const ItemArt = memo(function ItemArt({ kind, className }: { kind: ItemKind; className?: string }) {
   const Art = ART[kind] ?? ART.pomegranate
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <Art />
     </svg>
   )
-}
+})
 
 // Standalone SVG markup of one gift, for server-side rasterizing (the OG
 // share image). The viewBox is padded by 4 units a side so the drop shadow

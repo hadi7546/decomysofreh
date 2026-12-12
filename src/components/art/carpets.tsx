@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { memo, useId } from "react"
 
 import type { CarpetKey } from "@/lib/catalog"
 
@@ -67,26 +67,25 @@ function Band({ id, period, motif, upright }: { id: Ids; period: number; motif: 
   const centers = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => from + ((to - from) / count) * (i + 0.5))
   const hCount = Math.max(1, Math.floor((300 - L.b0 - L.b1 - 4) / period))
   const vCount = Math.max(1, Math.floor((384 - 2 * L.b1 - 4) / period))
+  // The motif lives once in <defs> and repeats via <use>: inlining it made
+  // every carpet hundreds of DOM nodes, which made the mobile create sheet
+  // (8 picker thumbnails) visibly janky to open and animate.
+  const href = "#" + id("motif")
   const horiz = (cy: number, k: string) =>
     centers(L.b0, 300 - L.b1, hCount).map((cx, i) => (
-      <g key={k + i} transform={"translate(" + (cx - 12) + " " + (cy - 12) + ")"}>
-        {motif}
-      </g>
+      <use key={k + i} href={href} transform={"translate(" + (cx - 12) + " " + (cy - 12) + ")"} />
     ))
   const vert = (cx: number, dir: 1 | -1, k: string) =>
     centers(8 + L.b1, 392 - L.b1, vCount).map((cy, i) => (
-      <g key={k + i} transform={upright ? "translate(" + (cx - 12) + " " + (cy - 12) + ")" : "translate(" + cx + " " + cy + ") rotate(" + 90 * dir + ") translate(-12 -12)"}>
-        {motif}
-      </g>
+      <use key={k + i} href={href} transform={upright ? "translate(" + (cx - 12) + " " + (cy - 12) + ")" : "translate(" + cx + " " + cy + ") rotate(" + 90 * dir + ") translate(-12 -12)"} />
     ))
   const corner = (cx: number, cy: number, k: string) => (
-    <g key={k} transform={"translate(" + cx + " " + cy + ") scale(.9) translate(-12 -12)"}>
-      {motif}
-    </g>
+    <use key={k} href={href} transform={"translate(" + cx + " " + cy + ") scale(.9) translate(-12 -12)"} />
   )
   return (
     <>
       <defs>
+        <g id={id("motif")}>{motif}</g>
         <clipPath id={id("clip")}>
           {[
             [L.b0, 8 + L.b0, 300 - L.b0 - L.b1, L.b1 - L.b0],
@@ -120,20 +119,13 @@ function Guards({ edge, outer, guard, dots, inner, line }: P) {
     <>
       <rect x="0" y="0" width="300" height="400" fill={edge} />
       {ring(L.o1, L.b0, "og", { fill: outer })}
-      {Array.from({ length: Math.floor((300 - 2 * g) / 8) + 1 }, (_, i) => g + i * 8)
-        .filter((x, i, a) => x < a[a.length - 1] - 2 || a.length === 1)
-        .map((x) => (
-          <g key={"h" + x} fill={dots}>
-            <circle cx={x} cy={8 + g} r="1.2" />
-            <circle cx={x} cy={392 - g} r="1.2" />
-          </g>
-        ))}
-      {Array.from({ length: Math.floor((384 - 2 * g) / 8) }, (_, i) => 8 + g + i * 8 + 4).map((y) => (
-        <g key={"v" + y} fill={dots}>
-          <circle cx={g} cy={y} r="1.2" />
-          <circle cx={300 - g} cy={y} r="1.2" />
-        </g>
-      ))}
+      {/* guard dots as dotted strokes, not ~160 circles: same look, 4 nodes */}
+      <g stroke={dots} strokeWidth="2.4" strokeLinecap="round" strokeDasharray="0.1 7.9">
+        <line x1={g} y1={8 + g} x2={300 - g} y2={8 + g} />
+        <line x1={g} y1={392 - g} x2={300 - g} y2={392 - g} />
+        <line x1={g} y1={8 + g} x2={g} y2={392 - g} />
+        <line x1={300 - g} y1={8 + g} x2={300 - g} y2={392 - g} />
+      </g>
       {ring(L.b0, L.b1, "mb", { fill: guard })}
       {ring(L.b1, L.i1, "ig", { fill: inner })}
       {lines(L.b0, line)}
@@ -267,15 +259,16 @@ function Lori({ id }: { id: Ids }) {
   for (let i = 0; i < teeth; i++) pts.push("29," + (bottom - pitch * (i + 0.5)), "44," + (bottom - pitch * (i + 1)))
   const fieldPts = pts.join(" ")
   const motif = (cx: number, cy: number, k: string) => (
-    <g key={k}>
-      <polygon points={stepped(cx, cy, 7.5, 7.5, 2)} fill="none" stroke="#b02a30" strokeWidth="1.7" />
-      <path d={"M" + cx + " " + (cy - 3.6) + " L" + (cx + 3.6) + " " + cy + " L" + cx + " " + (cy + 3.6) + " L" + (cx - 3.6) + " " + cy + " Z"} fill="#b02a30" />
-    </g>
+    <use key={k} href={"#" + id("lmotif")} transform={"translate(" + cx + " " + cy + ")"} />
   )
   return (
     <>
       <rect x="0" y="0" width="300" height="400" fill={C.charcoal} />
       <defs>
+        <g id={id("lmotif")}>
+          <polygon points={stepped(0, 0, 7.5, 7.5, 2)} fill="none" stroke="#b02a30" strokeWidth="1.7" />
+          <path d="M0 -3.6 L3.6 0 L0 3.6 L-3.6 0 Z" fill="#b02a30" />
+        </g>
         <clipPath id={id("lori")}>
           <polygon points={fieldPts} />
         </clipPath>
@@ -300,7 +293,6 @@ function Lori({ id }: { id: Ids }) {
 // border with small cream stepped motifs, flanked by narrow zigzag, diamond
 // and dotted guard stripes, around a plain deep-red field.
 function Balochi({ id }: { id: Ids }) {
-  void id
   const along = (from: number, to: number, count: number) =>
     Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
   const diamond = (cx: number, cy: number, r: number, fill: string, k: string) => (
@@ -310,43 +302,38 @@ function Balochi({ id }: { id: Ids }) {
       fill={fill}
     />
   )
+  // Motifs live once in <defs> (two colour variants) and repeat via <use>;
+  // guard marks are dotted strokes. Inlining everything made this one carpet
+  // ~900 DOM nodes and the mobile create sheet janky.
   const motif = (cx: number, cy: number, alt: boolean, k: string) => (
-    <g key={k}>
-      <path
-        d={
-          "M" + cx + " " + (cy - 8.2) + " V" + (cy - 5.8) +
-          " M" + cx + " " + (cy + 5.8) + " V" + (cy + 8.2) +
-          " M" + (cx - 8.2) + " " + cy + " H" + (cx - 5.8) +
-          " M" + (cx + 5.8) + " " + cy + " H" + (cx + 8.2)
-        }
-        stroke={C.ivory}
-        strokeWidth="1.1"
-      />
-      <polygon points={stepped(cx, cy, 6.1, 6.1, 3)} fill={alt ? "#d8b36a" : C.ivory} />
-      <polygon points={stepped(cx, cy, 4.3, 4.3, 2)} fill="#21121b" />
-      {diamond(cx, cy, 2.5, alt ? C.red : C.gold, k + "d")}
-      <circle cx={cx} cy={cy} r=".8" fill={C.ivory} />
+    <use key={k} href={"#" + id(alt ? "bmotif1" : "bmotif0")} transform={"translate(" + cx + " " + cy + ")"} />
+  )
+  const motifDef = (alt: boolean) => (
+    <g id={id(alt ? "bmotif1" : "bmotif0")}>
+      <path d="M0 -8.2 V-5.8 M0 5.8 V8.2 M-8.2 0 H-5.8 M5.8 0 H8.2" stroke={C.ivory} strokeWidth="1.1" />
+      <polygon points={stepped(0, 0, 6.1, 6.1, 3)} fill={alt ? "#d8b36a" : C.ivory} />
+      <polygon points={stepped(0, 0, 4.3, 4.3, 2)} fill="#21121b" />
+      {diamond(0, 0, 2.5, alt ? C.red : C.gold, "d")}
+      <circle r=".8" fill={C.ivory} />
     </g>
   )
-  const guardMarks = (
-    inset: number,
-    step: number,
-    mark: (cx: number, cy: number, i: number, k: string) => React.ReactNode,
-    key: string
-  ) => {
-    const hCount = Math.round((300 - 2 * inset) / step) + 1
-    const vCount = Math.round((384 - 2 * inset) / step) + 1
+  // Alternating two-colour guard marks as dotted strokes: one line per side
+  // per colour, dashes offset by one step so the colours alternate.
+  const guardDots = (inset: number, step: number, r: number, colors: [string, string], key: string) => {
+    const sides: [number, number, number, number][] = [
+      [inset, 8 + inset, 300 - inset, 8 + inset],
+      [inset, 392 - inset, 300 - inset, 392 - inset],
+      [inset, 8 + inset, inset, 392 - inset],
+      [300 - inset, 8 + inset, 300 - inset, 392 - inset],
+    ]
     return (
-      <>
-        {along(inset, 300 - inset, hCount).map((x, i) => mark(x, 8 + inset, i, key + "t" + i))}
-        {along(inset, 300 - inset, hCount).map((x, i) => mark(x, 392 - inset, i, key + "b" + i))}
-        {along(8 + inset, 392 - inset, vCount)
-          .slice(1, -1)
-          .map((y, i) => mark(inset, y, i + 1, key + "l" + i))}
-        {along(8 + inset, 392 - inset, vCount)
-          .slice(1, -1)
-          .map((y, i) => mark(300 - inset, y, i + 1, key + "r" + i))}
-      </>
+      <g key={key} strokeWidth={r * 2} strokeLinecap="round" strokeDasharray={"0.1 " + (step * 2 - 0.1)}>
+        {colors.map((color, ci) =>
+          sides.map(([x1, y1, x2, y2], si) => (
+            <line key={ci + "-" + si} x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeDashoffset={ci ? -step : 0} />
+          )),
+        )}
+      </g>
     )
   }
   const zigzag = (inset: number, color: string, k: string) => {
@@ -368,6 +355,10 @@ function Balochi({ id }: { id: Ids }) {
   }
   return (
     <>
+      <defs>
+        {motifDef(false)}
+        {motifDef(true)}
+      </defs>
       <rect x="0" y="0" width="300" height="400" fill="#16080b" />
       {ring(2, 5, "bo1", { fill: "#5d121c" })}
       {ring(5, 8, "bo2", { fill: "#17131f" })}
@@ -387,7 +378,7 @@ function Balochi({ id }: { id: Ids }) {
       {lines(32, "#2b0d12", .8)}
       {lines(35, C.gold, .7)}
       {lines(38, C.ivory, .7)}
-      {guardMarks(6.5, 9, (x, y, i, k) => <circle key={k} cx={x} cy={y} r=".75" fill={i % 2 ? C.gold : C.ivory} />, "og")}
+      {guardDots(6.5, 9, .75, [C.ivory, C.gold], "og")}
       {zigzag(9.5, "#741622", "oz")}
       {along(42, 258, 13).map((x, i) => motif(x, 28, i % 2 === 1, "mt" + i))}
       {along(42, 258, 13).map((x, i) => motif(x, 372, i % 2 === 1, "mb" + i))}
@@ -401,9 +392,9 @@ function Balochi({ id }: { id: Ids }) {
       {along(51, 249, 12).map((x, i) => diamond(x, 372, 1.5, i % 2 ? "#21121b" : C.gold, "db" + i))}
       {along(58.8, 341.2, 17).map((y, i) => diamond(20, y, 1.5, i % 2 ? "#21121b" : C.gold, "dl" + i))}
       {along(58.8, 341.2, 17).map((y, i) => diamond(280, y, 1.5, i % 2 ? "#21121b" : C.gold, "dr" + i))}
-      {guardMarks(30.5, 9, (x, y, i, k) => diamond(x, y, 1.35, i % 2 ? "#21121b" : C.red, k), "ig1")}
-      {guardMarks(33.5, 9, (x, y, i, k) => <circle key={k} cx={x} cy={y} r=".75" fill={i % 2 ? C.gold : C.ivory} />, "ig2")}
-      {guardMarks(36.5, 9, (x, y, i, k) => diamond(x, y, 1, i % 2 ? C.ivory : C.gold, k), "ig3")}
+      {guardDots(30.5, 9, 1.1, [C.red, "#21121b"], "ig1")}
+      {guardDots(33.5, 9, .75, [C.ivory, C.gold], "ig2")}
+      {guardDots(36.5, 9, .85, [C.gold, C.ivory], "ig3")}
     </>
   )
 }
@@ -413,7 +404,6 @@ function Balochi({ id }: { id: Ids }) {
 // sit only in the four corners (four total), thin ivory frame inside, and a
 // plain empty black center for the gifts.
 function Golvani({ id }: { id: Ids }) {
-  void id
   const along = (from: number, to: number, count: number) =>
     Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
   const red = "#c81e2b"
@@ -430,12 +420,10 @@ function Golvani({ id }: { id: Ids }) {
       <rect x="2" y="-8.5" width="1.8" height="3.6" />
     </g>
   )
+  // The cross lives once in <defs> and repeats via <use>: inlining its
+  // 30 nodes 28 times made this carpet alone ~850 DOM nodes.
   const cross = (cx: number, cy: number, k: string) => (
-    <g key={k} transform={"translate(" + cx + " " + cy + ")"}>
-      {[0, 90, 180, 270].map(arm)}
-      <circle r="3.5" fill={C.golvani} stroke={red} strokeWidth="1.7" />
-      <circle r="1.35" fill={red} />
-    </g>
+    <use key={k} href={"#" + id("cross")} transform={"translate(" + cx + " " + cy + ")"} />
   )
   // White boteh-jegheh for a corner, tip turned toward the center.
   const cornerBoteh = (cx: number, cy: number, angle: number, k: string) => (
@@ -458,6 +446,13 @@ function Golvani({ id }: { id: Ids }) {
   const between = (pts: number[]) => pts.slice(0, -1).map((p, i) => (p + pts[i + 1]) / 2)
   return (
     <>
+      <defs>
+        <g id={id("cross")}>
+          {[0, 90, 180, 270].map(arm)}
+          <circle r="3.5" fill={C.golvani} stroke={red} strokeWidth="1.7" />
+          <circle r="1.35" fill={red} />
+        </g>
+      </defs>
       <rect x="0" y="0" width="300" height="400" fill={C.golvani} />
       <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke={red} strokeWidth="1.6" opacity=".85" />
       <rect x="5.5" y="13.5" width="289" height="373" fill="none" stroke="#8b8f96" strokeWidth="2" strokeDasharray="4 3" />
@@ -491,40 +486,51 @@ const DESIGNS: Record<CarpetKey, (p: { id: Ids }) => React.ReactNode> = {
   golvani: Golvani,
 }
 
-function CarpetArt({ design, id }: { design: CarpetKey; id: Ids }) {
+// grain=false for picker thumbnails: the feTurbulence noise layer is the
+// single most expensive thing to rasterize in these SVGs, and at thumbnail
+// size it is invisible. The board and OG image keep the full texture.
+function CarpetArt({ design, id, grain = true }: { design: CarpetKey; id: Ids; grain?: boolean }) {
   const Design = DESIGNS[design]
   return (
     <>
       <defs>
-        <filter id={id("n")} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" />
-          <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1" />
-        </filter>
-        <pattern id={id("w")} width="300" height="3" patternUnits="userSpaceOnUse">
-          <rect width="300" height="1" fill="#000" opacity=".05" />
-        </pattern>
+        {grain && (
+          <>
+            <filter id={id("n")} x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" />
+              <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.4 1" />
+            </filter>
+            <pattern id={id("w")} width="300" height="3" patternUnits="userSpaceOnUse">
+              <rect width="300" height="1" fill="#000" opacity=".05" />
+            </pattern>
+          </>
+        )}
         <radialGradient id={id("v")} cx="50%" cy="50%" r="72%">
           <stop offset="60%" stopColor="#000" stopOpacity="0" />
           <stop offset="100%" stopColor="#000" stopOpacity=".22" />
         </radialGradient>
       </defs>
       <Design id={id} />
-      <rect x="0" y="8" width="300" height="384" fill={"url(#" + id("w") + ")"} />
-      <rect x="0" y="8" width="300" height="384" filter={"url(#" + id("n") + ")"} opacity=".1" />
+      {grain && (
+        <>
+          <rect x="0" y="8" width="300" height="384" fill={"url(#" + id("w") + ")"} />
+          <rect x="0" y="8" width="300" height="384" filter={"url(#" + id("n") + ")"} opacity=".1" />
+        </>
+      )}
       <rect x="0" y="0" width="300" height="400" fill={"url(#" + id("v") + ")"} />
     </>
   )
 }
 
-export function Carpet({ design, className }: { design: CarpetKey; className?: string }) {
+export const Carpet = memo(function Carpet({ design, className, grain }: { design: CarpetKey; className?: string; grain?: boolean }) {
   const base = useId().replace(/[^a-zA-Z0-9]/g, "")
   const id: Ids = (name) => base + name
   return (
     <svg viewBox="0 0 300 400" preserveAspectRatio="none" className={className} aria-hidden>
-      <CarpetArt design={design} id={id} />
+      <CarpetArt design={design} id={id} grain={grain} />
     </svg>
   )
-}
+})
 
 // Standalone SVG markup of a design, for server-side rasterizing (the OG
 // share image). The Carpet wrapper above needs useId for its defs, replaced

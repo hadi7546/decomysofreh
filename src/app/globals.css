@@ -77,6 +77,14 @@
   filter: drop-shadow(0 4px 3px rgb(20 8 4 / 55%)) drop-shadow(0 1px 1px rgb(20 8 4 / 40%));
 }
 
+/* One shadow layer on phones: a full board carries 35 filtered gifts, and
+   double drop-shadows re-rasterize whenever a sheet animates over them. */
+@media (max-width: 640px) {
+  .item-shadow {
+    filter: drop-shadow(0 3px 2px rgb(20 8 4 / 50%));
+  }
+}
+
 /* Fal reveal: a single cover flip, ported from ganjoorak's فال حافظ (spine on the right). */
 .divan-stage {
   display: grid;
