@@ -14,7 +14,6 @@ export function AdminNav({ slug, reported, unread, variant }: { slug: string; re
     { href: `/${slug}`, label: "خلاصه" },
     { href: `/${slug}/sofrehs`, label: "سفره‌ها" },
     { href: `/${slug}/activity`, label: "فعالیت" },
-    { href: `/${slug}/stats`, label: "آمار" },
     { href: `/${slug}/reported`, label: "گزارش‌ها", badge: reported },
     { href: `/${slug}/contacts`, label: "پیام‌ها", badge: unread },
     { href: `/${slug}/settings`, label: "تنظیمات" },

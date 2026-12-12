@@ -274,7 +274,7 @@ time("recentItems +idx", () => bulk.prepare("SELECT i.id FROM item i JOIN sofreh
 time("hourItems(all, 21) +idx", () => bulk.prepare(`SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE CAST(((i.created_at + 12600000) % 86400000) / 3600000 AS INTEGER) = 21 ORDER BY i.created_at DESC LIMIT 20`).all(), 5)
 bulk.exec("DROP INDEX sofreh_group; DROP INDEX item_created;")
 
-console.log("\n-- adminExtraStats photo dir scan --")
+console.log("\n-- local dir scan (storageStats fallback) --")
 for (const count of [200, 1000, 3000]) {
   const dir = mkdtempSync(join(tmpdir(), "yalda-uploads-"))
   for (let i = 0; i < count; i++) writeFileSync(join(dir, `photo${i}.webp`), "x".repeat(100))
@@ -320,8 +320,6 @@ for (const count of [200, 1000, 3000]) {
     }
     const extra = dbts.adminExtraStats()
     assert.equal(extra.emptySofrehs, check.prepare(`SELECT ${OLD.empty} AS n`).get().n)
-    assert.equal(extra.photoCount, 3)
-    assert.equal(extra.photoBytes, 30)
   })
   check.close()
 }

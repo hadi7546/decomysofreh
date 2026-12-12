@@ -4,6 +4,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { DATA_DIR, HIDDEN, MAX_ITEMS, MOVE_WINDOW_MS } from "@/lib/config"
+import { listS3Prefix, s3Enabled, type S3PrefixStats } from "@/lib/s3"
 import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
@@ -669,14 +670,6 @@ export function totalGuests() {
   return (db().prepare("SELECT COUNT(DISTINCT guest_hash) AS n FROM item WHERE guest_hash IS NOT NULL").get() as { n: number }).n
 }
 
-export function totalFiles() {
-  return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE file_stored IS NOT NULL").get() as { n: number }).n
-}
-
-export function totalFileBytes() {
-  return (db().prepare("SELECT COALESCE(SUM(file_size), 0) AS n FROM item WHERE file_stored IS NOT NULL").get() as { n: number }).n
-}
-
 // ── Admin extras ───────────────────────────────────────────
 
 // Page-0 rows stand for one logical sofreh each, so counts over them count
@@ -690,8 +683,6 @@ export type AdminExtraStats = {
   sofrehsYesterday: number
   itemsYesterday: number
   sofrehsWithFiles: number
-  photoCount: number
-  photoBytes: number
 }
 
 export function adminExtraStats(): AdminExtraStats {
@@ -711,29 +702,63 @@ export function adminExtraStats(): AdminExtraStats {
         (SELECT COUNT(*) FROM item WHERE created_at >= ? AND created_at < ?) AS itemsYesterday,
         (SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL) AS sofrehsWithFiles`,
     )
-    .get(today, yesterday, today, yesterday, today) as Omit<AdminExtraStats, "photoCount" | "photoBytes">
-  const { photoCount, photoBytes } = photoDirStats()
-  return { ...row, photoCount, photoBytes }
+    .get(today, yesterday, today, yesterday, today) as AdminExtraStats
+  return { ...row }
 }
 
-// The admin layout runs on every admin page; scanning the uploads dir each
-// time costs ~2ms per 200 files. A minute of staleness is invisible in stats.
-let photoCache: { at: number; photoCount: number; photoBytes: number } | undefined
-function photoDirStats() {
-  if (photoCache && Date.now() - photoCache.at < 60_000) return photoCache
-  let photoCount = 0
-  let photoBytes = 0
+// ── Storage stats (admin summary) ──────────────────────────
+
+// Count + size of the stored bytes per kind. S3 is the source of truth when
+// configured: the mirror deletes local copies after copying, so a local scan
+// reads near-zero in production. Count and bytes come from the same listing,
+// so they always agree with each other; they can differ slightly from DB row
+// counts (orphaned objects, or uploads the mirror has not copied yet).
+// Falls back to scanning the local dirs when S3 is unconfigured or a listing
+// fails. Cached for a minute; concurrent callers share one in-flight fetch.
+export type StorageStats = {
+  photos: S3PrefixStats
+  audio: S3PrefixStats
+  files: S3PrefixStats
+  source: "s3" | "local"
+}
+
+let storageCache: { at: number; stats: StorageStats } | undefined
+let storageInflight: Promise<StorageStats> | undefined
+
+function dirStats(dir: string): S3PrefixStats {
+  let count = 0
+  let bytes = 0
   try {
-    for (const f of readdirSync(UPLOAD_DIR)) {
-      const st = statSync(join(UPLOAD_DIR, f))
+    for (const f of readdirSync(dir)) {
+      const st = statSync(join(dir, f))
       if (st.isFile()) {
-        photoCount++
-        photoBytes += st.size
+        count++
+        bytes += st.size
       }
     }
   } catch {}
-  photoCache = { at: Date.now(), photoCount, photoBytes }
-  return photoCache
+  return { count, bytes }
+}
+
+async function fetchStorageStats(): Promise<StorageStats> {
+  if (s3Enabled()) {
+    const [photos, audio, files] = await Promise.all([listS3Prefix("uploads/"), listS3Prefix("audio/"), listS3Prefix("files/")])
+    if (photos && audio && files) return { photos, audio, files, source: "s3" }
+  }
+  return { photos: dirStats(UPLOAD_DIR), audio: dirStats(AUDIO_DIR), files: dirStats(FILE_DIR), source: "local" }
+}
+
+export function storageStats(): Promise<StorageStats> {
+  if (storageCache && Date.now() - storageCache.at < 60_000) return Promise.resolve(storageCache.stats)
+  storageInflight ??= fetchStorageStats()
+    .then((stats) => {
+      storageCache = { at: Date.now(), stats }
+      return stats
+    })
+    .finally(() => {
+      storageInflight = undefined
+    })
+  return storageInflight
 }
 
 export type TopGuest = { guest: string; n: number; last: number }

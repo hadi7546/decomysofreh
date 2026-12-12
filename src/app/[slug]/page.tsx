@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { AdminLogin } from "@/components/admin/login"
 import { SummaryPage } from "@/components/admin/summary"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { adminExtraStats, adminStats, totalGuests } from "@/lib/db"
+import { adminExtraStats, adminStats, designDistribution, itemTypeDistribution, storageStats, topGuests, topSofrehs, totalGuests } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
@@ -14,5 +14,17 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <SummaryPage slug={slug} stats={adminStats()} extra={adminExtraStats()} totalGuests={totalGuests()} />
+  return (
+    <SummaryPage
+      slug={slug}
+      stats={adminStats()}
+      extra={adminExtraStats()}
+      totalGuests={totalGuests()}
+      storage={await storageStats()}
+      itemTypes={itemTypeDistribution()}
+      designs={designDistribution()}
+      top={topSofrehs()}
+      topGuests={topGuests()}
+    />
+  )
 }
