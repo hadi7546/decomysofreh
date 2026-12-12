@@ -15,7 +15,7 @@ const FORMATS = ["jpeg", "png", "webp"]
 // decode to more RAM than the container has and OOM-kill the process.
 const MAX_PIXELS = 8_000_000
 
-const FULL = "ظرفیت سفره‌ها فعلاً پر شده؛ یه کم دیگه سر بزن."
+const FULL = "متاسفانه برای انداختن سفره جدید جا نداریم."
 
 export async function POST(req: Request) {
   if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)

@@ -100,9 +100,9 @@ try {
   await t("creation is blocked at the cap with the kind message", async () => {
     const res = await create("سومی")
     assert.equal(res.status, 409)
-    assert.match((await res.json()).error, /ظرفیت سفره‌ها فعلاً پر شده/)
+    assert.match((await res.json()).error, /متاسفانه برای انداختن سفره جدید جا نداریم/)
     const home = await (await fetch(BASE + "/")).text()
-    assert.match(home, /ظرفیت سفره‌ها فعلاً پر شده/)
+    assert.match(home, /متاسفانه برای انداختن سفره جدید جا نداریم/)
   })
 
   await t("continuation page still opens at the cap", async () => {

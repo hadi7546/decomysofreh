@@ -153,13 +153,15 @@ function useCreateForm() {
 
 type Form = ReturnType<typeof useCreateForm>
 
-const FULL_MESSAGE = "ظرفیت سفره‌ها فعلاً پر شده؛ یه کم دیگه سر بزن."
+const FULL_MESSAGE = "متاسفانه برای انداختن سفره جدید جا نداریم."
+const FULL_MESSAGE_2 = "یکم بگردید توی سفره‌ها تا جای جدید پیدا کنیم."
 const FULL_DONATE_TEXT = "ما در تلاش هستیم تا ظرفیت سرورها رو ارتقا بدیم تا شما بتونید سفره‌های بیشتری پهن کنید؛ می‌تونید از ما در لینک زیر حمایت کنید."
 
 function FullCapacity({ className }: { className?: string }) {
   return (
     <div className={className}>
       <p className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_MESSAGE_2}</p>
       <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_DONATE_TEXT}</p>
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         حمایت از ما
