@@ -19,17 +19,22 @@ services:
       UMAMI_SHARE_SLUG: "${UMAMI_SHARE_SLUG:-}"
       ADMIN_PATH: "${ADMIN_PATH:-}"
       ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
-      NODE_OPTIONS: --max-old-space-size=160
+      NODE_OPTIONS: --max-old-space-size=256
     volumes:
       - sofreh-data:/data
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=64m
       - /app/.next/cache
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
+    mem_limit: 512m
     cpus: 1.75
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   sofreh-data:

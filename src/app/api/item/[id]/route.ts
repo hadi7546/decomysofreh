@@ -1,3 +1,4 @@
+import { boardCacheBust } from "@/lib/board-cache"
 import { guestId } from "@/lib/cookies"
 import { hashToken, moveItem } from "@/lib/db"
 import { bad, rateLimited } from "@/lib/guard"
@@ -22,5 +23,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (r.reason === "forbidden") return bad("این مال تو نیست.", 403)
     return bad("فرصت جابه‌جا کردن تموم شده.", 410)
   }
+  boardCacheBust(r.sofrehId)
   return Response.json({ x: r.x, y: r.y })
 }

@@ -116,7 +116,7 @@ async function renderBoardImage(sofreh: { design: string; image: string | null }
         (await getS3Object("uploads/" + sofreh.image)) ??
         (await readFile(join(/*turbopackIgnore: true*/ UPLOAD_DIR, sofreh.image)).catch(() => null))
       if (!body) return null
-      const png = await sharp(body)
+      const png = await sharp(body, { limitInputPixels: 8_000_000 })
         .resize(PANEL.width * 2, PANEL.height * 2, { fit: "cover" })
         .png()
         .toBuffer()
@@ -137,9 +137,9 @@ async function renderBoardImage(sofreh: { design: string; image: string | null }
 // key carries everything the card shows (name, design/photo, gift count,
 // first-page gifts at their positions), so a changed sofreh renders fresh
 // and an unchanged one is served from memory. Capped: a card is a few
-// hundred KB and the container has 256MB.
+// hundred KB, so 120 cards stay around 36MB of the 512MB container.
 const cardCache = new Map<string, Promise<Buffer>>()
-const CARD_CACHE_MAX = 60
+const CARD_CACHE_MAX = 120
 
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params

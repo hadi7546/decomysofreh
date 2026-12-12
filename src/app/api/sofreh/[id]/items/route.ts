@@ -11,6 +11,7 @@ import { nearestFreeSpot } from "@/lib/placement"
 import { isAudioEnc, isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
+import { boardCacheBust, boardCacheGet, boardCacheSet } from "@/lib/board-cache"
 import { readFormCapped, readJsonCapped } from "@/lib/body"
 import { isExecutableBytes } from "@/lib/filecheck"
 
@@ -171,6 +172,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (String(e).includes("UNIQUE")) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
     throw e
   }
+  boardCacheBust(targetId)
   const res = Response.json({ id: itemId, sofrehId: targetId, x: spot.x, y: spot.y, nudged: spot.nudged, file: file ? { name: fileName, size: fileSize } : null })
   if (guestCookie.setCookie) res.headers.append("Set-Cookie", guestCookie.setCookie)
   return res
@@ -183,17 +185,29 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 // pollers costs the server almost nothing.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  if (!getSofreh(id)) return bad("این سفره پیدا نشد.", 404)
-  const body = JSON.stringify({
-    pages: sofrehPages(id).map((p) => ({
-      id: p.id,
-      design: p.design,
-      image: p.image,
-      hideNames: p.hideNames,
-      items: publicItems(p.id, p.hideNames),
-    })),
-  })
-  const etag = '"' + createHash("sha256").update(body).digest("hex").slice(0, 16) + '"'
+  const sofreh = getSofreh(id)
+  if (!sofreh) return bad("این سفره پیدا نشد.", 404)
+  // Real 2s in-process memo (board-cache), keyed by id + hide_names state;
+  // placement/move bust the chain, so pollers never wait out the TTL for
+  // a gift that just landed.
+  const key = id + "|" + (sofreh.hideNames ? "1" : "0")
+  let hit = boardCacheGet(key)
+  if (!hit) {
+    const pages = sofrehPages(id)
+    const body = JSON.stringify({
+      pages: pages.map((p) => ({
+        id: p.id,
+        design: p.design,
+        image: p.image,
+        hideNames: p.hideNames,
+        items: publicItems(p.id, p.hideNames),
+      })),
+    })
+    const etag = '"' + createHash("sha256").update(body).digest("hex").slice(0, 16) + '"'
+    boardCacheSet(key, body, etag, pages.map((p) => p.id))
+    hit = { body, etag }
+  }
+  const { body, etag } = hit
   const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=2, stale-while-revalidate=3", ETag: etag }
   if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers })
   return new Response(body, { headers })

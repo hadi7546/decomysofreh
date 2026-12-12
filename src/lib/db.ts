@@ -380,7 +380,7 @@ export function guestItemPlacedAt(groupId: string, guestHash: string) {
   return row ?? null
 }
 
-export type MoveResult = { ok: true; x: number; y: number } | { ok: false; reason: "missing" | "forbidden" | "expired" }
+export type MoveResult = { ok: true; x: number; y: number; sofrehId: string } | { ok: false; reason: "missing" | "forbidden" | "expired" }
 
 // Move one item within its 60s window, position only. The window runs from the
 // original placement and never extends, even after a successful move.
@@ -393,7 +393,7 @@ export function moveItem(itemId: string, guestHash: string, x: number, y: number
   // the update are synchronous, so no simultaneous placement slips between)
   const spot = nearestFreeSpot(x, y, publicItems(row.sofreh_id), itemId)
   db().prepare("UPDATE item SET x = ?, y = ? WHERE id = ?").run(spot.x, spot.y, itemId)
-  return { ok: true, x: spot.x, y: spot.y }
+  return { ok: true, x: spot.x, y: spot.y, sofrehId: row.sofreh_id }
 }
 
 export const hashToken = (token: string) => hash(token).toString("hex")

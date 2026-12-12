@@ -91,7 +91,7 @@ async function uploadTheme(image: string): Promise<ThemeVars | null> {
     (await getS3Object("uploads/" + image))
   if (!bytes) return null
   try {
-    const { dominant } = await sharp(bytes).resize(64, 64, { fit: "inside" }).stats()
+    const { dominant } = await sharp(bytes, { limitInputPixels: 8_000_000 }).resize(64, 64, { fit: "inside" }).stats()
     const { r, g, b } = dominant
     const max = Math.max(r, g, b) / 255
     const min = Math.min(r, g, b) / 255

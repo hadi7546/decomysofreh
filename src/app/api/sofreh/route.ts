@@ -10,7 +10,10 @@ import { bad, cleanName, rateLimited } from "@/lib/guard"
 import { readFormCapped } from "@/lib/body"
 
 const MAX_UPLOAD = 2 * 1024 * 1024
-const FORMATS = ["jpeg", "png", "webp", "gif", "avif", "heif"]
+const FORMATS = ["jpeg", "png", "webp"]
+// Output is 900x1200; 8MP in is plenty. A larger cap lets one legal JPEG
+// decode to more RAM than the container has and OOM-kill the process.
+const MAX_PIXELS = 8_000_000
 
 export async function POST(req: Request) {
   if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
@@ -35,14 +38,16 @@ export async function POST(req: Request) {
     if (!(file instanceof File) || file.size === 0) return bad("یه عکس انتخاب کن.")
     if (file.size > MAX_UPLOAD) return bad("عکس باید کمتر از ۲ مگابایت باشه.", 413)
     try {
-      const img = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: 50_000_000 })
-      const { format } = await img.metadata()
+      const img = sharp(Buffer.from(await file.arrayBuffer()), { limitInputPixels: MAX_PIXELS })
+      const { format, width, height } = await img.metadata()
       if (!format || !FORMATS.includes(format)) return bad("فقط عکس (JPG، PNG یا WebP) قبوله.")
+      if (!width || !height || width * height > MAX_PIXELS) return bad("عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.")
       image = randomBytes(16).toString("hex") + ".webp"
       mkdirSync(UPLOAD_DIR, { recursive: true })
       // re-encode: drops EXIF/GPS and anything that is not pixels
       await img.rotate().resize(900, 1200, { fit: "cover" }).webp({ quality: 80 }).toFile(join(/*turbopackIgnore: true*/ UPLOAD_DIR, image))
-    } catch {
+    } catch (e) {
+      if (String(e).includes("pixel limit")) return bad("عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.")
       return bad("فقط عکس (JPG، PNG یا WebP) قبوله.")
     }
   } else if (typeof design !== "string" || !Object.hasOwn(CARPETS, design)) {
