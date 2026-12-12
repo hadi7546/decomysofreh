@@ -1,8 +1,11 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { cookies } from "next/headers"
 
 import { ItemArt } from "@/components/art/items"
 import { ContactForm } from "@/components/contact"
+import { CONTACT_COOKIE, isContactToken } from "@/lib/cookies"
+import { hashToken, listSenderContacts } from "@/lib/db"
 
 const TITLE = "درباره | سفره‌مو بچین"
 const DESCRIPTION = "ساخته شده توسط هادی، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز."
@@ -21,7 +24,10 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG] },
 }
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const contactToken = (await cookies()).get(CONTACT_COOKIE)?.value
+  const contactMessages = isContactToken(contactToken) ? listSenderContacts(hashToken(contactToken)) : []
+
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pt-5 pb-10">
       <header className="flex h-10 items-center">
@@ -64,7 +70,7 @@ export default function AboutPage() {
         <Link href="/" className="mt-8 self-start text-sm text-muted-foreground transition hover:text-foreground">
           برگشت به صفحه‌ی اصلی
         </Link>
-        <ContactForm />
+        <ContactForm messages={contactMessages} />
       </div>
     </main>
   )

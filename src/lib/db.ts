@@ -91,6 +91,14 @@ function db() {
       conn.exec("ALTER TABLE " + col)
     } catch {}
   }
+  // In-app support replies: only the sender cookie hash is stored, never the token.
+  // Older contact rows keep a NULL sender_hash and cannot be answered in-app.
+  for (const col of ["contact ADD COLUMN reply TEXT", "contact ADD COLUMN reply_at INTEGER", "contact ADD COLUMN sender_hash TEXT"]) {
+    try {
+      conn.exec("ALTER TABLE " + col)
+    } catch {}
+  }
+  conn.exec("CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)")
   // existing sofrehs are single-page groups of their own
   conn.exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
   return conn
@@ -324,14 +332,50 @@ export function moveItem(itemId: string, guestHash: string, x: number, y: number
 
 export const hashToken = (token: string) => hash(token).toString("hex")
 
-export type ContactMessage = { id: string; contact: string; message: string; read: number; created_at: number }
+export type ContactMessage = {
+  id: string
+  contact: string
+  message: string
+  read: number
+  created_at: number
+  reply: string | null
+  reply_at: number | null
+  can_reply: number
+}
 
-export function addContact(contact: string, message: string) {
-  db().prepare("INSERT INTO contact (id, contact, message, created_at) VALUES (?, ?, ?, ?)").run(newId(), contact, message, Date.now())
+export type SenderContactMessage = {
+  id: string
+  message: string
+  reply: string | null
+  reply_at: number | null
+  created_at: number
+}
+
+export function addContact(contact: string, message: string, senderHash: string) {
+  db().prepare("INSERT INTO contact (id, contact, message, created_at, sender_hash) VALUES (?, ?, ?, ?, ?)").run(newId(), contact, message, Date.now(), senderHash)
 }
 
 export function listContacts(limit = 50, offset = 0) {
-  return db().prepare("SELECT id, contact, message, read, created_at FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?").all(limit, offset).map((r) => ({ ...r }) as ContactMessage)
+  return db()
+    .prepare(
+      "SELECT id, contact, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?",
+    )
+    .all(limit, offset)
+    .map((r) => ({ ...r }) as ContactMessage)
+}
+
+export function listSenderContacts(senderHash: string, limit = 50) {
+  return db()
+    .prepare("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY created_at DESC LIMIT ?")
+    .all(senderHash, limit)
+    .map((r) => ({ ...r }) as SenderContactMessage)
+}
+
+export function setContactReply(id: string, reply: string | null) {
+  const result = db()
+    .prepare("UPDATE contact SET reply = ?, reply_at = ?, read = 1 WHERE id = ? AND sender_hash IS NOT NULL")
+    .run(reply, reply ? Date.now() : null, id) as { changes: number }
+  return result.changes > 0
 }
 
 export function setContactRead(id: string, read: boolean) {

@@ -1,4 +1,5 @@
-import { addContact } from "@/lib/db"
+import { contactId } from "@/lib/cookies"
+import { addContact, hashToken } from "@/lib/db"
 import { bad, cleanText, rateLimited } from "@/lib/guard"
 import { readJsonCapped } from "@/lib/body"
 
@@ -14,6 +15,9 @@ export async function POST(req: Request) {
   if (contact === null) return bad("نام یا راه ارتباطی حداکثر ۱۰۰ حرفه.")
   const message = cleanText(b.message, 1000, true)
   if (!message) return bad("پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.")
-  addContact(contact, message)
-  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } })
+  const sender = contactId(req)
+  addContact(contact, message, hashToken(sender.id))
+  const headers = new Headers({ "Cache-Control": "no-store" })
+  if (sender.setCookie) headers.set("Set-Cookie", sender.setCookie)
+  return Response.json({ ok: true }, { headers })
 }

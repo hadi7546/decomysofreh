@@ -1,13 +1,24 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import type { SenderContactMessage } from "@/lib/db"
 
-export function ContactForm() {
+const whenFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+  day: "numeric",
+  month: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Asia/Tehran",
+})
+
+export function ContactForm({ messages = [] }: { messages?: SenderContactMessage[] }) {
+  const router = useRouter()
   const [contact, setContact] = useState("")
   const [message, setMessage] = useState("")
   const [website, setWebsite] = useState("")
@@ -30,6 +41,7 @@ export function ContactForm() {
     setSent(true)
     setContact("")
     setMessage("")
+    router.refresh()
   }
 
   return (
@@ -59,6 +71,29 @@ export function ContactForm() {
             فرستادن پیام
           </Button>
         </form>
+      )}
+
+      {messages.length > 0 && (
+        <div className="mt-9 space-y-3">
+          <h3 className="text-base font-bold">پیام‌های تو</h3>
+          {messages.map((item) => (
+            <article key={item.id} className="rounded-2xl border bg-card p-4">
+              <p className="text-xs text-muted-foreground">{whenFmt.format(item.created_at)}</p>
+              <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{item.message}</p>
+              {item.reply ? (
+                <div className="mt-4 rounded-xl border border-gold/40 bg-gold/5 p-3">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="text-sm font-bold text-gold">جواب هادی</p>
+                    {item.reply_at && <p className="text-xs text-muted-foreground">{whenFmt.format(item.reply_at)}</p>}
+                  </div>
+                  <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{item.reply}</p>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-muted-foreground">هنوز جوابی نیومده.</p>
+              )}
+            </article>
+          ))}
+        </div>
       )}
     </section>
   )
