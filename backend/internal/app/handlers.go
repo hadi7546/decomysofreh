@@ -1,0 +1,761 @@
+package app
+
+import (
+	crand "crypto/rand"
+	"encoding/json"
+	"errors"
+	"math"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync/atomic"
+)
+
+// 8 carpet designs (catalog.ts CARPETS); "upload" is the pseudo-design for
+// a custom photo and is deliberately not in this map.
+var carpets = map[string]bool{
+	"toranj": true, "kashan": true, "qashqai": true, "termeh": true,
+	"gelim": true, "lori": true, "balochi": true, "golvani": true,
+}
+
+var itemsKinds = map[string]bool{
+	"watermelon": true, "pomegranate": true, "ajil": true, "persimmon": true,
+	"candle": true, "tea": true, "divan": true, "shirini": true,
+	"basloogh": true, "masghati": true, "pumpkin": true, "termeh": true,
+}
+
+const (
+	maxUpload   = 2 * 1024 * 1024
+	maxJSONBody = 8000
+)
+
+// sofrehFull is the current cap message (api/sofreh/route.ts FULL); the
+// parity spec's older string is superseded.
+const sofrehFull = "متاسفانه برای انداختن سفره جدید جا نداریم."
+
+const duplicateGuest = "تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن."
+
+// decodeJSONBody is kept for admin.go; public handlers use readJSONValue
+// (streaming cap + Node typeof semantics) instead.
+func decodeJSONBody(r *http.Request) map[string]any {
+	var b map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&b); err != nil || b == nil {
+		return nil
+	}
+	return b
+}
+
+func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "create", 10, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	// Cap check before any body parsing or image work; createSofreh
+	// re-checks atomically at insert, so this early exit is a shortcut.
+	if sofrehCapReached() {
+		bad(w, sofrehFull, 409)
+		return
+	}
+	// Streaming cap before parsing: a lying or absent Content-Length
+	// cannot buffer an unbounded body.
+	form, tooLarge, ok := readFormCapped(r, maxUpload+100_000)
+	if !ok {
+		if tooLarge {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	// honeypot: bots fill every field, people never see this one
+	if form.honeypot() {
+		fb := make([]byte, 12)
+		_, _ = crand.Read(fb)
+		writeJSON(w, 200, map[string]string{"id": b64u(fb)})
+		return
+	}
+	name, ok := cleanName(form.get("name"))
+	if !ok {
+		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
+		return
+	}
+	keys := Keys{
+		KdfSalt: form.get("kdfSalt"), AuthKey: form.get("authKey"),
+		PubKey: form.get("pubKey"), WrappedKey: form.get("wrappedKey"),
+	}
+	if !isSalt(keys.KdfSalt) || !isAuthKey(keys.AuthKey) || !isWrapped(keys.WrappedKey) {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if _, err := importPublic(keys.PubKey); err != nil {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	design := form.get("design")
+	var image *string
+	if design == "upload" {
+		file := form.files["image"]
+		if file == nil || len(file.data) == 0 {
+			bad(w, "یه عکس انتخاب کن.", 400)
+			return
+		}
+		if len(file.data) > maxUpload {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+			return
+		}
+		imgName, err := processUpload(file.data)
+		if err != nil {
+			if errors.Is(err, errTooManyPixels) {
+				bad(w, "عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.", 400)
+			} else {
+				bad(w, "فقط عکس (JPG، PNG یا WebP) قبوله.", 400)
+			}
+			return
+		}
+		image = &imgName
+	} else if !carpets[design] {
+		bad(w, "یه طرح انتخاب کن.", 400)
+		return
+	}
+	// Referral source (?from= forwarded by the form); unknown values count
+	// as direct and never block creation.
+	referrerID := resolveReferrer(form.get("from"))
+	id, err := createSofreh(name, design, image, keys, referrerID)
+	if err != nil {
+		if errors.Is(err, errCapReached) {
+			// Node does not clean up the uploaded image here either.
+			bad(w, sofrehFull, 409)
+			return
+		}
+		w.WriteHeader(500)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"id": id})
+}
+
+// GET /api/sofreh/{id}: guest view data. Node renders this server-side in
+// s/[id]/page.tsx; this endpoint exposes the same data (sofreh + pages with
+// public items + total count) for API completeness and testing.
+func handleGetSofreh(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	s := getSofreh(id)
+	if s == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	type pageOut struct {
+		Sofreh Sofreh       `json:"sofreh"`
+		Items  []PublicItem `json:"items"`
+	}
+	pages := sofrehPages(id)
+	out := make([]pageOut, 0, len(pages))
+	total := 0
+	for _, p := range pages {
+		items := publicItems(p.ID, p.HideNames)
+		total += len(items)
+		out = append(out, pageOut{Sofreh: p, Items: items})
+	}
+	writeJSON(w, 200, map[string]any{"sofreh": s, "pages": out, "total": total})
+}
+
+func inUnit(v any) (float64, bool) {
+	f, ok := v.(float64)
+	if !ok || math.IsNaN(f) || f < 0 || f > 1 {
+		return 0, false
+	}
+	return f, true
+}
+
+// Multipart bodies can be megabytes; bound how many are buffered at once
+// so a burst of uploads cannot multiply into container-sized memory.
+var formReadsInFlight atomic.Int32
+
+const maxFormReads = 4
+
+func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if rateLimited(r, "item", 20, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	isForm := strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data")
+	// Permission BEFORE the body is read: multipart only exists for a file
+	// attach or a voice note, so a sofreh that allows neither (or only the
+	// 1MB voice note) never makes the server buffer a 10MB body first.
+	sofreh := getSofreh(id)
+	if sofreh == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	allowFile := fileUploadGroups[groupID] && fileUploadEnabled()
+	allowAudio := sofreh.PubKey != nil && audioEnabled()
+
+	var b map[string]any
+	var file, audio *formFile
+	var audioMeta any
+	if isForm {
+		if !allowFile && !allowAudio {
+			bad(w, "روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
+			return
+		}
+		capBytes := int64(maxAudioSealed) + 200_000
+		if allowFile {
+			capBytes = int64(maxFile) + 200_000
+		}
+		if formReadsInFlight.Add(1) > maxFormReads {
+			formReadsInFlight.Add(-1)
+			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+			return
+		}
+		form, tooLarge, ok := readFormCapped(r, capBytes)
+		formReadsInFlight.Add(-1)
+		if !ok {
+			if tooLarge {
+				bad(w, "پیام خیلی بلنده.", 413)
+			} else {
+				bad(w, "درخواست نامعتبره.", 400)
+			}
+			return
+		}
+		parseJSONField := func(k string) any {
+			raw := form.get(k)
+			if raw == "" {
+				return nil
+			}
+			var v any
+			if err := json.Unmarshal([]byte(raw), &v); err != nil {
+				return nil
+			}
+			return v
+		}
+		num := func(k string) any {
+			v, present := form.fields[k]
+			if !present || v == "" {
+				return nil
+			}
+			return jsNumber(v)
+		}
+		b = map[string]any{
+			"kind":    formFieldOrNil(form, "kind"),
+			"x":       num("x"),
+			"y":       num("y"),
+			"guest":   formFieldOrNil(form, "guest"),
+			"enc":     parseJSONField("enc"),
+			"message": formFieldOrNil(form, "message"),
+			"website": formFieldOrNil(form, "website"),
+		}
+		if falRaw, present := form.fields["falId"]; present && falRaw != "" {
+			b["falId"] = jsNumber(falRaw)
+		}
+		if form.files["website"] != nil {
+			b["website"] = true // a File value is truthy in Node
+		}
+		audioMeta = parseJSONField("audioEnc")
+		file = form.files["file"]
+		audio = form.files["audio"]
+	} else {
+		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+		if !ok {
+			if tooLarge {
+				bad(w, "پیام خیلی بلنده.", 413)
+			} else {
+				bad(w, "درخواست نامعتبره.", 400)
+			}
+			return
+		}
+		obj, isObj := jsonObject(v)
+		if !isObj {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
+		}
+		b = obj
+	}
+	if jsTruthy(b["website"]) {
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	kind, _ := b["kind"].(string)
+	if !itemsKinds[kind] {
+		bad(w, "یه چیزی برای سفره‌ی یلدا انتخاب کن.", 400)
+		return
+	}
+	x, okX := inUnit(b["x"])
+	y, okY := inUnit(b["y"])
+	if !okX || !okY {
+		bad(w, "جای نامعتبر.", 400)
+		return
+	}
+	guest, ok := cleanName(b["guest"])
+	if !ok {
+		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
+		return
+	}
+	// E2E sofreh: only the sealed message is accepted, the server never sees the text
+	var message string
+	var encStr *string
+	if sofreh.PubKey != nil {
+		sealed, ok := isSealed(b["enc"])
+		if !ok {
+			bad(w, "پیام رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
+			return
+		}
+		s, _ := json.Marshal(sealed)
+		es := string(s)
+		encStr = &es
+	} else {
+		text, ok := cleanText(b["message"], 500, true)
+		if !ok {
+			bad(w, "یه پیام بنویس، حداکثر ۵۰۰ حرف.", 400)
+			return
+		}
+		message = text
+	}
+	guestIDVal, newGuest := guestID(r)
+	guestHash := hashToken(guestIDVal)
+	if guestItemInChain(groupID, guestHash) {
+		bad(w, duplicateGuest, 409)
+		return
+	}
+	var falID *int64
+	if fv, present := b["falId"]; present && fv != nil {
+		if kind != "divan" {
+			bad(w, "فال فقط کنار دیوان حافظ گذاشته می‌شه.", 400)
+			return
+		}
+		f, isNum := fv.(float64)
+		if !isNum || math.IsNaN(f) || math.IsInf(f, 0) || math.Trunc(f) != f ||
+			f > math.MaxInt32 || f < math.MinInt32 || !isGhazal(int(f)) {
+			bad(w, "فال پیدا نشد، دوباره بگیر.", 400)
+			return
+		}
+		n := int64(f)
+		falID = &n
+	}
+	// A file is accepted only on a file-enabled sofreh while the admin
+	// toggle is on; any extension, at most maxFile. Executables and
+	// scripts are rejected by content, never by extension.
+	if file != nil {
+		if !allowFile {
+			bad(w, "روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
+			return
+		}
+		if len(file.data) == 0 || len(file.data) > maxFile {
+			bad(w, "فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
+			return
+		}
+		if isExecutableBytes(file.data) {
+			bad(w, "فایل اجرایی قابل قبول نیست.", 400)
+			return
+		}
+	}
+	// A voice note is accepted only on an E2E sofreh, sealed in the guest
+	// browser, while the admin toggle is on; at most maxAudioRaw of raw
+	// audio (sealed cap maxAudioSealed). Unparseable audioEnc with no
+	// audio part parses to null and is ignored, like Node.
+	var audioEncVal *AudioEnc
+	if audio != nil || jsTruthy(audioMeta) {
+		if sofreh.PubKey == nil {
+			bad(w, "روی این سفره نمی‌شه صدا ضبط کرد.", 400)
+			return
+		}
+		if !audioEnabled() {
+			bad(w, "ضبط صدا فعلاً خاموشه.", 400)
+			return
+		}
+		meta, metaOK := isAudioEnc(audioMeta)
+		if audio == nil || !metaOK {
+			bad(w, "صدا کامل نیست. دوباره ضبط کن.", 400)
+			return
+		}
+		if len(audio.data) == 0 || len(audio.data) > maxAudioSealed {
+			bad(w, "صدا باید کمتر از ۱ مگابایت باشه.", 413)
+			return
+		}
+		audioEncVal = &meta
+	}
+	// Store file/audio under random hex names (never user-supplied names);
+	// the original file name stays only in the DB. A write failure here
+	// throws in Node (500, no cleanup of an already-written first file).
+	var fName, fStored, fType *string
+	var fSize *int64
+	if file != nil {
+		stored := newHex(16)
+		fn := truncateUTF16(file.filename, 200)
+		sz := int64(len(file.data))
+		fName, fStored, fSize = &fn, &stored, &sz
+		if file.contentType != "" {
+			ct := file.contentType
+			fType = &ct
+		}
+		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+	}
+	var aStored, aEnc *string
+	if audio != nil && audioEncVal != nil {
+		stored := newHex(16)
+		encJSON, _ := json.Marshal(*audioEncVal)
+		es := string(encJSON)
+		aStored, aEnc = &stored, &es
+		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+	}
+	cleanup := func() {
+		if fStored != nil {
+			_ = os.Remove(filepath.Join(fileDir(), *fStored))
+		}
+		if aStored != nil {
+			_ = os.Remove(filepath.Join(audioDir(), *aStored))
+		}
+	}
+
+	// Atomic section: duplicate re-check + page pick + spot + insert,
+	// serialized by placementMu (Node gets this from synchronous
+	// execution). The earlier checks are only a fast path.
+	placementMu.Lock()
+	if guestItemInChain(groupID, guestHash) {
+		placementMu.Unlock()
+		cleanup()
+		bad(w, duplicateGuest, 409)
+		return
+	}
+	// A full page spills over to the next one; a new page opens when the
+	// chain runs out.
+	targetID := id
+	pages := sofrehPages(id)
+	for n := 0; n < 100; n++ {
+		if countItems(targetID) < maxItems {
+			break
+		}
+		idx := -1
+		for i, p := range pages {
+			if p.ID == targetID {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 && idx+1 < len(pages) {
+			targetID = pages[idx+1].ID
+			continue
+		}
+		created, err := createContinuation(*sofreh)
+		if err != nil || created == "" {
+			placementMu.Unlock()
+			cleanup()
+			bad(w, "این سفره دیگه جا نداره.", 409)
+			return
+		}
+		targetID = created
+		pages = sofrehPages(id)
+	}
+	if countItems(targetID) >= maxItems {
+		placementMu.Unlock()
+		cleanup()
+		bad(w, "این سفره دیگه جا نداره.", 409)
+		return
+	}
+	// Dropped on an occupied spot: slide to the nearest free one.
+	sx, sy, nudged := nearestFreeSpot(x, y, publicItems(targetID, false), "")
+	itemID, err := addItem(addItemInput{
+		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
+		Message: message, Enc: encStr, FalID: falID, GuestHash: guestHash,
+		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
+		AudioStored: aStored, AudioEnc: aEnc,
+	})
+	placementMu.Unlock()
+	if err != nil {
+		cleanup()
+		if strings.Contains(err.Error(), "UNIQUE") {
+			bad(w, duplicateGuest, 409)
+			return
+		}
+		w.WriteHeader(500)
+		return
+	}
+	boardCacheBust(targetID)
+	resp := map[string]any{
+		"id": itemID, "sofrehId": targetID, "x": sx, "y": sy,
+		"nudged": nudged, "file": nil,
+	}
+	if file != nil {
+		resp["file"] = map[string]any{"name": *fName, "size": *fSize}
+	}
+	if newGuest {
+		setCookie(w, guestCookie, guestIDVal, guestMaxAge)
+	}
+	writeJSON(w, 200, resp)
+}
+
+// formFieldOrNil mirrors form.get: the text value, or null when the field
+// is absent or arrived as a file part.
+func formFieldOrNil(form *parsedForm, k string) any {
+	if v, present := form.fields[k]; present {
+		return v
+	}
+	return nil
+}
+
+func handleOwnerLoginKDF(w http.ResponseWriter, r *http.Request) {
+	keys := ownerKeys(r.PathValue("id"))
+	if keys == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"kdfSalt": keys.KdfSalt, "iterations": kdfIters})
+}
+
+const wrongPass = "رمز درست نیست."
+const loginLockedMsg = "چند بار رمز اشتباه زدی. ۱۵ دقیقه دیگه دوباره امتحان کن."
+
+func handleOwnerLogin(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	// Lock checked before the body is read.
+	if loginLocked(r, id) {
+		bad(w, loginLockedMsg, 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	sofreh := getSofreh(id)
+	keys := ownerKeys(id)
+	if sofreh == nil || keys == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	if v == nil {
+		// JSON null body: wrong-password answer, no fail recorded.
+		bad(w, wrongPass, 401)
+		return
+	}
+	b, _ := jsonObject(v)
+	if b == nil {
+		b = map[string]any{} // scalar body: field reads are undefined
+	}
+	// The attempt is reserved (and counts toward the lock) BEFORE the
+	// scrypt, so parallel guesses cannot all pass the lock check.
+	// Success clears the reservation; failure leaves it as the fail.
+	if keys.KdfSalt != nil {
+		// E2E sofreh: only authKey is accepted
+		authKey, _ := b["authKey"].(string)
+		if !isAuthKey(authKey) {
+			noteLoginFail(r, id)
+			bad(w, wrongPass, 401)
+			return
+		}
+		stamp, ok := beginLoginAttempt(r, id)
+		if !ok {
+			bad(w, loginLockedMsg, 429)
+			return
+		}
+		if !checkPassword(id, authKey) {
+			bad(w, wrongPass, 401)
+			return
+		}
+		clearLoginAttempt(r, id, stamp)
+	} else {
+		// Legacy sofreh: raw password once, then switch to keys and seal
+		// old messages. Password shape: string of at most 200 chars
+		// (UTF-16 code units, like JS .length).
+		password, isStr := b["password"].(string)
+		if !isStr || utf16Len(password) > 200 {
+			noteLoginFail(r, id)
+			bad(w, wrongPass, 401)
+			return
+		}
+		stamp, ok := beginLoginAttempt(r, id)
+		if !ok {
+			bad(w, loginLockedMsg, 429)
+			return
+		}
+		if !checkPassword(id, password) {
+			bad(w, wrongPass, 401)
+			return
+		}
+		clearLoginAttempt(r, id, stamp)
+		setup, _ := b["setup"].(map[string]any)
+		k := Keys{
+			KdfSalt:    strVal(setup["kdfSalt"]),
+			AuthKey:    strVal(setup["authKey"]),
+			PubKey:     strVal(setup["pubKey"]),
+			WrappedKey: strVal(setup["wrappedKey"]),
+		}
+		if !isSalt(k.KdfSalt) || !isAuthKey(k.AuthKey) || !isWrapped(k.WrappedKey) {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
+		}
+		if _, err := importPublic(k.PubKey); err != nil {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
+		}
+		if err := migrateSofreh(id, k); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	keys2 := ownerKeys(id)
+	var wrapped *string
+	if keys2 != nil {
+		wrapped = keys2.WrappedKey
+	}
+	setCookie(w, ownerCookie, newSession(id), ownerMaxAge)
+	writeJSON(w, 200, map[string]any{"ok": true, "wrappedKey": wrapped})
+}
+
+func handleOwnerView(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sofreh := getSofreh(id)
+	// Legacy sofrehs must log in again once, which sets up their keys.
+	if sofreh == nil || sofreh.PubKey == nil || !hasSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-view", 120, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	unlocked := nowMs() >= unlockAtMs
+	// A corrupt enc/audioEnc value must not 500 the whole owner view.
+	safeJSON := func(s *string) any {
+		if s == nil || *s == "" {
+			return nil
+		}
+		var v any
+		if err := json.Unmarshal([]byte(*s), &v); err != nil {
+			return nil
+		}
+		return v
+	}
+	type pageOut struct {
+		Sofreh Sofreh           `json:"sofreh"`
+		Items  []map[string]any `json:"items"`
+	}
+	pages := sofrehPages(id)
+	out := make([]pageOut, 0, len(pages))
+	for _, p := range pages {
+		raw := ownerItemsRaw(p.ID)
+		items := make([]map[string]any, 0, len(raw))
+		for _, it := range raw {
+			m := map[string]any{
+				"id": it.ID, "kind": it.Kind, "x": it.X, "y": it.Y, "guest": it.Guest,
+				"reported": it.Reported,
+				// always present, null when no attachment
+				"fileName": it.FileName, "fileSize": it.FileSize,
+			}
+			if unlocked {
+				hasEnc := it.Enc != nil && *it.Enc != ""
+				m["enc"] = safeJSON(it.Enc)
+				m["audioEnc"] = safeJSON(it.AudioEnc)
+				m["falId"] = it.FalID
+				if !hasEnc {
+					// legacy plaintext only; sealed items omit the key
+					m["message"] = it.Message
+				}
+			}
+			// Locked: no message/enc/falId/audioEnc keys at all.
+			items = append(items, m)
+		}
+		out = append(out, pageOut{Sofreh: p, Items: items})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{
+		"sofreh": sofreh, "unlockAt": unlockAtMs, "unlocked": unlocked,
+		"pages": out, "keys": ownerKeys(id),
+	})
+}
+
+func handleOwnerLogout(w http.ResponseWriter, r *http.Request) {
+	endSession(readCookie(r, ownerCookie))
+	w.Header().Set("Cache-Control", "no-store")
+	setCookie(w, ownerCookie, "", 0)
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+var imageNameRe = regexp.MustCompile(`^[a-f0-9]{32}\.webp$`)
+
+func handleSofrehImage(w http.ResponseWriter, r *http.Request) {
+	img := getSofreh(r.PathValue("id"))
+	var name string
+	if img != nil && img.Image != nil {
+		name = *img.Image
+	}
+	if name == "" || !imageNameRe.MatchString(name) {
+		w.WriteHeader(404)
+		return
+	}
+	body, ok := storedBytes("uploads/"+name, filepath.Join(uploadDir(), name))
+	if !ok {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
+var fileStoredRe = regexp.MustCompile(`^[a-f0-9]{32}$`)
+
+func handleItemFile(w http.ResponseWriter, r *http.Request) {
+	item := getItemFile(r.PathValue("id"))
+	if item == nil {
+		w.WriteHeader(404)
+		return
+	}
+	// Session before the missing/reported check, so an unauthenticated
+	// caller always gets the same 401 for an existing item.
+	if !hasSession(item.SofrehID, readCookie(r, ownerCookie)) {
+		w.WriteHeader(401)
+		return
+	}
+	if rateLimited(r, "item-dl", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if item.FileName == nil || item.FileStored == nil || item.Reported != 0 {
+		w.WriteHeader(404)
+		return
+	}
+	if !fileStoredRe.MatchString(*item.FileStored) {
+		w.WriteHeader(404)
+		return
+	}
+	body, ok := storedBytes("files/"+*item.FileStored, filepath.Join(fileDir(), *item.FileStored))
+	if !ok {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	// encodeURIComponent leaves ' unescaped, so percent-encode it too.
+	w.Header().Set("Content-Disposition",
+		"attachment; filename*=UTF-8''"+strings.ReplaceAll(encodeURIComponent(*item.FileName), "'", "%27"))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}

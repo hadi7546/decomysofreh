@@ -1,0 +1,643 @@
+package app
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"math"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// s3GetObject is the hook for the S3 agent (s3.go), mirroring s3ListPrefix
+// in db.go: fetch one object by key ("uploads/<image>", "files/<stored>",
+// "audio/<stored>"); ok=false means disabled/miss/failure and the caller
+// falls back to local disk, exactly like s3.ts getS3Object returning null.
+var s3GetObject func(key string) ([]byte, bool)
+
+// storedBytes reads a stored object S3-first with local-disk fallback.
+func storedBytes(key, localPath string) ([]byte, bool) {
+	if s3GetObject != nil {
+		if body, ok := s3GetObject(key); ok {
+			return body, true
+		}
+	}
+	body, err := os.ReadFile(localPath)
+	if err != nil {
+		return nil, false
+	}
+	return body, true
+}
+
+// ── Shared body parsing (body.ts parity) ───────────────────────────
+
+// readJSONValue mirrors readJsonCapped: tooLarge distinguishes the 413
+// case; ok=false is a JSON parse failure (including empty body). The raw
+// parsed value is returned so handlers can apply Node's typeof checks
+// (null vs scalar vs array vs object all behave differently).
+func readJSONValue(r *http.Request, max int64) (v any, tooLarge bool, ok bool) {
+	b, tooLarge := readCapped(r, max)
+	if tooLarge {
+		return nil, true, false
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil, false, false
+	}
+	return v, false, true
+}
+
+// jsonObject applies Node's `typeof v === "object"` field-read semantics:
+// objects yield their map, arrays pass the check but every named field
+// reads undefined (empty map), null/scalars fail.
+func jsonObject(v any) (map[string]any, bool) {
+	switch t := v.(type) {
+	case map[string]any:
+		return t, true
+	case []any:
+		return map[string]any{}, true
+	default:
+		return nil, false
+	}
+}
+
+// jsTruthy mirrors JS truthiness for honeypot / presence checks.
+func jsTruthy(v any) bool {
+	switch t := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return t
+	case float64:
+		return t != 0 && !math.IsNaN(t)
+	case string:
+		return t != ""
+	default: // objects and arrays are always truthy
+		return true
+	}
+}
+
+// jsNumber mirrors JS Number(string): trims whitespace, "" is 0,
+// 0x/0b/0o prefixes parse, "Infinity" parses, anything else invalid is NaN.
+func jsNumber(s string) float64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	switch s {
+	case "Infinity", "+Infinity":
+		return math.Inf(1)
+	case "-Infinity":
+		return math.Inf(-1)
+	}
+	if len(s) > 2 && s[0] == '0' {
+		var base int
+		switch s[1] {
+		case 'x', 'X':
+			base = 16
+		case 'b', 'B':
+			base = 2
+		case 'o', 'O':
+			base = 8
+		}
+		if base != 0 {
+			n, err := strconv.ParseInt(s[2:], base, 64)
+			if err != nil {
+				return math.NaN()
+			}
+			return float64(n)
+		}
+	}
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return math.NaN()
+	}
+	return f
+}
+
+type formFile struct {
+	filename    string
+	contentType string
+	data        []byte
+}
+
+type parsedForm struct {
+	fields map[string]string    // first text value per name (form.get)
+	files  map[string]*formFile // first file part per name
+	seen   map[string]bool      // first occurrence of a name wins, either kind
+}
+
+// get mirrors form.get for text fields: "" when absent or a file part.
+func (f *parsedForm) get(k string) string { return f.fields[k] }
+
+// honeypot mirrors `if (form.get("website"))`: a non-empty string or any
+// file part under that name counts.
+func (f *parsedForm) honeypot() bool {
+	return f.fields["website"] != "" || f.files["website"] != nil
+}
+
+// readFormCapped mirrors body.ts readFormCapped: the byte cap is enforced
+// while streaming (readCapped), before multipart parsing; a parse failure
+// is the 400 class, over-cap/stream-error the 413 class.
+func readFormCapped(r *http.Request, max int64) (form *parsedForm, tooLarge bool, ok bool) {
+	_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || params["boundary"] == "" {
+		// Node's formData() would fail to parse; still drain under the cap
+		// first so an over-cap body reports 413, not 400.
+		if _, tl := readCapped(r, max); tl {
+			return nil, true, false
+		}
+		return nil, false, false
+	}
+	body, tooLarge := readCapped(r, max)
+	if tooLarge {
+		return nil, true, false
+	}
+	form = &parsedForm{
+		fields: map[string]string{},
+		files:  map[string]*formFile{},
+		seen:   map[string]bool{},
+	}
+	mr := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	for {
+		part, err := mr.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, false, false
+		}
+		name := part.FormName()
+		data, err := io.ReadAll(part)
+		part.Close()
+		if err != nil {
+			return nil, false, false
+		}
+		if name == "" || form.seen[name] {
+			continue // form.get returns the first entry only
+		}
+		form.seen[name] = true
+		// A part is a File iff its Content-Disposition carries a filename
+		// parameter (even filename=""); otherwise it is a text field.
+		_, dispParams, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+		if _, isFile := dispParams["filename"]; isFile {
+			form.files[name] = &formFile{
+				filename:    part.FileName(),
+				contentType: part.Header.Get("Content-Type"),
+				data:        data,
+			}
+		} else {
+			form.fields[name] = string(data)
+		}
+	}
+	return form, false, true
+}
+
+// truncateUTF16 mirrors JS string.slice(0, n): n UTF-16 code units. A
+// surrogate pair straddling the cut is dropped whole (Go strings cannot
+// hold the lone surrogate JS would produce).
+func truncateUTF16(s string, n int) string {
+	units := 0
+	for i, r := range s {
+		w := 1
+		if r > 0xFFFF {
+			w = 2
+		}
+		if units+w > n {
+			return s[:i]
+		}
+		units += w
+	}
+	return s
+}
+
+// utf16Len mirrors JS string.length (UTF-16 code units).
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		if r > 0xFFFF {
+			n += 2
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+// isExecutableBytes mirrors filecheck.ts: MZ, ELF, Mach-O/FAT magics, or
+// a #! shebang — content-based, extension ignored.
+func isExecutableBytes(head []byte) bool {
+	if len(head) >= 2 && head[0] == 0x4D && head[1] == 0x5A {
+		return true
+	}
+	if len(head) >= 4 && head[0] == 0x7F && head[1] == 0x45 && head[2] == 0x4C && head[3] == 0x46 {
+		return true
+	}
+	if len(head) >= 4 {
+		magic := uint32(head[0])<<24 | uint32(head[1])<<16 | uint32(head[2])<<8 | uint32(head[3])
+		switch magic {
+		case 0xFEEDFACE, 0xFEEDFACF, 0xCEFAEDFE, 0xCFFAEDFE, 0xCAFEBABE:
+			return true
+		}
+	}
+	return len(head) >= 2 && head[0] == 0x23 && head[1] == 0x21
+}
+
+var (
+	telegramURLRe   = regexp.MustCompile(`(?i)^(https?://)?(www\.)?t\.me/`)
+	telegramNameRe  = regexp.MustCompile(`^[A-Za-z0-9_]{4,32}$`)
+	telegramAlphaRe = regexp.MustCompile(`[A-Za-z_]`)
+)
+
+// normalizeTelegram mirrors telegram.ts: strip t.me URL / leading @ /
+// trailing slashes; valid iff 4–32 word chars containing a letter or
+// underscore (all-digit is a phone number, not a username).
+func normalizeTelegram(raw string) *string {
+	s := strings.TrimSpace(raw)
+	s = telegramURLRe.ReplaceAllString(s, "")
+	s = strings.TrimLeft(s, "@")
+	s = strings.TrimRight(s, "/")
+	if !telegramNameRe.MatchString(s) || !telegramAlphaRe.MatchString(s) {
+		return nil
+	}
+	return &s
+}
+
+// ── GET /api/sofreh/{id}/items — live board ────────────────────────
+
+func handleBoardItems(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sofreh := getSofreh(id)
+	if sofreh == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	key := boardCacheKey(id, sofreh.HideNames)
+	body, etag, hit := boardCacheGet(key)
+	if !hit {
+		type boardPage struct {
+			ID        string       `json:"id"`
+			Design    string       `json:"design"`
+			Image     *string      `json:"image"`
+			HideNames bool         `json:"hideNames"`
+			Items     []PublicItem `json:"items"`
+		}
+		pages := sofrehPages(id)
+		out := make([]boardPage, 0, len(pages))
+		pageIDs := make([]string, 0, len(pages))
+		for _, p := range pages {
+			out = append(out, boardPage{
+				ID: p.ID, Design: p.Design, Image: p.Image,
+				HideNames: p.HideNames, Items: publicItems(p.ID, p.HideNames),
+			})
+			pageIDs = append(pageIDs, p.ID)
+		}
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(map[string]any{"pages": out})
+		body = bytes.TrimRight(buf.Bytes(), "\n")
+		sum := sha256.Sum256(body)
+		etag = `"` + hex.EncodeToString(sum[:])[:16] + `"`
+		boardCacheSet(key, body, etag, pageIDs)
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "public, max-age=2, stale-while-revalidate=3")
+	h.Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(304)
+		return
+	}
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
+// ── PATCH /api/item/{id} — move own item ───────────────────────────
+
+func handleMoveItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if rateLimited(r, "move", 20, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	if !isObj {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	x, okX := inUnit(b["x"])
+	y, okY := inUnit(b["y"])
+	if !okX || !okY {
+		bad(w, "جای نامعتبر.", 400)
+		return
+	}
+	// Identity from the guest cookie; a fresh mint never matches and this
+	// route never sends Set-Cookie.
+	guestIDVal, _ := guestID(r)
+	guestHash := hashToken(guestIDVal)
+
+	placementMu.Lock()
+	item := getItemForMove(id)
+	if item == nil {
+		placementMu.Unlock()
+		bad(w, "این چیزی پیدا نشد.", 404)
+		return
+	}
+	if item.GuestHash == nil || *item.GuestHash != guestHash {
+		placementMu.Unlock()
+		bad(w, "این مال تو نیست.", 403)
+		return
+	}
+	if nowMs()-item.CreatedAt > moveWindowMs {
+		placementMu.Unlock()
+		bad(w, "فرصت جابه‌جا کردن تموم شده.", 410)
+		return
+	}
+	sx, sy, _ := nearestFreeSpot(x, y, publicItems(item.SofrehID, false), id)
+	err := moveItem(id, sx, sy)
+	placementMu.Unlock()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	boardCacheBust(item.SofrehID)
+	writeJSON(w, 200, map[string]float64{"x": sx, "y": sy})
+}
+
+// ── GET /api/design/{key}?w= — carpet raster ───────────────────────
+
+// Pre-rendered from the Node build (sharp WebP q80, texture only above
+// 240px) so the Go binary serves byte-identical rasters.
+var (
+	//go:embed designs/*.webp
+	designFS embed.FS
+)
+
+func handleDesign(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	if !carpets[key] {
+		w.WriteHeader(404)
+		return
+	}
+	width := 1080.0
+	if vals, present := r.URL.Query()["w"]; present && len(vals) > 0 {
+		width = jsNumber(vals[0])
+	}
+	if width != 240 && width != 540 && width != 1080 {
+		w.WriteHeader(400)
+		return
+	}
+	body, err := designFS.ReadFile("designs/" + key + "-" + strconv.Itoa(int(width)) + ".webp")
+	if err != nil {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
+// ── GET /api/item-art/{kind} — gift art SVG ────────────────────────
+
+// Pre-rendered from the Node art components (items.tsx itemArtSvg) so the
+// Go binary serves byte-identical SVGs.
+var (
+	//go:embed itemart/*.svg
+	itemArtFS embed.FS
+)
+
+var itemKinds = map[string]bool{
+	"watermelon": true, "pomegranate": true, "ajil": true,
+	"persimmon": true, "candle": true, "tea": true, "divan": true,
+	"shirini": true, "basloogh": true, "masghati": true,
+	"pumpkin": true, "termeh": true,
+}
+
+func handleItemArt(w http.ResponseWriter, r *http.Request) {
+	kind := r.PathValue("kind")
+	if !itemKinds[kind] {
+		w.WriteHeader(404)
+		return
+	}
+	body, err := itemArtFS.ReadFile("itemart/" + kind + ".svg")
+	if err != nil {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
+// ── GET /manifest.webmanifest ──────────────────────────────────────
+
+// Root manifest, byte-identical to Node's src/app/manifest.ts
+// response (529 bytes, keys sorted as Next serializes them).
+const rootManifest = `{"background_color":"#0d0a08","description":"سفرهٔ یلداتو بنداز، بقیه برات بچیننش.","dir":"rtl","display":"standalone","icons":[{"sizes":"192x192","src":"/icons/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icons/icon-maskable-512.png","type":"image/png"}],"lang":"fa","name":"سفره‌مو بچین","scope":"/","short_name":"سفره‌مو بچین","start_url":"/","theme_color":"#0d0a08"}`
+
+func handleRootManifest(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.WriteHeader(200)
+	_, _ = w.Write([]byte(rootManifest))
+}
+
+// ── GET /s/{id}/manifest.webmanifest ───────────────────────────────
+
+func handleManifest(w http.ResponseWriter, r *http.Request) {
+	sofreh := getSofreh(r.PathValue("id"))
+	if sofreh == nil {
+		w.Header().Set("Content-Type", "text/plain;charset=UTF-8")
+		w.WriteHeader(404)
+		_, _ = w.Write([]byte("not found"))
+		return
+	}
+	type icon struct {
+		Src     string `json:"src"`
+		Sizes   string `json:"sizes"`
+		Type    string `json:"type"`
+		Purpose string `json:"purpose,omitempty"`
+	}
+	manifest := struct {
+		Name            string `json:"name"`
+		ShortName       string `json:"short_name"`
+		Description     string `json:"description"`
+		StartURL        string `json:"start_url"`
+		Scope           string `json:"scope"`
+		Display         string `json:"display"`
+		BackgroundColor string `json:"background_color"`
+		ThemeColor      string `json:"theme_color"`
+		Lang            string `json:"lang"`
+		Dir             string `json:"dir"`
+		Icons           []icon `json:"icons"`
+	}{
+		Name:            "سفرهٔ " + sofreh.Name,
+		ShortName:       sofreh.Name,
+		Description:     "سفرهٔ یلدای " + sofreh.Name + " رو ببین.",
+		StartURL:        "/s/" + sofreh.ID,
+		Scope:           "/s/" + sofreh.ID + "/",
+		Display:         "standalone",
+		BackgroundColor: "#0d0a08",
+		ThemeColor:      "#0d0a08",
+		Lang:            "fa",
+		Dir:             "rtl",
+		Icons: []icon{
+			{Src: "/icons/icon-192.png", Sizes: "192x192", Type: "image/png"},
+			{Src: "/icons/icon-512.png", Sizes: "512x512", Type: "image/png"},
+			{Src: "/icons/icon-maskable-512.png", Sizes: "512x512", Type: "image/png", Purpose: "maskable"},
+		},
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.WriteHeader(200)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(manifest)
+}
+
+// ── POST /api/sofreh/{id}/owner/hide-names ─────────────────────────
+
+func handleHideNames(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil || !hasSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	hide, isBool := b["hideNames"].(bool)
+	if !isObj || !isBool {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "hideNames": setHideNames(id, hide)})
+}
+
+// ── GET /api/item/{id}/audio — sealed voice (owner, after unlock) ──
+
+func handleItemAudio(w http.ResponseWriter, r *http.Request) {
+	item := getItemAudio(r.PathValue("id"))
+	if item == nil {
+		w.WriteHeader(404)
+		return
+	}
+	// Session before the missing/reported/unlock checks: an unauthenticated
+	// caller always gets the same 401 for an existing item.
+	if !hasSession(item.SofrehID, readCookie(r, ownerCookie)) {
+		w.WriteHeader(401)
+		return
+	}
+	if rateLimited(r, "item-dl", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if item.AudioStored == nil || item.AudioEnc == nil || item.Reported != 0 {
+		w.WriteHeader(404)
+		return
+	}
+	if nowMs() < unlockAtMs {
+		w.WriteHeader(404)
+		return
+	}
+	if !fileStoredRe.MatchString(*item.AudioStored) {
+		w.WriteHeader(404)
+		return
+	}
+	body, ok := storedBytes("audio/"+*item.AudioStored, filepath.Join(audioDir(), *item.AudioStored))
+	if !ok {
+		w.WriteHeader(404)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
+// ── POST /api/contact — support message ────────────────────────────
+
+func handleContact(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "contact", 5, 60*60*1000) {
+		bad(w, "چند بار پیام فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	if !isObj {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if jsTruthy(b["website"]) {
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	raw := b["contact"]
+	if raw == nil {
+		raw = b["telegram"]
+	}
+	cleaned, cleanedOK := cleanText(raw, 100, false)
+	if rawStr, isStr := raw.(string); isStr && strings.TrimSpace(rawStr) != "" && !cleanedOK {
+		bad(w, "راه ارتباطی خیلی بلنده.", 400)
+		return
+	}
+	var telegram *string
+	if cleanedOK {
+		telegram = normalizeTelegram(cleaned)
+	}
+	message, ok := cleanText(b["message"], 1000, true)
+	if !ok {
+		bad(w, "پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.", 400)
+		return
+	}
+	senderID, minted := contactID(r)
+	contact := ""
+	if telegram == nil && cleanedOK {
+		contact = cleaned
+	}
+	addContact(contact, telegram, message, hashToken(senderID))
+	w.Header().Set("Cache-Control", "no-store")
+	if minted {
+		setCookie(w, contactCookie, senderID, contactMaxAge)
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}

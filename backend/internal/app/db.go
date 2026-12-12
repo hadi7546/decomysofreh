@@ -1,0 +1,1641 @@
+package app
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/crypto/scrypt"
+	_ "modernc.org/sqlite"
+)
+
+var sqldb *sql.DB
+
+func uploadDir() string { return filepath.Join(dataDir, "uploads") }
+func fileDir() string   { return filepath.Join(dataDir, "files") }
+func audioDir() string  { return filepath.Join(dataDir, "audio") }
+
+func openDB() error {
+	if readOnly {
+		// Phase-2: open the live DB read-only. Skip MkdirAll/DDL/UPDATE
+		// entirely so startup cannot write or contend for the write lock.
+		// mode=ro still reads fresh WAL frames via the shared -shm/-wal
+		// (volume must be mounted rw for -shm updates; the DB connection
+		// itself cannot write: mode=ro + query_only).
+		dsn := "file:" + filepath.Join(dataDir, "sofreh.db") +
+			"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)"
+		db, err := sql.Open("sqlite", dsn)
+		if err != nil {
+			return err
+		}
+		db.SetMaxOpenConns(1)
+		sqldb = db
+		var n int
+		return db.QueryRow("SELECT count(*) FROM sofreh").Scan(&n)
+	}
+	for _, dir := range []string{uploadDir(), fileDir(), audioDir()} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	db, err := sql.Open("sqlite", filepath.Join(dataDir, "sofreh.db"))
+	if err != nil {
+		return err
+	}
+	db.SetMaxOpenConns(1) // serialize like Node's DatabaseSync
+	sqldb = db
+	_, err = db.Exec(`
+		PRAGMA busy_timeout = 5000;
+		PRAGMA journal_mode = WAL;
+		PRAGMA foreign_keys = ON;
+		PRAGMA secure_delete = ON;
+		CREATE TABLE IF NOT EXISTS sofreh (
+			id TEXT PRIMARY KEY,
+			owner_salt TEXT NOT NULL,
+			owner_hash TEXT NOT NULL,
+			name TEXT NOT NULL,
+			design TEXT NOT NULL,
+			image TEXT,
+			created_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS item (
+			id TEXT PRIMARY KEY,
+			sofreh_id TEXT NOT NULL REFERENCES sofreh(id),
+			kind TEXT NOT NULL,
+			x REAL NOT NULL,
+			y REAL NOT NULL,
+			guest TEXT NOT NULL,
+			message TEXT NOT NULL,
+			fal_id INTEGER,
+			reported INTEGER NOT NULL DEFAULT 0,
+			guest_hash TEXT,
+			created_at INTEGER NOT NULL
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS item_guest ON item (sofreh_id, guest_hash);
+		CREATE TABLE IF NOT EXISTS session (
+			token_hash TEXT PRIMARY KEY,
+			sofreh_id TEXT NOT NULL REFERENCES sofreh(id),
+			expires_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS item_sofreh ON item (sofreh_id, created_at);
+		CREATE TABLE IF NOT EXISTS contact (
+			id TEXT PRIMARY KEY,
+			contact TEXT NOT NULL,
+			message TEXT NOT NULL,
+			read INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS admin_session (
+			token_hash TEXT PRIMARY KEY,
+			expires_at INTEGER NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS settings (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
+	`)
+	if err != nil {
+		return err
+	}
+	// Later columns (ALTER fails harmlessly once they exist), in the same
+	// order db.ts adds them: E2E, paging, file attach, sealed voice notes,
+	// support replies, referral source, hide-names.
+	for _, col := range []string{
+		"sofreh ADD COLUMN kdf_salt TEXT",
+		"sofreh ADD COLUMN pub_key TEXT",
+		"sofreh ADD COLUMN wrapped_key TEXT",
+		"item ADD COLUMN enc TEXT",
+		"sofreh ADD COLUMN group_id TEXT",
+		"sofreh ADD COLUMN page INTEGER NOT NULL DEFAULT 0",
+		"item ADD COLUMN file_name TEXT",
+		"item ADD COLUMN file_stored TEXT",
+		"item ADD COLUMN file_size INTEGER",
+		"item ADD COLUMN file_type TEXT",
+		"item ADD COLUMN audio_stored TEXT",
+		"item ADD COLUMN audio_enc TEXT",
+		"contact ADD COLUMN reply TEXT",
+		"contact ADD COLUMN reply_at INTEGER",
+		"contact ADD COLUMN sender_hash TEXT",
+		"contact ADD COLUMN telegram TEXT",
+		"sofreh ADD COLUMN referrer_id TEXT",
+		"sofreh ADD COLUMN hide_names INTEGER NOT NULL DEFAULT 0",
+	} {
+		_, _ = db.Exec("ALTER TABLE " + col)
+	}
+	for _, idx := range []string{
+		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
+		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
+		"CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)",
+		"CREATE INDEX IF NOT EXISTS item_created ON item (created_at)",
+	} {
+		if _, err := db.Exec(idx); err != nil {
+			return err
+		}
+	}
+	// existing sofrehs are single-page groups of their own
+	_, err = db.Exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
+	return err
+}
+
+func nowMs() int64 { return time.Now().UnixMilli() }
+
+func newID() string {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b64u(b)
+}
+
+func hashToken(token string) string {
+	h := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(h[:])
+}
+
+// scrypt with Node's defaults: N=16384, r=8, p=1, 32-byte key
+func scryptHash(secret, saltHex string) ([]byte, error) {
+	salt, err := hex.DecodeString(saltHex)
+	if err != nil {
+		return nil, err
+	}
+	return scrypt.Key([]byte(secret), salt, 16384, 8, 1, 32)
+}
+
+type Keys struct {
+	KdfSalt    string `json:"kdfSalt"`
+	AuthKey    string `json:"authKey"`
+	PubKey     string `json:"pubKey"`
+	WrappedKey string `json:"wrappedKey"`
+}
+
+type Sofreh struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Design    string  `json:"design"`
+	Image     *string `json:"image"`
+	PubKey    *string `json:"pubKey"`
+	HideNames bool    `json:"hideNames"`
+}
+
+// ── Settings + sofreh cap ──────────────────────────────────────────
+
+func getSetting(key string) *string {
+	var v string
+	if err := sqldb.QueryRow("SELECT value FROM settings WHERE key = ?", key).Scan(&v); err != nil {
+		return nil
+	}
+	return &v
+}
+
+func setSetting(key, value string) {
+	_, _ = sqldb.Exec("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value)
+}
+
+// File attach / voice notes are on unless the admin turned them off.
+func fileUploadEnabled() bool {
+	v := getSetting("file_upload_enabled")
+	return v == nil || *v != "0"
+}
+
+func audioEnabled() bool {
+	v := getSetting("audio_enabled")
+	return v == nil || *v != "0"
+}
+
+// Carpet-matched page background is off unless the admin turned it on.
+func carpetThemeEnabled() bool {
+	v := getSetting("carpet_theme_enabled")
+	return v != nil && *v == "1"
+}
+
+// Total logical sofrehs (continuation pages share a group_id, count once).
+func logicalSofrehCount() int {
+	var n int
+	err := sqldb.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// Sofreh cap, admin-editable (settings.max_sofrehs). Default 3000;
+// 0 = unlimited; missing/invalid/negative/non-integer -> 3000.
+func maxSofrehs() int {
+	raw := getSetting("max_sofrehs")
+	if raw == nil {
+		return 3000
+	}
+	// JS Number(raw): "" and whitespace-only are 0
+	s := strings.TrimSpace(*raw)
+	if s == "" {
+		return 0
+	}
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n != math.Trunc(n) || n < 0 {
+		return 3000
+	}
+	return int(n)
+}
+
+func sofrehCapReached() bool {
+	cap := maxSofrehs()
+	return cap > 0 && logicalSofrehCount() >= cap
+}
+
+// Home-page variant: count cached 30s, cap read fresh (db.ts
+// sofrehCapReachedCached).
+var (
+	capCacheMu    sync.Mutex
+	capCacheAt    int64
+	capCacheCount int
+	capCacheSet   bool
+)
+
+func sofrehCapReachedCached() bool {
+	cap := maxSofrehs()
+	if cap == 0 {
+		return false
+	}
+	capCacheMu.Lock()
+	defer capCacheMu.Unlock()
+	if !capCacheSet || nowMs()-capCacheAt > 30_000 {
+		capCacheAt = nowMs()
+		capCacheCount = logicalSofrehCount()
+		capCacheSet = true
+	}
+	return capCacheCount >= cap
+}
+
+// ── Sofreh creation / referral ─────────────────────────────────────
+
+// errCapReached: createSofreh refused because the logical-sofreh cap is
+// full (handler maps it to 409 with the FULL string).
+var errCapReached = errors.New("sofreh cap reached")
+
+// createMu makes the cap re-check + insert atomic against concurrent
+// creates (Node gets this from its synchronous section after scrypt).
+var createMu sync.Mutex
+
+// The server only ever sees authKey (derived in the browser), never the
+// password or the private key. Order per spec §9: cap check, scrypt, then
+// a synchronous cap re-check + insert.
+func createSofreh(name, design string, image *string, k Keys, referrerID *string) (string, error) {
+	if sofrehCapReached() {
+		return "", errCapReached
+	}
+	id := newID()
+	salt := newHex(16)
+	hash, err := scryptHash(k.AuthKey, salt)
+	if err != nil {
+		return "", err
+	}
+	createMu.Lock()
+	defer createMu.Unlock()
+	if sofrehCapReached() {
+		return "", errCapReached
+	}
+	_, err = sqldb.Exec(
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+		id, salt, hex.EncodeToString(hash), name, design, image, nowMs(), k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// resolveReferrer: a ?from= value naming an existing sofreh (any page)
+// resolves to that chain's logical id; anything else (non-string, empty,
+// >64 chars, hidden, unknown) is not a referral. Never an error.
+func resolveReferrer(from any) *string {
+	s, ok := from.(string)
+	if !ok || s == "" || len(s) > 64 || hidden[s] {
+		return nil
+	}
+	var k string
+	if err := sqldb.QueryRow("SELECT COALESCE(group_id, id) FROM sofreh WHERE id = ?", s).Scan(&k); err != nil {
+		return nil
+	}
+	if hidden[k] {
+		return nil
+	}
+	return &k
+}
+
+type ownerKeysRow struct {
+	KdfSalt    *string `json:"kdfSalt"`
+	WrappedKey *string `json:"wrappedKey"`
+}
+
+func ownerKeys(id string) *ownerKeysRow {
+	if hidden[id] {
+		return nil
+	}
+	var kdf, wrapped sql.NullString
+	err := sqldb.QueryRow("SELECT kdf_salt, wrapped_key FROM sofreh WHERE id = ?", id).Scan(&kdf, &wrapped)
+	if err != nil {
+		return nil
+	}
+	return &ownerKeysRow{nullStr(kdf), nullStr(wrapped)}
+}
+
+func nullStr(ns sql.NullString) *string {
+	if ns.Valid {
+		return &ns.String
+	}
+	return nil
+}
+
+func nullInt(ni sql.NullInt64) *int64 {
+	if ni.Valid {
+		return &ni.Int64
+	}
+	return nil
+}
+
+// migrateSofreh seals every plaintext message of the whole group to the new
+// key and switches the group to the new keys (mirrors db.ts migrateSofreh).
+func migrateSofreh(id string, k Keys) error {
+	salt := newHex(16)
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	hash, err := scryptHash(k.AuthKey, salt)
+	if err != nil {
+		return err
+	}
+	plain := func() ([]struct {
+		ID, Message string
+	}, error) {
+		rows, err := sqldb.Query("SELECT id, message FROM item WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ? OR id = ?) AND enc IS NULL", groupID, groupID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []struct {
+			ID, Message string
+		}
+		for rows.Next() {
+			var r struct {
+				ID, Message string
+			}
+			if err := rows.Scan(&r.ID, &r.Message); err != nil {
+				return nil, err
+			}
+			out = append(out, r)
+		}
+		return out, rows.Err()
+	}
+	var apply func(withKeys bool) error
+	apply = func(withKeys bool) error {
+		rows, err := plain()
+		if err != nil {
+			return err
+		}
+		sealed := make([][2]string, 0, len(rows))
+		for _, r := range rows {
+			s, err := sealMessage(k.PubKey, r.Message)
+			if err != nil {
+				return err
+			}
+			sealed = append(sealed, [2]string{r.ID, s})
+		}
+		tx, err := sqldb.Begin()
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback()
+		if withKeys {
+			if _, err := tx.Exec("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE group_id = ? OR id = ?",
+				salt, hex.EncodeToString(hash), k.KdfSalt, k.PubKey, k.WrappedKey, groupID, groupID); err != nil {
+				return err
+			}
+		}
+		for _, s := range sealed {
+			if _, err := tx.Exec("UPDATE item SET enc = ?, message = '' WHERE id = ? AND enc IS NULL", s[1], s[0]); err != nil {
+				return err
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		// a guest may have posted plaintext while we sealed; seal the late ones too
+		late, err := plain()
+		if err != nil {
+			return err
+		}
+		if len(late) > 0 {
+			return apply(false)
+		}
+		return nil
+	}
+	if err := apply(true); err != nil {
+		return err
+	}
+	_, _ = sqldb.Exec("PRAGMA wal_checkpoint(TRUNCATE)")
+	return nil
+}
+
+func scanSofreh(scan func(...any) error) (*Sofreh, error) {
+	var s Sofreh
+	var image, pub sql.NullString
+	var hide int
+	if err := scan(&s.ID, &s.Name, &s.Design, &image, &pub, &hide); err != nil {
+		return nil, err
+	}
+	s.Image = nullStr(image)
+	s.PubKey = nullStr(pub)
+	s.HideNames = hide != 0
+	return &s, nil
+}
+
+const sofrehCols = "id, name, design, image, pub_key, hide_names"
+
+func getSofreh(id string) *Sofreh {
+	if hidden[id] {
+		return nil
+	}
+	s, err := scanSofreh(sqldb.QueryRow("SELECT "+sofrehCols+" FROM sofreh WHERE id = ?", id).Scan)
+	if err != nil {
+		return nil
+	}
+	return s
+}
+
+func groupIDOf(id string) string {
+	var g sql.NullString
+	if err := sqldb.QueryRow("SELECT group_id FROM sofreh WHERE id = ?", id).Scan(&g); err != nil {
+		return ""
+	}
+	if g.Valid {
+		return g.String
+	}
+	return ""
+}
+
+// sofrehPages: all pages of the logical sofreh this id belongs to, in page
+// order (a row whose group_id is still NULL is its own single-page group).
+func sofrehPages(id string) []Sofreh {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	rows, err := sqldb.Query("SELECT "+sofrehCols+" FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC", groupID, groupID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Sofreh
+	for rows.Next() {
+		s, err := scanSofreh(rows.Scan)
+		if err != nil {
+			continue
+		}
+		out = append(out, *s)
+	}
+	return out
+}
+
+// createContinuation: a new physical page for the same logical sofreh;
+// copies the owner keys (E2E decryption keeps working) and hide_names;
+// referrer_id stays NULL.
+func createContinuation(s Sofreh) (string, error) {
+	var ownerSalt, ownerHash string
+	var kdf, pub, wrapped, group sql.NullString
+	var hide int
+	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names FROM sofreh WHERE id = ?", s.ID).
+		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide)
+	if err != nil {
+		return "", err
+	}
+	groupID := s.ID
+	if group.Valid {
+		groupID = group.String
+	}
+	var maxPage int
+	if err := sqldb.QueryRow("SELECT COALESCE(MAX(page), 0) FROM sofreh WHERE group_id = ? OR id = ?", groupID, groupID).Scan(&maxPage); err != nil {
+		return "", err
+	}
+	id := newID()
+	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide)
+	return id, err
+}
+
+// setHideNames: owner toggle, chain-wide so every page reads consistently.
+func setHideNames(id string, hide bool) bool {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	v := 0
+	if hide {
+		v = 1
+	}
+	_, _ = sqldb.Exec("UPDATE sofreh SET hide_names = ? WHERE group_id = ? OR id = ?", v, groupID, groupID)
+	return hide
+}
+
+// secret is the raw password for legacy sofrehs, authKey for E2E ones
+func checkPassword(id, password string) bool {
+	if hidden[id] {
+		return false
+	}
+	var saltHex, hashHex string
+	err := sqldb.QueryRow("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?", id).Scan(&saltHex, &hashHex)
+	// unknown sofreh still pays for a scrypt so timing does not reveal which ids exist
+	if err != nil {
+		saltHex = strings.Repeat("00", 16)
+	}
+	got, err := scryptHash(password, saltHex)
+	if err != nil {
+		return false
+	}
+	want, err := hex.DecodeString(hashHex)
+	if err != nil || len(want) == 0 {
+		return false
+	}
+	return subtle.ConstantTimeCompare(got, want) == 1
+}
+
+// ── Sessions ───────────────────────────────────────────────────────
+
+func newSession(sofrehID string) string {
+	token := newToken()
+	_, _ = sqldb.Exec("DELETE FROM session WHERE expires_at < ?", nowMs())
+	// rotate: a fresh login invalidates every earlier session for this sofreh
+	_, _ = sqldb.Exec("DELETE FROM session WHERE sofreh_id = ?", sofrehID)
+	_, _ = sqldb.Exec("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, ?, ?)", hashToken(token), sofrehID, nowMs()+sessionMs)
+	return token
+}
+
+func hasSession(sofrehID, token string) bool {
+	if token == "" || len(token) > 100 || hidden[sofrehID] {
+		return false
+	}
+	var one int
+	err := sqldb.QueryRow("SELECT 1 FROM session WHERE token_hash = ? AND sofreh_id = ? AND expires_at > ?", hashToken(token), sofrehID, nowMs()).Scan(&one)
+	return err == nil
+}
+
+func endSession(token string) {
+	if token != "" {
+		_, _ = sqldb.Exec("DELETE FROM session WHERE token_hash = ?", hashToken(token))
+	}
+}
+
+func newAdminSession() string {
+	token := newToken()
+	_, _ = sqldb.Exec("DELETE FROM admin_session WHERE expires_at < ?", nowMs())
+	// rotate: a fresh admin login invalidates every earlier admin session
+	_, _ = sqldb.Exec("DELETE FROM admin_session")
+	_, _ = sqldb.Exec("INSERT INTO admin_session (token_hash, expires_at) VALUES (?, ?)", hashToken(token), nowMs()+adminSessionMs)
+	return token
+}
+
+func hasAdminSession(token string) bool {
+	if token == "" || len(token) > 100 {
+		return false
+	}
+	var one int
+	err := sqldb.QueryRow("SELECT 1 FROM admin_session WHERE token_hash = ? AND expires_at > ?", hashToken(token), nowMs()).Scan(&one)
+	return err == nil
+}
+
+func endAdminSession(token string) {
+	if token != "" {
+		_, _ = sqldb.Exec("DELETE FROM admin_session WHERE token_hash = ?", hashToken(token))
+	}
+}
+
+// ── Items ──────────────────────────────────────────────────────────
+
+// placementMu serializes the place/move atomic sections (duplicate
+// re-check + page pick + spot + insert; move read + spot + update) that
+// Node gets from synchronous execution. Handlers hold it across those
+// steps only — never across body reads or scrypt.
+var placementMu sync.Mutex
+
+type PublicItem struct {
+	ID       string  `json:"id"`
+	Kind     string  `json:"kind"`
+	X        float64 `json:"x"`
+	Y        float64 `json:"y"`
+	Guest    string  `json:"guest"`
+	FileName *string `json:"fileName,omitempty"`
+	FileSize *int64  `json:"fileSize,omitempty"`
+}
+
+type OwnerItem struct {
+	PublicItem
+	Message  string `json:"message,omitempty"`
+	Enc      any    `json:"enc,omitempty"`
+	AudioEnc any    `json:"audioEnc,omitempty"`
+	FalID    *int64 `json:"falId,omitempty"`
+	Reported int    `json:"reported"`
+}
+
+// publicItems: guest-facing items of one page, reported excluded. When the
+// owner hid names, guest names are blanked in the query itself so they
+// never reach the payload; owner/admin reads keep the real names.
+func publicItems(sofrehID string, hideNames bool) []PublicItem {
+	guest := "guest"
+	if hideNames {
+		guest = "''"
+	}
+	rows, err := sqldb.Query("SELECT id, kind, x, y, "+guest+" AS guest FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []PublicItem{}
+	for rows.Next() {
+		var it PublicItem
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest); err != nil {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+type ownerItemRaw struct {
+	PublicItem
+	Message  string
+	Enc      *string
+	AudioEnc *string
+	FalID    *int64
+	Reported int
+}
+
+// ownerItemsRaw: every item of one page (reported included, real names),
+// with the raw enc/audio_enc JSON strings for the handler to safe-parse
+// (and to withhold entirely while locked).
+func ownerItemsRaw(sofrehID string) []ownerItemRaw {
+	rows, err := sqldb.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []ownerItemRaw{}
+	for rows.Next() {
+		var it ownerItemRaw
+		var enc, fn, audioEnc sql.NullString
+		var fal, fs sql.NullInt64
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc); err != nil {
+			continue
+		}
+		it.Enc = nullStr(enc)
+		it.AudioEnc = nullStr(audioEnc)
+		it.FalID = nullInt(fal)
+		it.FileName = nullStr(fn)
+		it.FileSize = nullInt(fs)
+		out = append(out, it)
+	}
+	return out
+}
+
+type itemFile struct {
+	SofrehID   string
+	FileName   *string
+	FileStored *string
+	FileSize   *int64
+	Reported   int
+}
+
+// getItemFile: metadata for the owner-only download route; never expose
+// file_stored to the client.
+func getItemFile(id string) *itemFile {
+	var f itemFile
+	var fn, fs sql.NullString
+	var size sql.NullInt64
+	err := sqldb.QueryRow("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?", id).
+		Scan(&f.SofrehID, &fn, &fs, &size, &f.Reported)
+	if err != nil {
+		return nil
+	}
+	f.FileName = nullStr(fn)
+	f.FileStored = nullStr(fs)
+	f.FileSize = nullInt(size)
+	return &f
+}
+
+type itemAudio struct {
+	SofrehID    string
+	AudioStored *string
+	AudioEnc    *string
+	Reported    int
+}
+
+// getItemAudio: metadata for the owner-only sealed-voice download route;
+// never expose audio_stored to the client.
+func getItemAudio(id string) *itemAudio {
+	var a itemAudio
+	var stored, enc sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, audio_stored, audio_enc, reported FROM item WHERE id = ?", id).
+		Scan(&a.SofrehID, &stored, &enc, &a.Reported)
+	if err != nil {
+		return nil
+	}
+	a.AudioStored = nullStr(stored)
+	a.AudioEnc = nullStr(enc)
+	return &a
+}
+
+type moveItemRow struct {
+	SofrehID  string
+	GuestHash *string
+	CreatedAt int64
+}
+
+// getItemForMove: the fields the move route gates on (existence, owner
+// guest_hash, placement time for the 60s window). Reported items can
+// still be moved, so reported is not selected.
+func getItemForMove(id string) *moveItemRow {
+	var m moveItemRow
+	var gh sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, created_at FROM item WHERE id = ?", id).
+		Scan(&m.SofrehID, &gh, &m.CreatedAt)
+	if err != nil {
+		return nil
+	}
+	m.GuestHash = nullStr(gh)
+	return &m
+}
+
+// moveItem updates position only; the move window runs from the original
+// placement and never extends.
+func moveItem(id string, x, y float64) error {
+	_, err := sqldb.Exec("UPDATE item SET x = ?, y = ? WHERE id = ?", x, y, id)
+	return err
+}
+
+func countItems(sofrehID string) int {
+	var n int
+	if err := sqldb.QueryRow("SELECT COUNT(*) FROM item WHERE sofreh_id = ?", sofrehID).Scan(&n); err != nil {
+		return 0
+	}
+	return n
+}
+
+// countChainItems: gifts across every page of the logical sofreh,
+// reported excluded (the total the guest page shows).
+func countChainItems(id string) int {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	var n int
+	err := sqldb.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.reported = 0 AND (s.group_id = ? OR s.id = ?)", groupID, groupID).Scan(&n)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+type addItemInput struct {
+	SofrehID    string
+	Kind        string
+	X, Y        float64
+	Guest       string
+	Message     string
+	Enc         *string
+	FalID       *int64
+	GuestHash   string
+	FileName    *string
+	FileStored  *string
+	FileSize    *int64
+	FileType    *string
+	AudioStored *string
+	AudioEnc    *string
+}
+
+// addItem: enc set => message is ” and only the sealed ciphertext is
+// stored; file/audio bytes live on disk under their random-hex names.
+func addItem(i addItemInput) (string, error) {
+	id := newID()
+	_, err := sqldb.Exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, i.SofrehID, i.Kind, i.X, i.Y, i.Guest, i.Message, i.Enc, i.FalID, i.GuestHash,
+		i.FileName, i.FileStored, i.FileSize, i.FileType, i.AudioStored, i.AudioEnc, nowMs())
+	return id, err
+}
+
+// guestItemInChain: this guest already placed on ANY page of the group
+// (reported included).
+func guestItemInChain(groupID, guestHash string) bool {
+	var id string
+	err := sqldb.QueryRow("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1", groupID, groupID, guestHash).Scan(&id)
+	return err == nil
+}
+
+// ── Contact / support replies ──────────────────────────────────────
+
+type ContactMessage struct {
+	ID        string  `json:"id"`
+	Contact   string  `json:"contact"`
+	Telegram  *string `json:"telegram"`
+	Message   string  `json:"message"`
+	Read      int     `json:"read"`
+	CreatedAt int64   `json:"created_at"`
+	Reply     *string `json:"reply"`
+	ReplyAt   *int64  `json:"reply_at"`
+	CanReply  int     `json:"can_reply"`
+}
+
+const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply"
+
+func scanContact(scan func(...any) error) (ContactMessage, error) {
+	var c ContactMessage
+	var tg, reply sql.NullString
+	var replyAt sql.NullInt64
+	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply)
+	c.Telegram = nullStr(tg)
+	c.Reply = nullStr(reply)
+	c.ReplyAt = nullInt(replyAt)
+	return c, err
+}
+
+// addContact: only the sender cookie hash is stored, never the token.
+func addContact(contact string, telegram *string, message, senderHash string) {
+	_, _ = sqldb.Exec("INSERT INTO contact (id, contact, telegram, message, created_at, sender_hash) VALUES (?, ?, ?, ?, ?, ?)",
+		newID(), contact, telegram, message, nowMs(), senderHash)
+}
+
+// listContacts / moreContacts: newest first. limit/offset are float64 so
+// the admin pagination params pass through untruncated like Node (spec
+// §13) — a fractional value makes SQLite raise "datatype mismatch",
+// which Node surfaces as a 500; the error is returned for the same reason.
+func moreContacts(limit, offset float64) ([]ContactMessage, error) {
+	rows, err := sqldb.Query("SELECT "+contactCols+" FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?", limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ContactMessage{}
+	for rows.Next() {
+		c, err := scanContact(rows.Scan)
+		if err != nil {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+func listContacts(limit int) []ContactMessage {
+	rows, _ := moreContacts(float64(limit), 0)
+	return rows
+}
+
+type SenderContactMessage struct {
+	ID        string  `json:"id"`
+	Message   string  `json:"message"`
+	Reply     *string `json:"reply"`
+	ReplyAt   *int64  `json:"reply_at"`
+	CreatedAt int64   `json:"created_at"`
+}
+
+// contactMessagesForSender: the sender's own messages + admin replies,
+// read back on the /about page. Old rows with NULL sender_hash can never
+// be answered in-app.
+func contactMessagesForSender(senderHash string, limit int) []SenderContactMessage {
+	rows, err := sqldb.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY created_at DESC LIMIT ?", senderHash, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []SenderContactMessage{}
+	for rows.Next() {
+		var c SenderContactMessage
+		var reply sql.NullString
+		var replyAt sql.NullInt64
+		if err := rows.Scan(&c.ID, &c.Message, &reply, &replyAt, &c.CreatedAt); err != nil {
+			continue
+		}
+		c.Reply = nullStr(reply)
+		c.ReplyAt = nullInt(replyAt)
+		out = append(out, c)
+	}
+	return out
+}
+
+// replyContact sets (or clears, reply=nil) the admin reply, only where the
+// sender can read it back (sender_hash present); marks the message read
+// either way. Returns whether a row was updated.
+func replyContact(id string, reply *string) bool {
+	var replyAt *int64
+	if reply != nil {
+		now := nowMs()
+		replyAt = &now
+	}
+	res, err := sqldb.Exec("UPDATE contact SET reply = ?, reply_at = ?, read = 1 WHERE id = ? AND sender_hash IS NOT NULL", reply, replyAt, id)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
+func setContactRead(id string, read bool) {
+	v := 0
+	if read {
+		v = 1
+	}
+	_, _ = sqldb.Exec("UPDATE contact SET read = ? WHERE id = ?", v, id)
+}
+
+func markAllContactsRead() {
+	_, _ = sqldb.Exec("UPDATE contact SET read = 1 WHERE read = 0")
+}
+
+// ── Admin ──────────────────────────────────────────────────────────
+
+// Tehran day boundaries as fixed UTC+3:30 offsets (Iran dropped DST in 2022)
+const (
+	tehranOffsetMs = int64(12_600_000)
+	dayMs          = int64(86_400_000)
+)
+
+func dayIndex(t int64) int64 { return floorDiv(t+tehranOffsetMs, dayMs) }
+func dayStart(t int64) int64 { return dayIndex(t)*dayMs - tehranOffsetMs }
+
+func floorDiv(a, b int64) int64 {
+	q := a / b
+	if a%b != 0 && (a < 0) != (b < 0) {
+		q--
+	}
+	return q
+}
+
+type AdminStats struct {
+	Sofrehs      int     `json:"sofrehs"`
+	Items        int     `json:"items"`
+	SofrehsToday int     `json:"sofrehsToday"`
+	ItemsToday   int     `json:"itemsToday"`
+	PeopleToday  int     `json:"peopleToday"`
+	SofrehsWeek  int     `json:"sofrehsWeek"`
+	ItemsWeek    int     `json:"itemsWeek"`
+	Pages        int     `json:"pages"`
+	FullPages    int     `json:"fullPages"`
+	Unread       int     `json:"unread"`
+	Contacts     int     `json:"contacts"`
+	AvgItems     float64 `json:"avgItems"`
+	MaxSofrehs   int     `json:"maxSofrehs"`
+}
+
+// adminStats: one grouped sofreh can span several physical rows ("pages");
+// admin counts it once.
+func adminStats() AdminStats {
+	today := dayStart(nowMs())
+	week := today - 6*dayMs
+	var s AdminStats
+	err := sqldb.QueryRow(`
+		SELECT
+			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)),
+			(SELECT COUNT(*) FROM item),
+			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)),
+			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
+			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
+			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)),
+			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
+			(SELECT COUNT(*) FROM sofreh),
+			(SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page > 0 GROUP BY group_id)),
+			(SELECT COUNT(*) FROM contact WHERE read = 0),
+			(SELECT COUNT(*) FROM contact)`,
+		today, today, today, today, week, week, week).Scan(
+		&s.Sofrehs, &s.Items, &s.SofrehsToday, &s.ItemsToday, &s.PeopleToday,
+		&s.SofrehsWeek, &s.ItemsWeek, &s.Pages, &s.FullPages, &s.Unread, &s.Contacts)
+	if err != nil {
+		return s
+	}
+	if s.Sofrehs > 0 {
+		s.AvgItems = math.Round(float64(s.Items)/float64(s.Sofrehs)*10) / 10
+	}
+	s.MaxSofrehs = maxSofrehs()
+	return s
+}
+
+type AdminDay struct {
+	Day     int64 `json:"day"`
+	Sofrehs int   `json:"sofrehs"`
+	Items   int   `json:"items"`
+}
+
+// adminActivity: newest `days` days, oldest first, zero-filled.
+func adminActivity(days int) []AdminDay {
+	first := dayIndex(nowMs()) - int64(days) + 1
+	since := first*dayMs - tehranOffsetMs
+	count := func(query string) map[int64]int {
+		rows, err := sqldb.Query(query, tehranOffsetMs, dayMs, since)
+		if err != nil {
+			return map[int64]int{}
+		}
+		defer rows.Close()
+		m := map[int64]int{}
+		for rows.Next() {
+			var d, n int64
+			if err := rows.Scan(&d, &n); err == nil {
+				m[d] = int(n)
+			}
+		}
+		return m
+	}
+	items := count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM item WHERE created_at >= ? GROUP BY d")
+	sofrehs := count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY d")
+	out := make([]AdminDay, 0, days)
+	for i := 0; i < days; i++ {
+		d := first + int64(i)
+		out = append(out, AdminDay{Day: d*dayMs - tehranOffsetMs, Sofrehs: sofrehs[d], Items: items[d]})
+	}
+	return out
+}
+
+type AdminSofreh struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Design    string `json:"design"`
+	CreatedAt int64  `json:"created_at"`
+	Items     int    `json:"items"`
+	Pages     int    `json:"pages"`
+	Last      int64  `json:"last"`
+	HideNames bool   `json:"hideNames"`
+}
+
+// chainAgg: one aggregate row per logical sofreh (chain), single pass.
+// "latest" is the chain's last page (highest page, then newest, then
+// lowest rowid on ties). Verbatim from db.ts CHAIN_AGG.
+const chainAgg = `agg AS MATERIALIZED (
+    SELECT c.k, c.pages, c.first_at, c.last_page_at,
+      l.id AS latest_id, l.name AS latest_name, l.design AS latest_design, l.hide_names AS latest_hide_names,
+      l.created_at AS latest_created_at, l.rid AS latest_rid,
+      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files, COALESCE(g.voices, 0) AS voices,
+      COALESCE(li.n, 0) AS latestItems
+    FROM (SELECT COALESCE(group_id, id) AS k, COUNT(*) AS pages, MIN(created_at) AS first_at, MAX(created_at) AS last_page_at
+      FROM sofreh GROUP BY k) c
+    JOIN (SELECT id, name, design, hide_names, created_at, k, rid FROM (
+        SELECT id, name, design, hide_names, created_at, COALESCE(group_id, id) AS k, rowid AS rid,
+          ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY page DESC, created_at DESC, rowid ASC) AS rn
+        FROM sofreh) WHERE rn = 1) l ON l.k = c.k
+    LEFT JOIN (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS items, MAX(i.created_at) AS last_item,
+        SUM(i.file_stored IS NOT NULL) AS files, SUM(i.audio_enc IS NOT NULL) AS voices
+      FROM item i JOIN sofreh s ON s.id = i.sofreh_id GROUP BY k) g ON g.k = c.k
+    LEFT JOIN (SELECT sofreh_id, COUNT(*) AS n FROM item GROUP BY sofreh_id) li ON li.sofreh_id = l.id
+  )`
+
+func scanAdminSofreh(scan func(...any) error) (AdminSofreh, error) {
+	var r AdminSofreh
+	var hide int
+	err := scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide)
+	r.HideNames = hide != 0
+	return r, err
+}
+
+// recentSofrehs: one row per logical sofreh (latest page wins), newest
+// activity first.
+func recentSofrehs(limit int) []AdminSofreh {
+	rows, err := sqldb.Query(`
+		WITH `+chainAgg+`
+		SELECT latest_id AS id, latest_name AS name, latest_design AS design, first_at AS created_at, items, pages,
+			MAX(COALESCE(last_item, 0), latest_created_at) AS last, latest_hide_names AS hideNames
+		FROM agg
+		ORDER BY last DESC, latest_rid ASC
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []AdminSofreh{}
+	for rows.Next() {
+		r, err := scanAdminSofreh(rows.Scan)
+		if err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+type AdminTopSofreh struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Design string `json:"design"`
+	Items  int    `json:"items"`
+	Pages  int    `json:"pages"`
+}
+
+// topSofrehs: busiest logical sofrehs by gift count (pages grouped).
+func topSofrehs(limit int) []AdminTopSofreh {
+	rows, err := sqldb.Query(`
+		WITH `+chainAgg+`
+		SELECT latest_id AS id, latest_name AS name, latest_design AS design, items, pages, last_page_at AS last
+		FROM agg
+		ORDER BY items DESC, last DESC, latest_rid ASC
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []AdminTopSofreh{}
+	for rows.Next() {
+		var r AdminTopSofreh
+		var last int64
+		if err := rows.Scan(&r.ID, &r.Name, &r.Design, &r.Items, &r.Pages, &last); err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+type AdminItem struct {
+	ID        string `json:"id"`
+	Guest     string `json:"guest"`
+	Kind      string `json:"kind"`
+	Sofreh    string `json:"sofreh"`
+	SofrehID  string `json:"sofrehId"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+const adminItemCols = "i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at"
+
+func scanAdminItems(rows *sql.Rows) []AdminItem {
+	defer rows.Close()
+	out := []AdminItem{}
+	for rows.Next() {
+		var r AdminItem
+		if err := rows.Scan(&r.ID, &r.Guest, &r.Kind, &r.Sofreh, &r.SofrehID, &r.CreatedAt); err != nil {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// moreItems: all items, newest first (reported included, real names).
+// limit/offset float64: admin pagination params pass through untruncated
+// (fractional => SQLite datatype mismatch => error, like Node's 500).
+func moreItems(limit, offset float64) ([]AdminItem, error) {
+	rows, err := sqldb.Query(`
+		SELECT `+adminItemCols+`
+		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+		ORDER BY i.created_at DESC
+		LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return scanAdminItems(rows), nil
+}
+
+func recentItems(limit int) []AdminItem {
+	rows, _ := moreItems(float64(limit), 0)
+	return rows
+}
+
+// searchSofrehs: server-side search across ALL logical sofrehs; page 0
+// stands for the group (name/design/last base), id points at the latest
+// page. q matches page-0 name LIKE %q% with % _ \ escaped. Filters over
+// chain aggregates; item counts include reported. Unknown filter behaves
+// as "all" here — the handler 400s before calling.
+func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh, error) {
+	filterSQL := map[string]string{
+		"all":    "1 = 1",
+		"empty":  "g.items = 0",
+		"full":   "g.latestItems >= " + strconv.Itoa(maxItems),
+		"multi":  "g.pages > 1",
+		"files":  "g.files > 0",
+		"voice":  "g.voices > 0",
+		"upload": "g.design = 'upload'",
+	}[filter]
+	if filterSQL == "" {
+		filterSQL = "1 = 1"
+	}
+	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
+	pattern := "%" + esc + "%"
+	inner := `WITH ` + chainAgg + `
+      SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid, a.latest_hide_names AS hideNames
+      FROM sofreh s
+      JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
+      WHERE s.page = 0`
+	where := `WHERE g.name LIKE ? ESCAPE '\' AND ` + filterSQL
+	rows, err := sqldb.Query(`
+		SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, g.hideNames, COUNT(*) OVER () AS total
+		FROM (`+inner+`) g
+		`+where+`
+		ORDER BY g.last DESC, g.rid ASC
+		LIMIT ? OFFSET ?`, pattern, limit, offset)
+	if err != nil {
+		return 0, nil, err
+	}
+	{
+		out := []AdminSofreh{}
+		total := 0
+		for rows.Next() {
+			var r AdminSofreh
+			var hide int
+			if err := rows.Scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide, &total); err != nil {
+				continue
+			}
+			r.HideNames = hide != 0
+			out = append(out, r)
+		}
+		rows.Close()
+		if len(out) > 0 {
+			return total, out, nil
+		}
+	}
+	// empty page: count-only fallback so total stays correct past the end
+	var total int
+	err = sqldb.QueryRow(`
+		SELECT COUNT(*) AS n
+		FROM (
+			WITH `+chainAgg+`
+			SELECT s.name, s.design, a.items, a.pages, a.latestItems, a.files, a.voices
+			FROM sofreh s
+			JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
+			WHERE s.page = 0
+		) g
+		`+where, pattern).Scan(&total)
+	if err != nil {
+		return 0, nil, err
+	}
+	return total, []AdminSofreh{}, nil
+}
+
+type AdminGuest struct {
+	ID        string `json:"id"`
+	Guest     string `json:"guest"`
+	Kind      string `json:"kind"`
+	Page      int    `json:"page"`
+	CreatedAt int64  `json:"created_at"`
+	Voice     bool   `json:"voice"`
+	File      bool   `json:"file"`
+	Reported  bool   `json:"reported"`
+}
+
+// guestsOfChain: who placed what on one logical sofreh, chain-wide,
+// newest first, rows capped at 500 (total is the full chain count).
+// Message text is never selected; hide-names does not affect this view.
+// Caller checks the sofreh exists (and is not hidden) first.
+func guestsOfChain(id string) (int, []AdminGuest) {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	rows, err := sqldb.Query(`
+		SELECT i.id, i.guest, i.kind, s.page, i.created_at,
+			(i.audio_enc IS NOT NULL) AS voice, (i.file_stored IS NOT NULL) AS file, i.reported
+		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+		WHERE s.group_id = ? OR s.id = ?
+		ORDER BY i.created_at DESC
+		LIMIT 500`, groupID, groupID)
+	out := []AdminGuest{}
+	if err == nil {
+		for rows.Next() {
+			var g AdminGuest
+			var voice, file, reported int
+			if err := rows.Scan(&g.ID, &g.Guest, &g.Kind, &g.Page, &g.CreatedAt, &voice, &file, &reported); err != nil {
+				continue
+			}
+			g.Voice = voice != 0
+			g.File = file != 0
+			g.Reported = reported != 0
+			out = append(out, g)
+		}
+		rows.Close()
+	}
+	var total int
+	_ = sqldb.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE s.group_id = ? OR s.id = ?", groupID, groupID).Scan(&total)
+	return total, out
+}
+
+// ── Hourly activity (Tehran) ───────────────────────────────────────
+
+type HourlyCount struct {
+	Hour int `json:"hour"`
+	N    int `json:"n"`
+}
+
+type HourlyData struct {
+	Hours []HourlyCount `json:"hours"`
+	Top5  []HourlyCount `json:"top5"`
+	Total int           `json:"total"`
+}
+
+func validHourScope(scope string) bool {
+	switch scope {
+	case "today", "yesterday", "week", "all":
+		return true
+	}
+	return false
+}
+
+// hourScopeBounds: Tehran day bounds [from, to) in epoch ms; nil = open.
+func hourScopeBounds(scope string) (from, to *int64) {
+	todayStart := dayStart(nowMs())
+	switch scope {
+	case "today":
+		return &todayStart, nil
+	case "yesterday":
+		y := todayStart - dayMs
+		return &y, &todayStart
+	case "week":
+		w := todayStart - 6*dayMs
+		return &w, nil
+	default: // all
+		return nil, nil
+	}
+}
+
+const hourSQL = "CAST(((created_at + 12600000) % 86400000) / 3600000 AS INTEGER)"
+
+// hourlyCounts: item counts (reported included) by Tehran hour within
+// [from, to); only hours with items are returned.
+func hourlyCounts(from, to *int64) []HourlyCount {
+	var where []string
+	var params []any
+	if from != nil {
+		where = append(where, "created_at >= ?")
+		params = append(params, *from)
+	}
+	if to != nil {
+		where = append(where, "created_at < ?")
+		params = append(params, *to)
+	}
+	clause := ""
+	if len(where) > 0 {
+		clause = "WHERE " + strings.Join(where, " AND ")
+	}
+	rows, err := sqldb.Query("SELECT "+hourSQL+" AS hour, COUNT(*) AS n FROM item "+clause+" GROUP BY hour ORDER BY hour", params...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []HourlyCount{}
+	for rows.Next() {
+		var c HourlyCount
+		if err := rows.Scan(&c.Hour, &c.N); err == nil {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// hourlyActivity: 24 zero-filled hours, top5 (n>0, n DESC, hour ASC), total.
+func hourlyActivity(scope string) HourlyData {
+	from, to := hourScopeBounds(scope)
+	byHour := map[int]int{}
+	for _, c := range hourlyCounts(from, to) {
+		byHour[c.Hour] = c.N
+	}
+	hours := make([]HourlyCount, 24)
+	total := 0
+	for h := 0; h < 24; h++ {
+		hours[h] = HourlyCount{Hour: h, N: byHour[h]}
+		total += byHour[h]
+	}
+	top := []HourlyCount{}
+	for _, c := range hours {
+		if c.N > 0 {
+			top = append(top, c)
+		}
+	}
+	sort.Slice(top, func(i, j int) bool {
+		if top[i].N != top[j].N {
+			return top[i].N > top[j].N
+		}
+		return top[i].Hour < top[j].Hour
+	})
+	if len(top) > 5 {
+		top = top[:5]
+	}
+	return HourlyData{Hours: hours, Top5: top, Total: total}
+}
+
+// hourItems: items placed in one Tehran hour within a scope, newest first.
+func hourItems(scope string, hour int, limit, offset float64) (int, []AdminItem, error) {
+	from, to := hourScopeBounds(scope)
+	where := []string{"CAST(((i.created_at + 12600000) % 86400000) / 3600000 AS INTEGER) = ?"}
+	params := []any{hour}
+	if from != nil {
+		where = append(where, "i.created_at >= ?")
+		params = append(params, *from)
+	}
+	if to != nil {
+		where = append(where, "i.created_at < ?")
+		params = append(params, *to)
+	}
+	clause := "WHERE " + strings.Join(where, " AND ")
+	var total int
+	_ = sqldb.QueryRow("SELECT COUNT(*) FROM item i "+clause, params...).Scan(&total)
+	rows, err := sqldb.Query(`
+		SELECT `+adminItemCols+`
+		FROM item i JOIN sofreh s ON s.id = i.sofreh_id `+clause+`
+		ORDER BY i.created_at DESC
+		LIMIT ? OFFSET ?`, append(params, limit, offset)...)
+	if err != nil {
+		return total, nil, err
+	}
+	return total, scanAdminItems(rows), nil
+}
+
+// ── Referrals ──────────────────────────────────────────────────────
+
+type ReferralNode struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	Design     string  `json:"design"`
+	CreatedAt  int64   `json:"createdAt"`
+	ReferrerID *string `json:"referrerId"`
+	Gifts      int     `json:"gifts"`
+}
+
+// referralGraph: one node per logical sofreh (page-0 row), gifts = chain
+// item count with reported=0, oldest first. Names/dates/counts only.
+func referralGraph() []ReferralNode {
+	rows, err := sqldb.Query(`
+		SELECT s.id, s.name, s.design, s.created_at AS createdAt, s.referrer_id AS referrerId,
+			COUNT(i.id) AS gifts
+		FROM sofreh s
+		LEFT JOIN sofreh p ON p.group_id = s.id
+		LEFT JOIN item i ON i.sofreh_id = p.id AND i.reported = 0
+		WHERE s.page = 0
+		GROUP BY s.id
+		ORDER BY s.created_at`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	out := []ReferralNode{}
+	for rows.Next() {
+		var n ReferralNode
+		var ref sql.NullString
+		if err := rows.Scan(&n.ID, &n.Name, &n.Design, &n.CreatedAt, &ref, &n.Gifts); err != nil {
+			continue
+		}
+		n.ReferrerID = nullStr(ref)
+		out = append(out, n)
+	}
+	return out
+}
+
+type ReferralStats struct {
+	Total    int `json:"total"`
+	Referred int `json:"referred"`
+	Direct   int `json:"direct"`
+	Top      []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		N    int    `json:"n"`
+	} `json:"top"`
+}
+
+// referralStats: page-0 rows are the logical sofrehs; referrer name from
+// its chain's page 0. (Admin page SSR in Node; kept for /api/admin/data.)
+func referralStats(limit int) ReferralStats {
+	var st ReferralStats
+	_ = sqldb.QueryRow("SELECT COUNT(*), COALESCE(SUM(referrer_id IS NOT NULL), 0) FROM sofreh WHERE page = 0").
+		Scan(&st.Total, &st.Referred)
+	st.Direct = st.Total - st.Referred
+	st.Top = []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		N    int    `json:"n"`
+	}{}
+	rows, err := sqldb.Query(`
+		SELECT s.referrer_id AS id, COALESCE(r.name, '') AS name, COUNT(*) AS n
+		FROM sofreh s
+		LEFT JOIN sofreh r ON r.id = s.referrer_id AND r.page = 0
+		WHERE s.page = 0 AND s.referrer_id IS NOT NULL
+		GROUP BY s.referrer_id
+		ORDER BY n DESC, MAX(s.created_at) DESC
+		LIMIT ?`, limit)
+	if err != nil {
+		return st
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			N    int    `json:"n"`
+		}
+		if err := rows.Scan(&t.ID, &t.Name, &t.N); err == nil {
+			st.Top = append(st.Top, t)
+		}
+	}
+	return st
+}
+
+// ── Storage stats ──────────────────────────────────────────────────
+
+type DirStats struct {
+	Count int64 `json:"count"`
+	Bytes int64 `json:"bytes"`
+}
+
+type StorageStats struct {
+	Photos DirStats `json:"photos"`
+	Audio  DirStats `json:"audio"`
+	Files  DirStats `json:"files"`
+	Source string   `json:"source"` // "s3" | "local"
+}
+
+// s3ListPrefix is the hook for the S3 agent (s3.go): list one prefix
+// ("uploads/", "audio/", "files/") and return its count+bytes, ok=false
+// on any failure/disabled. When nil or any prefix fails, storageStats
+// falls back to scanning the local dirs, like db.ts.
+var s3ListPrefix func(prefix string) (DirStats, bool)
+
+func dirStats(dir string) DirStats {
+	var st DirStats
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return st
+	}
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			st.Count++
+			st.Bytes += info.Size()
+		}
+	}
+	return st
+}
+
+func fetchStorageStats() StorageStats {
+	if s3ListPrefix != nil {
+		photos, ok1 := s3ListPrefix("uploads/")
+		audio, ok2 := s3ListPrefix("audio/")
+		files, ok3 := s3ListPrefix("files/")
+		if ok1 && ok2 && ok3 {
+			return StorageStats{Photos: photos, Audio: audio, Files: files, Source: "s3"}
+		}
+	}
+	return StorageStats{
+		Photos: dirStats(uploadDir()),
+		Audio:  dirStats(audioDir()),
+		Files:  dirStats(fileDir()),
+		Source: "local",
+	}
+}
+
+var (
+	storageMu       sync.Mutex
+	storageCache    *StorageStats
+	storageCacheAt  int64
+	storageInflight bool
+)
+
+// storageStats: 60s cache, stale-while-revalidate — once numbers exist,
+// callers never block on a listing again; only the first call waits.
+func storageStats() StorageStats {
+	storageMu.Lock()
+	fresh := storageCache != nil && nowMs()-storageCacheAt < 60_000
+	if !fresh && !storageInflight {
+		storageInflight = true
+		if storageCache != nil {
+			go func() {
+				stats := fetchStorageStats()
+				storageMu.Lock()
+				storageCache = &stats
+				storageCacheAt = nowMs()
+				storageInflight = false
+				storageMu.Unlock()
+			}()
+		}
+	}
+	if storageCache != nil {
+		stats := *storageCache
+		storageMu.Unlock()
+		return stats
+	}
+	storageMu.Unlock()
+	stats := fetchStorageStats()
+	storageMu.Lock()
+	storageCache = &stats
+	storageCacheAt = nowMs()
+	storageInflight = false
+	storageMu.Unlock()
+	return stats
+}

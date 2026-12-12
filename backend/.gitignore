@@ -1,0 +1,6 @@
+/yalda-go
+*.db
+*.db-wal
+*.db-shm
+/data/
+.env
