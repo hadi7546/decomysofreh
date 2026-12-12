@@ -4,24 +4,13 @@ import { cookies } from "next/headers"
 
 import { ItemArt } from "@/components/art/items"
 import { ContactForm } from "@/components/contact"
+import { Faq } from "@/components/faq"
 import { CONTACT_COOKIE, isContactToken } from "@/lib/cookies"
 import { hashToken, listSenderContacts } from "@/lib/db"
 
 const TITLE = "درباره | سفره‌مو بچین"
 const DESCRIPTION = "ساخته شده توسط هادی، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز."
 const OG = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
-
-const FAQS: { q: string; a: React.ReactNode }[] = [
-  {
-    q: "دو تا لینک دارم، کدوم مال چیه؟",
-    a: (
-      <>
-        هر سفره دو تا لینک داره: «لینک سفره» برای دوستاته که روش چیزی بذارن و پیام بنویسن. «لینک صفحه‌ی خودت» (همونی که آخرش{" "}
-        <span dir="ltr" className="font-mono text-[13px]">/owner</span> داره) برای خودته؛ با رمزی که موقع ساختن سفره گذاشتی واردش می‌شی و شب یلدا پیام‌ها رو می‌خونی.
-      </>
-    ),
-  },
-]
 
 // Baked at image build time from the CI build arg COMMIT_SHA. Empty in local dev.
 const COMMIT_SHA = process.env.NEXT_PUBLIC_COMMIT_SHA ?? ""
@@ -79,25 +68,7 @@ export default async function AboutPage() {
             </a>
           </p>
         )}
-        <Link href="/" className="mt-8 self-start text-sm text-muted-foreground transition hover:text-foreground">
-          برگشت به صفحه‌ی اصلی
-        </Link>
-        <section className="mt-10" aria-labelledby="faq-title">
-          <h2 id="faq-title" className="text-xl font-extrabold">سوالات متداول</h2>
-          <div className="mt-4 space-y-3">
-            {FAQS.map((f) => (
-              <details key={f.q} className="group rounded-xl border border-foreground/10 bg-foreground/[0.03] px-4 py-3">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[16px] font-bold [&::-webkit-details-marker]:hidden">
-                  {f.q}
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true">
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </summary>
-                <p className="mt-2 text-[15px] leading-7 text-foreground/90">{f.a}</p>
-              </details>
-            ))}
-          </div>
-        </section>
+        <Faq />
         <ContactForm messages={contactMessages} />
       </div>
     </main>

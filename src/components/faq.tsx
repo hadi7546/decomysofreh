@@ -1,0 +1,66 @@
+"use client"
+
+import { useState } from "react"
+
+const FAQS: { q: string; a: React.ReactNode }[] = [
+  {
+    q: "دو تا لینک دارم، کدوم مال چیه؟",
+    a: (
+      <>
+        هر سفره دو تا لینک داره: «لینک سفره» برای دوستاته که روش چیزی بذارن و پیام بنویسن. «لینک صفحه‌ی خودت» (همونی که آخرش{" "}
+        <span dir="ltr" className="font-mono text-[13px]">/owner</span> داره) برای خودته؛ با رمزی که موقع ساختن سفره گذاشتی واردش می‌شی و شب یلدا پیام‌ها رو می‌خونی.
+      </>
+    ),
+  },
+]
+
+export function Faq() {
+  const [open, setOpen] = useState<number | null>(null)
+
+  return (
+    <section className="mt-10" aria-labelledby="faq-title">
+      <h2 id="faq-title" className="text-xl font-extrabold">سوالات متداول</h2>
+      <div className="mt-4 space-y-3">
+        {FAQS.map((f, i) => {
+          const isOpen = open === i
+          return (
+            <div key={f.q} className="rounded-xl border border-foreground/10 bg-foreground/[0.03] px-4">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => setOpen(isOpen ? null : i)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 py-3 text-right text-[16px] font-bold"
+              >
+                {f.q}
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className={`size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out ${isOpen ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <div
+                className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-300 motion-safe:ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+              >
+                <div className="overflow-hidden">
+                  <p
+                    className={`pb-3 text-[15px] leading-7 text-foreground/90 motion-safe:transition-opacity motion-safe:duration-300 ${isOpen ? "opacity-100" : "opacity-0"}`}
+                  >
+                    {f.a}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
