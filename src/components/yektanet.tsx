@@ -32,7 +32,12 @@ export function YektanetAd({ className }: { className?: string }) {
   }, [])
   return (
     <div className={className}>
-      <div id="pos-article-display-124779" className="min-h-24" />
+      {/* Containment: the placement currently renders a tall stack of
+          native cards; clip it to roughly one small ad until the panel
+          settings are tuned. */}
+      <div className="mx-auto max-h-[260px] w-full max-w-[320px] overflow-hidden rounded-xl">
+        <div id="pos-article-display-124779" className="min-h-24" />
+      </div>
     </div>
   )
 }
