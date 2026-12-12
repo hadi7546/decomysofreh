@@ -408,23 +408,82 @@ function Balochi({ id }: { id: Ids }) {
   )
 }
 
-// Golvani, border only, after the reference scarf Hadi sent: near-black
-// ground, a narrow border band of alternating red and ivory botehs turned
-// outward on all four sides, a thin ivory diamond frame inside it, and a
-// plain empty center for the gifts.
+// Goloni, border only, after the flower motif Hadi sent: large layered
+// magenta blooms with white inner petal rings repeat around a near-black
+// border, separated by white branch sprigs, with a thin ivory diamond frame
+// inside it and a plain empty center for the gifts.
 function Golvani({ id }: { id: Ids }) {
   void id
-  const boteh = (cx: number, cy: number, angle: number, red: boolean, k: string) => (
-    <g key={k} transform={"translate(" + cx + " " + cy + ") rotate(" + angle + ") scale(.88) translate(-12 -16.5)"}>
-      <path d={BOTEH} fill={red ? C.red : "#f2ead8"} stroke={red ? "#6d1016" : "#8f8574"} strokeWidth="1.1" />
-      <path d={BOTEH} transform="translate(6.4 9.8) scale(.46)" fill="none" stroke={red ? C.ivory : C.red} strokeWidth="2.2" />
-      <circle cx="12" cy="21.5" r="1.8" fill={red ? C.ivory : C.red} />
-      <circle cx="8.6" cy="25.5" r="1" fill={red ? C.ivory : C.red} opacity=".85" />
-      <circle cx="15.4" cy="25.5" r="1" fill={red ? C.ivory : C.red} opacity=".85" />
-    </g>
-  )
   const along = (from: number, to: number, count: number) =>
     Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
+  const petals = (count: number, d: string, fill: string, stroke: string, width: number, offset = 0) =>
+    Array.from({ length: count }, (_, i) => (
+      <path
+        key={i}
+        d={d}
+        transform={"rotate(" + (offset + (360 / count) * i) + ")"}
+        fill={fill}
+        stroke={stroke}
+        strokeWidth={width}
+        strokeLinejoin="round"
+      />
+    ))
+  const flower = (cx: number, cy: number, k: string) => (
+    <g key={k} transform={"translate(" + cx + " " + cy + ")"}>
+      {petals(
+        12,
+        "M0 -13.2 C3.4 -11.2 4.3 -7.1 1.8 -4.2 C.9 -3.1 -.9 -3.1 -1.8 -4.2 C-4.3 -7.1 -3.4 -11.2 0 -13.2 Z",
+        "#bd1f7c",
+        "#64113f",
+        .65
+      )}
+      {petals(
+        12,
+        "M0 -10.6 C2.6 -9.1 3.2 -6.1 1.4 -3.9 C.7 -3 -.7 -3 -1.4 -3.9 C-3.2 -6.1 -2.6 -9.1 0 -10.6 Z",
+        "#8f2472",
+        "#4d123e",
+        .45,
+        15
+      )}
+      {petals(
+        12,
+        "M0 -8.7 C2.5 -7.2 2.9 -4.7 1.2 -2.8 C.6 -2.1 -.6 -2.1 -1.2 -2.8 C-2.9 -4.7 -2.5 -7.2 0 -8.7 Z",
+        "#f7f0e2",
+        "#24101d",
+        .55
+      )}
+      {petals(
+        12,
+        "M0 -6.7 C1.2 -5.7 1.4 -4.1 .5 -2.9 C.2 -2.5 -.2 -2.5 -.5 -2.9 C-1.4 -4.1 -1.2 -5.7 0 -6.7 Z",
+        "none",
+        "#bd1f7c",
+        .65
+      )}
+      <circle r="3.15" fill="#160b12" stroke="#f7f0e2" strokeWidth=".8" />
+      {Array.from({ length: 6 }, (_, i) => {
+        const a = (i / 6) * Math.PI * 2
+        return <circle key={i} cx={Math.cos(a) * 1.65} cy={Math.sin(a) * 1.65} r=".62" fill="#e34ba0" />
+      })}
+      <circle r=".72" fill="#f7f0e2" />
+    </g>
+  )
+  const sprig = (cx: number, cy: number, angle: number, k: string) => (
+    <g key={k} transform={"translate(" + cx + " " + cy + ") rotate(" + angle + ")"}>
+      <path
+        d="M-6.4 0 H6.4 M-4.4 0 L-6.2 -3.2 M-1.5 0 L-2.8 -3.8 M1.4 0 L.2 -3.8 M4.3 0 L3 -3.2 M-4.4 0 L-6.2 3.2 M-1.5 0 L-2.8 3.8 M1.4 0 L.2 3.8 M4.3 0 L3 3.2"
+        fill="none"
+        stroke="#f2ead8"
+        strokeWidth="1.05"
+        strokeLinecap="round"
+      />
+      {[-6.2, -2.8, .2, 3].map((x, i) => (
+        <g key={i} fill="#f2ead8">
+          <circle cx={x} cy="-3.7" r=".72" />
+          <circle cx={x} cy="3.7" r=".72" />
+        </g>
+      ))}
+    </g>
+  )
   const frameDiamond = (cx: number, cy: number, k: string) => (
     <path
       key={k}
@@ -432,20 +491,23 @@ function Golvani({ id }: { id: Ids }) {
       fill="#f2ead8"
     />
   )
+  const top = [21, ...along(62, 238, 6), 279]
+  const side = [29, ...along(68, 332, 8), 371]
+  const between = (pts: number[]) => pts.slice(0, -1).map((p, i) => (p + pts[i + 1]) / 2)
   return (
     <>
       <rect x="0" y="0" width="300" height="400" fill={C.golvani} />
-      <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke={C.red} strokeWidth="1.6" opacity=".8" />
-      <rect x="5.5" y="13.5" width="289" height="373" fill="none" stroke="#5b616b" strokeWidth="2" strokeDasharray="4 3" />
-      <rect x="10" y="18" width="280" height="364" fill="none" stroke="#2e3238" strokeWidth="1.2" />
-      {along(54, 246, 7).map((x, i) => boteh(x, 29, 0, i % 2 === 1, "t" + i))}
-      {along(54, 246, 7).map((x, i) => boteh(x, 371, 180, i % 2 === 1, "b" + i))}
-      {along(64, 336, 9).map((y, i) => boteh(21, y, -90, i % 2 === 1, "l" + i))}
-      {along(64, 336, 9).map((y, i) => boteh(279, y, 90, i % 2 === 1, "r" + i))}
-      {boteh(21, 29, -45, true, "ct1")}
-      {boteh(279, 29, 45, true, "ct2")}
-      {boteh(21, 371, -135, true, "cb1")}
-      {boteh(279, 371, 135, true, "cb2")}
+      <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke="#bd1f7c" strokeWidth="1.6" opacity=".85" />
+      <rect x="5.5" y="13.5" width="289" height="373" fill="none" stroke="#8b8f96" strokeWidth="2" strokeDasharray="4 3" />
+      <rect x="10" y="18" width="280" height="364" fill="none" stroke="#34202c" strokeWidth="1.2" />
+      {between(top).map((x, i) => sprig(x, 29, 0, "st" + i))}
+      {between(top).map((x, i) => sprig(x, 371, 0, "sb" + i))}
+      {between(side).map((y, i) => sprig(21, y, 90, "sl" + i))}
+      {between(side).map((y, i) => sprig(279, y, 90, "sr" + i))}
+      {top.map((x, i) => flower(x, 29, "t" + i))}
+      {top.map((x, i) => flower(x, 371, "b" + i))}
+      {side.slice(1, -1).map((y, i) => flower(21, y, "l" + i))}
+      {side.slice(1, -1).map((y, i) => flower(279, y, "r" + i))}
       <rect x="35" y="43" width="230" height="314" fill="none" stroke="#f2ead8" strokeWidth="1.4" />
       <rect x="40" y="48" width="220" height="304" fill="none" stroke="#f2ead8" strokeWidth=".8" opacity=".75" />
       {along(54, 246, 14).map((x, i) => frameDiamond(x, 45.5, "ft" + i))}
