@@ -1,4 +1,4 @@
-# yalda-go
+# decomysofreh-backend
 
 Go backend for the Yalda app (decomysofreh). The Next.js frontend is
 separate; this service owns the API and the SQLite database.
@@ -7,7 +7,7 @@ separate; this service owns the API and the SQLite database.
 
 - Go 1.26.0 (installed at `~/golang/go`, official tarball), stdlib `net/http`
   only (no web framework).
-- Single binary `yalda-go` (~11.7 MB, mostly the pure-Go SQLite).
+- Single binary `decomysofreh-backend` (~11.7 MB, mostly the pure-Go SQLite).
 - Modules: `modernc.org/sqlite` (pure Go, no CGO), `golang.org/x/crypto`
   (scrypt, HKDF), `golang.org/x/text` (NFC), `golang.org/x/image/draw`
   (resize), `github.com/HugoSmits86/nativewebp` (pure-Go WebP encode/decode).
@@ -101,7 +101,7 @@ Test script: `test-local.mjs` (Node, real WebCrypto keys + real sealing).
 
 ```
 export PATH=$HOME/golang/go/bin:$PATH
-go build -trimpath -ldflags='-s -w' -o yalda-go ./cmd/server
+go build -trimpath -ldflags='-s -w' -o decomysofreh-backend ./cmd/server
 ```
 
 ## Honest judgment
