@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto"
+import { createHash, randomBytes } from "node:crypto"
 import { mkdirSync } from "node:fs"
 import { writeFile, unlink } from "node:fs/promises"
 import { join } from "node:path"
@@ -6,7 +6,8 @@ import { join } from "node:path"
 import { ITEMS, LIMITS, type ItemKind } from "@/lib/catalog"
 import { FILE_UPLOAD_GROUPS, MAX_AUDIO_SEALED, MAX_FILE, MAX_ITEMS } from "@/lib/config"
 import { guestId } from "@/lib/cookies"
-import { addItem, AUDIO_DIR, audioEnabled, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, sofrehPages } from "@/lib/db"
+import { addItem, AUDIO_DIR, audioEnabled, countItems, createContinuation, FILE_DIR, fileUploadEnabled, getSofreh, groupIdOf, guestItemInChain, hashToken, publicItems, sofrehPages } from "@/lib/db"
+import { nearestFreeSpot } from "@/lib/placement"
 import { isAudioEnc, isSealed } from "@/lib/e2e"
 import { bad, cleanName, cleanText, rateLimited } from "@/lib/guard"
 import { isGhazal } from "@/lib/hafez"
@@ -157,16 +158,43 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     mkdirSync(AUDIO_DIR, { recursive: true })
     await writeFile(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored), Buffer.from(await audio.arrayBuffer()))
   }
+  // dropped on an occupied spot: slide to the nearest free one. The position
+  // read and the insert are synchronous with no await between, so two guests
+  // placing at the same moment cannot land on each other.
+  const spot = nearestFreeSpot(b.x as number, b.y as number, publicItems(targetId))
   let itemId: string
   try {
-    itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: b.x as number, y: b.y as number, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType, audioStored, audioEnc })
+    itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: spot.x, y: spot.y, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType, audioStored, audioEnc })
   } catch (e) {
     if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
     if (audioStored) await unlink(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored)).catch(() => null)
     if (String(e).includes("UNIQUE")) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
     throw e
   }
-  const res = Response.json({ id: itemId, sofrehId: targetId, file: file ? { name: fileName, size: fileSize } : null })
+  const res = Response.json({ id: itemId, sofrehId: targetId, x: spot.x, y: spot.y, nudged: spot.nudged, file: file ? { name: fileName, size: fileSize } : null })
   if (guestCookie.setCookie) res.headers.append("Set-Cookie", guestCookie.setCookie)
   return res
+}
+
+// Live board refresh while a guest is placing: current gift positions for
+// every page of the chain, so simultaneous placements appear. Same public
+// data as the guest page (names blanked when the owner hid them), one
+// indexed query per page, and a 2s shared cache + ETag so a crowd of
+// pollers costs the server almost nothing.
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  if (!getSofreh(id)) return bad("این سفره پیدا نشد.", 404)
+  const body = JSON.stringify({
+    pages: sofrehPages(id).map((p) => ({
+      id: p.id,
+      design: p.design,
+      image: p.image,
+      hideNames: p.hideNames,
+      items: publicItems(p.id, p.hideNames),
+    })),
+  })
+  const etag = '"' + createHash("sha256").update(body).digest("hex").slice(0, 16) + '"'
+  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=2, stale-while-revalidate=3", ETag: etag }
+  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers })
+  return new Response(body, { headers })
 }

@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite"
 import { DATA_DIR, HIDDEN, MAX_ITEMS, MOVE_WINDOW_MS } from "@/lib/config"
 import { listS3Prefix, s3Enabled, type S3PrefixStats } from "@/lib/s3"
 import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { nearestFreeSpot } from "@/lib/placement"
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
 export const FILE_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "files")
@@ -378,15 +379,15 @@ export type MoveResult = { ok: true; x: number; y: number } | { ok: false; reaso
 // Move one item within its 60s window, position only. The window runs from the
 // original placement and never extends, even after a successful move.
 export function moveItem(itemId: string, guestHash: string, x: number, y: number): MoveResult {
-  const row = db().prepare("SELECT guest_hash, created_at FROM item WHERE id = ?").get(itemId) as { guest_hash: string | null; created_at: number } | undefined
+  const row = db().prepare("SELECT sofreh_id, guest_hash, created_at FROM item WHERE id = ?").get(itemId) as { sofreh_id: string; guest_hash: string | null; created_at: number } | undefined
   if (!row) return { ok: false, reason: "missing" }
   if (row.guest_hash !== guestHash) return { ok: false, reason: "forbidden" }
   if (Date.now() - row.created_at > MOVE_WINDOW_MS) return { ok: false, reason: "expired" }
-  const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
-  const cx = clamp(x)
-  const cy = clamp(y)
-  db().prepare("UPDATE item SET x = ?, y = ? WHERE id = ?").run(cx, cy, itemId)
-  return { ok: true, x: cx, y: cy }
+  // dropped on an occupied spot: slide to the nearest free one (the read and
+  // the update are synchronous, so no simultaneous placement slips between)
+  const spot = nearestFreeSpot(x, y, publicItems(row.sofreh_id), itemId)
+  db().prepare("UPDATE item SET x = ?, y = ? WHERE id = ?").run(spot.x, spot.y, itemId)
+  return { ok: true, x: spot.x, y: spot.y }
 }
 
 export const hashToken = (token: string) => hash(token).toString("hex")

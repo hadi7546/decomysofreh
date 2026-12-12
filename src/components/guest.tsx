@@ -19,6 +19,7 @@ import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh }
 import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { validateAudioBlob } from "@/lib/filecheck"
+import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
@@ -35,6 +36,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
+  const [nudging, setNudging] = useState(false)
+  const lastNudgeToast = useRef(0)
   const [now, setNow] = useState(() => Date.now())
   const desktop = useDesktop()
   const stack = useRef<HTMLDivElement>(null)
@@ -60,16 +63,87 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
     }
   }, [canMove, step])
 
-  function moveTo(e: React.PointerEvent, el: HTMLDivElement) {
+  // while placing or moving, refresh the board every 5s so gifts other
+  // guests place at the same moment appear; the draft/drag is untouched
+  useEffect(() => {
+    if (step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
+    let stop = false
+    const load = async () => {
+      if (document.hidden) return
+      const res = await fetch("/api/sofreh/" + sofreh.id + "/items").catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (stop || !res?.ok || !Array.isArray(data?.pages)) return
+      setPages((ps) => {
+        const known = new Map(ps.map((p) => [p.sofreh.id, p]))
+        return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }) => {
+          const old = known.get(p.id)
+          return old
+            ? { sofreh: { ...old.sofreh, hideNames: p.hideNames }, items: p.items }
+            : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames }, items: p.items }
+        })
+      })
+    }
+    load()
+    const t = setInterval(load, 5000)
+    return () => {
+      stop = true
+      clearInterval(t)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
+
+  function posFrom(e: React.PointerEvent, el: HTMLDivElement) {
     const r = el.getBoundingClientRect()
     const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
-    setDraft((d) => d && { ...d, x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
+    return { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) }
+  }
+
+  function moveTo(e: React.PointerEvent, el: HTMLDivElement) {
+    const p = posFrom(e, el)
+    setDraft((d) => d && { ...d, ...p })
   }
 
   function moveOwnTo(e: React.PointerEvent, el: HTMLDivElement) {
-    const r = el.getBoundingClientRect()
-    const clamp = (v: number) => Math.min(0.96, Math.max(0.04, v))
-    setMovePos({ x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) })
+    setMovePos(posFrom(e, el))
+  }
+
+  function nudgeToast() {
+    if (Date.now() - lastNudgeToast.current < 10_000) return
+    lastNudgeToast.current = Date.now()
+    toastManager.add({ title: "اونجا جا نبود، یه کم جابه‌جاش کردم.", type: "info" })
+  }
+
+  // dropped on an occupied spot: slide to the nearest free one (the server
+  // re-checks on submit, so simultaneous placements cannot stack either)
+  function nudgeDraft(pos?: { x: number; y: number }) {
+    const from = pos ?? draft
+    if (!from) return
+    const spot = nearestFreeSpot(from.x, from.y, pages[pages.length - 1]?.items ?? [])
+    setDraft((d) => d && { ...d, x: spot.x, y: spot.y })
+    if (spot.nudged) {
+      setNudging(true)
+      setTimeout(() => setNudging(false), 400)
+      nudgeToast()
+    }
+  }
+
+  function nudgeMove(pos?: { x: number; y: number }) {
+    const from = pos ?? movePos
+    if (!from) return null
+    const minePage = pages.find((p) => p.items.some((it) => it.id === mineId))
+    const spot = nearestFreeSpot(from.x, from.y, minePage?.items ?? [], mineId)
+    setMovePos({ x: spot.x, y: spot.y })
+    if (spot.nudged) {
+      setNudging(true)
+      setTimeout(() => setNudging(false), 400)
+      nudgeToast()
+    }
+    return spot
+  }
+
+  function goWrite() {
+    nudgeDraft()
+    setStep("write")
   }
 
   function startMove() {
@@ -88,11 +162,12 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
 
   async function confirmMove() {
     if (!mineId || !movePos || moveBusy) return
+    const spot = nudgeMove() ?? movePos
     setMoveBusy(true)
     const res = await fetch("/api/item/" + mineId, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: movePos.x, y: movePos.y }),
+      body: JSON.stringify({ x: spot.x, y: spot.y }),
     }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setMoveBusy(false)
@@ -106,6 +181,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
     setStep("view")
   }
 
+  const draftOverlap = draft ? overlaps(draft.x, draft.y, pages[pages.length - 1]?.items ?? []) : false
+  const moveOverlap = movePos ? overlaps(movePos.x, movePos.y, pages.find((p) => p.items.some((it) => it.id === mineId))?.items ?? [], mineId) : false
   const placing = step === "place" || step === "write"
   const moving = step === "move"
   const dragging = placing || moving
@@ -164,6 +241,10 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
                   if (step === "place" && newest && e.buttons) moveTo(e, e.currentTarget)
                   else if (step === "move" && hasMine && e.buttons) moveOwnTo(e, e.currentTarget)
                 }}
+                onPointerUp={(e) => {
+                  if (step === "place" && newest) nudgeDraft(posFrom(e, e.currentTarget))
+                  else if (step === "move" && hasMine) nudgeMove(posFrom(e, e.currentTarget))
+                }}
               >
                 {p.items.map((it) => {
                   const isMine = it.id === mineId
@@ -175,12 +256,12 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
                       item={mp ? { ...it, x: mp.x, y: mp.y } : it}
                       label={sofreh.hideNames ? null : it.guest}
                       aria-label={ITEMS[it.kind] + (sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
-                      className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" : "") + (mp ? " z-10 cursor-grab" : "")}
+                      className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (mp && moveOverlap ? "ring-red-400" : "ring-gold") : "") + (mp ? " z-10 cursor-grab" : "") + (mp && nudging ? " transition-[left,top] duration-300" : "")}
                     />
                   )
                 })}
                 {draft && placing && newest && (
-                  <Placed item={draft} tabIndex={-1} className="z-10 cursor-grab rounded-full ring-2 ring-gold ring-offset-4 ring-offset-transparent" aria-label={ITEMS[draft.kind]} />
+                  <Placed item={draft} tabIndex={-1} className={"z-10 cursor-grab rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (draftOverlap ? "ring-red-400" : "ring-gold") + (nudging ? " transition-[left,top] duration-300" : "")} aria-label={ITEMS[draft.kind]} />
                 )}
               </Board>
             </div>
@@ -238,7 +319,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
             }} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
-                <Button size="xl" className="flex-1" onClick={() => setStep("write")}>
+                <Button size="xl" className="flex-1" onClick={goWrite}>
                   همین‌جا خوبه
                 </Button>
               </div>
@@ -272,11 +353,13 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
           inline={desktop}
           allowFile={allowFile}
           allowAudio={allowAudio}
-          onDone={(id, guest, sofrehId) => {
+          onDone={(id, guest, sofrehId, x, y) => {
+            if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
               const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
-              if (idx >= 0) return ps.map((p, j) => (j === idx ? { ...p, items: [...p.items, { id, guest, ...draft }] } : p))
-              return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [{ id, guest, ...draft }] }]
+              const item = { id, guest, kind: draft.kind, x, y }
+              if (idx >= 0) return ps.map((p, j) => (j === idx ? { ...p, items: [...p.items.filter((it) => it.id !== id), item] } : p))
+              return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [item] }]
             })
             setMineId(id)
             setMinePlacedAt(Date.now())
@@ -307,7 +390,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
         <div className="mx-auto flex max-w-md flex-col gap-2">
           {step === "place" ? (
             <div className="flex gap-2">
-              <Button size="xl" className="flex-1" onClick={() => setStep("write")}>
+              <Button size="xl" className="flex-1" onClick={goWrite}>
                 همین‌جا خوبه
               </Button>
               <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
@@ -368,7 +451,7 @@ function WriteDrawer({
   onOpenChange: (o: boolean) => void
   sofreh: Sofreh
   draft: { kind: ItemKind; x: number; y: number }
-  onDone: (id: string, guest: string, sofrehId: string) => void
+  onDone: (id: string, guest: string, sofrehId: string, x: number, y: number) => void
   inline?: boolean
   allowFile?: boolean
   allowAudio?: boolean
@@ -568,7 +651,7 @@ function WriteDrawer({
     const data = await res?.json().catch(() => null)
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
-    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id)
+    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y)
   }
 
   // optional file attach, only on the file-enabled sofreh; the file is owner-only, like the letter
