@@ -17,14 +17,32 @@ import { isExecutableBytes } from "@/lib/filecheck"
 
 const inUnit = (v: unknown) => typeof v === "number" && v >= 0 && v <= 1
 
+// Multipart bodies can be megabytes; bound how many are buffered at once
+// so a burst of uploads cannot multiply into container-sized memory.
+let formReadsInFlight = 0
+const MAX_FORM_READS = 4
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   if (rateLimited(req, "item", 20)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-  // multipart (file attach) allows one file up to MAX_FILE; plain JSON stays at 8KB.
-  // The cap is enforced while streaming, before any parsing, so a lying or
-  // absent Content-Length header cannot make the server buffer an unbounded body.
   const isForm = (req.headers.get("content-type") ?? "").includes("multipart/form-data")
-  const cap = isForm ? MAX_FILE + 200_000 : 8_000
+  // Permission BEFORE the body is read: multipart only exists for a file
+  // attach or a voice note, so a sofreh that allows neither (or only the
+  // 1MB voice note) never makes the server buffer a 10MB body first and
+  // check later. The cap is enforced while streaming, before parsing, so
+  // a lying or absent Content-Length cannot buffer an unbounded body.
+  const sofreh = getSofreh(id)
+  if (!sofreh) return bad("این سفره پیدا نشد.", 404)
+  const groupId = groupIdOf(id) ?? id
+  const allowFile = FILE_UPLOAD_GROUPS.has(groupId) && fileUploadEnabled()
+  const allowAudio = !!sofreh.pubKey && audioEnabled()
+  let cap = 8_000
+  if (isForm) {
+    if (!allowFile && !allowAudio) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
+    cap = (allowFile ? MAX_FILE : MAX_AUDIO_SEALED) + 200_000
+    if (formReadsInFlight >= MAX_FORM_READS) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+    formReadsInFlight++
+  }
   // Normalize both bodies to one shape; file is only ever read from multipart
   let b: { kind: unknown; x: unknown; y: unknown; guest: unknown; enc: unknown; message: unknown; falId: unknown; website: unknown }
   let file: File | null = null
@@ -32,7 +50,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   let audio: File | null = null
   let audioMeta: unknown = null
   if (isForm) {
-    const capped = await readFormCapped(req, cap)
+    let capped
+    try {
+      capped = await readFormCapped(req, cap)
+    } finally {
+      formReadsInFlight--
+    }
     if (!capped.ok) return bad(capped.tooLarge ? "پیام خیلی بلنده." : "درخواست نامعتبره.", capped.tooLarge ? 413 : 400)
     const form = capped.value
     const encRaw = form.get("enc")
@@ -76,8 +99,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     b = json as typeof b
   }
   if (b.website) return Response.json({ ok: true })
-  const sofreh = getSofreh(id)
-  if (!sofreh) return bad("این سفره پیدا نشد.", 404)
   if (typeof b.kind !== "string" || !Object.hasOwn(ITEMS, b.kind)) return bad("یه چیزی برای سفره‌ی یلدا انتخاب کن.")
   if (!inUnit(b.x) || !inUnit(b.y)) return bad("جای نامعتبر.")
   const guest = cleanName(b.guest)
@@ -95,7 +116,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const guestCookie = guestId(req)
   const guestHash = hashToken(guestCookie.id)
-  const groupId = groupIdOf(id) ?? id
   if (guestItemInChain(groupId, guestHash)) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
   let falId: number | null = null
   if (b.falId != null) {
@@ -106,7 +126,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   // a file is accepted only on a file-enabled sofreh, and only while the admin toggle is on; any extension, at most MAX_FILE.
   // Executables and scripts are rejected by content, never by extension.
-  const allowFile = FILE_UPLOAD_GROUPS.has(groupId) && fileUploadEnabled()
   if (file) {
     if (!allowFile) return bad("روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
     if (file.size === 0 || file.size > MAX_FILE) return bad("فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
@@ -120,23 +139,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!audio || !isAudioEnc(audioMeta)) return bad("صدا کامل نیست. دوباره ضبط کن.")
     if (audio.size === 0 || audio.size > MAX_AUDIO_SEALED) return bad("صدا باید کمتر از ۱ مگابایت باشه.", 413)
   }
-  // a full page spills over to the next one; a new page opens when the chain runs out
-  let targetId = id
-  let pages = sofrehPages(id)
-  for (let n = 0; n < 100; n++) {
-    if (countItems(targetId) < MAX_ITEMS) break
-    const idx = pages.findIndex((p) => p.id === targetId)
-    const next = pages[idx + 1]
-    if (next) {
-      targetId = next.id
-      continue
-    }
-    const created = createContinuation(sofreh)
-    if (!created) return bad("این سفره دیگه جا نداره.", 409)
-    targetId = created
-    pages = sofrehPages(id)
-  }
-  if (countItems(targetId) >= MAX_ITEMS) return bad("این سفره دیگه جا نداره.", 409)
   // store the file under a random hex name (never the user-supplied name); the original name stays only in the DB
   let fileName: string | null = null
   let fileStored: string | null = null
@@ -159,16 +161,48 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     mkdirSync(AUDIO_DIR, { recursive: true })
     await writeFile(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored), Buffer.from(await audio.arrayBuffer()))
   }
-  // dropped on an occupied spot: slide to the nearest free one. The position
-  // read and the insert are synchronous with no await between, so two guests
-  // placing at the same moment cannot land on each other.
+  // Everything from here to the insert is synchronous with no await, so
+  // the capacity and one-per-guest checks below are atomic against other
+  // placements whose file/audio writes finished in the meantime. (The
+  // earlier checks are only a fast path; these are the real ones.)
+  const cleanup = async () => {
+    if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
+    if (audioStored) await unlink(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored)).catch(() => null)
+  }
+  if (guestItemInChain(groupId, guestHash)) {
+    await cleanup()
+    return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
+  }
+  // a full page spills over to the next one; a new page opens when the chain runs out
+  let targetId = id
+  let pages = sofrehPages(id)
+  for (let n = 0; n < 100; n++) {
+    if (countItems(targetId) < MAX_ITEMS) break
+    const idx = pages.findIndex((p) => p.id === targetId)
+    const next = pages[idx + 1]
+    if (next) {
+      targetId = next.id
+      continue
+    }
+    const created = createContinuation(sofreh)
+    if (!created) {
+      await cleanup()
+      return bad("این سفره دیگه جا نداره.", 409)
+    }
+    targetId = created
+    pages = sofrehPages(id)
+  }
+  if (countItems(targetId) >= MAX_ITEMS) {
+    await cleanup()
+    return bad("این سفره دیگه جا نداره.", 409)
+  }
+  // dropped on an occupied spot: slide to the nearest free one.
   const spot = nearestFreeSpot(b.x as number, b.y as number, publicItems(targetId))
   let itemId: string
   try {
     itemId = addItem({ sofrehId: targetId, kind: b.kind as ItemKind, x: spot.x, y: spot.y, guest, message, enc, falId, guestHash, fileName, fileStored, fileSize, fileType, audioStored, audioEnc })
   } catch (e) {
-    if (fileStored) await unlink(join(/*turbopackIgnore: true*/ FILE_DIR, fileStored)).catch(() => null)
-    if (audioStored) await unlink(join(/*turbopackIgnore: true*/ AUDIO_DIR, audioStored)).catch(() => null)
+    await cleanup()
     if (String(e).includes("UNIQUE")) return bad("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", 409)
     throw e
   }

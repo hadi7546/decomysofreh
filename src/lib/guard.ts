@@ -63,3 +63,26 @@ export function noteLoginFail(req: Request, account: string) {
   if (!fails.has(pairKey(req, account)) || !fails.has(globalKey(account))) evictOldest(fails)
   for (const key of [pairKey(req, account), globalKey(account)]) fails.set(key, [...recent(key), Date.now()])
 }
+
+// Reserve a login attempt BEFORE the expensive password check: the attempt
+// is recorded up front and counts toward the lock, so parallel attempts
+// cannot all slip past loginLocked while their scrypt is still running.
+// Returns the reservation stamp, or null when already locked. On success
+// the caller clears the reservation; on failure it simply stays as the
+// recorded fail (no second noteLoginFail).
+export function beginLoginAttempt(req: Request, account: string): number | null {
+  if (loginLocked(req, account)) return null
+  const stamp = Date.now()
+  if (!fails.has(pairKey(req, account)) || !fails.has(globalKey(account))) evictOldest(fails)
+  for (const key of [pairKey(req, account), globalKey(account)]) fails.set(key, [...recent(key), stamp])
+  return stamp
+}
+
+export function clearLoginAttempt(req: Request, account: string, stamp: number) {
+  for (const key of [pairKey(req, account), globalKey(account)]) {
+    const list = recent(key)
+    const idx = list.indexOf(stamp)
+    if (idx >= 0) list.splice(idx, 1)
+    fails.set(key, list)
+  }
+}

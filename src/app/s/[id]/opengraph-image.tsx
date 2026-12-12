@@ -9,6 +9,7 @@ import { ITEM_ART_BOX, itemSvg } from "@/components/art/items"
 import { CARPETS, ITEMS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { countChainItems, getSofreh, placedItems, sofrehPages, UPLOAD_DIR } from "@/lib/db"
 import { getS3Object } from "@/lib/s3"
+import { BoundedPromiseCache } from "@/lib/bounded-cache"
 
 // Per-sofreh share image: the sofreh's own board (uploaded photo, or the
 // carpet design the owner chose) with the first page's placed gifts drawn on
@@ -97,15 +98,13 @@ function Pomegranate({ px }: { px: number }) {
 // pomegranate panel instead of erroring. Cached per design/photo: the same
 // eight carpets serve every sofreh, and rasterizing one per request was
 // burning the single server core under share traffic.
-const boardImages = new Map<string, Promise<string | null>>()
+// Bounded: 8 designs are tiny, but every uploaded photo is its own entry
+// (a 720x960 PNG data URI, up to ~2MB), so cap entries and total bytes
+// with LRU eviction instead of growing for the life of the process.
+const boardImages = new BoundedPromiseCache(48, 24 * 1024 * 1024)
 function boardImage(sofreh: { design: string; image: string | null }): Promise<string | null> {
   const cacheKey = sofreh.design === "upload" ? "upload:" + sofreh.image : "design:" + sofreh.design
-  let pending = boardImages.get(cacheKey)
-  if (!pending) {
-    pending = renderBoardImage(sofreh)
-    boardImages.set(cacheKey, pending)
-  }
-  return pending
+  return boardImages.get(cacheKey, () => renderBoardImage(sofreh))
 }
 
 async function renderBoardImage(sofreh: { design: string; image: string | null }): Promise<string | null> {

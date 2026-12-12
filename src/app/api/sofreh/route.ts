@@ -61,7 +61,7 @@ export async function POST(req: Request) {
   // referral source (?from= on the landing link, forwarded by the form);
   // unknown values count as direct, never block the creation
   const referrerId = resolveReferrer(form.get("from"))
-  const id = createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }, referrerId)
+  const id = await createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }, referrerId)
   if (!id) return bad(FULL, 409)
   return Response.json({ id })
 }

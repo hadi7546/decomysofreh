@@ -38,16 +38,9 @@ const nextConfig: NextConfig = {
       { source: "/s/:id/owner", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ]
   },
-  async rewrites() {
-    // Umami analytics first-party: tracker script + collect endpoint proxied
-    // through our origin so adblockers and CSP stay happy. UMAMI_URL points at
-    // the self-hosted Umami (public vhost works from inside the container).
-    const umami = process.env.UMAMI_URL ?? "https://umami.okcomp.ir"
-    return [
-      { source: "/stats/script.js", destination: umami + "/script.js" },
-      { source: "/stats/api/send", destination: umami + "/api/send" },
-    ]
-  },
+  // Umami analytics is first-party via route handlers (src/app/stats/*),
+  // not rewrites: rewrites forwarded the visitor's Cookie header to the
+  // analytics origin, route handlers forward only an allowlist.
   async redirects() {
     return [{ source: "/o/:id", destination: "/s/:id/owner", permanent: true }]
   },

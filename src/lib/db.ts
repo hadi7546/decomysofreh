@@ -1,4 +1,5 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto"
+import { promisify } from "node:util"
 import { mkdirSync, readdirSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
@@ -7,6 +8,11 @@ import { DATA_DIR, HIDDEN, MAX_ITEMS, MOVE_WINDOW_MS } from "@/lib/config"
 import { listS3Prefix, s3Enabled, type S3PrefixStats } from "@/lib/s3"
 import { CARPETS, ITEMS, type CarpetKey, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { nearestFreeSpot } from "@/lib/placement"
+
+// Async scrypt (libuv threadpool) so password hashing never blocks the
+// event loop. Same default params and output as the sync variant, so
+// existing stored hashes verify unchanged.
+const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>
 
 export const UPLOAD_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "uploads")
 export const FILE_DIR = join(/*turbopackIgnore: true*/ DATA_DIR, "files")
@@ -167,13 +173,17 @@ export function sofrehCapReachedCached() {
 // Returns null when the sofreh cap is reached; the check and the insert are
 // synchronous with no await between, so simultaneous creations cannot both
 // slip past the cap.
-export function createSofreh(name: string, design: string, image: string | null, k: Keys, referrerId: string | null = null) {
+export async function createSofreh(name: string, design: string, image: string | null, k: Keys, referrerId: string | null = null) {
   if (sofrehCapReached()) return null
   const id = newId()
   const salt = randomBytes(16)
+  const hash = (await scryptAsync(k.authKey, salt, 32)).toString("hex")
+  // cap re-checked synchronously with the insert (no await between), so
+  // simultaneous creations cannot both slip past the cap while hashing
+  if (sofrehCapReached()) return null
   db()
     .prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)")
-    .run(id, salt.toString("hex"), scryptSync(k.authKey, salt, 32).toString("hex"), name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey, id, referrerId)
+    .run(id, salt.toString("hex"), hash, name, design, image, Date.now(), k.kdfSalt, k.pubKey, k.wrappedKey, id, referrerId)
   return id
 }
 
@@ -197,6 +207,7 @@ export function ownerKeys(id: string) {
 // otherwise later pages would stay plaintext and end up with different keys than the first page.
 export async function migrateSofreh(id: string, k: Keys, sealText: (text: string) => Promise<string>) {
   const salt = randomBytes(16)
+  const ownerHash = (await scryptAsync(k.authKey, salt, 32)).toString("hex")
   const groupId = groupIdOf(id) ?? id
   // match the group, or the sofreh itself when its group_id is still NULL (not yet backfilled)
   const plain = () => db().prepare("SELECT id, message FROM item WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ? OR id = ?) AND enc IS NULL").all(groupId, groupId) as { id: string; message: string }[]
@@ -208,7 +219,7 @@ export async function migrateSofreh(id: string, k: Keys, sealText: (text: string
       if (withKeys)
         d.prepare("UPDATE sofreh SET owner_salt = ?, owner_hash = ?, kdf_salt = ?, pub_key = ?, wrapped_key = ? WHERE group_id = ? OR id = ?").run(
           salt.toString("hex"),
-          scryptSync(k.authKey, salt, 32).toString("hex"),
+          ownerHash,
           k.kdfSalt,
           k.pubKey,
           k.wrappedKey,
@@ -274,12 +285,12 @@ export function setHideNames(id: string, hide: boolean) {
 }
 
 // secret is the raw password for legacy sofrehs, authKey for E2E ones
-export function checkPassword(id: string, password: string) {
+export async function checkPassword(id: string, password: string) {
   if (HIDDEN.has(id)) return false
   const row = db().prepare("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?").get(id) as { owner_salt: string; owner_hash: string } | undefined
   // unknown sofreh still pays for a scrypt so timing does not reveal which ids exist
   const salt = Buffer.from(row?.owner_salt ?? "00".repeat(16), "hex")
-  const hash = scryptSync(password, salt, 32)
+  const hash = await scryptAsync(password, salt, 32)
   return !!row && timingSafeEqual(hash, Buffer.from(row.owner_hash, "hex"))
 }
 

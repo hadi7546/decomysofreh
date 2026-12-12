@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation"
 import { useEffect } from "react"
 
-// Umami analytics, served first-party through /stats rewrites (next.config).
+// Umami analytics, served first-party through /stats route handlers.
 // Only public pages are tracked; the admin panel never loads the tracker,
 // and neither does /s/[id]/owner, where decrypted letters sit in the DOM.
 const PUBLIC = [/^\/$/, /^\/about$/, /^\/find$/, /^\/s\/[^/]+\/?$/]
