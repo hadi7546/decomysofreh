@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 
 const FAQS: { q: string; a: React.ReactNode }[] = [
@@ -8,7 +9,11 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         هر سفره دو تا لینک داره: «لینک سفره» برای دوستاته که روش چیزی بذارن و پیام بنویسن. «لینک صفحه‌ی خودت» (همونی که آخرش{" "}
-        <span dir="ltr" className="font-mono text-[13px]">/owner</span> داره) برای خودته؛ با رمزی که موقع ساختن سفره گذاشتی واردش می‌شی و شب یلدا پیام‌ها رو می‌خونی.
+        <span dir="ltr" className="font-mono text-[13px]">/owner</span> داره) برای خودته؛ با رمزی که موقع ساختن سفره گذاشتی واردش می‌شی و شب یلدا پیام‌ها رو می‌خونی. اگه لینک صفحه‌ی خودت رو گم کردی، از{" "}
+        <Link href="/find" className="font-bold text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold">
+          سفره‌مو پیدا کن
+        </Link>{" "}
+        پیداش کن.
       </>
     ),
   },
