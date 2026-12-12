@@ -177,7 +177,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
           </Link>
-          <a href="https://donofa.ir/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+          <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             دونیت
           </a>
           {mine && (

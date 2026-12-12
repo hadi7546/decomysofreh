@@ -47,7 +47,7 @@ export default async function AboutPage() {
           ، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز.
         </p>
         <a
-          href="https://donofa.ir/decomysofreh"
+          href="https://daramet.com/decomysofreh"
           rel="noopener"
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gold px-6 py-3 text-base font-bold text-background shadow transition hover:brightness-110"
         >
@@ -69,6 +69,12 @@ export default async function AboutPage() {
           </p>
         )}
         <Faq />
+        <section className="mt-10" aria-labelledby="disclaimer-title">
+          <h2 id="disclaimer-title" className="text-xl font-extrabold">سلب مسئولیت</h2>
+          <p className="mt-3 text-[15px] leading-7 text-foreground/90">
+            مسئولیت تمامی تصاویر آپلودشده و نامه‌های نوشته‌شده به عهده‌ی خود کاربره و سایت هیچ مسئولیتی در قبالشون نداره.
+          </p>
+        </section>
         <ContactForm messages={contactMessages} />
       </div>
     </main>
