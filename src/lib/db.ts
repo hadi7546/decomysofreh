@@ -27,6 +27,7 @@ function db() {
   conn = new DatabaseSync(join(/*turbopackIgnore: true*/ DATA_DIR, "sofreh.db"))
   conn.exec(`
     PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
     PRAGMA foreign_keys = ON;
     PRAGMA secure_delete = ON;
     CREATE TABLE IF NOT EXISTS sofreh (
