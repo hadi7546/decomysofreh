@@ -5,6 +5,7 @@ import { headers } from "next/headers"
 import { ViewTransition } from "react"
 
 import { ToastProvider } from "@/components/ui/toast"
+import { Umami } from "@/components/umami"
 import { SITE_URL } from "@/lib/config"
 
 import "./globals.css"
@@ -32,7 +33,7 @@ export const viewport: Viewport = { themeColor: "#0d0a08", width: "device-width"
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // per-request render: Next and Base UI need the CSP nonce from proxy.ts
   const nonce = (await headers()).get("x-nonce") ?? undefined
-  const beacon = process.env.CF_BEACON_TOKEN
+  const umamiId = process.env.UMAMI_WEBSITE_ID ?? "5bcb4c6c-78c9-43e4-8dfe-b404916d836f"
   return (
     <html lang="fa" dir="rtl" className={"dark " + vazir.variable}>
       <body className="min-h-dvh font-sans">
@@ -41,14 +42,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <ViewTransition default="page">{children}</ViewTransition>
           </ToastProvider>
         </CSPProvider>
-        {beacon && (
-          <script
-            defer
-            src="https://static.cloudflareinsights.com/beacon.min.js"
-            nonce={nonce}
-            data-cf-beacon={JSON.stringify({ token: beacon })}
-          />
-        )}
+        <Umami websiteId={umamiId} />
       </body>
     </html>
   )
