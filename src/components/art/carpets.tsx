@@ -2,6 +2,8 @@ import { useId } from "react"
 
 import type { CarpetKey } from "@/lib/catalog"
 
+import { serializeSvg } from "./serialize"
+
 const C = {
   navy: "#1f2b4a",
   navy2: "#2e3f66",
@@ -288,33 +290,11 @@ export function Carpet({ design, className }: { design: CarpetKey; className?: s
 }
 
 // Standalone SVG markup of a design, for server-side rasterizing (the OG
-// share image). Next blocks react-dom/server in app routes, so the element
-// tree is serialized by hand; the design components are pure and hook-free,
-// only the Carpet wrapper above needs useId, replaced here by a fixed prefix.
-const KEEP_CAMEL = new Set(["viewBox", "preserveAspectRatio", "patternUnits", "baseFrequency", "numOctaves"])
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;")
-
-function serialize(node: React.ReactNode): string {
-  if (node == null || typeof node === "boolean") return ""
-  if (typeof node === "string" || typeof node === "number") return esc(String(node))
-  if (Array.isArray(node)) return node.map(serialize).join("")
-  const el = node as React.ReactElement<Record<string, unknown>>
-  if (typeof el.type === "function") return serialize((el.type as (p: Record<string, unknown>) => React.ReactNode)(el.props))
-  if (typeof el.type !== "string") return serialize(el.props.children as React.ReactNode) // fragment
-  const attrs = Object.entries(el.props)
-    .filter(([k, v]) => k !== "children" && v != null && v !== false)
-    .map(([k, v]) => {
-      const name = k === "className" ? "class" : KEEP_CAMEL.has(k) ? k : k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
-      return ` ${name}="${esc(v === true ? "true" : String(v))}"`
-    })
-    .join("")
-  const children = serialize(el.props.children as React.ReactNode)
-  return children ? `<${el.type}${attrs}>${children}</${el.type}>` : `<${el.type}${attrs}/>`
-}
-
+// share image). The Carpet wrapper above needs useId for its defs, replaced
+// here by a fixed prefix.
 export function carpetSvg(design: CarpetKey, width: number, height: number) {
   const id: Ids = (name) => "og" + name
-  return serialize(
+  return serializeSvg(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox="0 0 300 400" preserveAspectRatio="none">
       <CarpetArt design={design} id={id} />
     </svg>

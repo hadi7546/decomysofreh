@@ -1,5 +1,7 @@
 import type { ItemKind } from "@/lib/catalog"
 
+import { serializeSvg } from "./serialize"
+
 const INK = "#2a1611"
 const s = { stroke: INK, strokeWidth: 1.8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const }
 
@@ -269,6 +271,31 @@ export function ItemArt({ kind, className }: { kind: ItemKind; className?: strin
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden>
       <Art />
+    </svg>
+  )
+}
+
+// Standalone SVG markup of one gift, for server-side rasterizing (the OG
+// share image). The viewBox is padded by 4 units a side so the drop shadow
+// the board applies via CSS (.item-shadow) has room to fall; the art itself
+// still spans 64 of the ITEM_ART_BOX units, so callers scale the rendered
+// image by ITEM_ART_BOX / 64 to keep the gift its board size. Unknown kinds
+// return null so the caller can skip the item instead of erroring.
+export const ITEM_ART_BOX = 72
+
+export function itemSvg(kind: ItemKind, size: number): string | null {
+  const Art = ART[kind]
+  if (!Art) return null
+  return serializeSvg(
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="-4 -4 72 72">
+      <defs>
+        <filter id="og-item-shadow" x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow dx="0" dy="3" stdDeviation="1.6" floodColor="#140804" floodOpacity="0.55" />
+        </filter>
+      </defs>
+      <g filter="url(#og-item-shadow)">
+        <Art />
+      </g>
     </svg>
   )
 }

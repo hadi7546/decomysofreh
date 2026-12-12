@@ -5,17 +5,19 @@ import satori from "satori"
 import sharp from "sharp"
 
 import { carpetSvg } from "@/components/art/carpets"
-import { CARPETS, type CarpetKey } from "@/lib/catalog"
-import { countChainItems, getSofreh, UPLOAD_DIR } from "@/lib/db"
+import { ITEM_ART_BOX, itemSvg } from "@/components/art/items"
+import { CARPETS, ITEMS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { countChainItems, getSofreh, placedItems, sofrehPages, UPLOAD_DIR } from "@/lib/db"
 import { getS3Object } from "@/lib/s3"
 
 // Per-sofreh share image: the sofreh's own board (uploaded photo, or the
-// carpet design the owner chose) beside «سفره‌ی یلدای {name}» and the gift
-// count. Rendered with current satori + sharp instead of next/og: the satori
-// copy bundled with Next (0.29) reverses Persian word order and breaks ZWNJ
-// compounds, current satori shapes RTL correctly. Fonts are bundled TTFs
-// (satori cannot use the site's woff2). Unknown or hidden ids 404, like the
-// guest page.
+// carpet design the owner chose) with the first page's placed gifts drawn on
+// it at their real positions, no guest names, beside «سفره‌ی یلدای {name}»
+// and the gift count. Rendered with current satori + sharp instead of
+// next/og: the satori copy bundled with Next (0.29) reverses Persian word
+// order and breaks ZWNJ compounds, current satori shapes RTL correctly.
+// Fonts are bundled TTFs (satori cannot use the site's woff2). Unknown or
+// hidden ids 404, like the guest page.
 export const runtime = "nodejs"
 export const alt = "سفره‌ی یلدا"
 export const size = { width: 1200, height: 630 }
@@ -25,6 +27,34 @@ const fa = (n: number) => n.toLocaleString("fa-IR")
 
 // Board panel on the card, and the raster size behind it (2x for sharpness).
 const PANEL = { width: 360, height: 480 }
+
+// A placed gift is 15% of the board width on the real board, centered on its
+// stored x/y; the raster carries ITEM_ART_BOX units (art + shadow padding),
+// so the image box scales up by that ratio to keep the gift itself 15%.
+const GIFT_PX = PANEL.width * 0.15
+const GIFT_IMG = (GIFT_PX * ITEM_ART_BOX) / 64
+
+// One raster per gift kind, cached across requests. Unknown kinds and any
+// rasterizing failure resolve to null and that gift is skipped, never a 500.
+const giftImages = new Map<string, Promise<string | null>>()
+function giftImage(kind: string): Promise<string | null> {
+  let pending = giftImages.get(kind)
+  if (!pending) {
+    pending = (async () => {
+      try {
+        if (!(kind in ITEMS)) return null
+        const markup = itemSvg(kind as ItemKind, 108)
+        if (!markup) return null
+        const png = await sharp(Buffer.from(markup)).png().toBuffer()
+        return "data:image/png;base64," + png.toString("base64")
+      } catch {
+        return null
+      }
+    })()
+    giftImages.set(kind, pending)
+  }
+  return pending
+}
 
 // Loaded lazily inside the handler: evaluating this module for metadata
 // resolution must not touch the filesystem.
@@ -100,6 +130,17 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const titleSize = title.length > 34 ? 46 : title.length > 26 ? 54 : title.length > 19 ? 64 : 74
   const [regular, extraBold] = await loadFonts()
   const board = await boardImage(sofreh)
+  // First physical page only, even when the shared link is a later page.
+  const firstPage = sofrehPages(id)[0]
+  const gifts = (
+    await Promise.all(
+      (firstPage ? placedItems(firstPage.id) : []).map(async (item) => {
+        if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return null
+        const src = await giftImage(item.kind)
+        return src ? { src, x: item.x, y: item.y } : null
+      })
+    )
+  ).filter((g): g is { src: string; x: number; y: number } => g !== null)
   const svg = await satori(
     <div
       style={{
@@ -119,6 +160,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       <div
         style={{
           display: "flex",
+          position: "relative",
           width: PANEL.width,
           height: PANEL.height,
           flexShrink: 0,
@@ -146,6 +188,21 @@ export default async function Image({ params }: { params: Promise<{ id: string }
             <Pomegranate px={210} />
           </div>
         )}
+        {gifts.map((gift, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={i}
+            src={gift.src}
+            alt=""
+            style={{
+              position: "absolute",
+              left: gift.x * PANEL.width - GIFT_IMG / 2,
+              top: gift.y * PANEL.height - GIFT_IMG / 2,
+              width: GIFT_IMG,
+              height: GIFT_IMG,
+            }}
+          />
+        ))}
       </div>
       <div
         style={{

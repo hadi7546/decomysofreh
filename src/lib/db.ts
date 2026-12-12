@@ -295,6 +295,15 @@ export function countChainItems(id: string) {
   ).n
 }
 
+// gifts placed on one physical page, kind and position only (no guest names),
+// reported ones excluded; the OG share image draws these on the board panel
+export function placedItems(sofrehId: string) {
+  return db()
+    .prepare("SELECT kind, x, y FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at")
+    .all(sofrehId)
+    .map((r) => ({ ...r }) as { kind: string; x: number; y: number })
+}
+
 // enc set: message is '' and only the sealed ciphertext is stored; enc null: legacy plaintext
 // file fields are all nullable; the file bytes live in FILE_DIR under fileStored (random hex, no extension)
 // audio fields are all nullable; the sealed audio bytes live in AUDIO_DIR under audioStored, metadata JSON in audioEnc

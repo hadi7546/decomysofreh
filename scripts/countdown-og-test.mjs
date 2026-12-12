@@ -61,6 +61,8 @@ const PHOTO = "0a1b2c3d4e5f60718293a4b8"
 const S3ONLY = "0a1b2c3d4e5f60718293a4b9"
 const MISSING = "0a1b2c3d4e5f60718293a4ba"
 const LONGNAME = "0a1b2c3d4e5f60718293a4bb"
+const ROOTBARE = "0a1b2c3d4e5f60718293a4bc"
+const PHOTOBARE = "0a1b2c3d4e5f60718293a4bd"
 const LOCAL_FILE = "a".repeat(32) + ".webp"
 const S3_FILE = "b".repeat(32) + ".webp"
 const MISSING_FILE = "c".repeat(32) + ".webp"
@@ -120,16 +122,41 @@ async function fakePhoto(hue) {
     sofreh.run(S3ONLY, "00".repeat(16), "00".repeat(32), "نیلوفر", "upload", S3_FILE, now, S3ONLY, 0)
     sofreh.run(MISSING, "00".repeat(16), "00".repeat(32), "رها", "upload", MISSING_FILE, now, MISSING, 0)
     sofreh.run(LONGNAME, "00".repeat(16), "00".repeat(32), "محمدحسین عبدالله‌زادهٔ تهرانی", "kashan", null, now, LONGNAME, 0)
+    // Bare twins of ROOT and PHOTO (same board, no gifts): pixel baselines
+    // proving the placed gifts are what changed on the panel.
+    sofreh.run(ROOTBARE, "00".repeat(16), "00".repeat(32), "تارا", "toranj", null, now, ROOTBARE, 0)
+    sofreh.run(PHOTOBARE, "00".repeat(16), "00".repeat(32), "سارا", "upload", LOCAL_FILE, now, PHOTOBARE, 0)
     mkdirSync(join(dataDir, "uploads"), { recursive: true })
     writeFileSync(join(dataDir, "uploads", LOCAL_FILE), await fakePhoto(["#4e1016", "#1d0609"]))
     const item = db.prepare(
-      "INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, reported, created_at) VALUES (?, ?, 'pomegranate', 0.5, 0.5, ?, '', ?, ?)"
+      "INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, reported, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)"
     )
     let n = 0
-    const add = (sofrehId, reported) => item.run("item" + String(++n).padStart(20, "0"), sofrehId, "مهمون" + n, reported, now + n)
-    add(ROOT, 0); add(ROOT, 0); add(ROOT, 0); add(ROOT, 1) // 3 visible + 1 reported on page 1
-    add(PAGE2, 0); add(PAGE2, 0) // 2 more on the continuation page: chain total 5
-    add(PHOTO, 0); add(PHOTO, 0); add(PHOTO, 0)
+    const add = (sofrehId, kind, x, y, reported = 0) =>
+      item.run("item" + String(++n).padStart(20, "0"), sofrehId, kind, x, y, "مهمون" + n, reported, now + n)
+    // Page 1: ten gifts spread over the board, center and top-center left
+    // clear so the exclusion checks below can sample those spots.
+    add(ROOT, "watermelon", 0.28, 0.16)
+    add(ROOT, "pomegranate", 0.68, 0.14)
+    add(ROOT, "ajil", 0.48, 0.3)
+    add(ROOT, "candle", 0.18, 0.38)
+    add(ROOT, "tea", 0.8, 0.36)
+    add(ROOT, "divan", 0.34, 0.52)
+    add(ROOT, "shirini", 0.66, 0.55)
+    add(ROOT, "persimmon", 0.2, 0.68)
+    add(ROOT, "basloogh", 0.48, 0.74)
+    add(ROOT, "masghati", 0.78, 0.72)
+    add(ROOT, "pumpkin", 0.5, 0.08, 1) // reported: must not be drawn
+    add(PAGE2, "pumpkin", 0.5, 0.5) // continuation page: must not be drawn
+    add(PAGE2, "termeh", 0.5, 0.86)
+    // Photo board with six gifts.
+    add(PHOTO, "pomegranate", 0.25, 0.18)
+    add(PHOTO, "watermelon", 0.72, 0.22)
+    add(PHOTO, "candle", 0.5, 0.42)
+    add(PHOTO, "ajil", 0.24, 0.62)
+    add(PHOTO, "divan", 0.74, 0.66)
+    add(PHOTO, "shirini", 0.48, 0.82)
+    add(LONGNAME, "bogus-kind", 0.5, 0.5) // unknown art: skipped, never a 500
     db.close()
 
     await t("home shows the countdown before unlock", async () => {
@@ -148,15 +175,65 @@ async function fakePhoto(hue) {
       return buf
     }
 
+    // The board panel sits at x 64..424, y 75..555 on the 1200x630 card.
+    const panel = async (buf) => {
+      const { data, info } = await sharp(buf)
+        .extract({ left: 64, top: 75, width: 360, height: 480 })
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+      return { data, channels: info.channels }
+    }
+    const panelDiff = (a, b) => {
+      let diff = 0
+      for (let i = 0; i < a.data.length; i += a.channels) {
+        if (Math.abs(a.data[i] - b.data[i]) > 16 || Math.abs(a.data[i + 1] - b.data[i + 1]) > 16 || Math.abs(a.data[i + 2] - b.data[i + 2]) > 16) diff++
+      }
+      return diff / (a.data.length / a.channels)
+    }
+    const panelPixel = (p, fx, fy) => {
+      const i = (Math.round(fy * 479) * 360 + Math.round(fx * 359)) * p.channels
+      return [p.data[i], p.data[i + 1], p.data[i + 2]]
+    }
+    const nearPixel = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2)
+
+    let rootPanel, barePanel
     await t("OG image renders for a sofreh with gifts (chain total)", async () => {
       const buf = await png(`${base}/s/${ROOT}/opengraph-image`)
       writeFileSync(join(SAMPLES, "og-with-gifts.png"), buf)
       writeFileSync(join(SAMPLES, "og-with-design.png"), buf)
+      writeFileSync(join(SAMPLES, "og-items-design.png"), buf)
+      rootPanel = await panel(buf)
+      barePanel = await panel(await png(`${base}/s/${ROOTBARE}/opengraph-image`))
+    })
+
+    await t("OG panel draws the first page's placed gifts on the design", async () => {
+      const diff = panelDiff(rootPanel, barePanel)
+      assert.ok(diff > 0.02, "panel barely differs from the bare board: " + diff)
+    })
+
+    await t("OG panel excludes reported and continuation-page gifts", async () => {
+      // Center holds a page-2 pumpkin, top-center a reported pumpkin; both
+      // spots must match the bare board pixel for pixel.
+      assert.ok(nearPixel(panelPixel(rootPanel, 0.5, 0.5), panelPixel(barePanel, 0.5, 0.5)), "page-2 gift leaked onto the panel")
+      assert.ok(nearPixel(panelPixel(rootPanel, 0.5, 0.08), panelPixel(barePanel, 0.5, 0.08)), "reported gift leaked onto the panel")
+    })
+
+    await t("OG image for a continuation-page link still shows page 1", async () => {
+      const page2Panel = await panel(await png(`${base}/s/${PAGE2}/opengraph-image`))
+      assert.equal(panelDiff(page2Panel, rootPanel), 0, "page-2 link panel differs from page-1 panel")
     })
 
     await t("OG image features the uploaded photo (local disk)", async () => {
       const buf = await png(`${base}/s/${PHOTO}/opengraph-image`)
       writeFileSync(join(SAMPLES, "og-with-photo.png"), buf)
+      writeFileSync(join(SAMPLES, "og-items-photo.png"), buf)
+    })
+
+    await t("OG panel draws the placed gifts over the uploaded photo", async () => {
+      const photoPanel = await panel(await png(`${base}/s/${PHOTO}/opengraph-image`))
+      const barePhotoPanel = await panel(await png(`${base}/s/${PHOTOBARE}/opengraph-image`))
+      const diff = panelDiff(photoPanel, barePhotoPanel)
+      assert.ok(diff > 0.02, "photo panel barely differs from the bare photo: " + diff)
     })
 
     await t("OG image features the uploaded photo (S3 only, no local copy)", async () => {
@@ -172,6 +249,12 @@ async function fakePhoto(hue) {
     await t("OG image renders with a long owner name", async () => {
       const buf = await png(`${base}/s/${LONGNAME}/opengraph-image`)
       writeFileSync(join(SAMPLES, "og-long-name.png"), buf)
+    })
+
+    await t("OG image skips a gift with unknown art instead of erroring", async () => {
+      // LONGNAME's only gift has kind 'bogus-kind'; the route must still
+      // render (asserted by png() above and again here for clarity).
+      await png(`${base}/s/${LONGNAME}/opengraph-image`)
     })
 
     await t("OG image renders for an empty sofreh", async () => {
