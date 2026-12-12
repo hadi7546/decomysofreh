@@ -94,8 +94,21 @@ function Pomegranate({ px }: { px: number }) {
 // Uploaded photo: same S3-first read as the image route, since the local copy
 // is deleted once mirrored. Chosen design: the app's own Carpet SVG,
 // rasterized by sharp. Any failure returns null and the card falls back to a
-// pomegranate panel instead of erroring.
-async function boardImage(sofreh: { design: string; image: string | null }): Promise<string | null> {
+// pomegranate panel instead of erroring. Cached per design/photo: the same
+// eight carpets serve every sofreh, and rasterizing one per request was
+// burning the single server core under share traffic.
+const boardImages = new Map<string, Promise<string | null>>()
+function boardImage(sofreh: { design: string; image: string | null }): Promise<string | null> {
+  const cacheKey = sofreh.design === "upload" ? "upload:" + sofreh.image : "design:" + sofreh.design
+  let pending = boardImages.get(cacheKey)
+  if (!pending) {
+    pending = renderBoardImage(sofreh)
+    boardImages.set(cacheKey, pending)
+  }
+  return pending
+}
+
+async function renderBoardImage(sofreh: { design: string; image: string | null }): Promise<string | null> {
   try {
     if (sofreh.design === "upload") {
       if (!sofreh.image || !/^[a-f0-9]{32}\.webp$/.test(sofreh.image)) return null
@@ -118,11 +131,57 @@ async function boardImage(sofreh: { design: string; image: string | null }): Pro
   }
 }
 
+// Rendered cards, cached in-process. Every share-button mount prefetches
+// this image and every messenger crawler fetches it again, so an uncached
+// satori+sharp render per request saturated the single server core. The
+// key carries everything the card shows (name, design/photo, gift count,
+// first-page gifts at their positions), so a changed sofreh renders fresh
+// and an unchanged one is served from memory. Capped: a card is a few
+// hundred KB and the container has 256MB.
+const cardCache = new Map<string, Promise<Buffer>>()
+const CARD_CACHE_MAX = 60
+
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const sofreh = getSofreh(id)
   if (!sofreh) return new Response(null, { status: 404 })
   const total = countChainItems(id)
+  // First physical page only, even when the shared link is a later page.
+  const firstPage = sofrehPages(id)[0]
+  const placed = firstPage ? placedItems(firstPage.id) : []
+  const signature = [
+    id,
+    sofreh.name,
+    sofreh.design,
+    sofreh.image ?? "",
+    total,
+    placed.map((item) => item.kind + ":" + item.x.toFixed(3) + ":" + item.y.toFixed(3)).join(","),
+  ].join("|")
+  let pending = cardCache.get(signature)
+  if (pending) {
+    // Refresh recency so hot sofrehs survive eviction.
+    cardCache.delete(signature)
+    cardCache.set(signature, pending)
+  } else {
+    pending = renderCard(sofreh, total, placed)
+    cardCache.set(signature, pending)
+    if (cardCache.size > CARD_CACHE_MAX) {
+      const oldest = cardCache.keys().next().value
+      if (oldest !== undefined) cardCache.delete(oldest)
+    }
+    pending.catch(() => cardCache.delete(signature))
+  }
+  const png = await pending
+  return new Response(new Uint8Array(png), {
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=600" },
+  })
+}
+
+async function renderCard(
+  sofreh: { name: string; design: string; image: string | null },
+  total: number,
+  placed: { kind: string; x: number; y: number }[]
+): Promise<Buffer> {
   const title = "سفره‌ی یلدای " + sofreh.name
   const line = total
     ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن"
@@ -130,11 +189,9 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const titleSize = title.length > 34 ? 46 : title.length > 26 ? 54 : title.length > 19 ? 64 : 74
   const [regular, extraBold] = await loadFonts()
   const board = await boardImage(sofreh)
-  // First physical page only, even when the shared link is a later page.
-  const firstPage = sofrehPages(id)[0]
   const gifts = (
     await Promise.all(
-      (firstPage ? placedItems(firstPage.id) : []).map(async (item) => {
+      placed.map(async (item) => {
         if (!Number.isFinite(item.x) || !Number.isFinite(item.y)) return null
         const src = await giftImage(item.kind)
         return src ? { src, x: item.x, y: item.y } : null
@@ -255,8 +312,5 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       ],
     }
   )
-  const png = await sharp(Buffer.from(svg)).png().toBuffer()
-  return new Response(new Uint8Array(png), {
-    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=600" },
-  })
+  return sharp(Buffer.from(svg)).png().toBuffer()
 }
