@@ -10,6 +10,7 @@ import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, 
 import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
 import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
 import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
+import { UmamiSection } from "@/components/admin/umami"
 import { cn } from "@/lib/utils"
 
 export function SummaryPage({
@@ -148,6 +149,8 @@ export function SummaryPage({
           <DonutChart data={itemTypes} total={stats.items} />
         </SectionCard>
       </section>
+
+      <UmamiSection />
 
       <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard title="طرح سفره‌ها" description="محبوبیت طرح‌های فرش و عکس دلخواه">

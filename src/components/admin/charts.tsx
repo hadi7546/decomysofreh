@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react"
 import { fa } from "@/components/sofreh"
 import type { AdminDay, DesignCount, HourlyCount, ItemKindCount } from "@/lib/db"
 import { cn } from "@/lib/utils"
-import { shortDay } from "@/components/admin/common"
+import { hourTime, shortDay } from "@/components/admin/common"
 
 // Hand-rolled SVG charts: dependency-light, RTL labels, Persian digits.
 // Time always flows left (oldest) to right (newest) inside the plot, like
@@ -403,6 +403,145 @@ export function HourlyChart({
             {d.hour % 3 === 0 ? fa(d.hour) : ""}
           </span>
         ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Traffic chart (Umami pageviews + visitors) ──────────────
+// Same hand-rolled style as ActivityChart; y ticks use 1/2/5 steps so
+// small early numbers stay readable.
+
+function niceStep(peak: number) {
+  const target = Math.max(1, peak) / 4
+  const pow = Math.pow(10, Math.floor(Math.log10(target)))
+  for (const m of [1, 2, 5, 10]) if (target <= m * pow) return m * pow
+  return 10 * pow
+}
+
+export function TrafficChart({
+  series,
+  unit,
+  height = 220,
+}: {
+  series: { t: number; pageviews: number; visitors: number }[]
+  unit: "hour" | "day"
+  height?: number
+}) {
+  const [hover, setHover] = useState<number | null>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  if (series.length === 0) return <p className="text-sm text-muted-foreground">داده‌ای نیست.</p>
+
+  const W = 900
+  const H = 300
+  const pad = { top: 12, right: 12, bottom: 8, left: 44 }
+  const plotW = W - pad.left - pad.right
+  const plotH = H - pad.top - pad.bottom
+  const peak = Math.max(1, ...series.map((d) => Math.max(d.pageviews, d.visitors)))
+  const step = niceStep(peak)
+  const niceMax = Math.ceil(peak / step) * step
+  const ticks = Array.from({ length: niceMax / step + 1 }, (_, i) => i * step)
+  const x = (i: number) => pad.left + (series.length < 2 ? plotW / 2 : (i / (series.length - 1)) * plotW)
+  const y = (v: number) => pad.top + plotH - (v / niceMax) * plotH
+  const baseline = pad.top + plotH
+  const pvPoints = series.map((d, i) => ({ x: x(i), y: y(d.pageviews) }))
+  const vsPoints = series.map((d, i) => ({ x: x(i), y: y(d.visitors) }))
+  const area = (pts: { x: number; y: number }[]) =>
+    pts.length ? `${smoothPath(pts)} L ${pts[pts.length - 1].x} ${baseline} L ${pts[0].x} ${baseline} Z` : ""
+  const labelEvery = series.length > 14 ? 5 : series.length > 7 ? 2 : 1
+  const bucketLabel = (t: number) => (unit === "hour" ? "ساعت " + hourTime(t) : shortDay(t))
+  const hoverDay = hover !== null ? series[hover] : null
+
+  function onMove(e: React.MouseEvent) {
+    const rect = wrapRef.current?.getBoundingClientRect()
+    if (!rect || series.length === 0) return
+    const ratio = (e.clientX - rect.left) / rect.width
+    const plotRatio = (ratio * W - pad.left) / plotW
+    const idx = Math.round(plotRatio * (series.length - 1))
+    setHover(Math.min(series.length - 1, Math.max(0, idx)))
+  }
+
+  return (
+    <div>
+      <div
+        ref={wrapRef}
+        dir="ltr"
+        className="relative w-full"
+        style={{ height }}
+        onMouseMove={onMove}
+        onMouseLeave={() => setHover(null)}
+      >
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="نمودار بازدید">
+          <defs>
+            <linearGradient id="admin-fill-pageviews" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={GOLD} stopOpacity={0.55} />
+              <stop offset="95%" stopColor={GOLD} stopOpacity={0.05} />
+            </linearGradient>
+            <linearGradient id="admin-fill-visitors" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={TEAL} stopOpacity={0.55} />
+              <stop offset="95%" stopColor={TEAL} stopOpacity={0.05} />
+            </linearGradient>
+          </defs>
+          {ticks.map((v) => (
+            <line
+              key={v}
+              x1={pad.left}
+              y1={y(v)}
+              x2={W - pad.right}
+              y2={y(v)}
+              stroke="var(--border)"
+              strokeDasharray="3 3"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          <path d={area(pvPoints)} fill="url(#admin-fill-pageviews)" />
+          <path d={area(vsPoints)} fill="url(#admin-fill-visitors)" />
+          <path d={smoothPath(pvPoints)} fill="none" stroke={GOLD} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={smoothPath(vsPoints)} fill="none" stroke={TEAL} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          {hover !== null && hoverDay && (
+            <g>
+              <line x1={x(hover)} y1={pad.top} x2={x(hover)} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.pageviews)} r={5} fill={GOLD} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.visitors)} r={5} fill={TEAL} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+            </g>
+          )}
+        </svg>
+        <div className="pointer-events-none absolute inset-y-0 left-0 w-10 text-xs text-muted-foreground tabular-nums" data-y-ticks>
+          {ticks.map((v) => (
+            <span key={v} className="absolute right-2 -translate-y-1/2" style={{ top: `${(y(v) / H) * 100}%` }}>
+              {fa(v)}
+            </span>
+          ))}
+        </div>
+        {hover !== null && hoverDay && (
+          <div
+            dir="rtl"
+            className="pointer-events-none absolute top-2 z-10 grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
+            style={{
+              left: `${(x(hover) / W) * 100}%`,
+              transform: hover > series.length * 0.75 ? "translateX(-110%)" : "translateX(10%)",
+            }}
+          >
+            <p className="font-medium">{bucketLabel(hoverDay.t)}</p>
+            <div className="grid gap-1.5">
+              <div className="flex w-full items-center gap-2">
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: GOLD }} />
+                <span className="text-muted-foreground">بازدید صفحه</span>
+                <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.pageviews)}</span>
+              </div>
+              <div className="flex w-full items-center gap-2">
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: TEAL }} />
+                <span className="text-muted-foreground">بازدیدکننده</span>
+                <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.visitors)}</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      <div dir="ltr" className="mt-2 flex justify-between px-1 text-xs text-muted-foreground tabular-nums">
+        {series.map((d, i) =>
+          i % labelEvery === 0 || i === series.length - 1 ? <span key={d.t}>{unit === "hour" ? hourTime(d.t) : shortDay(d.t)}</span> : null,
+        )}
       </div>
     </div>
   )

@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
-import { ReferralGraphPage } from "@/components/admin/referral-graph"
+import { ReferralsPage } from "@/components/admin/referral-graph"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
 
 export const dynamic = "force-dynamic"
@@ -13,5 +13,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <ReferralGraphPage />
+  return <ReferralsPage />
 }

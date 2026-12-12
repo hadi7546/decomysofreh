@@ -13,6 +13,10 @@ services:
       # Cloudflare Web Analytics (manual snippet); empty disables it
       CF_BEACON_TOKEN: "${CF_BEACON_TOKEN:-}"
       # admin dashboard: /<ADMIN_PATH>, password hash scrypt$<salt>$<hash>
+      # Umami analytics: tracker + admin dashboard stats (share slug is read-only)
+      UMAMI_URL: "${UMAMI_URL:-}"
+      UMAMI_WEBSITE_ID: "${UMAMI_WEBSITE_ID:-}"
+      UMAMI_SHARE_SLUG: "${UMAMI_SHARE_SLUG:-}"
       ADMIN_PATH: "${ADMIN_PATH:-}"
       ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
       NODE_OPTIONS: --max-old-space-size=160

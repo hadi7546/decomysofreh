@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Maximize, Minus, Plus, Search, X } from "lucide-react"
+import { List, Maximize, Minus, Network, Plus, Search, X } from "lucide-react"
 
+import { ReferralList } from "@/components/admin/referral-list"
 import { fa } from "@/components/sofreh"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
@@ -123,9 +124,7 @@ function layout(nodes: ReferralNode[], chainsOnly: boolean) {
   return { placed, parent, children, depth, descendants, width, height, orphanCount: orphans.length, treesBottom }
 }
 
-export function ReferralGraphPage() {
-  const [nodes, setNodes] = useState<ReferralNode[] | null>(null)
-  const [error, setError] = useState(false)
+function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   const [chainsOnly, setChainsOnly] = useState(true)
   const [query, setQuery] = useState("")
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -135,30 +134,7 @@ export function ReferralGraphPage() {
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const drag = useRef<{ moved: boolean; lastX: number; lastY: number; pinch: number } | null>(null)
 
-  useEffect(() => {
-    fetch("/api/admin/referral-graph")
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((d) => setNodes(d.nodes))
-      .catch(() => setError(true))
-  }, [])
-
-  const graph = useMemo(() => (nodes ? layout(nodes, chainsOnly) : null), [nodes, chainsOnly])
-
-  const stats = useMemo(() => {
-    if (!nodes || !graph) return null
-    const referred = nodes.filter((n) => graph.parent.has(n.id)).length
-    const deepest = Math.max(0, ...graph.depth.values())
-    let hub: ReferralNode | null = null
-    let hubKids = 0
-    for (const n of nodes) {
-      const k = graph.children.get(n.id)!.length
-      if (k > hubKids) {
-        hubKids = k
-        hub = n
-      }
-    }
-    return { total: nodes.length, referred, pct: nodes.length ? Math.round((referred / nodes.length) * 100) : 0, deepest, hub, hubKids }
-  }, [nodes, graph])
+  const graph = useMemo(() => layout(nodes, chainsOnly), [nodes, chainsOnly])
 
   const fit = useCallback(() => {
     const box = boxRef.current
@@ -192,7 +168,7 @@ export function ReferralGraphPage() {
 
   const matches = useMemo(() => {
     const q = query.trim()
-    if (!q || !nodes) return []
+    if (!q) return []
     return nodes.filter((n) => n.name.includes(q)).slice(0, 8)
   }, [query, nodes])
 
@@ -244,14 +220,6 @@ export function ReferralGraphPage() {
     return set
   }, [selectedId, graph])
 
-  if (error) return <p className="text-sm text-muted-foreground">گراف بارگذاری نشد. صفحه رو تازه کن.</p>
-  if (!nodes || !graph || !stats)
-    return (
-      <div className="grid min-h-64 place-items-center">
-        <Spinner className="size-6 text-muted-foreground" />
-      </div>
-    )
-
   const selected = selectedId ? graph.placed.get(selectedId) : undefined
   const selectedParent = selectedId ? graph.parent.get(selectedId) : undefined
   const parentName = selectedParent ? nodes.find((n) => n.id === selectedParent)?.name : undefined
@@ -259,20 +227,6 @@ export function ReferralGraphPage() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          { label: "همهٔ سفره‌ها", value: fa(stats.total) },
-          { label: "از سفرهٔ دیگه اومدن", value: `${fa(stats.referred)} (${fa(stats.pct)}٪)` },
-          { label: "عمیق‌ترین زنجیره", value: fa(stats.deepest + 1) + " سفره" },
-          { label: "پرمشتری‌ترین مرجع", value: stats.hub ? `${stats.hub.name} · ${fa(stats.hubKids)}` : "—" },
-        ].map((s) => (
-          <div key={s.label} className="rounded-2xl border bg-card px-4 py-3">
-            <p className="text-xs text-muted-foreground">{s.label}</p>
-            <p className="mt-1 truncate text-lg font-extrabold tabular-nums">{s.value}</p>
-          </div>
-        ))}
-      </div>
-
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-52 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -458,6 +412,113 @@ export function ReferralGraphPage() {
       <p className="px-1 text-xs leading-5 text-muted-foreground">
         هر دایره یه سفره‌ست و خط‌ها نشون می‌دن کی از سفرهٔ کی اومده؛ دایرهٔ بزرگ‌تر یعنی هدیهٔ بیشتر، طلایی یعنی مرجع پرمشتری. بکش تا بچرخی، با اسکرول یا دو انگشت زوم کن، روی هر سفره بزن تا جزئیاتش بیاد.
       </p>
+    </div>
+  )
+}
+
+export function ReferralsPage() {
+  const [nodes, setNodes] = useState<ReferralNode[] | null>(null)
+  const [error, setError] = useState(false)
+  const [view, setView] = useState<"graph" | "list">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "list" ? "list" : "graph",
+  )
+
+  useEffect(() => {
+    fetch("/api/admin/referral-graph")
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
+      .then((d) => setNodes(d.nodes))
+      .catch(() => setError(true))
+  }, [])
+
+  const pick = (v: "graph" | "list") => {
+    setView(v)
+    const url = new URL(window.location.href)
+    if (v === "list") url.searchParams.set("view", "list")
+    else url.searchParams.delete("view")
+    window.history.replaceState(null, "", url)
+  }
+
+  const stats = useMemo(() => {
+    if (!nodes) return null
+    const byId = new Map(nodes.map((n) => [n.id, n]))
+    const kids = new Map<string, number>(nodes.map((n) => [n.id, 0]))
+    let referred = 0
+    for (const n of nodes) {
+      if (n.referrerId && n.referrerId !== n.id && byId.has(n.referrerId)) {
+        referred++
+        kids.set(n.referrerId, kids.get(n.referrerId)! + 1)
+      }
+    }
+    let hub: ReferralNode | null = null
+    let hubKids = 0
+    for (const n of nodes) {
+      const k = kids.get(n.id)!
+      if (k > hubKids) {
+        hubKids = k
+        hub = n
+      }
+    }
+    // deepest chain, cycle-safe
+    let deepest = 0
+    for (const n of nodes) {
+      let d = 0
+      let cur: ReferralNode | undefined = n
+      const guard = new Set<string>()
+      while (cur?.referrerId && byId.has(cur.referrerId) && !guard.has(cur.id)) {
+        guard.add(cur.id)
+        cur = byId.get(cur.referrerId)
+        d++
+      }
+      deepest = Math.max(deepest, d)
+    }
+    return { total: nodes.length, referred, pct: nodes.length ? Math.round((referred / nodes.length) * 100) : 0, deepest, hub, hubKids }
+  }, [nodes])
+
+  if (error) return <p className="text-sm text-muted-foreground">مرجع‌ها بارگذاری نشدن. صفحه رو تازه کن.</p>
+  if (!nodes || !stats)
+    return (
+      <div className="grid min-h-64 place-items-center">
+        <Spinner className="size-6 text-muted-foreground" />
+      </div>
+    )
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "همهٔ سفره‌ها", value: fa(stats.total) },
+          { label: "از سفرهٔ دیگه اومدن", value: `${fa(stats.referred)} (${fa(stats.pct)}٪)` },
+          { label: "عمیق‌ترین زنجیره", value: fa(stats.deepest + 1) + " سفره" },
+          { label: "پرمشتری‌ترین مرجع", value: stats.hub ? `${stats.hub.name} · ${fa(stats.hubKids)}` : "—" },
+        ].map((s) => (
+          <div key={s.label} className="rounded-2xl border bg-card px-4 py-3">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className="mt-1 truncate text-lg font-extrabold tabular-nums">{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex overflow-hidden rounded-xl border text-sm w-fit">
+        {(
+          [
+            { key: "graph", label: "گراف", icon: Network },
+            { key: "list", label: "لیست", icon: List },
+          ] as const
+        ).map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => pick(key)}
+            className={cn("flex items-center gap-1.5 px-4 py-2 transition-colors", view === key ? "bg-gold/15 font-bold text-gold" : "text-muted-foreground hover:bg-muted/60")}
+          >
+            <Icon className="size-4" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "graph" ? <ReferralGraph nodes={nodes} /> : <ReferralList nodes={nodes} />}
     </div>
   )
 }
