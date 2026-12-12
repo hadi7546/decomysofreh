@@ -4,6 +4,9 @@ export const CARPETS = {
   qashqai: "قشقایی",
   termeh: "ترمه",
   gelim: "گلیم",
+  lori: "لری",
+  balochi: "بلوچی",
+  golvani: "گلوانی",
 } as const
 
 export const ITEMS = {
@@ -28,6 +31,10 @@ export const LIMITS = { name: 40, message: 500 }
 
 export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; guest: string; fileName?: string; fileSize?: number }
 export type Sofreh = { id: string; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null }
+
+// CSS variable overrides that theme a sofreh page after its design
+// (computed server-side in src/lib/theme.ts, applied to the page container)
+export type ThemeVars = Record<string, string>
 
 // Persian human file size; n is bytes
 export const humanSize = (n: number) => {

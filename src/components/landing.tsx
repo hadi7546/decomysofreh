@@ -268,7 +268,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
           <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
         </TabsList>
         <TabsContent value="carpet" className="pt-3">
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
               <button key={k} type="button" onClick={() => swap("carpet", () => f.setCarpet(k))} aria-pressed={f.carpet === k} className="group space-y-1.5 text-center outline-none">
                 <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", f.carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>

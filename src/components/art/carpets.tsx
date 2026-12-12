@@ -15,6 +15,13 @@ const C = {
   gold: "#d49a3a",
   ochre: "#c9893a",
   green: "#4f7a3f",
+  charcoal: "#17191c",
+  lori: "#9c2229",
+  abrash: "#7c3a28",
+  ember: "#bf5a32",
+  indigo: "#1b2342",
+  burgundy: "#701c2e",
+  golvani: "#0a0a0c",
 }
 
 type Ids = (name: string) => string
@@ -246,12 +253,218 @@ function Gelim({ id }: { id: Ids }) {
   )
 }
 
+// After the woven Lori sofreh cloth Hadi sent: a wide near-black border with
+// small red motifs, a sawtooth edge where the border meets the deep madder
+// field, a muted brown abrash pool in the middle and a rust band near the bottom.
+function Lori({ id }: { id: Ids }) {
+  const top = 36
+  const bottom = 364
+  const teeth = 12
+  const pitch = (bottom - top) / teeth
+  const pts: string[] = ["44," + top, "256," + top]
+  for (let i = 0; i < teeth; i++) pts.push("271," + (top + pitch * (i + 0.5)), "256," + (top + pitch * (i + 1)))
+  pts.push("44," + bottom)
+  for (let i = 0; i < teeth; i++) pts.push("29," + (bottom - pitch * (i + 0.5)), "44," + (bottom - pitch * (i + 1)))
+  const fieldPts = pts.join(" ")
+  const motif = (cx: number, cy: number, k: string) => (
+    <g key={k}>
+      <polygon points={stepped(cx, cy, 7.5, 7.5, 2)} fill="none" stroke="#b02a30" strokeWidth="1.7" />
+      <path d={"M" + cx + " " + (cy - 3.6) + " L" + (cx + 3.6) + " " + cy + " L" + cx + " " + (cy + 3.6) + " L" + (cx - 3.6) + " " + cy + " Z"} fill="#b02a30" />
+    </g>
+  )
+  return (
+    <>
+      <rect x="0" y="0" width="300" height="400" fill={C.charcoal} />
+      <defs>
+        <clipPath id={id("lori")}>
+          <polygon points={fieldPts} />
+        </clipPath>
+      </defs>
+      <polygon points={fieldPts} fill={C.lori} />
+      <g clipPath={"url(#" + id("lori") + ")"}>
+        <ellipse cx="150" cy="222" rx="96" ry="56" fill={C.abrash} opacity=".36" />
+        <ellipse cx="146" cy="218" rx="78" ry="45" fill={C.abrash} opacity=".3" />
+        <ellipse cx="152" cy="224" rx="58" ry="34" fill={C.abrash} opacity=".26" />
+        <path d="M20 324 C90 313 205 332 280 319 L280 347 L20 347 Z" fill={C.ember} />
+        <path d="M20 347 C100 341 200 352 280 345 L280 370 L20 370 Z" fill="#86391f" />
+      </g>
+      {[54, 102, 150, 198, 246].map((x, i) => motif(x, 22, "t" + i))}
+      {[54, 102, 150, 198, 246].map((x, i) => motif(x, 378, "b" + i))}
+      {[72, 124, 176, 228, 280, 332].map((y, i) => motif(20, y, "l" + i))}
+      {[72, 124, 176, 228, 280, 332].map((y, i) => motif(280, y, "r" + i))}
+    </>
+  )
+}
+
+// Baluch rug, border only, after Hadi's reference photos: a deep-red main
+// border with small cream stepped motifs, flanked by narrow zigzag, diamond
+// and dotted guard stripes, around a plain deep-red field.
+function Balochi({ id }: { id: Ids }) {
+  void id
+  const along = (from: number, to: number, count: number) =>
+    Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
+  const diamond = (cx: number, cy: number, r: number, fill: string, k: string) => (
+    <path
+      key={k}
+      d={"M" + cx + " " + (cy - r) + " L" + (cx + r) + " " + cy + " L" + cx + " " + (cy + r) + " L" + (cx - r) + " " + cy + " Z"}
+      fill={fill}
+    />
+  )
+  const motif = (cx: number, cy: number, alt: boolean, k: string) => (
+    <g key={k}>
+      <path
+        d={
+          "M" + cx + " " + (cy - 8.2) + " V" + (cy - 5.8) +
+          " M" + cx + " " + (cy + 5.8) + " V" + (cy + 8.2) +
+          " M" + (cx - 8.2) + " " + cy + " H" + (cx - 5.8) +
+          " M" + (cx + 5.8) + " " + cy + " H" + (cx + 8.2)
+        }
+        stroke={C.ivory}
+        strokeWidth="1.1"
+      />
+      <polygon points={stepped(cx, cy, 6.1, 6.1, 3)} fill={alt ? "#d8b36a" : C.ivory} />
+      <polygon points={stepped(cx, cy, 4.3, 4.3, 2)} fill="#21121b" />
+      {diamond(cx, cy, 2.5, alt ? C.red : C.gold, k + "d")}
+      <circle cx={cx} cy={cy} r=".8" fill={C.ivory} />
+    </g>
+  )
+  const guardMarks = (
+    inset: number,
+    step: number,
+    mark: (cx: number, cy: number, i: number, k: string) => React.ReactNode,
+    key: string
+  ) => {
+    const hCount = Math.round((300 - 2 * inset) / step) + 1
+    const vCount = Math.round((384 - 2 * inset) / step) + 1
+    return (
+      <>
+        {along(inset, 300 - inset, hCount).map((x, i) => mark(x, 8 + inset, i, key + "t" + i))}
+        {along(inset, 300 - inset, hCount).map((x, i) => mark(x, 392 - inset, i, key + "b" + i))}
+        {along(8 + inset, 392 - inset, vCount)
+          .slice(1, -1)
+          .map((y, i) => mark(inset, y, i + 1, key + "l" + i))}
+        {along(8 + inset, 392 - inset, vCount)
+          .slice(1, -1)
+          .map((y, i) => mark(300 - inset, y, i + 1, key + "r" + i))}
+      </>
+    )
+  }
+  const zigzag = (inset: number, color: string, k: string) => {
+    const amp = 1.05
+    const step = 6
+    const h = along(inset, 300 - inset, Math.round((300 - 2 * inset) / step) + 1)
+    const v = along(8 + inset, 392 - inset, Math.round((384 - 2 * inset) / step) + 1)
+    const side = (pts: string[], key: string) => (
+      <polyline key={key} points={pts.join(" ")} fill="none" stroke={color} strokeWidth="1" />
+    )
+    return (
+      <g key={k}>
+        {side(h.map((x, i) => x + "," + (8 + inset + (i % 2 ? amp : -amp))), k + "t")}
+        {side(h.map((x, i) => x + "," + (392 - inset + (i % 2 ? -amp : amp))), k + "b")}
+        {side(v.map((y, i) => inset + (i % 2 ? amp : -amp) + "," + y), k + "l")}
+        {side(v.map((y, i) => 300 - inset + (i % 2 ? -amp : amp) + "," + y), k + "r")}
+      </g>
+    )
+  }
+  return (
+    <>
+      <rect x="0" y="0" width="300" height="400" fill="#16080b" />
+      {ring(2, 5, "bo1", { fill: "#5d121c" })}
+      {ring(5, 8, "bo2", { fill: "#17131f" })}
+      {ring(8, 11, "bo3", { fill: "#e4d2aa" })}
+      {ring(11, 29, "bmain", { fill: "#741622" })}
+      {ring(29, 32, "bi1", { fill: "#e4d2aa" })}
+      {ring(32, 35, "bi2", { fill: "#1b1420" })}
+      {ring(35, 38, "bi3", { fill: "#7a1a22" })}
+      {ring(38, 40, "bi4", { fill: "#21121b" })}
+      {ring(40, 41, "bi5", { fill: C.ivory })}
+      <rect x="41" y="49" width="218" height="302" fill="#64131f" />
+      {lines(2, "#2b0d12", .8)}
+      {lines(5, C.gold, .7)}
+      {lines(8, "#2b0d12", .8)}
+      {lines(11, C.ivory, .9)}
+      {lines(29, C.ivory, .9)}
+      {lines(32, "#2b0d12", .8)}
+      {lines(35, C.gold, .7)}
+      {lines(38, C.ivory, .7)}
+      {guardMarks(6.5, 9, (x, y, i, k) => <circle key={k} cx={x} cy={y} r=".75" fill={i % 2 ? C.gold : C.ivory} />, "og")}
+      {zigzag(9.5, "#741622", "oz")}
+      {along(42, 258, 13).map((x, i) => motif(x, 28, i % 2 === 1, "mt" + i))}
+      {along(42, 258, 13).map((x, i) => motif(x, 372, i % 2 === 1, "mb" + i))}
+      {along(50, 350, 18).map((y, i) => motif(20, y, i % 2 === 1, "ml" + i))}
+      {along(50, 350, 18).map((y, i) => motif(280, y, i % 2 === 1, "mr" + i))}
+      {motif(20, 28, false, "mct1")}
+      {motif(280, 28, false, "mct2")}
+      {motif(20, 372, false, "mcb1")}
+      {motif(280, 372, false, "mcb2")}
+      {along(51, 249, 12).map((x, i) => diamond(x, 28, 1.5, i % 2 ? "#21121b" : C.gold, "dt" + i))}
+      {along(51, 249, 12).map((x, i) => diamond(x, 372, 1.5, i % 2 ? "#21121b" : C.gold, "db" + i))}
+      {along(58.8, 341.2, 17).map((y, i) => diamond(20, y, 1.5, i % 2 ? "#21121b" : C.gold, "dl" + i))}
+      {along(58.8, 341.2, 17).map((y, i) => diamond(280, y, 1.5, i % 2 ? "#21121b" : C.gold, "dr" + i))}
+      {guardMarks(30.5, 9, (x, y, i, k) => diamond(x, y, 1.35, i % 2 ? "#21121b" : C.red, k), "ig1")}
+      {guardMarks(33.5, 9, (x, y, i, k) => <circle key={k} cx={x} cy={y} r=".75" fill={i % 2 ? C.gold : C.ivory} />, "ig2")}
+      {guardMarks(36.5, 9, (x, y, i, k) => diamond(x, y, 1, i % 2 ? C.ivory : C.gold, k), "ig3")}
+    </>
+  )
+}
+
+// Golvani, border only, after the reference scarf Hadi sent: near-black
+// ground, a narrow border band of alternating red and ivory botehs turned
+// outward on all four sides, a thin ivory diamond frame inside it, and a
+// plain empty center for the gifts.
+function Golvani({ id }: { id: Ids }) {
+  void id
+  const boteh = (cx: number, cy: number, angle: number, red: boolean, k: string) => (
+    <g key={k} transform={"translate(" + cx + " " + cy + ") rotate(" + angle + ") scale(.88) translate(-12 -16.5)"}>
+      <path d={BOTEH} fill={red ? C.red : "#f2ead8"} stroke={red ? "#6d1016" : "#8f8574"} strokeWidth="1.1" />
+      <path d={BOTEH} transform="translate(6.4 9.8) scale(.46)" fill="none" stroke={red ? C.ivory : C.red} strokeWidth="2.2" />
+      <circle cx="12" cy="21.5" r="1.8" fill={red ? C.ivory : C.red} />
+      <circle cx="8.6" cy="25.5" r="1" fill={red ? C.ivory : C.red} opacity=".85" />
+      <circle cx="15.4" cy="25.5" r="1" fill={red ? C.ivory : C.red} opacity=".85" />
+    </g>
+  )
+  const along = (from: number, to: number, count: number) =>
+    Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
+  const frameDiamond = (cx: number, cy: number, k: string) => (
+    <path
+      key={k}
+      d={"M" + cx + " " + (cy - 2.3) + " L" + (cx + 2.3) + " " + cy + " L" + cx + " " + (cy + 2.3) + " L" + (cx - 2.3) + " " + cy + " Z"}
+      fill="#f2ead8"
+    />
+  )
+  return (
+    <>
+      <rect x="0" y="0" width="300" height="400" fill={C.golvani} />
+      <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke={C.red} strokeWidth="1.6" opacity=".8" />
+      <rect x="5.5" y="13.5" width="289" height="373" fill="none" stroke="#5b616b" strokeWidth="2" strokeDasharray="4 3" />
+      <rect x="10" y="18" width="280" height="364" fill="none" stroke="#2e3238" strokeWidth="1.2" />
+      {along(54, 246, 7).map((x, i) => boteh(x, 29, 0, i % 2 === 1, "t" + i))}
+      {along(54, 246, 7).map((x, i) => boteh(x, 371, 180, i % 2 === 1, "b" + i))}
+      {along(64, 336, 9).map((y, i) => boteh(21, y, -90, i % 2 === 1, "l" + i))}
+      {along(64, 336, 9).map((y, i) => boteh(279, y, 90, i % 2 === 1, "r" + i))}
+      {boteh(21, 29, -45, true, "ct1")}
+      {boteh(279, 29, 45, true, "ct2")}
+      {boteh(21, 371, -135, true, "cb1")}
+      {boteh(279, 371, 135, true, "cb2")}
+      <rect x="35" y="43" width="230" height="314" fill="none" stroke="#f2ead8" strokeWidth="1.4" />
+      <rect x="40" y="48" width="220" height="304" fill="none" stroke="#f2ead8" strokeWidth=".8" opacity=".75" />
+      {along(54, 246, 14).map((x, i) => frameDiamond(x, 45.5, "ft" + i))}
+      {along(54, 246, 14).map((x, i) => frameDiamond(x, 354.5, "fb" + i))}
+      {along(64, 336, 19).map((y, i) => frameDiamond(37.5, y, "fl" + i))}
+      {along(64, 336, 19).map((y, i) => frameDiamond(262.5, y, "fr" + i))}
+    </>
+  )
+}
+
 const DESIGNS: Record<CarpetKey, (p: { id: Ids }) => React.ReactNode> = {
   toranj: Toranj,
   kashan: Kashan,
   qashqai: Qashqai,
   termeh: Termeh,
   gelim: Gelim,
+  lori: Lori,
+  balochi: Balochi,
+  golvani: Golvani,
 }
 
 function CarpetArt({ design, id }: { design: CarpetKey; id: Ids }) {
