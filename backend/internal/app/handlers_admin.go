@@ -7,6 +7,7 @@ package app
 // handleAdminUmami lives elsewhere (umami agent).
 
 import (
+	"log"
 	"math"
 	"net/http"
 	"net/url"
@@ -306,6 +307,7 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	total, rows, err := searchSofrehs(q, filter, limit, offset)
 	if err != nil {
+		log.Printf("admin search: %v", err)
 		w.WriteHeader(500) // fractional limit/offset: SQLite throws, like Node
 		return
 	}

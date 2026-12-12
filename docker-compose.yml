@@ -19,6 +19,7 @@ services:
       UMAMI_SHARE_SLUG: "${UMAMI_SHARE_SLUG:-}"
       ADMIN_PATH: "${ADMIN_PATH:-}"
       ADMIN_PASSWORD_HASH: "${ADMIN_PASSWORD_HASH:-}"
+      BACKEND_URL: http://172.17.0.1:3748
       NODE_OPTIONS: --max-old-space-size=256
     volumes:
       - sofreh-data:/data
@@ -30,6 +31,47 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 512m
     cpus: 1.75
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Go backend: owns the API and the SQLite database. The frontend above
+  # only renders pages and fetches page data from here (BACKEND_URL).
+  backend:
+    image: ghcr.io/hadi7546/decomysofreh-backend:latest
+    container_name: yalda-go
+    restart: unless-stopped
+    network_mode: bridge
+    ports:
+      - "127.0.0.1:3748:3748"
+      - "172.17.0.1:3748:3748"
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: "3748"
+      READ_ONLY: "0"
+      SITE_URL: https://decomysofreh.ir
+      UNLOCK_AT: "2026-12-21T18:00:00+03:30"
+      HIDDEN_SOFREHS: ""
+      UMAMI_URL: http://172.17.0.1:3000
+      # Keep the Go heap well under mem_limit; at the old 128m limit the
+      # container sat at ~112MiB under traffic and the admin chain-aggregate
+      # queries failed with SQLITE_NOMEM (search returned 500).
+      GOMEMLIMIT: 256MiB
+    volumes:
+      - sofreh-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 50
     logging:
       driver: json-file
       options:

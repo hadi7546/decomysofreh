@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -1122,6 +1123,7 @@ func recentSofrehs(limit int) []AdminSofreh {
 		ORDER BY last DESC, latest_rid ASC
 		LIMIT ?`, limit)
 	if err != nil {
+		log.Printf("recent sofrehs: %v", err)
 		return nil
 	}
 	defer rows.Close()
