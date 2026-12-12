@@ -166,7 +166,7 @@ function FullCapacity({ className }: { className?: string }) {
       </div>
       <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_DONATE_TEXT}</p>
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
-        حمایت از ما
+        دونیت
       </Button>
     </div>
   )
