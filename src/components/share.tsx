@@ -1,7 +1,7 @@
 "use client"
 
-import { CheckIcon, CopyIcon, Share2Icon } from "lucide-react"
-import { useState } from "react"
+import { CheckIcon, CopyIcon, ImageDownIcon, Share2Icon } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
@@ -19,12 +19,50 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
     { label: "ایکس", href: "https://x.com/intent/post?text=" + e(text) + "&url=" + e(url) },
   ]
 
+  // The share carries a picture of the sofreh too: the same 1200x630 image
+  // link previews use. Prefetched on mount so the click can hand it to
+  // navigator.share synchronously (Safari drops the user gesture if we
+  // await a fetch first); any failure just falls back to link-only.
+  const imageUrl = url.replace(/\/$/, "") + "/opengraph-image"
+  const fileRef = useRef<File | null>(null)
+  const fetchRef = useRef<Promise<File | null> | null>(null)
+
+  function fetchImage() {
+    if (!fetchRef.current) {
+      fetchRef.current = fetch(imageUrl)
+        .then((r) => (r.ok ? r.blob() : null))
+        .then((blob) => {
+          const file = blob ? new File([blob], "sofreh.png", { type: blob.type || "image/png" }) : null
+          fileRef.current = file
+          return file
+        })
+        .catch(() => null)
+    }
+    return fetchRef.current
+  }
+
+  useEffect(() => {
+    if (typeof navigator.share === "function" && typeof navigator.canShare === "function") fetchImage()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl])
+
   async function share() {
     if (typeof navigator.share === "function") {
+      // Some apps drop `url` when files are attached, so the link rides
+      // inside the text as well; it always travels.
+      const withImage = (file: File) => ({ files: [file], title, text: text + "\n" + url, url })
       try {
+        const file = fileRef.current ?? (await fetchImage())
+        if (file && navigator.canShare?.(withImage(file))) return await navigator.share(withImage(file))
         return await navigator.share({ title, text, url })
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return
+        // e.g. gesture expired while fetching: one link-only retry, then dialog
+        try {
+          return await navigator.share({ title, text, url })
+        } catch (err2) {
+          if (err2 instanceof DOMException && err2.name === "AbortError") return
+        }
       }
     }
     setOpen(true)
@@ -32,7 +70,7 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
 
   return (
     <>
-      <Button size="xl" className={className} onClick={share}>
+      <Button size="xl" className={className} onClick={share} onPointerEnter={fetchImage} onTouchStart={fetchImage}>
         <Share2Icon />
         اشتراک
       </Button>
@@ -48,6 +86,10 @@ export function ShareButton({ name, url, className }: { name: string; url: strin
                 {l.label}
               </Button>
             ))}
+            <Button variant="outline" size="xl" className="w-full justify-start" render={<a href={imageUrl} download="sofreh.png" />}>
+              <ImageDownIcon />
+              دانلود عکس سفره
+            </Button>
             <Button variant="secondary" size="xl" className="w-full justify-start" onClick={() => copyToClipboard(url)}>
               {isCopied ? <CheckIcon /> : <CopyIcon />}
               {isCopied ? "کپی شد" : "کپی لینک"}
