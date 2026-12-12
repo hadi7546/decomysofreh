@@ -4,7 +4,7 @@ import { join } from "node:path"
 import sharp from "sharp"
 
 import { CARPETS } from "@/lib/catalog"
-import { createSofreh, resolveReferrer, UPLOAD_DIR } from "@/lib/db"
+import { createSofreh, resolveReferrer, sofrehCapReached, UPLOAD_DIR } from "@/lib/db"
 import { isAuthKey, isPublicKey, isSalt, isWrapped } from "@/lib/e2e"
 import { bad, cleanName, rateLimited } from "@/lib/guard"
 import { readFormCapped } from "@/lib/body"
@@ -15,8 +15,13 @@ const FORMATS = ["jpeg", "png", "webp"]
 // decode to more RAM than the container has and OOM-kill the process.
 const MAX_PIXELS = 8_000_000
 
+const FULL = "ظرفیت سفره‌ها فعلاً پر شده؛ یه کم دیگه سر بزن."
+
 export async function POST(req: Request) {
   if (rateLimited(req, "create", 10)) return bad("چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+  // cap check before any body parsing or image work; createSofreh re-checks
+  // synchronously at insert time, so this early exit is only a shortcut
+  if (sofrehCapReached()) return bad(FULL, 409)
   // The cap is enforced while streaming, before any parsing, so a lying or
   // absent Content-Length header cannot make the server buffer an unbounded body.
   // The sharp call below also caps input pixels (limitInputPixels) against
@@ -56,7 +61,9 @@ export async function POST(req: Request) {
   // referral source (?from= on the landing link, forwarded by the form);
   // unknown values count as direct, never block the creation
   const referrerId = resolveReferrer(form.get("from"))
-  return Response.json({ id: createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }, referrerId) })
+  const id = createSofreh(name, design, image, keys as { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }, referrerId)
+  if (!id) return bad(FULL, 409)
+  return Response.json({ id })
 }
 
 const newFake = () => randomBytes(12).toString("base64url")

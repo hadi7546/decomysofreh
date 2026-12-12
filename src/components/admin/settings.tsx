@@ -1,10 +1,13 @@
 "use client"
 
 import { useState, type ComponentType } from "react"
-import { AudioLines, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
+import { AudioLines, Layers, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/admin/primitives"
 
@@ -65,7 +68,67 @@ function SettingRow({
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean }) {
+function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount: number }) {
+  const [max, setMax] = useState(initialMax)
+  const [count, setCount] = useState(initialCount)
+  const [draft, setDraft] = useState(String(initialMax))
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const parsed = draft.trim() === "" ? 0 : Number(draft)
+  const valid = Number.isInteger(parsed) && parsed >= 0 && parsed <= 1_000_000
+  const dirty = valid && parsed !== max
+
+  async function save() {
+    if (!dirty) return
+    setBusy(true)
+    setSaved(false)
+    const res = await fetch("/api/admin/max-sofrehs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ max: parsed }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (res?.ok && data?.ok) {
+      setMax(data.max)
+      setCount(data.count)
+      setDraft(String(data.max))
+      setSaved(true)
+    }
+  }
+
+  const full = max > 0 && count >= max
+  return (
+    <div className="flex items-center gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", full ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-gold/35 bg-gold/10 text-gold")}>
+        <Layers className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-bold">سقف تعداد سفره‌ها</p>
+          <Badge variant={full ? "destructive" : "outline"}>{max > 0 ? fa(count) + " از " + fa(max) : fa(count) + " سفره · بدون سقف"}</Badge>
+        </div>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">وقتی به سقف برسه، سفره‌ی تازه ساخته نمی‌شه. صفر یعنی بدون محدودیت.</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={1_000_000}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            setSaved(false)
+          }}
+          aria-label="سقف تعداد سفره‌ها"
+          className="h-9 w-24 text-center tabular-nums"
+        />
+        <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
+          {saved && !dirty ? "ذخیره شد" : "ذخیره"}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -136,6 +199,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
             busy={busyAudio}
             onToggle={toggleAudio}
           />
+          <CapRow initialMax={maxSofrehs} initialCount={sofrehCount} />
           <SettingRow
             icon={Palette}
             title="پس‌زمینهٔ هماهنگ با فرش"

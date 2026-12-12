@@ -130,8 +130,45 @@ const ADMIN_SESSION_MS = 7 * 24 * 60 * 60_000
 
 export type Keys = { kdfSalt: string; authKey: string; pubKey: string; wrappedKey: string }
 
-// The server only ever sees authKey (derived in the browser), never the password or the private key
+// Total logical sofrehs (continuation pages share a group_id and count once)
+export function logicalSofrehCount() {
+  return (
+    db()
+      .prepare("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL) AS n")
+      .get() as { n: number }
+  ).n
+}
+
+// Sofreh cap, admin-editable (settings.max_sofrehs). Default 3000; 0 = unlimited.
+export function maxSofrehs() {
+  const raw = getSetting("max_sofrehs")
+  if (raw === null) return 3000
+  const n = Number(raw)
+  return Number.isInteger(n) && n >= 0 ? n : 3000
+}
+
+export function sofrehCapReached() {
+  const cap = maxSofrehs()
+  return cap > 0 && logicalSofrehCount() >= cap
+}
+
+// Home-page variant: the count is cached for 30s so the landing stays cheap
+// under traffic. The cap itself is read fresh, so raising it in admin takes
+// effect on the next render; only the count can lag.
+let capCache: { at: number; count: number } | null = null
+export function sofrehCapReachedCached() {
+  const cap = maxSofrehs()
+  if (cap === 0) return false
+  if (!capCache || Date.now() - capCache.at > 30_000) capCache = { at: Date.now(), count: logicalSofrehCount() }
+  return capCache.count >= cap
+}
+
+// The server only ever sees authKey (derived in the browser), never the password or the private key.
+// Returns null when the sofreh cap is reached; the check and the insert are
+// synchronous with no await between, so simultaneous creations cannot both
+// slip past the cap.
 export function createSofreh(name: string, design: string, image: string | null, k: Keys, referrerId: string | null = null) {
+  if (sofrehCapReached()) return null
   const id = newId()
   const salt = randomBytes(16)
   db()
@@ -475,6 +512,7 @@ export type AdminStats = {
   unread: number
   contacts: number
   avgItems: number
+  maxSofrehs: number
 }
 
 export function adminStats(): AdminStats {
@@ -495,8 +533,8 @@ export function adminStats(): AdminStats {
         (SELECT COUNT(*) FROM contact WHERE read = 0) AS unread,
         (SELECT COUNT(*) FROM contact) AS contacts`,
     )
-    .get(today, today, today, today, week, week, week) as Omit<AdminStats, "avgItems">
-  return { ...row, avgItems: row.sofrehs ? Math.round((row.items / row.sofrehs) * 10) / 10 : 0 }
+    .get(today, today, today, today, week, week, week) as Omit<AdminStats, "avgItems" | "maxSofrehs">
+  return { ...row, avgItems: row.sofrehs ? Math.round((row.items / row.sofrehs) * 10) / 10 : 0, maxSofrehs: maxSofrehs() }
 }
 
 export type AdminDay = { day: number; sofrehs: number; items: number }

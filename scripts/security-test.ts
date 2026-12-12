@@ -87,7 +87,7 @@ await t("M-4 flood of distinct keys keeps recent buckets limited", () => {
 await t("M-5 literal % and _ are matched literally, not as wildcards", () => {
   const keys = { kdfSalt: "s", authKey: "a", pubKey: null, wrappedKey: "w" }
   const ids: Record<string, string> = {}
-  for (const name of ["100%_x", "100%y", "100_x", "abc", "a\\b"]) ids[name] = db.createSofreh(name, "red", null, keys as never)
+  for (const name of ["100%_x", "100%y", "100_x", "abc", "a\\b"]) ids[name] = db.createSofreh(name, "red", null, keys as never)!
   const names = (q: string) => db.searchSofrehs(q, "all", 30, 0).rows.map((r) => r.name).sort()
   assert.deepEqual(names("100%"), ["100%_x", "100%y"])
   assert.deepEqual(names("100%_"), ["100%_x"])
@@ -121,7 +121,7 @@ await t("L-2 audio containers recognised, others rejected", async () => {
 
 // ── L-3: sessions ─────────────────────────────────────────────
 await t("L-3 owner login rotates prior sessions", () => {
-  const id = db.createSofreh("rot", "red", null, { kdfSalt: "s", authKey: "a", pubKey: null, wrappedKey: "w" } as never)
+  const id = db.createSofreh("rot", "red", null, { kdfSalt: "s", authKey: "a", pubKey: null, wrappedKey: "w" } as never)!
   const first = db.newSession(id)
   assert.equal(db.hasSession(id, first), true)
   const second = db.newSession(id)

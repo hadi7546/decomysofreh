@@ -153,7 +153,9 @@ function useCreateForm() {
 
 type Form = ReturnType<typeof useCreateForm>
 
-export function Landing({ unlockAt }: { unlockAt: number }) {
+const FULL_MESSAGE = "ظرفیت سفره‌ها فعلاً پر شده؛ یه کم دیگه سر بزن."
+
+export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: boolean }) {
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
   const f = useCreateForm()
@@ -220,9 +222,13 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               </p>
               <Countdown unlockAt={unlockAt} />
               <div className="mt-8">
-                <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
-                  سفره بنداز
-                </Button>
+                {full ? (
+                  <p className="max-w-xs rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+                ) : (
+                  <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
+                    سفره بنداز
+                  </Button>
+                )}
               </div>
             </>
           )}
@@ -243,9 +249,13 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </div>
       </div>
       <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden">
-          <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
-            سفره بنداز
-          </Button>
+          {full ? (
+            <p className="mx-auto w-full max-w-md rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-[15px] leading-7 font-medium text-gold">{FULL_MESSAGE}</p>
+          ) : (
+            <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
+              سفره بنداز
+            </Button>
+          )}
         </div>
       <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
     </main>

@@ -81,7 +81,7 @@ export function SummaryPage({
           value={fa(stats.sofrehs)}
           icon={Layers}
           delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
-          hint={fa(stats.sofrehsToday) + " امروز"}
+          hint={fa(stats.sofrehsToday) + " امروز" + (stats.maxSofrehs > 0 ? " · سقف " + fa(stats.maxSofrehs) : "")}
           spark={series.slice(-14).map((d) => d.sofrehs)}
           sparkColor="#9db4c8"
         />
