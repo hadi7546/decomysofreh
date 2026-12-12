@@ -1,16 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { AudioLines, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Trophy, Users } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
-import { Badge } from "@/components/ui/badge"
 import { humanSize } from "@/lib/catalog"
-import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, StorageStats, TopGuest } from "@/lib/db"
-import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
-import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
-import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
+import type { AdminExtraStats, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, StorageStats, TopGuest } from "@/lib/db"
 import { cn } from "@/lib/utils"
+import { DesignBars, DonutChart } from "@/components/admin-charts"
+import { SectionHead, deltaHint } from "@/components/admin/common"
 
 export function SummaryPage({
   slug,
@@ -22,8 +19,6 @@ export function SummaryPage({
   designs,
   top,
   topGuests,
-  series,
-  recent,
 }: {
   slug: string
   stats: AdminStats
@@ -34,238 +29,131 @@ export function SummaryPage({
   designs: DesignCount[]
   top: AdminTopSofreh[]
   topGuests: TopGuest[]
-  series: AdminDay[]
-  recent: AdminItem[]
 }) {
-  const storageRows = [
-    { label: "عکس‌های سفره", icon: Images, countText: fa(storage.photos.count) + " عکس", bytes: storage.photos.bytes },
-    { label: "پیام‌های صوتی", icon: AudioLines, countText: fa(storage.audio.count) + " پیام", bytes: storage.audio.bytes },
-    { label: "فایل‌های ضمیمه", icon: Files, countText: fa(storage.files.count) + " فایل", bytes: storage.files.bytes },
-  ]
-  const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes
-  const voiceShare = stats.items > 0 ? Math.round((storage.audio.count / stats.items) * 100) : 0
-
-  const facts: [string, string][] = [
-    ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
-    ["کل صفحه‌ها", fa(stats.pages)],
-    ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
-    ["سفره‌های خالی", fa(extra.emptySofrehs)],
-    ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
-    ["گزارش‌شده", fa(extra.reportedItems) + " چیدنی"],
-    ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
-    ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
-    ["میانگین چیدنی در هر سفره", fa(stats.avgItems)],
-    ["پیام‌های ارتباط", fa(stats.contacts) + " پیام · " + fa(stats.unread) + " نخونده"],
-  ]
+  const tiles = [
+    ["سفره‌ها", stats.sofrehs, fa(stats.sofrehsToday) + " امروز · " + deltaHint(stats.sofrehsToday, extra.sofrehsYesterday)],
+    ["چیدنی‌ها گذاشته‌شده", stats.items, fa(stats.itemsToday) + " امروز · " + deltaHint(stats.itemsToday, extra.itemsYesterday)],
+    ["افراد امروز", stats.peopleToday, "روی همه‌ی سفره‌ها"],
+    ["پیام‌های نخونده", stats.unread, "از " + fa(stats.contacts) + " پیام"],
+  ] as const
 
   return (
-    <div className="space-y-4 lg:space-y-5">
-      {(extra.reportedItems > 0 || stats.unread > 0) && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-gold/35 bg-gold/5 px-4 py-3 text-sm">
-          <span className="font-bold text-gold">نیاز به رسیدگی</span>
-          {extra.reportedItems > 0 && (
-            <Link href={`/${slug}/reported`} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
-              <CircleAlert className="size-4 text-primary" />
-              {fa(extra.reportedItems)} چیدنی گزارش‌شده
-              <ChevronLeft className="size-3.5 text-muted-foreground" />
-            </Link>
-          )}
-          {stats.unread > 0 && (
-            <Link href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
-              <Mail className="size-4 text-gold" />
-              {fa(stats.unread)} پیام نخونده
-              <ChevronLeft className="size-3.5 text-muted-foreground" />
-            </Link>
-          )}
+    <div>
+      <h1 className="mb-4 text-xl font-bold">خلاصه</h1>
+      <section className="overflow-hidden rounded-2xl border bg-card">
+        <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+          {tiles.map(([label, n, hint]) => (
+            <div key={label} className="bg-card p-4">
+              <p className="text-2xl font-extrabold tabular-nums">{fa(n)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{label}</p>
+              <p className={cn("mt-0.5 text-xs", n > 0 ? "text-gold" : "text-muted-foreground/70")}>{hint}</p>
+            </div>
+          ))}
         </div>
-      )}
-
-      <section className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های اصلی">
-        <StatCard
-          label="سفره‌ها"
-          value={fa(stats.sofrehs)}
-          icon={Layers}
-          delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
-          hint={fa(stats.sofrehsToday) + " امروز"}
-          spark={series.map((d) => d.sofrehs)}
-          sparkColor="#9db4c8"
-        />
-        <StatCard
-          label="چیدنی‌ها"
-          value={fa(stats.items)}
-          icon={Gift}
-          delta={deltaOf(stats.itemsToday, extra.itemsYesterday)}
-          hint={fa(stats.itemsToday) + " امروز"}
-          spark={series.map((d) => d.items)}
-        />
-        <StatCard
-          label="مهمون یکتا"
-          value={fa(totalGuests)}
-          icon={Users}
-          hint={fa(extra.guestsToday) + " مهمون امروز · " + fa(stats.peopleToday) + " نفر چیدن"}
-          footer={
-            <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
-              میانگین <span className="font-bold text-foreground tabular-nums">{fa(stats.avgItems)}</span> چیدنی در هر سفره
-            </div>
-          }
-        />
-        <StatCard
-          label="پیام‌های صوتی"
-          value={fa(storage.audio.count)}
-          icon={AudioLines}
-          hint={humanSize(storage.audio.bytes) + " حجم"}
-          footer={
-            <div className="mt-3 border-t pt-3">
-              <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                <span>سهم از چیدنی‌ها</span>
-                <span className="font-bold text-foreground tabular-nums">{fa(voiceShare)}٪</span>
-              </div>
-              <ProgressBar value={storage.audio.count} max={Math.max(1, stats.items)} />
-            </div>
-          }
-        />
-      </section>
-
-      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
-        <SectionCard
-          title="فعالیت ۱۴ روز اخیر"
-          description="سفره‌های ساخته‌شده و چیدنی‌های گذاشته‌شده در هر روز"
-          className="xl:col-span-2"
-          action={
-            <Link href={`/${slug}/activity`} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
-              جزئیات فعالیت
-              <ChevronLeft className="size-3.5" />
-            </Link>
-          }
-        >
-          <ActivityChart series={series} />
-        </SectionCard>
-
-        <SectionCard title="نوع چیدنی‌ها" description="توزیع چیدنی‌ها بر اساس نوع">
-          <DonutChart data={itemTypes} total={stats.items} />
-        </SectionCard>
-      </section>
-
-      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
-        <SectionCard title="طرح سفره‌ها" description="محبوبیت طرح‌های فرش و عکس دلخواه">
-          <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
-        </SectionCard>
-
-        <SectionCard
-          title="فضای ذخیره‌سازی"
-          description={storage.source === "s3" ? "فایل‌های ذخیره‌شده در باکت" : "فایل‌های روی دیسک سرور"}
-          action={<HardDrive className="size-5 text-muted-foreground" />}
-        >
-          <ul className="divide-y">
-            {storageRows.map((row) => {
-              const Icon = row.icon
-              return (
-                <li key={row.label} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted/40 text-gold">
-                    <Icon className="size-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{row.label}</span>
-                    <span className="block text-xs text-muted-foreground tabular-nums">{row.countText}</span>
-                  </span>
-                  <span className="text-sm font-bold whitespace-nowrap tabular-nums">{humanSize(row.bytes)}</span>
-                </li>
-              )
-            })}
-          </ul>
-          <div className="mt-4 flex items-center justify-between rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
-            <span className="text-muted-foreground">مجموع حجم</span>
-            <span className="font-extrabold tabular-nums">{humanSize(storageTotal)}</span>
-          </div>
-        </SectionCard>
-
-        <SectionCard title="آمار کلی" description="عددهای کلیدی سفره‌ها و پیام‌ها">
-          <dl className="divide-y">
-            {facts.map(([label, value]) => (
-              <div key={label} className="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0">
-                <dt className="text-[13px] text-muted-foreground">{label}</dt>
-                <dd className="text-[13px] font-bold whitespace-nowrap tabular-nums">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </SectionCard>
-      </section>
-
-      <section aria-label="برترین‌ها" className="grid gap-4 lg:gap-5 xl:grid-cols-2">
-        <SectionCard title="پرشورترین سفره‌ها" description="بیشترین چیدنی" action={<Trophy className="size-5 text-gold" />}>
-          {top.length === 0 ? (
-            <p className="text-sm text-muted-foreground">هنوز سفره‌ای ساخته نشده.</p>
-          ) : (
-            <ol className="space-y-1">
-              {top.map((s, i) => (
-                <li key={s.id}>
-                  <Link href={"/s/" + s.id} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
-                    <RankBadge rank={i + 1} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-medium">سفره‌ی {s.name}</span>
-                        <Badge variant="outline" className={cn("hidden sm:inline-flex", DESIGN_TINT[s.design])}>
-                          {designName(s.design)}
-                        </Badge>
-                        {s.pages > 1 && <Badge variant="secondary">{fa(s.pages)} صفحه</Badge>}
-                      </span>
-                      <ProgressBar value={s.items} max={top[0].items} className="mt-1.5 max-w-56" />
-                    </span>
-                    <span className="shrink-0 text-sm font-bold tabular-nums">
-                      {fa(s.items)} <span className="text-xs font-normal text-muted-foreground">چیدنی</span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          )}
-        </SectionCard>
-
-        <SectionCard title="پرفعال‌ترین مهمون‌ها" description="بیشترین چیدنی روی سفره‌های دیگران">
-          {topGuests.length === 0 ? (
-            <p className="text-sm text-muted-foreground">هنوز مهمونی چیدنی نذاشته.</p>
-          ) : (
-            <ol className="space-y-1">
-              {topGuests.map((g, i) => (
-                <li key={g.guest + i} className="flex items-center gap-3 rounded-lg px-2 py-2">
-                  <RankBadge rank={i + 1} />
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
-                    {[...g.guest.trim()][0] ?? "؟"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">{g.guest}</span>
-                    <ProgressBar value={g.n} max={topGuests[0].n} className="mt-1.5 max-w-56" />
-                  </span>
-                  <span className="shrink-0 text-sm font-bold tabular-nums">
-                    {fa(g.n)} <span className="text-xs font-normal text-muted-foreground">چیدنی</span>
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </SectionCard>
-      </section>
-
-      <SectionCard
-        title="آخرین چیدنی‌ها"
-        description="تازه‌ترین هدیه‌هایی که روی سفره‌ها گذاشته شدن"
-        action={
-          <Link href={`/${slug}/activity`} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
-            همه‌ی فعالیت
-            <ChevronLeft className="size-3.5" />
-          </Link>
-        }
-      >
-        {recent.length === 0 ? (
-          <p className="text-sm text-muted-foreground">هنوز چیدنی‌ای گذاشته نشده.</p>
-        ) : (
-          <div className="grid gap-x-6 md:grid-cols-2">
-            {recent.map((it) => (
-              <ItemFeedRow key={it.id} item={it} />
-            ))}
+        {(extra.reportedItems > 0 || stats.unread > 0) && (
+          <div className="border-t bg-gold/5 px-4 py-2.5 text-sm">
+            {extra.reportedItems > 0 && (
+              <a href={`/${slug}/reported`} className="font-medium text-gold hover:underline">
+                {fa(extra.reportedItems)} چیدنی گزارش‌شده
+              </a>
+            )}
+            {extra.reportedItems > 0 && stats.unread > 0 && <span className="mx-2 text-muted-foreground">·</span>}
+            {stats.unread > 0 && (
+              <a href={`/${slug}/contacts`} className="font-medium text-gold hover:underline">
+                {fa(stats.unread)} پیام نخونده
+              </a>
+            )}
           </div>
         )}
-      </SectionCard>
+        <div className="border-t px-4 py-2.5 text-xs text-muted-foreground">
+          کل {fa(stats.sofrehs)} سفره · {fa(stats.items)} چیدنی · {fa(totalGuests)} مهمون یکتا · میانگین {fa(stats.avgItems)} چیدنی در هر سفره
+        </div>
+      </section>
+
+      <div className="mt-10">
+        <SectionHead title="آمار کلی" />
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-3 lg:grid-cols-4">
+          {[
+            ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
+            ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
+            ["کل صفحه‌ها", fa(stats.pages)],
+            ["مهمون یکتا", fa(totalGuests) + " نفر · " + fa(extra.guestsToday) + " امروز"],
+            ["عکس‌های سفره", fa(storage.photos.count) + " عکس · " + humanSize(storage.photos.bytes)],
+            ["پیام‌های صوتی", fa(storage.audio.count) + " پیام · " + humanSize(storage.audio.bytes)],
+            ["فایل‌های ضمیمه", fa(storage.files.count) + " فایل · " + humanSize(storage.files.bytes)],
+            ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
+            ["سفره‌های خالی", fa(extra.emptySofrehs)],
+            ["گزارش‌شده", fa(extra.reportedItems) + " چیدنی"],
+            ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
+            ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
+          ].map(([label, value]) => (
+            <div key={label} className="bg-card px-4 py-3">
+              <p className="text-sm font-medium tabular-nums">{value}</p>
+              <p className="text-xs text-muted-foreground">{label}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-10">
+        <SectionHead title="توزیع" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl border bg-card p-4">
+            <h2 className="text-base font-bold">نوع چیدنی‌ها</h2>
+            <p className="mb-4 text-xs text-muted-foreground">توزیع چیدنی‌ها بر اساس نوع</p>
+            <DonutChart data={itemTypes} total={stats.items} />
+          </div>
+
+          <div className="rounded-2xl border bg-card p-4">
+            <h2 className="text-base font-bold">طرح سفره‌ها</h2>
+            <p className="mb-4 text-xs text-muted-foreground">محبوبیت طرح‌های فرش</p>
+            <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-10">
+        <SectionHead title="برترین‌ها" />
+        {top.length > 0 && (
+          <div>
+            <h2 className="text-base font-bold">پرشورترین سفره‌ها</h2>
+            <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
+            <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {top.map((s, i) => (
+                <li key={s.id} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                  <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                  <div className="min-w-0">
+                    <Link href={"/s/" + s.id} className="truncate text-sm font-medium hover:text-gold block">
+                      سفره‌ی {s.name}
+                    </Link>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {fa(s.items)} چیدنی{s.pages > 1 && " · " + fa(s.pages) + " صفحه"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {topGuests.length > 0 && (
+          <div className="mt-6">
+            <h2 className="text-base font-bold">پرفعال‌ترین مهمون‌ها</h2>
+            <p className="mt-1 text-xs text-muted-foreground">بیشترین چیدنی</p>
+            <ol className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {topGuests.map((g, i) => (
+                <li key={g.guest + i} className="flex items-center gap-3 rounded-xl border bg-card p-3">
+                  <span className="font-extrabold text-xl tabular-nums text-gold/60 min-w-[1.5rem]">{fa(i + 1)}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{g.guest}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">{fa(g.n)} چیدنی</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
