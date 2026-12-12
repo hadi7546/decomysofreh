@@ -1,8 +1,8 @@
 import { adminSignedIn } from "@/lib/admin"
-import { listContacts, recentItems, reportedItems } from "@/lib/db"
+import { listContacts, recentItems } from "@/lib/db"
 import { bad, rateLimited } from "@/lib/guard"
 
-// "Show more" for the admin lists (recent items, contacts, reported items).
+// "Show more" for the admin lists (recent items, contacts).
 // Unauthenticated callers get a plain 404, like the other admin routes.
 export async function GET(req: Request) {
   if (!(await adminSignedIn())) return new Response(null, { status: 404 })
@@ -13,6 +13,5 @@ export async function GET(req: Request) {
   const offset = Math.max(0, Number(u.searchParams.get("offset") ?? 0) || 0)
   if (kind === "items") return Response.json({ rows: recentItems(limit, offset) }, { headers: { "Cache-Control": "no-store" } })
   if (kind === "contacts") return Response.json({ rows: listContacts(limit, offset) }, { headers: { "Cache-Control": "no-store" } })
-  if (kind === "reported") return Response.json({ rows: reportedItems(limit, offset) }, { headers: { "Cache-Control": "no-store" } })
   return bad("درخواست نامعتبره.")
 }

@@ -778,7 +778,6 @@ export function totalGuests() {
 // logical sofrehs even when some group_id values are still NULL.
 export type AdminExtraStats = {
   emptySofrehs: number
-  reportedItems: number
   legacySofrehs: number
   e2eSofrehs: number
   guestsToday: number
@@ -796,7 +795,6 @@ export function adminExtraStats(): AdminExtraStats {
         (SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND COALESCE(s.group_id, s.id) NOT IN (
           SELECT COALESCE(x.group_id, x.id) FROM item i JOIN sofreh x ON x.id = i.sofreh_id
         )) AS emptySofrehs,
-        (SELECT COUNT(*) FROM item WHERE reported = 1) AS reportedItems,
         (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NULL) AS legacySofrehs,
         (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NOT NULL) AS e2eSofrehs,
         (SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL) AS guestsToday,
@@ -812,7 +810,7 @@ export function adminExtraStats(): AdminExtraStats {
 // pages that only need one number. The layout renders on every admin
 // navigation and every nav-link prefetch, so it must not run the full
 // adminStats/adminExtraStats aggregates.
-export type AdminCounts = { sofrehs: number; items: number; unread: number; contacts: number; reportedItems: number }
+export type AdminCounts = { sofrehs: number; items: number; unread: number; contacts: number }
 
 export function adminCounts(): AdminCounts {
   return db()
@@ -821,8 +819,7 @@ export function adminCounts(): AdminCounts {
         ((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)) AS sofrehs,
         (SELECT COUNT(*) FROM item) AS items,
         (SELECT COUNT(*) FROM contact WHERE read = 0) AS unread,
-        (SELECT COUNT(*) FROM contact) AS contacts,
-        (SELECT COUNT(*) FROM item WHERE reported = 1) AS reportedItems`,
+        (SELECT COUNT(*) FROM contact) AS contacts`,
     )
     .get() as AdminCounts
 }
@@ -903,22 +900,6 @@ export function topGuests(limit = 5) {
     )
     .all(limit)
     .map((r) => ({ ...r }) as TopGuest)
-}
-
-// Reported items (guest, kind, sofreh, time only, never message text)
-export function reportedItems(limit = 50, offset = 0) {
-  return db()
-    .prepare(
-      `SELECT i.id, i.guest, i.kind, s.name AS sofreh, s.id AS sofrehId, i.created_at
-      FROM item i JOIN sofreh s ON s.id = i.sofreh_id
-      WHERE i.reported = 1 ORDER BY i.created_at DESC LIMIT ? OFFSET ?`,
-    )
-    .all(limit, offset)
-    .map((r) => ({ ...r }) as AdminItem)
-}
-
-export function setItemReported(id: string, reported: boolean) {
-  db().prepare("UPDATE item SET reported = ? WHERE id = ?").run(reported ? 1 : 0, id)
 }
 
 export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files" | "voice" | "upload"

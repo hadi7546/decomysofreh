@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 import Link from "next/link"
-import { CircleAlert, Mail } from "lucide-react"
+import { Mail } from "lucide-react"
 
 import { Logo } from "@/components/logo"
 import { AdminHeader } from "@/components/admin/header"
@@ -19,7 +19,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   // Not signed in: pages render bare, exactly like today (the login form).
   if (!(await adminSignedIn())) return <>{children}</>
   const counts = adminCounts()
-  const alerts = counts.reportedItems + counts.unread
+  const alerts = counts.unread
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -36,17 +36,11 @@ export default async function AdminLayout({ children, params }: { children: Reac
           </span>
         </Link>
         <div className="flex-1 overflow-y-auto px-3 pb-4">
-          <AdminNav slug={slug} reported={counts.reportedItems} unread={counts.unread} variant="sidebar" />
+          <AdminNav slug={slug} unread={counts.unread} variant="sidebar" />
         </div>
         <div className="border-t p-3">
           {alerts > 0 ? (
             <div className="space-y-1.5 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2.5 text-xs">
-              {counts.reportedItems > 0 && (
-                <Link href={`/${slug}/reported`} className="flex items-center gap-2 font-medium text-gold hover:underline">
-                  <CircleAlert className="size-3.5 shrink-0" />
-                  {fa(counts.reportedItems)} چیدنی گزارش‌شده
-                </Link>
-              )}
               {counts.unread > 0 && (
                 <Link href={`/${slug}/contacts`} className="flex items-center gap-2 font-medium text-gold hover:underline">
                   <Mail className="size-3.5 shrink-0" />
@@ -70,7 +64,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       </div>
 
       {/* Mobile bottom nav */}
-      <AdminNav slug={slug} reported={counts.reportedItems} unread={counts.unread} variant="bottom" />
+      <AdminNav slug={slug} unread={counts.unread} variant="bottom" />
     </div>
   )
 }

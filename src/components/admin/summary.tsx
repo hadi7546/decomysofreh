@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { AudioLines, ChartColumn, ChevronLeft, CircleAlert, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
+import { AudioLines, ChartColumn, ChevronLeft, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
@@ -54,7 +54,6 @@ export function SummaryPage({
     ["سفره‌های چندصفحه‌ای", fa(stats.fullPages)],
     ["سفره‌های خالی", fa(extra.emptySofrehs)],
     ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
-    ["گزارش‌شده", fa(extra.reportedItems) + " چیدنی"],
     ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
     ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
     ["میانگین چیدنی در هر سفره", fa(stats.avgItems)],
@@ -63,16 +62,9 @@ export function SummaryPage({
 
   return (
     <div className="space-y-4 lg:space-y-5">
-      {(extra.reportedItems > 0 || stats.unread > 0) && (
+      {stats.unread > 0 && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-gold/35 bg-gold/5 px-4 py-3 text-sm">
           <span className="font-bold text-gold">نیاز به رسیدگی</span>
-          {extra.reportedItems > 0 && (
-            <Link href={`/${slug}/reported`} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
-              <CircleAlert className="size-4 text-primary" />
-              {fa(extra.reportedItems)} چیدنی گزارش‌شده
-              <ChevronLeft className="size-3.5 text-muted-foreground" />
-            </Link>
-          )}
           {stats.unread > 0 && (
             <Link href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
               <Mail className="size-4 text-gold" />

@@ -14,7 +14,6 @@ const TITLES: Record<string, { title: string; sub: string }> = {
   activity: { title: "فعالیت", sub: "چیدنی‌ها به تفکیک ساعت و روز" },
   traffic: { title: "آمار بازدید", sub: "بازدیدهای سایت از اومامی" },
   referrals: { title: "مرجع‌ها", sub: "سفره‌ها از کجا اومدن؛ گراف و لیست زنجیره‌ها" },
-  reported: { title: "گزارش‌ها", sub: "چیدنی‌های گزارش‌شده" },
   contacts: { title: "پیام‌ها", sub: "پیام‌های ارتباط و جواب داخل اپ" },
   settings: { title: "تنظیمات", sub: "قابلیت‌های سفره" },
 }
