@@ -316,6 +316,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
             </span>
             <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => swap("carpet", () => f.setFile(e.target.files?.[0] ?? null))} />
           </label>
+          <p className="mt-2 text-xs leading-6 text-muted-foreground">مسئولیت تمامی تصاویر آپلودشده به عهده‌ی خود کاربره و سایت هیچ مسئولیتی در قبالشون نداره.</p>
         </TabsContent>
       </Tabs>
     </>
