@@ -8,7 +8,7 @@ import { flushSync } from "react-dom"
 import { Carpet } from "@/components/art/carpets"
 import { ItemArt } from "@/components/art/items"
 import { ShareButton } from "@/components/share"
-import { Board, LinkBox, Placed } from "@/components/sofreh"
+import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
@@ -34,6 +34,51 @@ export const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
 
 type Mine = { id: string; name: string }
+
+// Calm countdown to the unlock moment; disappears once the messages are open.
+function Countdown({ unlockAt }: { unlockAt: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const diff = unlockAt - now
+  if (diff <= 0) return null
+  const s = Math.floor(diff / 1000)
+  const parts: [number, string][] = [
+    [Math.floor(s / 86400), "روز"],
+    [Math.floor(s / 3600) % 24, "ساعت"],
+    [Math.floor(s / 60) % 60, "دقیقه"],
+    [s % 60, "ثانیه"],
+  ]
+  return (
+    <>
+      {/* desktop: four calm boxes */}
+      <div className="mt-6 hidden md:block">
+        <p className="text-sm text-muted-foreground">تا باز شدن پیام‌ها</p>
+        <div className="mt-2 flex gap-2">
+          {parts.map(([v, label]) => (
+            <div key={label} className="min-w-16 rounded-xl border border-foreground/10 bg-foreground/[0.03] px-3 py-2 text-center">
+              <div className="text-xl font-extrabold" suppressHydrationWarning>{fa(v)}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+      {/* mobile: one slim line, so it stays above the fixed call to action */}
+      <p className="mt-4 text-sm text-muted-foreground md:hidden">
+        تا باز شدن پیام‌ها:{" "}
+        {parts.map(([v, label], i) => (
+          <span key={label}>
+            {i > 0 && " و "}
+            <span className="inline-block min-w-[2ch] text-center font-bold text-foreground" suppressHydrationWarning>{fa(v)}</span>{" "}
+            {label}
+          </span>
+        ))}
+      </p>
+    </>
+  )
+}
 
 // Runs a state change inside a directional view transition; data-vt picks the part (see globals.css)
 function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
@@ -132,7 +177,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </header>
       <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
       <div className="md:order-2">
-      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-8 max-w-[340px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
           return <Placed key={i} item={it} label={it.guest} aria-label={text} />
@@ -163,9 +208,10 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
                 برات باز می‌شن.
               </p>
+              <Countdown unlockAt={unlockAt} />
               <div className="mt-8">
                 <Button size="xl" className="w-full max-w-xs" onClick={() => swap("panel-in", () => setShowForm(true))}>
-                  ساختن سفره
+                  سفره بنداز
                 </Button>
               </div>
             </>
@@ -182,12 +228,13 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
             یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
             برات باز می‌شن.
           </p>
+          <Countdown unlockAt={unlockAt} />
       </div>
       </div>
       </div>
       <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden">
           <Button size="xl" className="mx-auto flex w-full max-w-md" onClick={() => setOpen(true)}>
-            سفره‌مو بچین
+            سفره بنداز
           </Button>
         </div>
       <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
