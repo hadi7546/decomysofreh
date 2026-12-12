@@ -140,6 +140,48 @@ try {
     assert.ok(html.includes(`href="/s/${a}"`), "top referrer links to the sofreh")
     assert.ok(html.includes(fa(3) + " سفره‌ی جدید") || html.includes("سفره‌ی جدید"), "referral count")
   })
+  await t("referral graph endpoint is admin-only and carries the edges", async () => {
+    const unauth = await fetch(`${BASE}/api/admin/referral-graph`)
+    assert.equal(unauth.status, 404)
+    const r = await fetch(`${BASE}/api/admin/referral-graph`, { headers: { Cookie: `__Host-sofreh_admin=${TOKEN}` } })
+    assert.equal(r.status, 200)
+    const { nodes } = await r.json()
+    assert.equal(nodes.length, 6, "all logical sofrehs")
+    const nodeB = nodes.find((n) => n.id === b)
+    assert.equal(nodeB.referrerId, a, "edge B -> A")
+    assert.equal(typeof nodeB.gifts, "number")
+    assert.ok(!("message" in nodeB), "no message text in graph payload")
+    const page = await fetch(`${BASE}/${SLUG}/referrals`, { headers: { Cookie: `__Host-sofreh_admin=${TOKEN}` } })
+    assert.equal(page.status, 200)
+  })
+  await t("carpet theme is off by default and toggles from admin", async () => {
+    const before = await (await fetch(`${BASE}/s/${a}`)).text()
+    assert.ok(!before.includes("--theme-glow"), "no theme vars while off")
+    const unauth = await fetch(`${BASE}/api/admin/carpet-theme`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: true }),
+    })
+    assert.equal(unauth.status, 404)
+    const on = await fetch(`${BASE}/api/admin/carpet-theme`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `__Host-sofreh_admin=${TOKEN}` },
+      body: JSON.stringify({ enabled: true }),
+    })
+    assert.equal((await on.json()).enabled, true)
+    const themed = await (await fetch(`${BASE}/s/${a}`)).text()
+    assert.ok(themed.includes("--theme-glow"), "theme vars present while on")
+    const settings = await (await fetch(`${BASE}/${SLUG}/settings`, { headers: { Cookie: `__Host-sofreh_admin=${TOKEN}` } })).text()
+    assert.ok(settings.includes("پس‌زمینهٔ هماهنگ با فرش"), "settings toggle label")
+    const off = await fetch(`${BASE}/api/admin/carpet-theme`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `__Host-sofreh_admin=${TOKEN}` },
+      body: JSON.stringify({ enabled: false }),
+    })
+    assert.equal((await off.json()).enabled, false)
+    const after = await (await fetch(`${BASE}/s/${a}`)).text()
+    assert.ok(!after.includes("--theme-glow"), "theme vars gone after turning off")
+  })
   console.log(`\n${passed} referral tests passed`)
 } finally {
   server.kill()

@@ -5,7 +5,8 @@ import { notFound } from "next/navigation"
 import { Guest } from "@/components/guest"
 import { FILE_UPLOAD_GROUPS } from "@/lib/config"
 import { GUEST_COOKIE } from "@/lib/cookies"
-import { audioEnabled, getSofreh, fileUploadEnabled, groupIdOf, guestItemPlacedAt, hashToken, publicItems, sofrehPages } from "@/lib/db"
+import { audioEnabled, carpetThemeEnabled, getSofreh, fileUploadEnabled, groupIdOf, guestItemPlacedAt, hashToken, publicItems, sofrehPages } from "@/lib/db"
+import { sofrehThemeStyle } from "@/lib/theme"
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -34,5 +35,5 @@ export default async function SharePage({ params }: Props) {
   const allowFile = FILE_UPLOAD_GROUPS.has(groupIdOf(sofreh.id) ?? sofreh.id) && fileUploadEnabled()
   // voice notes are offered on E2E sofrehs, and only while the admin toggle is on
   const allowAudio = audioEnabled()
-  return <Guest pages={pages} mineId={mine?.id ?? null} minePlacedAt={mine?.created_at ?? null} allowFile={allowFile} allowAudio={allowAudio} />
+  return <Guest pages={pages} mineId={mine?.id ?? null} minePlacedAt={mine?.created_at ?? null} allowFile={allowFile} allowAudio={allowAudio} themeVars={carpetThemeEnabled() ? await sofrehThemeStyle(sofreh) : undefined} />
 }

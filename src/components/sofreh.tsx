@@ -7,6 +7,20 @@ import { cn } from "@/lib/utils"
 
 export const fa = (n: number) => n.toLocaleString("fa-IR")
 
+// Full-viewport themed background for guest/owner pages: the page container
+// is a centered column, so the tint and its soft top glow live on this fixed
+// layer instead. Colors come from the theme variables set on the container
+// (src/lib/theme.ts); without them it paints the default background.
+export function ThemeBackdrop() {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-0 -z-10"
+      style={{ background: "radial-gradient(120% 80% at 50% 0%, var(--theme-glow, transparent), transparent 55%), var(--background)" }}
+    />
+  )
+}
+
 export function Board({
   design,
   imageSrc,

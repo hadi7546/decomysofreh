@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react"
 import { ItemArt } from "@/components/art/items"
 import { Logo } from "@/components/logo"
 import { FalView } from "@/components/fal"
-import { Board, fa, imageSrc, Placed } from "@/components/sofreh"
+import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
+import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
@@ -15,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { validateAudioBlob } from "@/lib/filecheck"
@@ -24,7 +25,7 @@ import type { Ghazal } from "@/lib/hafez"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile, allowAudio }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean; allowAudio?: boolean }) {
+export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile, allowAudio, themeVars }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -195,7 +196,9 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
   }, [step])
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10">
+    <ThemeVarsProvider vars={themeVars}>
+    <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+      {themeVars && <ThemeBackdrop />}
       <header className="flex h-10 items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
@@ -434,6 +437,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
       </div>
 
     </main>
+    </ThemeVarsProvider>
   )
 }
 

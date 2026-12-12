@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useState, useTransition, type ComponentType } from "react"
-import { AudioLines, Paperclip, SlidersHorizontal } from "lucide-react"
+import { AudioLines, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Spinner } from "@/components/ui/spinner"
@@ -66,13 +66,15 @@ function SettingRow({
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean }) {
   const router = useRouter()
   const [, startRefresh] = useTransition()
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
   const [busyAudio, setBusyAudio] = useState(false)
+  const [carpetTheme, setCarpetTheme] = useState(carpetThemeEnabled)
+  const [busyTheme, setBusyTheme] = useState(false)
 
   const refresh = () => startRefresh(() => router.refresh())
 
@@ -93,6 +95,16 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEn
     setBusyAudio(false)
     if (!res?.ok || !data?.ok) return
     setAudio(data.enabled)
+    refresh()
+  }
+
+  async function toggleCarpetTheme() {
+    setBusyTheme(true)
+    const res = await fetch("/api/admin/carpet-theme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !carpetTheme }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyTheme(false)
+    if (!res?.ok || !data?.ok) return
+    setCarpetTheme(data.enabled)
     refresh()
   }
 
@@ -119,6 +131,14 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEn
             enabled={audio}
             busy={busyAudio}
             onToggle={toggleAudio}
+          />
+          <SettingRow
+            icon={Palette}
+            title="پس‌زمینهٔ هماهنگ با فرش"
+            description="پس‌زمینهٔ صفحهٔ مهمون و صاحب سفره با رنگ فرش هر سفره هماهنگ بشه. پیش‌فرض خاموشه و پس‌زمینه ثابت می‌مونه."
+            enabled={carpetTheme}
+            busy={busyTheme}
+            onToggle={toggleCarpetTheme}
           />
         </div>
       </SectionCard>

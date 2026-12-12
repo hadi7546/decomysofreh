@@ -9,6 +9,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { CheckIcon, ChevronRightIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
+import { useThemeVars } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
@@ -260,6 +261,7 @@ function DrawerViewport({
 
 function DrawerPopup({
   className,
+  style,
   children,
   position: positionProp,
   variant = "default",
@@ -275,6 +277,9 @@ function DrawerPopup({
   portalProps?: DrawerPrimitive.Portal.Props
 }) {
   const position = useResolvedDrawerPosition(positionProp)
+  // themed sofreh pages: the popup portals out of the themed container, so
+  // the variables arrive through context instead of CSS inheritance
+  const themeVars = useThemeVars()
 
   return (
     <DrawerPortal {...portalProps}>
@@ -283,6 +288,7 @@ function DrawerPopup({
         <DrawerPopupVariantContext.Provider value={variant}>
           <DrawerPrimitive.Popup
             data-slot="drawer-popup"
+            style={{ ...(themeVars as React.CSSProperties), ...style }}
             className={cn(
               "relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover text-popover-foreground shadow-lg/5 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform outline-none [--peek:calc(--spacing(6)-1px)] [--scale-base:calc(max(0,1-(var(--nested-drawers)*var(--stack-step))))] [--scale:clamp(0,calc(var(--scale-base)+(var(--stack-step)*var(--stack-progress))),1)] [--shrink:calc(1-var(--scale))] [--stack-peek-offset:max(0px,calc((var(--nested-drawers)-var(--stack-progress))*var(--peek)))] [--stack-progress:clamp(0,var(--drawer-swipe-progress),1)] [--stack-step:0.05] not-dark:bg-clip-padding before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] after:pointer-events-none after:absolute after:bg-popover data-nested-drawer-open:overflow-hidden data-nested-drawer-open:bg-[color-mix(in_srgb,var(--popover),var(--color-black)_calc(2%*(var(--nested-drawers)-var(--stack-progress))))] data-swiping:select-none data-[ending-style]:shadow-transparent data-[ending-style]:duration-[calc(var(--drawer-swipe-strength)*250ms)] data-[starting-style]:shadow-transparent dark:before:shadow-[0_-1px_--theme(--color-white/6%)] dark:data-nested-drawer-open:bg-[color-mix(in_srgb,var(--popover),var(--color-black)_calc(6%*(var(--nested-drawers)-var(--stack-progress))))]",
               "touch-none",

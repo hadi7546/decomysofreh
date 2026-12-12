@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import type { ComponentType } from "react"
-import { Activity, Flag, Layers, LayoutDashboard, Mail, Settings } from "lucide-react"
+import { Activity, Flag, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 
 import { fa } from "@/components/sofreh"
 import { cn } from "@/lib/utils"
@@ -15,6 +15,7 @@ function useItems(slug: string, reported: number, unread: number): NavItem[] {
     { href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
     { href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
     { href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
+    { href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
     { href: `/${slug}/reported`, label: "گزارش‌ها", icon: Flag, badge: reported, badgeTone: "red" },
     { href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread, badgeTone: "gold" },
     { href: `/${slug}/settings`, label: "تنظیمات", icon: Settings },
@@ -52,7 +53,7 @@ export function AdminNav({
     return (
       <nav
         aria-label="مدیریت"
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-6 rounded-2xl border bg-popover/95 p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-7 rounded-2xl border bg-popover/95 p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] backdrop-blur lg:hidden"
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       >
         {items.map((it) => {

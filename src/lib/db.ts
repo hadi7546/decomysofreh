@@ -316,6 +316,12 @@ export function audioEnabled() {
   return getSetting("audio_enabled") !== "0"
 }
 
+// Carpet-matched page background is off unless the admin turned it on
+// (default: off, the fixed background stays).
+export function carpetThemeEnabled() {
+  return getSetting("carpet_theme_enabled") === "1"
+}
+
 export function countItems(sofrehId: string) {
   return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE sofreh_id = ?").get(sofrehId) as { n: number }).n
 }
@@ -661,6 +667,34 @@ export function referralStats(limit = 5): ReferralStats {
     .all(limit)
     .map((r) => ({ ...r }) as { id: string; name: string; n: number })
   return { total: counts.total, referred: counts.referred, direct: counts.total - counts.referred, top }
+}
+
+export type ReferralNode = {
+  id: string
+  name: string
+  design: string
+  createdAt: number
+  referrerId: string | null
+  gifts: number
+}
+
+// Every logical sofreh with its referral edge and chain-wide gift count,
+// for the admin referral graph. One query; names/dates/counts only, never
+// message text.
+export function referralGraph(): ReferralNode[] {
+  return db()
+    .prepare(
+      `SELECT s.id, s.name, s.design, s.created_at AS createdAt, s.referrer_id AS referrerId,
+        COUNT(i.id) AS gifts
+      FROM sofreh s
+      LEFT JOIN sofreh p ON p.group_id = s.id
+      LEFT JOIN item i ON i.sofreh_id = p.id AND i.reported = 0
+      WHERE s.page = 0
+      GROUP BY s.id
+      ORDER BY s.created_at`,
+    )
+    .all()
+    .map((r) => ({ ...r }) as ReferralNode)
 }
 
 export type HourlyCount = { hour: number; n: number }

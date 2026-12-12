@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { AdminLogin } from "@/components/admin/login"
 import { SettingsPage } from "@/components/admin/settings"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
-import { audioEnabled, fileUploadEnabled } from "@/lib/db"
+import { audioEnabled, carpetThemeEnabled, fileUploadEnabled } from "@/lib/db"
 
 export const dynamic = "force-dynamic"
 
@@ -14,5 +14,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <SettingsPage fileUploadEnabled={fileUploadEnabled()} audioEnabled={audioEnabled()} />
+  return <SettingsPage fileUploadEnabled={fileUploadEnabled()} audioEnabled={audioEnabled()} carpetThemeEnabled={carpetThemeEnabled()} />
 }

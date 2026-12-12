@@ -252,7 +252,12 @@ export function SummaryPage({
       <SectionCard
         title="مرجع سفره‌های جدید"
         description="سفره‌ها از کجا ساخته شدن؛ سفره‌های قبل از شروع این شمارش، مستقیم حساب می‌شن"
-        action={<Share2 className="size-5 text-gold" />}
+        action={
+          <Link href={`/${slug}/referrals`} className="inline-flex items-center gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-xs font-bold text-gold transition hover:bg-gold/20">
+            <Share2 className="size-4" />
+            گراف کامل
+          </Link>
+        }
       >
         <div className="grid gap-5 lg:grid-cols-2">
           <div>

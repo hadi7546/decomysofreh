@@ -10,7 +10,8 @@ import { InstallSofreh } from "@/components/install-sofreh"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
-import { Board, fa, imageSrc, LinkBox, Placed } from "@/components/sofreh"
+import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
+import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
@@ -18,7 +19,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { ITEMS, humanSize, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { ITEMS, humanSize, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/hafez"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
@@ -27,7 +28,7 @@ import { cn } from "@/lib/utils"
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
-export function Owner({ id, name }: { id: string; name: string }) {
+export function Owner({ id, name, themeVars }: { id: string; name: string; themeVars?: ThemeVars }) {
   const [data, setData] = useState<Data | "login" | null>(null)
   const [open, setOpen] = useState<OwnerItem | null>(null)
   // the private key lives only in this browser; messages are decrypted here
@@ -82,11 +83,14 @@ export function Owner({ id, name }: { id: string; name: string }) {
 
   if (data === null)
     return (
-      <main className="flex min-h-dvh items-center justify-center">
+      <ThemeVarsProvider vars={themeVars}>
+      <main className={"flex min-h-dvh items-center justify-center" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+        {themeVars && <ThemeBackdrop />}
         <Spinner className="size-6 text-muted-foreground" />
       </main>
+      </ThemeVarsProvider>
     )
-  if (data === "login") return <Login id={id} name={name} onDone={load} />
+  if (data === "login") return <Login id={id} name={name} onDone={load} themeVars={themeVars} />
 
   const { sofreh, unlocked, unlockAt } = data
   const pages = data.pages.map((p) => ({ sofreh: p.sofreh, items: p.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it)) }))
@@ -95,7 +99,9 @@ export function Owner({ id, name }: { id: string; name: string }) {
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12">
+    <ThemeVarsProvider vars={themeVars}>
+    <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+      {themeVars && <ThemeBackdrop />}
       <header className="flex h-10 items-center justify-between">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
@@ -204,6 +210,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
 
       <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} onClose={() => setOpen(null)} />
     </main>
+    </ThemeVarsProvider>
   )
 }
 
@@ -295,7 +302,7 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
   )
 }
 
-function Login({ id, name, onDone }: { id: string; name: string; onDone: () => void }) {
+function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDone: () => void; themeVars?: ThemeVars }) {
   const [password, setPassword] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -311,7 +318,9 @@ function Login({ id, name, onDone }: { id: string; name: string; onDone: () => v
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16">
+    <ThemeVarsProvider vars={themeVars}>
+    <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+      {themeVars && <ThemeBackdrop />}
       <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
         <Logo className="size-6" />
         سفره‌مو بچین
@@ -342,6 +351,7 @@ function Login({ id, name, onDone }: { id: string; name: string; onDone: () => v
         </Button>
       </form>
     </main>
+    </ThemeVarsProvider>
   )
 }
 
