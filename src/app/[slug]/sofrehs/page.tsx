@@ -10,9 +10,16 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = { title: "مدیریت · سفره‌ها", robots: { index: false, follow: false, nocache: true } }
 
-export default async function Page({ params }: { params: Promise<{ slug: string }> }) {
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ q?: string }>
+}) {
   const { slug } = await params
   if (!isAdminPath(slug)) notFound()
   if (!(await adminSignedIn())) return <AdminLogin slug={slug} />
-  return <SofrehsPage recent={recentSofrehs()} totalSofrehs={adminStats().sofrehs} />
+  const { q } = await searchParams
+  return <SofrehsPage recent={recentSofrehs()} totalSofrehs={adminStats().sofrehs} initialQuery={q ?? ""} />
 }

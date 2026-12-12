@@ -3,8 +3,13 @@
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 
+import { SearchIcon } from "lucide-react"
+
 import { fa } from "@/components/sofreh"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import type { ContactMessage } from "@/lib/db"
@@ -42,28 +47,37 @@ function ContactCard({
   }
 
   return (
-    <li className={cn("rounded-2xl border bg-card p-4", c.read ? "opacity-70" : "border-gold/40")}>
+    <li><Card className={cn("gap-0 py-0", c.read && "opacity-70")}><CardContent className="p-4 sm:p-6">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 text-sm text-muted-foreground">
-          <span className="text-foreground">{c.contact || "بی‌نام"}</span>
-          <span className="mx-2">·</span>
-          {when(c.created_at)}
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar className="size-9">
+            <AvatarFallback>{(c.contact || "؟").slice(0, 1)}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              {c.contact || "بی‌نام"}
+              {!c.read && <Badge variant="secondary">نخونده</Badge>}
+              {c.reply && <Badge variant="outline">جواب داده‌شده</Badge>}
+              {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
+            </p>
+            <p className="text-xs text-muted-foreground">{when(c.created_at)}</p>
+          </div>
         </div>
         <Button variant="ghost" size="sm" loading={busyRead} onClick={() => onMarkRead(c.id, !c.read)}>
           {c.read ? "نخونده" : "خونده شد"}
         </Button>
       </div>
-      <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.message}</p>
+      <p className="mt-4 text-sm leading-7 whitespace-pre-wrap">{c.message}</p>
 
       {c.can_reply ? (
-        <div className="mt-4 border-t border-border/60 pt-4">
+        <div className="mt-6 border-t pt-6">
           {c.reply && (
-            <div className="mb-3 rounded-xl border border-gold/40 bg-gold/5 p-3">
+            <div className="mb-4 rounded-lg border bg-muted/50 p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-bold text-gold">جواب تو</p>
+                <p className="text-sm font-medium">جواب تو</p>
                 {c.reply_at && <p className="text-xs text-muted-foreground">{when(c.reply_at)}</p>}
               </div>
-              <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.reply}</p>
+              <p className="mt-2 text-sm leading-7 whitespace-pre-wrap">{c.reply}</p>
             </div>
           )}
           <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
@@ -94,10 +108,11 @@ function ContactCard({
           {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
         </div>
       ) : (
-        <p className="mt-4 border-t border-border/60 pt-3 text-sm text-muted-foreground">
+        <p className="mt-6 border-t pt-4 text-sm text-muted-foreground">
           این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.
         </p>
       )}
+      </CardContent></Card>
     </li>
   )
 }
@@ -149,33 +164,34 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
   )
 
   return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">
-          پیام‌های ارتباط
-          {unread > 0 && <span className="ms-2 text-sm font-medium text-gold">{fa(unread)} نخونده</span>}
-        </h1>
-        <div className="flex items-center gap-1">
-          <Button variant={onlyUnread ? "secondary" : "ghost"} size="sm" onClick={() => setOnlyUnread((v) => !v)}>
-            فقط نخونده‌ها
-          </Button>
-          {unread > 0 && (
-            <Button variant="ghost" size="sm" loading={busyAll} onClick={markAllRead}>
-              همه خوانده شد
-            </Button>
-          )}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-sm">
+          <SearchIcon className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="جست‌وجوی اسم یا متن پیام…" aria-label="جست‌وجوی اسم یا متن پیام" className="ps-8" />
         </div>
+        <Button variant={onlyUnread ? "secondary" : "outline"} size="sm" aria-pressed={onlyUnread} onClick={() => setOnlyUnread((v) => !v)}>
+          فقط نخونده‌ها
+          {unread > 0 && <Badge variant="secondary">{fa(unread)}</Badge>}
+        </Button>
+        {unread > 0 && (
+          <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
+            همه خوانده شد
+          </Button>
+        )}
+        <span className="ms-auto text-sm text-muted-foreground tabular-nums">
+          {fa(shownContacts.length)} پیام{unread > 0 && " · " + fa(unread) + " نخونده"}
+        </span>
       </div>
-      <Input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} placeholder="جست‌وجوی اسم یا متن پیام" className="mt-3 h-9" />
       {allContacts.length < totalContacts && (
         <p className="mt-2 text-xs text-muted-foreground">
           نمایش {fa(allContacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
         </p>
       )}
       {shownContacts.length === 0 ? (
-        <p className="mt-3 text-sm text-muted-foreground">{allContacts.length === 0 ? "هنوز پیامی نیومده." : "پیامی پیدا نشد."}</p>
+        <p className="text-sm text-muted-foreground">{allContacts.length === 0 ? "هنوز پیامی نیومده." : "پیامی پیدا نشد."}</p>
       ) : (
-        <ul className="mt-3 space-y-3">
+        <ul className="space-y-4">
           {shownContacts.map((c) => (
             <ContactCard
               key={c.id + ":" + (c.reply_at ?? 0)}
@@ -188,7 +204,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
         </ul>
       )}
       {cq === "" && allContacts.length < totalContacts && (
-        <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="mt-3 w-full">
+        <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="w-full">
           نمایش بیشتر
         </Button>
       )}

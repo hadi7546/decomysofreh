@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 // ── shared palette ─────────────────────────────────────────
 
-const COLORS = ["#f59e0b", "#ef4444", "#10b981", "#3b82f6", "#8b5cf6", "#f97316", "#14b8a6", "#ec4899", "#84cc16", "#06b6d4", "#a855f7", "#64748b", "#e11d48", "#22d3ee", "#a3e635", "#fbbf24"]
+const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 
 // ── Donut chart (item types) ───────────────────────────────
 
@@ -76,11 +76,11 @@ export function DesignBars({ data, total }: { data: DesignCount[]; total: number
         const pct = Math.round((d.n / total) * 100)
         return (
           <div key={d.design} className="flex items-center gap-2.5 text-xs">
-            <span className="w-18 shrink-0 truncate text-muted-foreground">{d.label}</span>
+            <span className="w-18 shrink-0 truncate text-muted-foreground">{d.design === "upload" ? "عکس دلخواه" : d.label}</span>
             <div className="flex-1 h-5 rounded-sm bg-muted overflow-hidden" dir="ltr">
               <div
                 className="h-full rounded-sm transition-all"
-                style={{ width: `${(d.n / max) * 100}%`, background: COLORS[i % COLORS.length], opacity: 0.7 }}
+                style={{ width: `${(d.n / max) * 100}%`, background: COLORS[i % COLORS.length], opacity: 0.85 }}
               />
             </div>
             <span className="w-7 shrink-0 text-end tabular-nums font-medium">{fa(d.n)}</span>
@@ -114,7 +114,7 @@ export function HourlyChart({ data, caption, selected, onSelect }: { data: Hourl
               title={`ساعت ${fa(d.hour)} · ${fa(d.n)} چیدنی`}
               aria-label={`ساعت ${fa(d.hour)} · ${fa(d.n)} چیدنی`}
               onClick={() => onSelect?.(d.hour)}
-              className={cn("w-full rounded-t-[2px] transition-colors", d.n ? (selected === d.hour ? "bg-gold" : "bg-gold/50 hover:bg-gold") : "bg-transparent", onSelect ? "cursor-pointer" : "cursor-default")}
+              className={cn("w-full rounded-t-[2px] transition-colors", d.n ? (selected === d.hour ? "bg-primary" : "bg-primary/50 hover:bg-primary") : "bg-transparent", onSelect ? "cursor-pointer" : "cursor-default")}
               style={{ height: d.n ? `${Math.max(2, (d.n / max) * 100)}%` : "0%" }}
             />
           </div>

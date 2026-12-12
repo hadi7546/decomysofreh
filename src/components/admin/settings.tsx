@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Switch } from "@/components/ui/switch"
 
 export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEnabled: boolean; audioEnabled: boolean }) {
   const router = useRouter()
@@ -35,29 +37,55 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled }: { fileUploadEn
     refresh()
   }
 
+  const rows = [
+    {
+      id: "file-upload",
+      title: "ضمیمه کردن فایل روی سفره",
+      description: "مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن.",
+      checked: fileUpload,
+      busy: busyFile,
+      onToggle: toggleFileUpload,
+    },
+    {
+      id: "audio",
+      title: "ضبط پیام صوتی روی سفره",
+      description: "مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن.",
+      checked: audio,
+      busy: busyAudio,
+      onToggle: toggleAudio,
+    },
+  ]
+
   return (
-    <div>
-      <h1 className="mb-4 text-xl font-bold">تنظیمات</h1>
-      <div className="divide-y rounded-2xl border bg-card">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">ضمیمه کردن فایل روی سفره</p>
-            <p className="text-xs text-muted-foreground">مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن.</p>
-          </div>
-          <Button variant={fileUpload ? "secondary" : "outline"} size="sm" loading={busyFile} onClick={toggleFileUpload}>
-            {fileUpload ? "فعال" : "غیرفعال"}
-          </Button>
-        </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">ضبط پیام صوتی روی سفره</p>
-            <p className="text-xs text-muted-foreground">مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن.</p>
-          </div>
-          <Button variant={audio ? "secondary" : "outline"} size="sm" loading={busyAudio} onClick={toggleAudio}>
-            {audio ? "فعال" : "غیرفعال"}
-          </Button>
-        </div>
-      </div>
+    <div className="grid gap-4 md:grid-cols-2">
+      {rows.map((row) => (
+        <Card key={row.id}>
+          <CardHeader>
+            <CardTitle>{row.title}</CardTitle>
+            <CardDescription>{row.description}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+              <div className="space-y-0.5">
+                <label htmlFor={row.id} className="text-sm font-medium">
+                  {row.checked ? "فعال" : "غیرفعال"}
+                </label>
+                <p className="text-sm text-muted-foreground">{row.busy ? "در حال ذخیره…" : "تغییر بلافاصله اعمال می‌شود."}</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Badge variant={row.checked ? "default" : "secondary"}>{row.checked ? "فعال" : "غیرفعال"}</Badge>
+                <Switch
+                  id={row.id}
+                  checked={row.checked}
+                  disabled={row.busy}
+                  onCheckedChange={() => row.onToggle()}
+                  aria-label={row.title}
+                />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   )
 }

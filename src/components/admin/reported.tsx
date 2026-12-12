@@ -5,7 +5,10 @@ import { useState, useTransition } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { fa } from "@/components/sofreh"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ITEMS } from "@/lib/catalog"
 import type { AdminItem } from "@/lib/db"
 import { when } from "@/components/admin/common"
@@ -38,39 +41,60 @@ export function ReportedPage({ reported, totalReported }: { reported: AdminItem[
   const allReported = [...reported, ...moreReported]
 
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-xl font-bold">چیدنی‌های گزارش‌شده</h1>
-        <span className="text-xs text-muted-foreground">{fa(allReported.length) + " از " + fa(totalReported) + " مورد"}</span>
-      </div>
-      {allReported.length === 0 ? (
-        <p className="text-sm text-muted-foreground">موردی نیست.</p>
-      ) : (
-        <ul className="divide-y rounded-2xl border border-gold/40 bg-card">
-          {allReported.map((it) => (
-            <li key={it.id} className="flex items-center gap-3 px-3 py-2.5">
-              <ItemArt kind={it.kind} className="w-8 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px]">
-                  <span className="font-medium">{it.guest}</span>
-                  <span className="text-muted-foreground"> · {ITEMS[it.kind]}</span>
-                </p>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  سفره‌ی {it.sofreh} · {when(it.created_at)}
-                </p>
-              </div>
-              <Button variant="ghost" size="sm" loading={busyReport === it.id} onClick={() => dismissReported(it.id)}>
-                نادیده گرفتن
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {allReported.length < totalReported && (
-        <Button variant="outline" size="sm" loading={busyMoreReported} onClick={loadMoreReported} className="mt-3 w-full">
-          نمایش بیشتر
-        </Button>
-      )}
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>چیدنی‌های گزارش‌شده</CardTitle>
+        <CardDescription>
+          {totalReported === 0 ? "موردی برای بررسی نیست." : fa(allReported.length) + " از " + fa(totalReported) + " مورد"}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-0">
+        {allReported.length === 0 ? (
+          <p className="px-6 text-sm text-muted-foreground">موردی نیست.</p>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="ps-6">مهمون</TableHead>
+                <TableHead>هدیه</TableHead>
+                <TableHead>سفره</TableHead>
+                <TableHead>زمان</TableHead>
+                <TableHead className="pe-6 text-end">
+                  <span className="sr-only">اقدام</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {allReported.map((it) => (
+                <TableRow key={it.id}>
+                  <TableCell className="ps-6 font-medium">{it.guest}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-2">
+                      <ItemArt kind={it.kind} className="w-7 shrink-0" />
+                      {ITEMS[it.kind]}
+                      <Badge variant="destructive">گزارش‌شده</Badge>
+                    </span>
+                  </TableCell>
+                  <TableCell>سفره‌ی {it.sofreh}</TableCell>
+                  <TableCell className="text-muted-foreground">{when(it.created_at)}</TableCell>
+                  <TableCell className="pe-6 text-end">
+                    <Button variant="outline" size="sm" loading={busyReport === it.id} onClick={() => dismissReported(it.id)}>
+                      نادیده گرفتن
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        {allReported.length < totalReported && (
+          <div className="px-6 pt-4">
+            <Button variant="outline" size="sm" loading={busyMoreReported} onClick={loadMoreReported} className="w-full">
+              نمایش بیشتر
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   )
 }
