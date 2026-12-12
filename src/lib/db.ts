@@ -282,6 +282,19 @@ export function countItems(sofrehId: string) {
   return (db().prepare("SELECT COUNT(*) AS n FROM item WHERE sofreh_id = ?").get(sofrehId) as { n: number }).n
 }
 
+// gifts across every page of the logical sofreh, reported ones excluded
+// (the same total the guest page shows)
+export function countChainItems(id: string) {
+  const groupId = groupIdOf(id) ?? id
+  return (
+    db()
+      .prepare(
+        "SELECT COUNT(*) AS n FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.reported = 0 AND (s.group_id = ? OR s.id = ?)"
+      )
+      .get(groupId, groupId) as { n: number }
+  ).n
+}
+
 // enc set: message is '' and only the sealed ciphertext is stored; enc null: legacy plaintext
 // file fields are all nullable; the file bytes live in FILE_DIR under fileStored (random hex, no extension)
 // audio fields are all nullable; the sealed audio bytes live in AUDIO_DIR under audioStored, metadata JSON in audioEnc

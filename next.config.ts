@@ -3,6 +3,9 @@ import type { NextConfig } from "next"
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // current satori (OG images) ships a yoga wasm; keep it external so the
+  // standalone trace carries it as-is
+  serverExternalPackages: ["satori"],
   turbopack: {
     rules: {
       "*.css": {

@@ -1,5 +1,3 @@
-"use client"
-
 import { useId } from "react"
 
 import type { CarpetKey } from "@/lib/catalog"
@@ -254,12 +252,10 @@ const DESIGNS: Record<CarpetKey, (p: { id: Ids }) => React.ReactNode> = {
   gelim: Gelim,
 }
 
-export function Carpet({ design, className }: { design: CarpetKey; className?: string }) {
-  const base = useId().replace(/[^a-zA-Z0-9]/g, "")
-  const id: Ids = (name) => base + name
+function CarpetArt({ design, id }: { design: CarpetKey; id: Ids }) {
   const Design = DESIGNS[design]
   return (
-    <svg viewBox="0 0 300 400" preserveAspectRatio="none" className={className} aria-hidden>
+    <>
       <defs>
         <filter id={id("n")} x="0" y="0" width="100%" height="100%">
           <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="7" />
@@ -277,6 +273,50 @@ export function Carpet({ design, className }: { design: CarpetKey; className?: s
       <rect x="0" y="8" width="300" height="384" fill={"url(#" + id("w") + ")"} />
       <rect x="0" y="8" width="300" height="384" filter={"url(#" + id("n") + ")"} opacity=".1" />
       <rect x="0" y="0" width="300" height="400" fill={"url(#" + id("v") + ")"} />
+    </>
+  )
+}
+
+export function Carpet({ design, className }: { design: CarpetKey; className?: string }) {
+  const base = useId().replace(/[^a-zA-Z0-9]/g, "")
+  const id: Ids = (name) => base + name
+  return (
+    <svg viewBox="0 0 300 400" preserveAspectRatio="none" className={className} aria-hidden>
+      <CarpetArt design={design} id={id} />
+    </svg>
+  )
+}
+
+// Standalone SVG markup of a design, for server-side rasterizing (the OG
+// share image). Next blocks react-dom/server in app routes, so the element
+// tree is serialized by hand; the design components are pure and hook-free,
+// only the Carpet wrapper above needs useId, replaced here by a fixed prefix.
+const KEEP_CAMEL = new Set(["viewBox", "preserveAspectRatio", "patternUnits", "baseFrequency", "numOctaves"])
+const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;")
+
+function serialize(node: React.ReactNode): string {
+  if (node == null || typeof node === "boolean") return ""
+  if (typeof node === "string" || typeof node === "number") return esc(String(node))
+  if (Array.isArray(node)) return node.map(serialize).join("")
+  const el = node as React.ReactElement<Record<string, unknown>>
+  if (typeof el.type === "function") return serialize((el.type as (p: Record<string, unknown>) => React.ReactNode)(el.props))
+  if (typeof el.type !== "string") return serialize(el.props.children as React.ReactNode) // fragment
+  const attrs = Object.entries(el.props)
+    .filter(([k, v]) => k !== "children" && v != null && v !== false)
+    .map(([k, v]) => {
+      const name = k === "className" ? "class" : KEEP_CAMEL.has(k) ? k : k.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase())
+      return ` ${name}="${esc(v === true ? "true" : String(v))}"`
+    })
+    .join("")
+  const children = serialize(el.props.children as React.ReactNode)
+  return children ? `<${el.type}${attrs}>${children}</${el.type}>` : `<${el.type}${attrs}/>`
+}
+
+export function carpetSvg(design: CarpetKey, width: number, height: number) {
+  const id: Ids = (name) => "og" + name
+  return serialize(
+    <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox="0 0 300 400" preserveAspectRatio="none">
+      <CarpetArt design={design} id={id} />
     </svg>
   )
 }

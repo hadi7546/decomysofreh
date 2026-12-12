@@ -14,13 +14,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!s) return {}
   const title = "سفره‌ی یلدای " + s.name
   const description = "سفره‌ی یلدای " + s.name + " رو بچین و براش پیام بنویس."
-  const og = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
+  // og:image comes from the opengraph-image route next to this page
   return {
     title,
     description,
     alternates: { canonical: "/s/" + s.id },
-    openGraph: { type: "website", url: "/s/" + s.id, siteName: "سفره‌مو بچین", locale: "fa_IR", title, description, images: [og] },
-    twitter: { card: "summary_large_image", title, description, images: [og] },
+    openGraph: { type: "website", url: "/s/" + s.id, siteName: "سفره‌مو بچین", locale: "fa_IR", title, description },
+    twitter: { card: "summary_large_image", title, description },
   }
 }
 
