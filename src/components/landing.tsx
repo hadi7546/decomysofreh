@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { Logo } from "@/components/logo"
+import { YektanetAd } from "@/components/yektanet"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
@@ -265,6 +266,7 @@ export function Landing({ unlockAt, full = false }: { unlockAt: number; full?: b
       </div>
       </div>
       </div>
+      <YektanetAd className="mx-auto mt-10 w-full max-w-2xl md:mt-6" />
       <div className={cn("fixed inset-x-0 bottom-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden", full ? "bg-background" : "bg-background/95")}>
           {full ? (
             <FullCapacity className="mx-auto w-full max-w-md" />
