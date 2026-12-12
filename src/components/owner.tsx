@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type PublicItem, type Sofreh } from "@/lib/catalog"
@@ -163,7 +164,9 @@ export function Owner({ id, name }: { id: string; name: string }) {
       <section className="order-4 mt-8 space-y-3 lg:mt-6">
         <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
         {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
-        <ul className="space-y-2">
+        {/* own scroll box: a long guest list must not stretch the page */}
+        <ScrollArea className="max-h-[26rem]">
+        <ul className="space-y-2 pe-3">
           {items.map((it) => (
             <li key={it.id}>
               <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
@@ -192,6 +195,7 @@ export function Owner({ id, name }: { id: string; name: string }) {
             </li>
           ))}
         </ul>
+        </ScrollArea>
       </section>
 
       </aside>
