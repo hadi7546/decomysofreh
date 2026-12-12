@@ -5,6 +5,7 @@ import { AdminLogin } from "@/components/admin/login"
 import { SummaryPage } from "@/components/admin/summary"
 import { adminSignedIn, isAdminPath } from "@/lib/admin"
 import { adminActivity, adminExtraStats, adminStats, designDistribution, itemTypeDistribution, recentItems, referralStats, storageStats, topGuests, topSofrehs, totalGuests } from "@/lib/db"
+import { serverMetrics } from "@/lib/server-metrics"
 
 export const dynamic = "force-dynamic"
 
@@ -28,6 +29,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
       referrals={referralStats()}
       series={adminActivity(30)}
       recent={recentItems(8)}
+      server={await serverMetrics()}
     />
   )
 }

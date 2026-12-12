@@ -1,12 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { AudioLines, ChartColumn, ChevronLeft, Files, Gift, HardDrive, Images, Layers, Mail, Share2, Trophy, Users } from "lucide-react"
+import { AudioLines, ChartColumn, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, Mail, MemoryStick, Share2, Trophy, Users } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { humanSize } from "@/lib/catalog"
 import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, ReferralStats, StorageStats, TopGuest } from "@/lib/db"
+import type { ServerMetrics } from "@/lib/server-metrics"
 import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
 import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
 import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
@@ -25,6 +26,7 @@ export function SummaryPage({
   referrals,
   series,
   recent,
+  server,
 }: {
   slug: string
   stats: AdminStats
@@ -38,7 +40,17 @@ export function SummaryPage({
   referrals: ReferralStats
   series: AdminDay[]
   recent: AdminItem[]
+  server: ServerMetrics
 }) {
+  const fa2 = (n: number) => n.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const gb = (n: number) => fa2(n / 1024 ** 3) + " گیگ"
+  const loadTone =
+    server.load[0] > server.cores * 1.5
+      ? "border-red-500/40 bg-red-500/5 text-red-400"
+      : server.load[0] >= server.cores * 0.85
+        ? "border-amber-500/40 bg-amber-500/5 text-amber-400"
+        : "border-emerald-500/40 bg-emerald-500/5 text-emerald-400"
+  const memPct = server.memTotal > 0 ? Math.round((server.memUsed / server.memTotal) * 100) : 0
   const storageRows = [
     { label: "عکس‌های سفره", icon: Images, countText: fa(storage.photos.count) + " عکس", bytes: storage.photos.bytes },
     { label: "پیام‌های صوتی", icon: AudioLines, countText: fa(storage.audio.count) + " پیام", bytes: storage.audio.bytes },
@@ -120,6 +132,42 @@ export function SummaryPage({
           }
         />
       </section>
+
+      <SectionCard title="وضعیت سرور" description="لود، پردازنده و حافظه در لحظه‌ی باز شدن صفحه">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className={cn("rounded-xl border px-4 py-3", loadTone)}>
+            <p className="flex items-center gap-1.5 text-[13px] font-medium">
+              <Gauge className="size-4" /> لود سرور
+            </p>
+            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{fa2(server.load[0])}</p>
+            <p className="mt-1 text-xs opacity-80 tabular-nums">
+              ۵ دقیقه {fa2(server.load[1])} · ۱۵ دقیقه {fa2(server.load[2])} · {fa(server.cores)} هسته
+            </p>
+          </div>
+          <div className="rounded-xl border px-4 py-3">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+              <Cpu className="size-4 text-gold" /> مصرف CPU
+            </p>
+            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">
+              {fa(Math.round(server.containerCpuPct ?? server.hostCpuPct))}٪
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">
+              {server.containerCpuPct != null ? "اپ" : "سرور"} · کل سرور {fa(Math.round(server.hostCpuPct))}٪
+              {server.cpuCap != null && " · سقف اپ " + fa2(server.cpuCap) + " هسته"}
+            </p>
+          </div>
+          <div className="rounded-xl border px-4 py-3">
+            <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+              <MemoryStick className="size-4 text-gold" /> مصرف رم
+            </p>
+            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{fa(memPct)}٪</p>
+            <ProgressBar value={server.memUsed} max={Math.max(1, server.memTotal)} className="mt-2" />
+            <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
+              {gb(server.memUsed)} از {gb(server.memTotal)} · اپ {humanSize(server.rss)}
+            </p>
+          </div>
+        </div>
+      </SectionCard>
 
       <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard
