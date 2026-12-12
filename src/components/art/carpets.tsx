@@ -408,112 +408,74 @@ function Balochi({ id }: { id: Ids }) {
   )
 }
 
-// Goloni, border only, after the flower motif Hadi sent: large layered
-// magenta blooms with white inner petal rings repeat around a near-black
-// border, separated by white branch sprigs, with a thin ivory diamond frame
-// inside it and a plain empty center for the gifts.
+// Goloni, border only, after the red motif Hadi sent: stepped hooked red
+// crosses with ring centers repeat around a black border, white boteh-jegheh
+// sit only in the four corners (four total), thin ivory frame inside, and a
+// plain empty black center for the gifts.
 function Golvani({ id }: { id: Ids }) {
   void id
   const along = (from: number, to: number, count: number) =>
     Array.from({ length: count }, (_, i) => from + ((to - from) / (count - 1)) * i)
-  const petals = (count: number, d: string, fill: string, stroke: string, width: number, offset = 0) =>
-    Array.from({ length: count }, (_, i) => (
-      <path
-        key={i}
-        d={d}
-        transform={"rotate(" + (offset + (360 / count) * i) + ")"}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={width}
-        strokeLinejoin="round"
-      />
-    ))
-  const flower = (cx: number, cy: number, k: string) => (
+  const red = "#c81e2b"
+  // One arm of the cross, pointing up: stem, forked end bar with hooks
+  // turning back toward the center, and a smaller crossbar midway.
+  const arm = (angle: number) => (
+    <g key={angle} transform={"rotate(" + angle + ")"} fill={red}>
+      <rect x="-1.7" y="-11" width="3.4" height="8.4" />
+      <rect x="-5.2" y="-11.6" width="10.4" height="2.6" />
+      <rect x="-5.2" y="-11.6" width="2.2" height="5.2" />
+      <rect x="3" y="-11.6" width="2.2" height="5.2" />
+      <rect x="-3.8" y="-6.9" width="7.6" height="2" />
+      <rect x="-3.8" y="-8.5" width="1.8" height="3.6" />
+      <rect x="2" y="-8.5" width="1.8" height="3.6" />
+    </g>
+  )
+  const cross = (cx: number, cy: number, k: string) => (
     <g key={k} transform={"translate(" + cx + " " + cy + ")"}>
-      {petals(
-        12,
-        "M0 -13.2 C3.4 -11.2 4.3 -7.1 1.8 -4.2 C.9 -3.1 -.9 -3.1 -1.8 -4.2 C-4.3 -7.1 -3.4 -11.2 0 -13.2 Z",
-        "#bd1f7c",
-        "#64113f",
-        .65
-      )}
-      {petals(
-        12,
-        "M0 -10.6 C2.6 -9.1 3.2 -6.1 1.4 -3.9 C.7 -3 -.7 -3 -1.4 -3.9 C-3.2 -6.1 -2.6 -9.1 0 -10.6 Z",
-        "#8f2472",
-        "#4d123e",
-        .45,
-        15
-      )}
-      {petals(
-        12,
-        "M0 -8.7 C2.5 -7.2 2.9 -4.7 1.2 -2.8 C.6 -2.1 -.6 -2.1 -1.2 -2.8 C-2.9 -4.7 -2.5 -7.2 0 -8.7 Z",
-        "#f7f0e2",
-        "#24101d",
-        .55
-      )}
-      {petals(
-        12,
-        "M0 -6.7 C1.2 -5.7 1.4 -4.1 .5 -2.9 C.2 -2.5 -.2 -2.5 -.5 -2.9 C-1.4 -4.1 -1.2 -5.7 0 -6.7 Z",
-        "none",
-        "#bd1f7c",
-        .65
-      )}
-      <circle r="3.15" fill="#160b12" stroke="#f7f0e2" strokeWidth=".8" />
-      {Array.from({ length: 6 }, (_, i) => {
-        const a = (i / 6) * Math.PI * 2
-        return <circle key={i} cx={Math.cos(a) * 1.65} cy={Math.sin(a) * 1.65} r=".62" fill="#e34ba0" />
-      })}
-      <circle r=".72" fill="#f7f0e2" />
+      {[0, 90, 180, 270].map(arm)}
+      <circle r="3.5" fill={C.golvani} stroke={red} strokeWidth="1.7" />
+      <circle r="1.35" fill={red} />
     </g>
   )
-  const sprig = (cx: number, cy: number, angle: number, k: string) => (
-    <g key={k} transform={"translate(" + cx + " " + cy + ") rotate(" + angle + ")"}>
-      <path
-        d="M-6.4 0 H6.4 M-4.4 0 L-6.2 -3.2 M-1.5 0 L-2.8 -3.8 M1.4 0 L.2 -3.8 M4.3 0 L3 -3.2 M-4.4 0 L-6.2 3.2 M-1.5 0 L-2.8 3.8 M1.4 0 L.2 3.8 M4.3 0 L3 3.2"
-        fill="none"
-        stroke="#f2ead8"
-        strokeWidth="1.05"
-        strokeLinecap="round"
-      />
-      {[-6.2, -2.8, .2, 3].map((x, i) => (
-        <g key={i} fill="#f2ead8">
-          <circle cx={x} cy="-3.7" r=".72" />
-          <circle cx={x} cy="3.7" r=".72" />
-        </g>
-      ))}
+  // White boteh-jegheh for a corner, tip turned toward the center.
+  const cornerBoteh = (cx: number, cy: number, angle: number, k: string) => (
+    <g key={k} transform={"translate(" + cx + " " + cy + ") rotate(" + angle + ") scale(.82) translate(-12 -16)"}>
+      <path d={BOTEH} fill="#f7f0e2" stroke="#2a0d10" strokeWidth=".8" />
+      <path d={BOTEH} transform="translate(6.4 11.5) scale(.45)" fill={C.golvani} />
+      <circle cx="11.6" cy="22.5" r="1.7" fill={red} />
     </g>
   )
-  const frameDiamond = (cx: number, cy: number, k: string) => (
+  const dot = (cx: number, cy: number, k: string) => (
     <path
       key={k}
-      d={"M" + cx + " " + (cy - 2.3) + " L" + (cx + 2.3) + " " + cy + " L" + cx + " " + (cy + 2.3) + " L" + (cx - 2.3) + " " + cy + " Z"}
-      fill="#f2ead8"
+      d={"M" + cx + " " + (cy - 2.4) + " L" + (cx + 2.4) + " " + cy + " L" + cx + " " + (cy + 2.4) + " L" + (cx - 2.4) + " " + cy + " Z"}
+      fill={red}
+      opacity=".85"
     />
   )
-  const top = [21, ...along(62, 238, 6), 279]
-  const side = [29, ...along(68, 332, 8), 371]
+  const top = along(62, 238, 6)
+  const side = along(68, 332, 8)
   const between = (pts: number[]) => pts.slice(0, -1).map((p, i) => (p + pts[i + 1]) / 2)
   return (
     <>
       <rect x="0" y="0" width="300" height="400" fill={C.golvani} />
-      <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke="#bd1f7c" strokeWidth="1.6" opacity=".85" />
+      <rect x="1.5" y="9.5" width="297" height="381" fill="none" stroke={red} strokeWidth="1.6" opacity=".85" />
       <rect x="5.5" y="13.5" width="289" height="373" fill="none" stroke="#8b8f96" strokeWidth="2" strokeDasharray="4 3" />
-      <rect x="10" y="18" width="280" height="364" fill="none" stroke="#34202c" strokeWidth="1.2" />
-      {between(top).map((x, i) => sprig(x, 29, 0, "st" + i))}
-      {between(top).map((x, i) => sprig(x, 371, 0, "sb" + i))}
-      {between(side).map((y, i) => sprig(21, y, 90, "sl" + i))}
-      {between(side).map((y, i) => sprig(279, y, 90, "sr" + i))}
-      {top.map((x, i) => flower(x, 29, "t" + i))}
-      {top.map((x, i) => flower(x, 371, "b" + i))}
-      {side.slice(1, -1).map((y, i) => flower(21, y, "l" + i))}
-      {side.slice(1, -1).map((y, i) => flower(279, y, "r" + i))}
+      <rect x="10" y="18" width="280" height="364" fill="none" stroke="#33161a" strokeWidth="1.2" />
+      {between(top).map((x, i) => dot(x, 29, "dt" + i))}
+      {between(top).map((x, i) => dot(x, 371, "db" + i))}
+      {between(side).map((y, i) => dot(21, y, "dl" + i))}
+      {between(side).map((y, i) => dot(279, y, "dr" + i))}
+      {top.map((x, i) => cross(x, 29, "t" + i))}
+      {top.map((x, i) => cross(x, 371, "b" + i))}
+      {side.map((y, i) => cross(21, y, "l" + i))}
+      {side.map((y, i) => cross(279, y, "r" + i))}
+      {cornerBoteh(21, 29, 135, "c1")}
+      {cornerBoteh(279, 29, -135, "c2")}
+      {cornerBoteh(21, 371, 45, "c3")}
+      {cornerBoteh(279, 371, -45, "c4")}
       <rect x="35" y="43" width="230" height="314" fill="none" stroke="#f2ead8" strokeWidth="1.4" />
       <rect x="40" y="48" width="220" height="304" fill="none" stroke="#f2ead8" strokeWidth=".8" opacity=".75" />
-      {along(54, 246, 14).map((x, i) => frameDiamond(x, 45.5, "ft" + i))}
-      {along(54, 246, 14).map((x, i) => frameDiamond(x, 354.5, "fb" + i))}
-      {along(64, 336, 19).map((y, i) => frameDiamond(37.5, y, "fl" + i))}
-      {along(64, 336, 19).map((y, i) => frameDiamond(262.5, y, "fr" + i))}
     </>
   )
 }
