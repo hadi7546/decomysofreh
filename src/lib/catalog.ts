@@ -25,6 +25,11 @@ export const ITEMS = {
 } as const
 
 export type CarpetKey = keyof typeof CARPETS
+
+// Pre-rendered carpet image (see src/app/api/design/[key]/route.ts): the art
+// is drawn once on the server instead of as inline SVG on every phone.
+// Widths: 240 picker thumbnail, 540 board, 1080 board at full phone width.
+export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => "/api/design/" + key + "?w=" + w
 export type ItemKind = keyof typeof ITEMS
 
 export const LIMITS = { name: 40, message: 500 }

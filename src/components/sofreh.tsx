@@ -1,9 +1,8 @@
 import { memo } from "react"
 
-import { Carpet } from "@/components/art/carpets"
 import { ItemArt } from "@/components/art/items"
 import { CopyButton } from "@/components/ui/copy-button"
-import type { PublicItem, Sofreh } from "@/lib/catalog"
+import { designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
 export const fa = (n: number) => n.toLocaleString("fa-IR")
@@ -22,7 +21,17 @@ export function Board({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={imageSrc} alt="" className="size-full object-cover" draggable={false} />
         ) : design !== "upload" ? (
-          <Carpet design={design} className="block size-full" />
+          // Pre-rendered on the server; inline SVG made phones draw the
+          // whole carpet (and re-draw it on every parent render).
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={designImage(design, 1080)}
+            srcSet={designImage(design, 540) + " 540w, " + designImage(design, 1080) + " 1080w"}
+            sizes="(max-width: 768px) 100vw, 640px"
+            alt=""
+            className="block size-full"
+            draggable={false}
+          />
         ) : null}
       </div>
       {children}

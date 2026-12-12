@@ -5,7 +5,6 @@ import Link from "next/link"
 import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
-import { Carpet } from "@/components/art/carpets"
 import { ItemArt } from "@/components/art/items"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
@@ -15,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { saveKey } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
@@ -253,15 +252,16 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   )
 }
 
-// Memoized with grain-free thumbnails: form typing re-renders the landing
-// tree, and re-rendering 8 carpet SVGs per keystroke made the sheet heavy.
+// Memoized, thumbnails are pre-rendered images: form typing re-renders the
+// landing tree, and inline carpet SVGs made the sheet heavy to open and type in.
 const DesignPicker = memo(function DesignPicker({ carpet, onPick }: { carpet: CarpetKey; onPick: (k: CarpetKey) => void }) {
   return (
     <div className="grid grid-cols-4 gap-2">
       {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
         <button key={k} type="button" onClick={() => onPick(k)} aria-pressed={carpet === k} className="group space-y-1.5 text-center outline-none">
           <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
-            <Carpet design={k} grain={false} className="block aspect-[3/4] w-full" />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={designImage(k, 240)} width={240} height={320} alt="" className="block aspect-[3/4] w-full" draggable={false} />
           </span>
           <span className={cn("block text-xs", carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
         </button>
@@ -270,20 +270,10 @@ const DesignPicker = memo(function DesignPicker({ carpet, onPick }: { carpet: Ca
   )
 })
 
-function CreateFields({ f, idPrefix, deferPicker = false }: { f: Form; idPrefix: string; deferPicker?: boolean }) {
+function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
   const id = (n: string) => idPrefix + n
   const { setCarpet } = f
   const pickCarpet = useCallback((k: CarpetKey) => swap("carpet", () => setCarpet(k)), [setCarpet])
-  // In the mobile sheet the 8 carpet thumbnails are the heaviest part to
-  // mount; rendering them in the same task as the sheet opening made the
-  // slide-up jank. Mount them just after the opening animation instead,
-  // over a same-height placeholder so nothing shifts.
-  const [pickerReady, setPickerReady] = useState(!deferPicker)
-  useEffect(() => {
-    if (!deferPicker) return
-    const t = setTimeout(() => setPickerReady(true), 500)
-    return () => clearTimeout(t)
-  }, [deferPicker])
   return (
     <>
       <div className="space-y-2">
@@ -308,18 +298,7 @@ function CreateFields({ f, idPrefix, deferPicker = false }: { f: Form; idPrefix:
           <TabsTrigger value="upload" className="flex-1">عکس خودم</TabsTrigger>
         </TabsList>
         <TabsContent value="carpet" className="pt-3">
-          {pickerReady ? (
-            <DesignPicker carpet={f.carpet} onPick={pickCarpet} />
-          ) : (
-            <div className="grid grid-cols-4 gap-2" aria-hidden>
-              {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
-                <div key={k} className="space-y-1.5">
-                  <div className="aspect-[3/4] rounded-md bg-muted/40" />
-                  <div className="h-4" />
-                </div>
-              ))}
-            </div>
-          )}
+          <DesignPicker carpet={f.carpet} onPick={pickCarpet} />
         </TabsContent>
         <TabsContent value="upload" className="pt-3">
           <label className="flex cursor-pointer items-center gap-4 rounded-xl border border-dashed border-input p-3 transition hover:bg-muted">
@@ -417,7 +396,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
               <DrawerDescription>پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، برات باز می‌شن.</DrawerDescription>
             </DrawerHeader>
             <DrawerPanel className="space-y-5">
-              <CreateFields f={f} idPrefix="" deferPicker />
+              <CreateFields f={f} idPrefix="" />
             </DrawerPanel>
             <DrawerFooter>
               <Button type="submit" size="xl" className="w-full" loading={f.busy}>

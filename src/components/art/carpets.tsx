@@ -488,7 +488,7 @@ const DESIGNS: Record<CarpetKey, (p: { id: Ids }) => React.ReactNode> = {
 
 // grain=false for picker thumbnails: the feTurbulence noise layer is the
 // single most expensive thing to rasterize in these SVGs, and at thumbnail
-// size it is invisible. The board and OG image keep the full texture.
+// size it is invisible. Board-size images and the OG image keep the texture.
 function CarpetArt({ design, id, grain = true }: { design: CarpetKey; id: Ids; grain?: boolean }) {
   const Design = DESIGNS[design]
   return (
@@ -533,13 +533,13 @@ export const Carpet = memo(function Carpet({ design, className, grain }: { desig
 })
 
 // Standalone SVG markup of a design, for server-side rasterizing (the OG
-// share image). The Carpet wrapper above needs useId for its defs, replaced
-// here by a fixed prefix.
-export function carpetSvg(design: CarpetKey, width: number, height: number) {
+// share image and the design image route). The Carpet wrapper above needs
+// useId for its defs, replaced here by a fixed prefix.
+export function carpetSvg(design: CarpetKey, width: number, height: number, grain = true) {
   const id: Ids = (name) => "og" + name
   return serializeSvg(
     <svg xmlns="http://www.w3.org/2000/svg" width={width} height={height} viewBox="0 0 300 400" preserveAspectRatio="none">
-      <CarpetArt design={design} id={id} />
+      <CarpetArt design={design} id={id} grain={grain} />
     </svg>
   )
 }
