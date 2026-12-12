@@ -5,7 +5,7 @@ import { bad, rateLimited } from "@/lib/guard"
 // Server-side admin search across ALL logical sofrehs (name match + filter),
 // with pagination. Unauthenticated callers get a plain 404, like the other
 // admin routes, so the admin path stays hidden.
-const FILTERS = new Set(["all", "empty", "full", "multi", "files"])
+const FILTERS = new Set(["all", "empty", "full", "multi", "files", "voice", "upload"])
 
 export async function GET(req: Request) {
   if (!(await adminSignedIn())) return new Response(null, { status: 404 })

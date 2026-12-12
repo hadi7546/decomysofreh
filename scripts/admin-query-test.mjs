@@ -31,10 +31,10 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 function seedEdge(db) {
   const S = db.prepare("INSERT INTO sofreh (id,owner_salt,owner_hash,name,design,created_at,pub_key,group_id,page) VALUES (?,?,?,?,?,?,?,?,?)")
-  const I = db.prepare("INSERT INTO item (id,sofreh_id,kind,x,y,guest,message,reported,guest_hash,created_at,file_stored) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+  const I = db.prepare("INSERT INTO item (id,sofreh_id,kind,x,y,guest,message,reported,guest_hash,created_at,file_stored,audio_enc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
   let n = 0
-  const sof = (id, name, created, group, page, pub = "k") => S.run(id, "s", "h", name, "toranj", created, pub, group, page)
-  const item = (sofreh, created, opts = {}) => I.run("i" + n++, sofreh, "pomegranate", 0.5, 0.5, "g" + n, "", opts.reported ?? 0, "gh" + n, created, opts.file ?? null)
+  const sof = (id, name, created, group, page, pub = "k", design = "toranj") => S.run(id, "s", "h", name, design, created, pub, group, page)
+  const item = (sofreh, created, opts = {}) => I.run("i" + n++, sofreh, "pomegranate", 0.5, 0.5, "g" + n, "", opts.reported ?? 0, "gh" + n, created, opts.file ?? null, opts.voice ?? null)
   // A: 3 pages + latest-page tie (same page, same created_at, different name)
   sof("a0", "A", 1000, "a0", 0); sof("a1", "A", 2000, "a0", 1); sof("a2", "A-late", 3000, "a0", 2); sof("a2b", "A-late-b", 3000, "a0", 2)
   item("a0", 5000); item("a1", 6000); item("a2", 7000)
@@ -61,12 +61,21 @@ function seedEdge(db) {
   sof("j0", "J", 1900, "j0", 0); sof("j0b", "J", 1950, "j0", 0); item("j0b", 2100)
   // K: empty multi-page chain
   sof("k0", "K", 2200, "k0", 0); sof("k1", "K", 2300, "k0", 1)
+  // L: custom-photo chain, voice note only on the continuation page
+  sof("l0", "L", 2400, "l0", 0, "k", "upload"); sof("l1", "L", 2450, "l0", 1, "k", "upload")
+  item("l0", 7100); item("l1", 7200, { voice: "{\"epk\":1}" })
+  // M: custom-photo, empty, no voice
+  sof("m0", "M", 2500, "m0", 0, "k", "upload")
+  // N: carpet design with a voice note on page 0
+  sof("n0", "N", 2600, "n0", 0); item("n0", 7300, { voice: "{\"epk\":2}" })
+  // O: custom-photo Persian name, no voice (query + upload composition)
+  sof("o0", "گل عکس", 2700, "o0", 0, "k", "upload"); item("o0", 7400)
 }
 
 // ~1,000 sofreh rows / ~3,500 items with quantized timestamps to force ties
 function seedBulk(db) {
   const S = db.prepare("INSERT INTO sofreh (id,owner_salt,owner_hash,name,design,created_at,pub_key,group_id,page) VALUES (?,?,?,?,?,?,?,?,?)")
-  const I = db.prepare("INSERT INTO item (id,sofreh_id,kind,x,y,guest,message,reported,guest_hash,created_at,file_stored) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
+  const I = db.prepare("INSERT INTO item (id,sofreh_id,kind,x,y,guest,message,reported,guest_hash,created_at,file_stored,audio_enc) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
   let rng = 42
   const rnd = () => (rng = (rng * 1103515245 + 12345) % 2147483648) / 2147483648
   const base = 1765000000000
@@ -78,10 +87,10 @@ function seedBulk(db) {
     const name = (c % 5 === 0 ? "گل " : "sofreh ") + c
     for (let p = 0; p < pages; p++) {
       const id = `s${c}p${p}`
-      S.run(id, "s", "h", name, "kashan", created + p * 3600000, c % 11 === 0 ? null : "k", `s${c}p0`, p)
+      S.run(id, "s", "h", name, c % 7 === 0 ? "upload" : "kashan", created + p * 3600000, c % 11 === 0 ? null : "k", `s${c}p0`, p)
       const gifts = p === pages - 1 ? Math.floor(rnd() * 6) : 35
       for (let g = 0; g < gifts; g++) {
-        I.run("bi" + items, id, "watermelon", 0.5, 0.5, "guest" + (items % 900), "", items % 97 === 0 ? 1 : 0, "bgh" + items, created + Math.floor(rnd() * 100) * 3600000, items % 53 === 0 ? "file" + items : null)
+        I.run("bi" + items, id, "watermelon", 0.5, 0.5, "guest" + (items % 900), "", items % 97 === 0 ? 1 : 0, "bgh" + items, created + Math.floor(rnd() * 100) * 3600000, items % 53 === 0 ? "file" + items : null, items % 29 === 0 ? "{\"epk\":1}" : null)
         items++
       }
     }
@@ -119,7 +128,8 @@ const OLD = {
         (SELECT COUNT(*) FROM sofreh y WHERE COALESCE(y.group_id, y.id) = COALESCE(s.group_id, s.id)) AS pages,
         (SELECT MAX(COALESCE((SELECT MAX(i2.created_at) FROM item i2 JOIN sofreh x2 ON x2.id = i2.sofreh_id WHERE COALESCE(x2.group_id, x2.id) = COALESCE(s.group_id, s.id)), 0), s.created_at)) AS last,
         (SELECT COUNT(*) FROM item i3 WHERE i3.sofreh_id = (SELECT z.id FROM sofreh z WHERE COALESCE(z.group_id, z.id) = COALESCE(s.group_id, s.id) ORDER BY z.page DESC, z.created_at DESC LIMIT 1)) AS latestItems,
-        (SELECT COUNT(*) FROM item i4 JOIN sofreh x4 ON x4.id = i4.sofreh_id WHERE COALESCE(x4.group_id, x4.id) = COALESCE(s.group_id, s.id) AND i4.file_stored IS NOT NULL) AS files
+        (SELECT COUNT(*) FROM item i4 JOIN sofreh x4 ON x4.id = i4.sofreh_id WHERE COALESCE(x4.group_id, x4.id) = COALESCE(s.group_id, s.id) AND i4.file_stored IS NOT NULL) AS files,
+        (SELECT COUNT(*) FROM item i5 JOIN sofreh x5 ON x5.id = i5.sofreh_id WHERE COALESCE(x5.group_id, x5.id) = COALESCE(s.group_id, s.id) AND i5.audio_enc IS NOT NULL) AS voices
       FROM sofreh s
       WHERE s.page = 0
     ) g
@@ -135,7 +145,7 @@ const CHAIN_AGG = `agg AS MATERIALIZED (
     SELECT c.k, c.pages, c.first_at, c.last_page_at,
       l.id AS latest_id, l.name AS latest_name, l.design AS latest_design,
       l.created_at AS latest_created_at, l.rid AS latest_rid,
-      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files,
+      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files, COALESCE(g.voices, 0) AS voices,
       COALESCE(li.n, 0) AS latestItems
     FROM (SELECT COALESCE(group_id, id) AS k, COUNT(*) AS pages, MIN(created_at) AS first_at, MAX(created_at) AS last_page_at
       FROM sofreh GROUP BY k) c
@@ -144,7 +154,7 @@ const CHAIN_AGG = `agg AS MATERIALIZED (
           ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY page DESC, created_at DESC, rowid ASC) AS rn
         FROM sofreh) WHERE rn = 1) l ON l.k = c.k
     LEFT JOIN (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS items, MAX(i.created_at) AS last_item,
-        SUM(i.file_stored IS NOT NULL) AS files
+        SUM(i.file_stored IS NOT NULL) AS files, SUM(i.audio_enc IS NOT NULL) AS voices
       FROM item i JOIN sofreh s ON s.id = i.sofreh_id GROUP BY k) g ON g.k = c.k
     LEFT JOIN (SELECT sofreh_id, COUNT(*) AS n FROM item GROUP BY sofreh_id) li ON li.sofreh_id = l.id
   )`
@@ -164,7 +174,7 @@ const NEW = {
     FROM (
       WITH ${CHAIN_AGG}
       SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
-        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, s.rowid AS rid
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0
@@ -175,7 +185,7 @@ const NEW = {
   searchCount: (filterSql) => `SELECT COUNT(*) AS n
     FROM (
       WITH ${CHAIN_AGG}
-      SELECT s.name, a.items, a.pages, a.latestItems, a.files
+      SELECT s.name, s.design, a.items, a.pages, a.latestItems, a.files, a.voices
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0
@@ -185,7 +195,7 @@ const NEW = {
           SELECT COALESCE(x.group_id, x.id) FROM item i JOIN sofreh x ON x.id = i.sofreh_id
         ))`,
 }
-const FILTER_SQL = { all: "1 = 1", empty: "g.items = 0", full: "g.latestItems >= 35", multi: "g.pages > 1", files: "g.files > 0" }
+const FILTER_SQL = { all: "1 = 1", empty: "g.items = 0", full: "g.latestItems >= 35", multi: "g.pages > 1", files: "g.files > 0", voice: "g.voices > 0", upload: "g.design = 'upload'" }
 
 const plain = (rows) => rows.map((r) => ({ ...r }))
 function compareAll(db, label, full = true) {
@@ -311,7 +321,7 @@ for (const count of [200, 1000, 3000]) {
     assert.deepEqual(dbts.recentSofrehs(30), plain(check.prepare(OLD.recent).all(30)))
     assert.deepEqual(dbts.recentSofrehs(10000), plain(check.prepare(OLD.recent).all(10000)))
     assert.deepEqual(dbts.topSofrehs(5), plain(check.prepare(OLD.top).all(5)))
-    for (const [q, filter] of [["", "all"], ["گل", "multi"], ["zzz", "all"], ["", "empty"], ["", "full"], ["", "files"]]) {
+    for (const [q, filter] of [["", "all"], ["گل", "multi"], ["zzz", "all"], ["", "empty"], ["", "full"], ["", "files"], ["", "voice"], ["", "upload"], ["گل", "upload"], ["گل", "voice"], ["zzz", "voice"]]) {
       const pattern = "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%"
       const sql = FILTER_SQL[filter]
       const oldTotal = check.prepare(`SELECT COUNT(*) AS n FROM (${OLD.searchBase(sql)})`).get(pattern).n

@@ -491,7 +491,7 @@ const CHAIN_AGG = `agg AS MATERIALIZED (
     SELECT c.k, c.pages, c.first_at, c.last_page_at,
       l.id AS latest_id, l.name AS latest_name, l.design AS latest_design,
       l.created_at AS latest_created_at, l.rid AS latest_rid,
-      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files,
+      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files, COALESCE(g.voices, 0) AS voices,
       COALESCE(li.n, 0) AS latestItems
     FROM (SELECT COALESCE(group_id, id) AS k, COUNT(*) AS pages, MIN(created_at) AS first_at, MAX(created_at) AS last_page_at
       FROM sofreh GROUP BY k) c
@@ -500,7 +500,7 @@ const CHAIN_AGG = `agg AS MATERIALIZED (
           ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY page DESC, created_at DESC, rowid ASC) AS rn
         FROM sofreh) WHERE rn = 1) l ON l.k = c.k
     LEFT JOIN (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS items, MAX(i.created_at) AS last_item,
-        SUM(i.file_stored IS NOT NULL) AS files
+        SUM(i.file_stored IS NOT NULL) AS files, SUM(i.audio_enc IS NOT NULL) AS voices
       FROM item i JOIN sofreh s ON s.id = i.sofreh_id GROUP BY k) g ON g.k = c.k
     LEFT JOIN (SELECT sofreh_id, COUNT(*) AS n FROM item GROUP BY sofreh_id) li ON li.sofreh_id = l.id
   )`
@@ -791,7 +791,7 @@ export function setItemReported(id: string, reported: boolean) {
   db().prepare("UPDATE item SET reported = ? WHERE id = ?").run(reported ? 1 : 0, id)
 }
 
-export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files"
+export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files" | "voice" | "upload"
 
 const FILTER_SQL: Record<SofrehFilter, string> = {
   all: "1 = 1",
@@ -799,6 +799,8 @@ const FILTER_SQL: Record<SofrehFilter, string> = {
   full: "g.latestItems >= " + MAX_ITEMS,
   multi: "g.pages > 1",
   files: "g.files > 0",
+  voice: "g.voices > 0",
+  upload: "g.design = 'upload'",
 }
 
 // Server-side search across ALL logical sofrehs: name match plus a filter.
@@ -809,7 +811,7 @@ export function searchSofrehs(q: string, filter: SofrehFilter, limit = 30, offse
   const pattern = "%" + q.replace(/[%_\\]/g, (c) => "\\" + c) + "%"
   const inner = `WITH ${CHAIN_AGG}
       SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
-        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, s.rowid AS rid
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0`
@@ -831,7 +833,7 @@ export function searchSofrehs(q: string, filter: SofrehFilter, limit = 30, offse
         `SELECT COUNT(*) AS n
     FROM (
       WITH ${CHAIN_AGG}
-      SELECT s.name, a.items, a.pages, a.latestItems, a.files
+      SELECT s.name, s.design, a.items, a.pages, a.latestItems, a.files, a.voices
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0
