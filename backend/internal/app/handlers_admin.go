@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // ── JS-semantics helpers ────────────────────────────────────────────
@@ -312,6 +313,17 @@ func handleAdminGuests(w http.ResponseWriter, r *http.Request) {
 
 // ── GET /api/admin/search?q=&filter=&limit=&offset= ────────────────
 
+type searchResult struct {
+	total int
+	rows  []AdminSofreh
+	err   error
+}
+
+var (
+	searchCachesMu sync.Mutex
+	searchCaches   = map[string]*swrCache[searchResult]{}
+)
+
 func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	if !adminSignedIn(r) {
 		w.WriteHeader(404)
@@ -334,13 +346,30 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 		bad(w, "فیلتر نامعتبره.", 400)
 		return
 	}
-	total, rows, err := searchSofrehs(q, filter, limit, offset)
-	if err != nil {
-		log.Printf("admin search: %v", err)
+	// Search rides the chain aggregate, the priciest admin query.
+	// Identical searches within 10s (debounce repeats, paging back)
+	// answer from a stale-while-revalidate cache keyed by the params.
+	key := q + "\x00" + filter + "\x00" + strconv.FormatFloat(limit, 'f', -1, 64) + "\x00" + strconv.FormatFloat(offset, 'f', -1, 64)
+	searchCachesMu.Lock()
+	cache, ok := searchCaches[key]
+	if !ok {
+		if len(searchCaches) > 64 {
+			searchCaches = map[string]*swrCache[searchResult]{}
+		}
+		cache = &swrCache[searchResult]{}
+		searchCaches[key] = cache
+	}
+	searchCachesMu.Unlock()
+	res := cache.get(10_000, func() searchResult {
+		total, rows, err := searchSofrehs(q, filter, limit, offset)
+		return searchResult{total: total, rows: rows, err: err}
+	})
+	if res.err != nil {
+		log.Printf("admin search: %v", res.err)
 		w.WriteHeader(500) // fractional limit/offset: SQLite throws, like Node
 		return
 	}
-	noStoreJSON(w, map[string]any{"total": total, "rows": rows})
+	noStoreJSON(w, map[string]any{"total": res.total, "rows": res.rows})
 }
 
 // ── GET /api/admin/more?kind=&limit=&offset= ───────────────────────
@@ -436,12 +465,16 @@ func handleAdminHour(w http.ResponseWriter, r *http.Request) {
 
 // ── GET /api/admin/referral-graph ───────────────────────────────────
 
+// One node per sofreh with chain gift counts: the heaviest admin
+// payload, cached stale-while-revalidate for a minute.
+var referralGraphCache swrCache[[]ReferralNode]
+
 func handleAdminReferralGraph(w http.ResponseWriter, r *http.Request) {
 	if !adminSignedIn(r) {
 		w.WriteHeader(404)
 		return
 	}
-	nodes := referralGraph()
+	nodes := referralGraphCache.get(60_000, referralGraph)
 	if nodes == nil {
 		nodes = []ReferralNode{}
 	}

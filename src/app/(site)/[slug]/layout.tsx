@@ -26,7 +26,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       <AdminRouteAttr />
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-e bg-card/50 lg:flex">
-        <Link href={`/${slug}`} className="flex items-center gap-2.5 px-5 pt-5 pb-4">
+        <Link href={`/${slug}`} prefetch={false} className="flex items-center gap-2.5 px-5 pt-5 pb-4">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-gold/25 bg-gold/10">
             <Logo className="size-7" />
           </span>
@@ -42,7 +42,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
           {alerts > 0 ? (
             <div className="space-y-1.5 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2.5 text-xs">
               {counts.unread > 0 && (
-                <Link href={`/${slug}/contacts`} className="flex items-center gap-2 font-medium text-gold hover:underline">
+                <Link href={`/${slug}/contacts`} prefetch={false} className="flex items-center gap-2 font-medium text-gold hover:underline">
                   <Mail className="size-3.5 shrink-0" />
                   {fa(counts.unread)} پیام نخونده
                 </Link>

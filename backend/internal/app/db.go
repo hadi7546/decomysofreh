@@ -151,6 +151,15 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)",
 		"CREATE INDEX IF NOT EXISTS item_created ON item (created_at)",
+		// Covering indexes for the admin aggregates: without them every
+		// dashboard load full-scans item (wide rows: sealed letters and
+		// voice payloads) several times over.
+		"CREATE INDEX IF NOT EXISTS item_guest_hash ON item (guest_hash, created_at, guest)",
+		"CREATE INDEX IF NOT EXISTS item_created_guest ON item (created_at, guest_hash)",
+		"CREATE INDEX IF NOT EXISTS item_kind ON item (kind)",
+		"CREATE INDEX IF NOT EXISTS item_chain ON item (sofreh_id, created_at, (file_stored IS NOT NULL), (audio_enc IS NOT NULL))",
+		"CREATE INDEX IF NOT EXISTS item_files ON item (sofreh_id) WHERE file_stored IS NOT NULL",
+		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 	} {
 		if _, err := db.Exec(idx); err != nil {
 			return err
@@ -1116,20 +1125,23 @@ func adminStats() AdminStats {
 	today := dayStart(nowMs())
 	week := today - 6*dayMs
 	var s AdminStats
+	// Page-0 rows stand for one logical sofreh each (group_id is
+	// backfilled at startup), so plain counts replace the old
+	// COUNT(DISTINCT group_id) scans.
 	err := sqldbRead.QueryRow(`
 		SELECT
-			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)),
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0),
 			(SELECT COUNT(*) FROM item),
-			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)),
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
-			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND group_id IS NULL)),
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(*) FROM sofreh),
-			(SELECT COUNT(*) FROM (SELECT 1 FROM sofreh WHERE page > 0 GROUP BY group_id)),
+			(SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page > 0),
 			(SELECT COUNT(*) FROM contact WHERE read = 0),
 			(SELECT COUNT(*) FROM contact)`,
-		today, today, today, today, week, week, week).Scan(
+		today, today, today, week, week).Scan(
 		&s.Sofrehs, &s.Items, &s.SofrehsToday, &s.ItemsToday, &s.PeopleToday,
 		&s.SofrehsWeek, &s.ItemsWeek, &s.Pages, &s.FullPages, &s.Unread, &s.Contacts)
 	if err != nil {
@@ -1188,25 +1200,32 @@ type AdminSofreh struct {
 	HideNames bool   `json:"hideNames"`
 }
 
-// chainAgg: one aggregate row per logical sofreh (chain), single pass.
+// chainAgg: one aggregate row per logical sofreh (chain). Items are
+// aggregated once per physical page (per) and summed across the chain;
+// the old shape joined every item to its sofreh and aggregated item
+// twice, which cost several full scans of the wide item table.
 // "latest" is the chain's last page (highest page, then newest, then
-// lowest rowid on ties). Verbatim from db.ts CHAIN_AGG.
-const chainAgg = `agg AS MATERIALIZED (
+// lowest rowid on ties).
+const chainAgg = `per AS MATERIALIZED (
+    SELECT sofreh_id, COUNT(*) AS items, MAX(created_at) AS last_item,
+      SUM(file_stored IS NOT NULL) AS files, SUM(audio_enc IS NOT NULL) AS voices
+    FROM item GROUP BY sofreh_id
+  ),
+  agg AS MATERIALIZED (
     SELECT c.k, c.pages, c.first_at, c.last_page_at,
       l.id AS latest_id, l.name AS latest_name, l.design AS latest_design, l.hide_names AS latest_hide_names,
       l.created_at AS latest_created_at, l.rid AS latest_rid,
-      COALESCE(g.items, 0) AS items, g.last_item, COALESCE(g.files, 0) AS files, COALESCE(g.voices, 0) AS voices,
-      COALESCE(li.n, 0) AS latestItems
-    FROM (SELECT COALESCE(group_id, id) AS k, COUNT(*) AS pages, MIN(created_at) AS first_at, MAX(created_at) AS last_page_at
-      FROM sofreh GROUP BY k) c
+      c.items, c.last_item, c.files, c.voices, COALESCE(li.items, 0) AS latestItems
+    FROM (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS pages, MIN(s.created_at) AS first_at, MAX(s.created_at) AS last_page_at,
+        COALESCE(SUM(g.items), 0) AS items, MAX(g.last_item) AS last_item,
+        COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices
+      FROM sofreh s LEFT JOIN per g ON g.sofreh_id = s.id
+      GROUP BY k) c
     JOIN (SELECT id, name, design, hide_names, created_at, k, rid FROM (
         SELECT id, name, design, hide_names, created_at, COALESCE(group_id, id) AS k, rowid AS rid,
           ROW_NUMBER() OVER (PARTITION BY COALESCE(group_id, id) ORDER BY page DESC, created_at DESC, rowid ASC) AS rn
         FROM sofreh) WHERE rn = 1) l ON l.k = c.k
-    LEFT JOIN (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS items, MAX(i.created_at) AS last_item,
-        SUM(i.file_stored IS NOT NULL) AS files, SUM(i.audio_enc IS NOT NULL) AS voices
-      FROM item i JOIN sofreh s ON s.id = i.sofreh_id GROUP BY k) g ON g.k = c.k
-    LEFT JOIN (SELECT sofreh_id, COUNT(*) AS n FROM item GROUP BY sofreh_id) li ON li.sofreh_id = l.id
+    LEFT JOIN per li ON li.sofreh_id = l.id
   )`
 
 func scanAdminSofreh(scan func(...any) error) (AdminSofreh, error) {
@@ -1582,11 +1601,14 @@ type ReferralNode struct {
 // item count with reported=0, oldest first. Names/dates/counts only.
 func referralGraph() []ReferralNode {
 	rows, err := sqldbRead.Query(`
+		WITH per AS MATERIALIZED (
+			SELECT sofreh_id, COUNT(*) AS n FROM item WHERE reported = 0 GROUP BY sofreh_id
+		)
 		SELECT s.id, s.name, s.design, s.created_at AS createdAt, s.referrer_id AS referrerId,
-			COUNT(i.id) AS gifts
+			COALESCE(SUM(g.n), 0) AS gifts
 		FROM sofreh s
 		LEFT JOIN sofreh p ON p.group_id = s.id
-		LEFT JOIN item i ON i.sofreh_id = p.id AND i.reported = 0
+		LEFT JOIN per g ON g.sofreh_id = p.id
 		WHERE s.page = 0
 		GROUP BY s.id
 		ORDER BY s.created_at`)
@@ -1692,9 +1714,16 @@ func dirStats(dir string) DirStats {
 
 func fetchStorageStats() StorageStats {
 	if s3ListPrefix != nil {
-		photos, ok1 := s3ListPrefix("uploads/")
-		audio, ok2 := s3ListPrefix("audio/")
-		files, ok3 := s3ListPrefix("files/")
+		// The three prefix listings are independent network calls;
+		// running them in sequence tripled the wait on a cold cache.
+		var photos, audio, files DirStats
+		var ok1, ok2, ok3 bool
+		var wg sync.WaitGroup
+		wg.Add(3)
+		go func() { defer wg.Done(); photos, ok1 = s3ListPrefix("uploads/") }()
+		go func() { defer wg.Done(); audio, ok2 = s3ListPrefix("audio/") }()
+		go func() { defer wg.Done(); files, ok3 = s3ListPrefix("files/") }()
+		wg.Wait()
 		if ok1 && ok2 && ok3 {
 			return StorageStats{Photos: photos, Audio: audio, Files: files, Source: "s3"}
 		}
@@ -1713,6 +1742,48 @@ var (
 	storageCacheAt  int64
 	storageInflight bool
 )
+
+// swrCache is a tiny stale-while-revalidate cache for admin aggregates:
+// the first call computes, later calls return instantly and refresh in
+// the background once the value is older than the TTL. Dashboard numbers
+// a few seconds old are fine; a 1.6s wait on every click is not.
+type swrCache[T any] struct {
+	mu       sync.Mutex
+	value    *T
+	at       int64
+	inflight bool
+}
+
+func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
+	c.mu.Lock()
+	if c.value != nil {
+		v := *c.value
+		if nowMs()-c.at >= ttlMs && !c.inflight {
+			c.inflight = true
+			go func() {
+				fresh := fetch()
+				c.mu.Lock()
+				c.value = &fresh
+				c.at = nowMs()
+				c.inflight = false
+				c.mu.Unlock()
+			}()
+		}
+		c.mu.Unlock()
+		return v
+	}
+	c.mu.Unlock()
+	v := fetch()
+	c.mu.Lock()
+	c.value = &v
+	c.at = nowMs()
+	c.mu.Unlock()
+	return v
+}
+
+// warmStorageStats fills the storage cache in the background at startup
+// so the first dashboard load after a deploy never waits on an S3 listing.
+func warmStorageStats() { go storageStats() }
 
 // storageStats: 60s cache, stale-while-revalidate — once numbers exist,
 // callers never block on a listing again; only the first call waits.

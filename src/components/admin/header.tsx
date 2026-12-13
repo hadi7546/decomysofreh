@@ -34,14 +34,14 @@ export function AdminHeader({ slug }: { slug: string }) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 w-full max-w-[1400px] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href={`/${slug}`} className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="مدیریت سفره‌مو بچین">
+        <Link href={`/${slug}`} prefetch={false} className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="مدیریت سفره‌مو بچین">
           <Logo className="size-8" />
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-lg leading-6 font-extrabold">{title}</h1>
           <p className="hidden truncate text-xs text-muted-foreground sm:block">{sub}</p>
         </div>
-        <Button variant="ghost" size="sm" render={<Link href="/" target="_blank" />}>
+        <Button variant="ghost" size="sm" render={<Link href="/" prefetch={false} target="_blank" />}>
           <ExternalLink />
           <span className="hidden sm:inline">مشاهده‌ی سایت</span>
         </Button>

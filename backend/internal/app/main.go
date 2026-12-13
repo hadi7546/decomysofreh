@@ -117,6 +117,7 @@ func Run() {
 	if err := openDB(); err != nil {
 		log.Fatalf("db: %v", err)
 	}
+	warmStorageStats()
 	mux := http.NewServeMux()
 	// public
 	mux.HandleFunc("POST /api/sofreh", handleCreateSofreh)

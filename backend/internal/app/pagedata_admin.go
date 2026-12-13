@@ -31,7 +31,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // ── DB helpers the panel pages used (db.ts) ────────────────────────
@@ -49,7 +48,7 @@ func adminCounts() AdminCounts {
 	var c AdminCounts
 	_ = sqldbRead.QueryRow(`
 		SELECT
-			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)),
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0),
 			(SELECT COUNT(*) FROM item),
 			(SELECT COUNT(*) FROM contact WHERE read = 0),
 			(SELECT COUNT(*) FROM contact)`).Scan(&c.Sofrehs, &c.Items, &c.Unread, &c.Contacts)
@@ -75,9 +74,11 @@ func adminExtraStats() AdminExtraStats {
 	var s AdminExtraStats
 	_ = sqldbRead.QueryRow(`
 		SELECT
-			(SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND COALESCE(s.group_id, s.id) NOT IN (
-				SELECT COALESCE(x.group_id, x.id) FROM item i JOIN sofreh x ON x.id = i.sofreh_id
-			)),
+			(SELECT COUNT(*) FROM sofreh s
+				LEFT JOIN (SELECT DISTINCT COALESCE(x.group_id, x.id) AS k
+					FROM item i JOIN sofreh x ON x.id = i.sofreh_id) g
+					ON g.k = COALESCE(s.group_id, s.id)
+				WHERE s.page = 0 AND g.k IS NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NOT NULL),
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
@@ -270,14 +271,15 @@ var (
 func serverMetrics() ServerMetrics {
 	metricsMu.Lock()
 	defer metricsMu.Unlock()
-	now := sampleCPU()
-	prev := metricsLast
-	if prev == nil || now.t-prev.t < 100 {
-		time.Sleep(250 * time.Millisecond)
-		prev = &now
-	}
+	// Never sleep for a CPU sample: the first call reports 0% and every
+	// later call diffs against the previous dashboard load. The old
+	// 250ms sleep sat on the summary request path (under the mutex).
 	cur := sampleCPU()
+	prev := metricsLast
 	metricsLast = &cur
+	if prev == nil || cur.t-prev.t < 100 {
+		prev = &cur
+	}
 	dtMs := cur.t - prev.t
 	if dtMs < 1 {
 		dtMs = 1
@@ -405,22 +407,62 @@ func handlePageAdminSummary(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, summaryProps(r.Header.Get("X-Admin-Slug")))
 }
 
-func summaryProps(slug string) map[string]any {
-	return map[string]any{
-		"slug":        slug,
-		"stats":       adminStats(),
-		"extra":       adminExtraStats(),
-		"totalGuests": totalGuests(),
-		"storage":     storageStats(),
-		"itemTypes":   itemTypeDistribution(),
-		"designs":     designDistribution(),
-		"top":         orEmpty(topSofrehs(5)),
-		"topGuests":   topGuests(5),
-		"referrals":   referralStats(5),
-		"series":      adminActivity(30),
-		"recent":      orEmpty(recentItems(8)),
-		"server":      serverMetrics(),
+// The summary aggregates are the expensive part of the dashboard:
+// a dozen scans over item/sofreh. They run in parallel on the read
+// pool and the result is cached stale-while-revalidate for 15s, so
+// repeat clicks and nav prefetch answer instantly. Server metrics
+// and storage stay outside the cache (storage has its own 60s SWR).
+var summaryCache swrCache[map[string]any]
+
+func summaryAggregates() map[string]any {
+	var stats AdminStats
+	var extra AdminExtraStats
+	var guests int
+	var itemTypes []ItemKindCount
+	var designs []DesignCount
+	var top []AdminTopSofreh
+	var guestsTop []TopGuest
+	var referrals ReferralStats
+	var series []AdminDay
+	var recent []AdminItem
+	var wg sync.WaitGroup
+	run := func(f func()) {
+		wg.Add(1)
+		go func() { defer wg.Done(); f() }()
 	}
+	run(func() { stats = adminStats() })
+	run(func() { extra = adminExtraStats() })
+	run(func() { guests = totalGuests() })
+	run(func() { itemTypes = itemTypeDistribution() })
+	run(func() { designs = designDistribution() })
+	run(func() { top = topSofrehs(5) })
+	run(func() { guestsTop = topGuests(5) })
+	run(func() { referrals = referralStats(5) })
+	run(func() { series = adminActivity(30) })
+	run(func() { recent = recentItems(8) })
+	wg.Wait()
+	return map[string]any{
+		"stats":       stats,
+		"extra":       extra,
+		"totalGuests": guests,
+		"itemTypes":   itemTypes,
+		"designs":     designs,
+		"top":         orEmpty(top),
+		"topGuests":   guestsTop,
+		"referrals":   referrals,
+		"series":      series,
+		"recent":      orEmpty(recent),
+	}
+}
+
+func summaryProps(slug string) map[string]any {
+	props := map[string]any{"slug": slug}
+	for k, v := range summaryCache.get(15_000, summaryAggregates) {
+		props[k] = v
+	}
+	props["storage"] = storageStats()
+	props["server"] = serverMetrics()
+	return props
 }
 
 func orEmpty[T any](rows []T) []T {
@@ -431,27 +473,51 @@ func orEmpty[T any](rows []T) []T {
 }
 
 // GET /api/page/admin/sofrehs — SofrehsPage props:
-// recentSofrehs() (default 30) + adminCounts().sofrehs.
+// recentSofrehs() (default 30) + adminCounts().sofrehs. The chain
+// aggregate behind recentSofrehs is the priciest admin query, so the
+// props ride a 10s stale-while-revalidate cache.
+var sofrehsCache swrCache[map[string]any]
+
 func handlePageAdminSofrehs(w http.ResponseWriter, r *http.Request) {
 	adminPageData(w, r, func() map[string]any {
-		return map[string]any{
-			"recent":       orEmpty(recentSofrehs(30)),
-			"totalSofrehs": adminCounts().Sofrehs,
-		}
+		return sofrehsCache.get(10_000, func() map[string]any {
+			return map[string]any{
+				"recent":       orEmpty(recentSofrehs(30)),
+				"totalSofrehs": adminCounts().Sofrehs,
+			}
+		})
 	})
 }
 
 // GET /api/page/admin/activity — ActivityPage props:
 // hourlyActivity("today"), adminActivity() (default 14),
 // recentItems() (default 20), adminCounts().items.
+var activityCache swrCache[map[string]any]
+
 func handlePageAdminActivity(w http.ResponseWriter, r *http.Request) {
 	adminPageData(w, r, func() map[string]any {
-		return map[string]any{
-			"hourly":     hourlyActivity("today"),
-			"series":     adminActivity(14),
-			"items":      orEmpty(recentItems(20)),
-			"totalItems": adminCounts().Items,
-		}
+		return activityCache.get(10_000, func() map[string]any {
+			var hourly HourlyData
+			var series []AdminDay
+			var items []AdminItem
+			var counts AdminCounts
+			var wg sync.WaitGroup
+			run := func(f func()) {
+				wg.Add(1)
+				go func() { defer wg.Done(); f() }()
+			}
+			run(func() { hourly = hourlyActivity("today") })
+			run(func() { series = adminActivity(14) })
+			run(func() { items = recentItems(20) })
+			run(func() { counts = adminCounts() })
+			wg.Wait()
+			return map[string]any{
+				"hourly":     hourly,
+				"series":     series,
+				"items":      orEmpty(items),
+				"totalItems": counts.Items,
+			}
+		})
 	})
 }
 

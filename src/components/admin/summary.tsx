@@ -77,7 +77,7 @@ export function SummaryPage({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-gold/35 bg-gold/5 px-4 py-3 text-sm">
           <span className="font-bold text-gold">نیاز به رسیدگی</span>
           {stats.unread > 0 && (
-            <Link href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
+            <Link href={`/${slug}/contacts`} prefetch={false} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
               <Mail className="size-4 text-gold" />
               {fa(stats.unread)} پیام نخونده
               <ChevronLeft className="size-3.5 text-muted-foreground" />
@@ -174,7 +174,7 @@ export function SummaryPage({
           description="چیدنی‌ها و سفره‌های ساخته‌شده در هر روز"
           className="xl:col-span-2"
           action={
-            <Link href={`/${slug}/activity`} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
+            <Link href={`/${slug}/activity`} prefetch={false} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
               جزئیات فعالیت
               <ChevronLeft className="size-3.5" />
             </Link>
@@ -190,7 +190,7 @@ export function SummaryPage({
 
       <Link
         href={`/${slug}/traffic`}
-        prefetch
+        prefetch={false}
         className="flex items-center gap-2.5 rounded-2xl border bg-card px-4 py-3.5 text-sm font-bold transition-all duration-150 hover:border-gold/35 hover:text-gold active:scale-[0.99]"
       >
         <ChartColumn className="size-5 text-gold" />
@@ -303,7 +303,7 @@ export function SummaryPage({
         title="مرجع سفره‌های جدید"
         description="سفره‌ها از کجا ساخته شدن؛ سفره‌های قبل از شروع این شمارش، مستقیم حساب می‌شن"
         action={
-          <Link href={`/${slug}/referrals`} className="inline-flex items-center gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-xs font-bold text-gold transition hover:bg-gold/20">
+          <Link href={`/${slug}/referrals`} prefetch={false} className="inline-flex items-center gap-1 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-xs font-bold text-gold transition hover:bg-gold/20">
             <Share2 className="size-4" />
             گراف کامل
           </Link>
@@ -355,7 +355,7 @@ export function SummaryPage({
         title="آخرین چیدنی‌ها"
         description="تازه‌ترین هدیه‌هایی که روی سفره‌ها گذاشته شدن"
         action={
-          <Link href={`/${slug}/activity`} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
+          <Link href={`/${slug}/activity`} prefetch={false} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
             همه‌ی فعالیت
             <ChevronLeft className="size-3.5" />
           </Link>

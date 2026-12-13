@@ -1,8 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { useEffect, useState, type ComponentType } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import type { ComponentType } from "react"
 import { Activity, ChartColumn, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 
 import { fa } from "@/lib/format"
@@ -46,18 +46,18 @@ export function AdminNav({
   variant: "sidebar" | "bottom"
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const items = useItems(slug, unread)
-  // Only the visible variant prefetches, decided from the real viewport in
-  // an effect: both navs are mounted (one CSS-hidden), and the SSR snapshot
-  // would otherwise prefetch every admin page twice on phones.
-  const [prefetch, setPrefetch] = useState(false)
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)")
-    const update = () => setPrefetch(variant === "sidebar" ? mq.matches : !mq.matches)
-    update()
-    mq.addEventListener("change", update)
-    return () => mq.removeEventListener("change", update)
-  }, [variant])
+  // No viewport prefetch: every admin page is a dynamic SSR render, and
+  // prefetching all eight on dashboard load stole CPU from the page the
+  // admin was actually looking at (twice, both nav variants mount).
+  // Prefetch on hover/touch intent instead; the backend caches make the
+  // render itself cheap and the skeleton covers the click.
+  const intent = (href: string) => ({
+    onMouseEnter: () => router.prefetch(href),
+    onTouchStart: () => router.prefetch(href),
+    onFocus: () => router.prefetch(href),
+  })
 
   if (variant === "bottom") {
     return (
@@ -73,7 +73,8 @@ export function AdminNav({
             <Link
               key={it.href}
               href={it.href}
-              prefetch={prefetch}
+              prefetch={false}
+              {...intent(it.href)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] transition-all duration-150 active:scale-95",
@@ -111,7 +112,8 @@ export function AdminNav({
           <Link
             key={it.href}
             href={it.href}
-            prefetch={prefetch}
+            prefetch={false}
+            {...intent(it.href)}
             aria-current={active ? "page" : undefined}
             className={cn(
               "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98]",
