@@ -92,6 +92,25 @@ function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
   doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
 }
 
+// Original referrer host, kept for the session so in-site navigation
+// does not lose it; sent on create and with the status check so a
+// visitor from a blocked site sees the capacity-full home page.
+function refHost(): string | null {
+  try {
+    let host = sessionStorage.getItem("sofreh-ref-host")
+    if (!host && document.referrer) {
+      const h = new URL(document.referrer).hostname
+      if (h && h !== location.hostname) {
+        host = h
+        sessionStorage.setItem("sofreh-ref-host", host)
+      }
+    }
+    return host
+  } catch {
+    return null
+  }
+}
+
 function useCreateForm() {
   const [name, setName] = useState("")
   const [tab, setTab] = useState<"carpet" | "upload">("carpet")
@@ -108,14 +127,6 @@ function useCreateForm() {
   const [from, setFrom] = useState<string | null>(null)
   useEffect(() => {
     setFrom(new URLSearchParams(location.search).get("from"))
-    // Original referrer host, kept for the session so in-site navigation
-    // does not lose it; sent on create for the admin blocklist check.
-    try {
-      if (!sessionStorage.getItem("sofreh-ref-host") && document.referrer) {
-        const host = new URL(document.referrer).hostname
-        if (host && host !== location.hostname) sessionStorage.setItem("sofreh-ref-host", host)
-      }
-    } catch {}
   }, [])
 
   useEffect(() => {
@@ -148,10 +159,8 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
-    try {
-      const refHost = sessionStorage.getItem("sofreh-ref-host")
-      if (refHost) form.set("refHost", refHost)
-    } catch {}
+    const ref = refHost()
+    if (ref) form.set("refHost", ref)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
@@ -200,11 +209,13 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [full, setFull] = useState<boolean | null>(null)
   useEffect(() => {
     let live = true
-    const check = () =>
-      fetch("/api/status")
+    const check = () => {
+      const ref = refHost()
+      return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
         .then((r) => r.json())
         .then((d) => live && setFull(!!d.full))
         .catch(() => live && setFull((f) => f ?? false))
+    }
     check()
     const t = setInterval(check, 30_000)
     return () => {

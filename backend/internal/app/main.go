@@ -130,8 +130,18 @@ func Run() {
 	mux.HandleFunc("GET /api/item-art/{kind}", handleItemArt)
 	mux.HandleFunc("GET /api/fal", handleFal)
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "public, max-age=5, stale-while-revalidate=25")
-		writeJSON(w, 200, map[string]any{"full": sofrehCapReachedCached()})
+		full := sofrehCapReachedCached()
+		// A visitor from a blocked site sees the capacity-full home page.
+		// That answer is per-visitor, so it must never enter a shared cache.
+		if ref := r.URL.Query().Get("refHost"); ref != "" {
+			w.Header().Set("Cache-Control", "private, no-store")
+			if referrerBlocked(ref) {
+				full = true
+			}
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=5, stale-while-revalidate=25")
+		}
+		writeJSON(w, 200, map[string]any{"full": full})
 	})
 	mux.HandleFunc("POST /api/contact", handleContact)
 	mux.HandleFunc("GET /manifest.webmanifest", handleRootManifest)
