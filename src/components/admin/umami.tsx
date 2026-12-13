@@ -164,10 +164,10 @@ export function UmamiSection() {
           ))}
         </div>
         <span className="inline-flex items-center gap-1.5 text-xs">
-          <span className="size-2.5 rounded-[3px] bg-neutral-100" /> بازدید صفحه
+          <span className="size-2.5 rounded-[3px] bg-[#e0a458]" /> بازدید صفحه
         </span>
         <span className="inline-flex items-center gap-1.5 text-xs">
-          <span className="size-2.5 rounded-[3px] bg-neutral-500" /> بازدیدکننده
+          <span className="size-2.5 rounded-[3px] bg-[#4fb3a9]" /> بازدیدکننده
         </span>
       </div>
 

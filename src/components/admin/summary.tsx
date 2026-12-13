@@ -94,7 +94,7 @@ export function SummaryPage({
           delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
           hint={fa(stats.sofrehsToday) + " امروز" + (stats.maxSofrehs > 0 ? " · سقف " + fa(stats.maxSofrehs) : "")}
           spark={series.slice(-14).map((d) => d.sofrehs)}
-          sparkColor="#a3a3a3"
+          sparkColor="#7aa2d6"
           footer={
             stats.maxSofrehs > 0 ? (
               <div className="mt-3 border-t pt-3">

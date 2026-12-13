@@ -11,14 +11,15 @@ import { hourTime, shortDay } from "@/components/admin/common"
 // Time always flows left (oldest) to right (newest) inside the plot, like
 // every analytics tool; surrounding labels stay Persian RTL.
 
-const GOLD = "#f5f5f5"
-const RED = "#a3a3a3"
-const SLATE = "#737373"
-const PALETTE = [GOLD, RED, "#d4d4d4", "#525252", "#e5e5e5", "#8a8a8a", "#c2c2c2", "#666666", "#bdbdbd", "#404040", "#9a9a9a", "#7d7d7d"]
+// Chart colors stay colorful on the neutral charcoal shell: soft, distinct,
+// readable on dark gray, no neon.
+const AMBER = "#e0a458"
+const TEAL_SERIES = "#4fb3a9"
+const PALETTE = [AMBER, TEAL_SERIES, "#7aa2d6", "#8fbf6f", "#e08a9c", "#a58ad6", "#5fc4d6", "#d67ab1", "#c9b458", "#94a3b8", "#e08a4c", "#b08968"]
 
 // ── Sparkline (stat cards) ──────────────────────────────────
 
-export function Sparkline({ values, color = GOLD, className }: { values: number[]; color?: string; className?: string }) {
+export function Sparkline({ values, color = AMBER, className }: { values: number[]; color?: string; className?: string }) {
   if (values.length < 2) return null
   const W = 160
   const H = 36
@@ -48,7 +49,7 @@ const RANGES = [
   { days: 30, label: "۳۰ روز" },
 ] as const
 
-const TEAL = "#d4d4d4"
+const TEAL = TEAL_SERIES
 
 // Catmull-Rom spline as cubic beziers; control points clamped to the
 // segment's y-range so the curve never dips below zero.
@@ -128,7 +129,7 @@ export function ActivityChart({
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[3px]" style={{ background: GOLD }} />
+          <span className="size-2.5 rounded-[3px]" style={{ background: AMBER }} />
           چیدنی‌ها
           <span className="font-bold tabular-nums">{fa(totalItems)}</span>
         </span>
@@ -175,8 +176,8 @@ export function ActivityChart({
         <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="نمودار فعالیت">
           <defs>
             <linearGradient id="admin-fill-items" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={GOLD} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={GOLD} stopOpacity={0.05} />
+              <stop offset="5%" stopColor={AMBER} stopOpacity={0.55} />
+              <stop offset="95%" stopColor={AMBER} stopOpacity={0.05} />
             </linearGradient>
             <linearGradient id="admin-fill-sofrehs" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={TEAL} stopOpacity={0.55} />
@@ -197,12 +198,12 @@ export function ActivityChart({
           ))}
           <path d={area(itemPoints)} fill="url(#admin-fill-items)" />
           <path d={area(sofrehPoints)} fill="url(#admin-fill-sofrehs)" />
-          <path d={smoothPath(itemPoints)} fill="none" stroke={GOLD} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={smoothPath(itemPoints)} fill="none" stroke={AMBER} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           <path d={smoothPath(sofrehPoints)} fill="none" stroke={TEAL} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {hover !== null && hoverDay && (
             <g>
               <line x1={x(hover)} y1={pad.top} x2={x(hover)} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-              <circle cx={x(hover)} cy={y(hoverDay.items)} r={5} fill={GOLD} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.items)} r={5} fill={AMBER} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
               <circle cx={x(hover)} cy={y(hoverDay.sofrehs)} r={5} fill={TEAL} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
             </g>
           )}
@@ -226,7 +227,7 @@ export function ActivityChart({
             <p className="font-medium">{shortDay(hoverDay.day)}</p>
             <div className="grid gap-1.5">
               <div className="flex w-full items-center gap-2">
-                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: GOLD }} />
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: AMBER }} />
                 <span className="text-muted-foreground">چیدنی‌ها</span>
                 <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.items)}</span>
               </div>
@@ -477,8 +478,8 @@ export function TrafficChart({
         <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="نمودار بازدید">
           <defs>
             <linearGradient id="admin-fill-pageviews" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={GOLD} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={GOLD} stopOpacity={0.05} />
+              <stop offset="5%" stopColor={AMBER} stopOpacity={0.55} />
+              <stop offset="95%" stopColor={AMBER} stopOpacity={0.05} />
             </linearGradient>
             <linearGradient id="admin-fill-visitors" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor={TEAL} stopOpacity={0.55} />
@@ -499,12 +500,12 @@ export function TrafficChart({
           ))}
           <path d={area(pvPoints)} fill="url(#admin-fill-pageviews)" />
           <path d={area(vsPoints)} fill="url(#admin-fill-visitors)" />
-          <path d={smoothPath(pvPoints)} fill="none" stroke={GOLD} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={smoothPath(pvPoints)} fill="none" stroke={AMBER} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           <path d={smoothPath(vsPoints)} fill="none" stroke={TEAL} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {hover !== null && hoverDay && (
             <g>
               <line x1={x(hover)} y1={pad.top} x2={x(hover)} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-              <circle cx={x(hover)} cy={y(hoverDay.pageviews)} r={5} fill={GOLD} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.pageviews)} r={5} fill={AMBER} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
               <circle cx={x(hover)} cy={y(hoverDay.visitors)} r={5} fill={TEAL} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
             </g>
           )}
@@ -528,7 +529,7 @@ export function TrafficChart({
             <p className="font-medium">{bucketLabel(hoverDay.t)}</p>
             <div className="grid gap-1.5">
               <div className="flex w-full items-center gap-2">
-                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: GOLD }} />
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: AMBER }} />
                 <span className="text-muted-foreground">بازدید صفحه</span>
                 <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.pageviews)}</span>
               </div>

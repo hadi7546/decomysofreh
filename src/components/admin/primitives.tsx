@@ -17,7 +17,7 @@ import { Sparkline } from "@/components/admin/charts"
 export function DeltaChip({ dir, text }: { dir: "up" | "down" | "flat"; text: string }) {
   const Icon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus
   return (
-    <Badge variant="outline">
+    <Badge variant={dir === "up" ? "success" : dir === "down" ? "destructive" : "outline"}>
       <Icon />
       {text}
     </Badge>
@@ -147,7 +147,7 @@ export function ProgressBar({ value, max, className }: { value: number; max: num
   const pct = max > 0 ? Math.min(100, Math.max(2, (value / max) * 100)) : 0
   return (
     <div className={cn("h-1.5 overflow-hidden rounded-full bg-muted", className)} dir="ltr">
-      <div className="h-full rounded-full bg-gold/80 transition-[width] duration-500" style={{ width: pct + "%" }} />
+      <div className="h-full rounded-full bg-[#4fb3a9] transition-[width] duration-500" style={{ width: pct + "%" }} />
     </div>
   )
 }
