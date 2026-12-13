@@ -287,6 +287,9 @@ func carpetThemeEnabled() bool {
 var siteFontKeys = map[string]bool{
 	"vazirmatn": true, "sahel": true, "shabnam": true, "samim": true,
 	"gandom": true, "parastoo": true, "estedad": true, "mikhak": true,
+	"tanha": true, "arad": true, "behdad": true, "sepehr": true,
+	"sorena": true, "ganjnameh": true, "nahid": true, "rooyin": true,
+	"markazi": true, "amiri": true, "lalezar": true, "nastaliq": true,
 }
 
 func siteFont() string {
