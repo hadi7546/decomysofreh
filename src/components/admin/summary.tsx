@@ -47,8 +47,8 @@ export function SummaryPage({
     server.load[0] > server.cores * 1.5
       ? "border-red-500/40 bg-red-500/5 text-red-400"
       : server.load[0] >= server.cores * 0.85
-        ? "border-amber-500/40 bg-amber-500/5 text-amber-400"
-        : "border-emerald-500/40 bg-emerald-500/5 text-emerald-400"
+        ? "border-white/25 bg-white/5 text-neutral-200"
+        : "border-white/15 bg-white/5 text-neutral-300"
   const memPct = server.memTotal > 0 ? Math.round((server.memUsed / server.memTotal) * 100) : 0
   const storageRows = [
     { label: "عکس‌های سفره", icon: Images, countText: fa(storage.photos.count) + " عکس", bytes: storage.photos.bytes },
@@ -94,7 +94,7 @@ export function SummaryPage({
           delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
           hint={fa(stats.sofrehsToday) + " امروز" + (stats.maxSofrehs > 0 ? " · سقف " + fa(stats.maxSofrehs) : "")}
           spark={series.slice(-14).map((d) => d.sofrehs)}
-          sparkColor="#9db4c8"
+          sparkColor="#a3a3a3"
           footer={
             stats.maxSofrehs > 0 ? (
               <div className="mt-3 border-t pt-3">

@@ -37,7 +37,7 @@ export function AdminShell({
     })
 
   return (
-    <div className={cn("min-h-dvh lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
+    <div className={cn("admin-black min-h-dvh bg-[#171717] text-foreground lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col lg:flex">
         <Link

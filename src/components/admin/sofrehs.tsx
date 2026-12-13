@@ -282,7 +282,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
 // Owner hid guest names on the guest page; admin still sees them below.
 function HiddenNamesBadge() {
   return (
-    <Badge variant="outline" className="shrink-0 border-rose-300/30 bg-rose-300/10 text-rose-200" title="صاحب سفره اسم مهمون‌ها رو از بقیه پنهان کرده">
+    <Badge variant="outline" className="shrink-0 border-white/15 bg-white/5 text-neutral-300" title="صاحب سفره اسم مهمون‌ها رو از بقیه پنهان کرده">
       <EyeOff className="size-3" />
       اسم‌ها پنهان
     </Badge>
@@ -291,7 +291,7 @@ function HiddenNamesBadge() {
 
 function GuestList({ state, pages }: { state: GuestsState | undefined; pages: number }) {
   if (!state || state === "loading") return <p className="px-4 py-3 text-sm text-muted-foreground">در حال آوردن مهمون‌ها…</p>
-  if (state === "error") return <p className="px-4 py-3 text-sm text-rose-300">مهمون‌ها نیومدن؛ دوباره روی «مهمون‌ها» بزن.</p>
+  if (state === "error") return <p className="px-4 py-3 text-sm text-destructive">مهمون‌ها نیومدن؛ دوباره روی «مهمون‌ها» بزن.</p>
   if (state.rows.length === 0) return <p className="px-4 py-3 text-sm text-muted-foreground">هنوز کسی روی این سفره چیزی نذاشته.</p>
   return (
     <div className="px-2 py-2">

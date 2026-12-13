@@ -137,7 +137,7 @@ export function AdminNav({
                 className={cn(
                   "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98]",
                   collapsed && "justify-center px-2",
-                  active ? "bg-gold font-bold text-black shadow-[0_4px_16px_rgb(231_180_90/0.25)]" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  active ? "bg-gold font-bold text-black" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
                 <Icon className="size-[18px] shrink-0" />

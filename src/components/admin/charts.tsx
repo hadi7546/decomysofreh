@@ -11,10 +11,10 @@ import { hourTime, shortDay } from "@/components/admin/common"
 // Time always flows left (oldest) to right (newest) inside the plot, like
 // every analytics tool; surrounding labels stay Persian RTL.
 
-const GOLD = "#e7b45a"
-const RED = "#e05a63"
-const SLATE = "#9db4c8"
-const PALETTE = [GOLD, RED, "#45b8a6", "#7aa2d6", "#a58ad6", "#8fbf6f", "#e08a4c", "#d67ab1", "#5fc4d6", "#c9b458", "#94a3b8", "#b08968"]
+const GOLD = "#f5f5f5"
+const RED = "#a3a3a3"
+const SLATE = "#737373"
+const PALETTE = [GOLD, RED, "#d4d4d4", "#525252", "#e5e5e5", "#8a8a8a", "#c2c2c2", "#666666", "#bdbdbd", "#404040", "#9a9a9a", "#7d7d7d"]
 
 // ── Sparkline (stat cards) ──────────────────────────────────
 
@@ -31,7 +31,7 @@ export function Sparkline({ values, color = GOLD, className }: { values: number[
     <svg viewBox={`0 0 ${W} ${H}`} className={cn("h-9 w-full", className)} preserveAspectRatio="none" aria-hidden="true">
       <polygon points={area} fill={color} opacity={0.14} />
       <polyline points={line} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.6} fill={color} stroke="#17110e" strokeWidth={1.2} />
+      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.6} fill={color} stroke="#1f1f1f" strokeWidth={1.2} />
     </svg>
   )
 }
@@ -48,7 +48,7 @@ const RANGES = [
   { days: 30, label: "۳۰ روز" },
 ] as const
 
-const TEAL = "#45b8a6"
+const TEAL = "#d4d4d4"
 
 // Catmull-Rom spline as cubic beziers; control points clamped to the
 // segment's y-range so the curve never dips below zero.

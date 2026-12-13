@@ -192,7 +192,7 @@ const GraphLayer = memo(function GraphLayer({
             <circle r={r + 7} fill="transparent" />
             <circle
               r={r}
-              fill={kids >= 3 ? "#e7b45a" : p.depth === 0 ? "#ebdcbc" : "#9c4a3c"}
+              fill={kids >= 3 ? "#f5f5f5" : p.depth === 0 ? "#d4d4d4" : "#737373"}
               stroke={isSel ? "#fff" : "rgb(0 0 0 / 0.45)"}
               strokeWidth={(isSel ? 2.4 : 1.2) / labelK}
             />

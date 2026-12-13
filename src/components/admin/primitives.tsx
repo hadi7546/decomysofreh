@@ -17,7 +17,7 @@ import { Sparkline } from "@/components/admin/charts"
 export function DeltaChip({ dir, text }: { dir: "up" | "down" | "flat"; text: string }) {
   const Icon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus
   return (
-    <Badge variant={dir === "up" ? "success" : dir === "down" ? "destructive" : "outline"}>
+    <Badge variant="outline">
       <Icon />
       {text}
     </Badge>
