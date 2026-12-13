@@ -13,7 +13,7 @@ function Card({ className, ...props }: ComponentProps<"div">) {
 }
 
 function CardHeader({ className, ...props }: ComponentProps<"div">) {
-  return <div data-slot="card-header" className={cn("flex flex-wrap items-start justify-between gap-3 px-5 pt-5 pb-3", className)} {...props} />
+  return <div data-slot="card-header" className={cn("flex flex-wrap items-start justify-between gap-3 px-4 pt-4 pb-3 sm:px-5 sm:pt-5", className)} {...props} />
 }
 
 function CardTitle({ className, ...props }: ComponentProps<"h2">) {
@@ -25,7 +25,7 @@ function CardDescription({ className, ...props }: ComponentProps<"p">) {
 }
 
 function CardContent({ className, ...props }: ComponentProps<"div">) {
-  return <div data-slot="card-content" className={cn("px-5 pb-5", className)} {...props} />
+  return <div data-slot="card-content" className={cn("px-4 pb-4 sm:px-5 sm:pb-5", className)} {...props} />
 }
 
 export { Card, CardContent, CardDescription, CardHeader, CardTitle }

@@ -83,7 +83,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
 
   return (
     <div className="space-y-4 lg:space-y-5">
-      <section className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های فعالیت">
+      <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های فعالیت">
         <StatCard label={"چیدنی " + HOUR_SCOPE_NOUN[hourScope]} value={fa(hourData.total)} icon={Gift} hint="بر اساس بازه‌ی انتخابی پایین" />
         <StatCard
           label="شلوغ‌ترین ساعت"
@@ -161,7 +161,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
             {hourRows.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">{busyHourItems ? "در حال بارگذاری…" : "موردی نیست."}</p>
             ) : (
-              <div className="mt-2 grid gap-x-6 md:grid-cols-2">
+              <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-x-6 md:grid-cols-2">
                 {hourRows.map((it) => (
                   <ItemFeedRow key={it.id} item={it} time="hour" />
                 ))}
@@ -192,7 +192,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
         {allItems.length === 0 ? (
           <EmptyState title="هنوز چیدنی‌ای گذاشته نشده" />
         ) : (
-          <div className="grid gap-x-6 md:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 md:grid-cols-2">
             {allItems.map((it) => (
               <ItemFeedRow key={it.id} item={it} />
             ))}

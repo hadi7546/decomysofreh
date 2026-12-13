@@ -57,7 +57,7 @@ export function AdminShell({
     })
 
   return (
-    <div className={cn(theme === "dark" ? "admin-dark" : "admin-light", "min-h-dvh bg-(--admin-shell) text-foreground lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
+    <div className={cn(theme === "dark" ? "admin-dark" : "admin-light", "min-h-dvh overflow-x-clip bg-(--admin-shell) text-foreground lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col lg:flex">
         <Link
@@ -108,7 +108,7 @@ export function AdminShell({
       <div className="min-w-0 lg:py-3 lg:pe-3">
         <div className="min-h-dvh bg-background lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:shadow-[0_8px_40px_rgb(0_0_0/0.35)]">
           <AdminHeader slug={slug} onToggleSidebar={toggle} collapsed={collapsed} theme={theme} onToggleTheme={toggleTheme} />
-          <main className="mx-auto w-full max-w-[1400px] px-4 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">{children}</main>
         </div>
       </div>
 

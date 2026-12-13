@@ -40,7 +40,7 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
             <EmptyState title="هنوز عکسی آپلود نشده" hint="سفره‌هایی که با عکس دلخواه ساخته بشن اینجا میان." />
           </div>
         ) : (
-          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          <ul className="mt-4 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {items.map((it) => (
               <li key={it.id}>
                 <Link

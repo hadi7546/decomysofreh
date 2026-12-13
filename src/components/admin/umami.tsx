@@ -173,7 +173,7 @@ export function UmamiSection() {
 
       {data === undefined ? (
         <div className="space-y-3" aria-label="در حال بارگذاری آمار">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 md:grid-cols-5">
             {Array.from({ length: 5 }, (_, i) => (
               <div key={i} className="h-20 animate-pulse rounded-xl bg-muted/60" />
             ))}
@@ -187,7 +187,7 @@ export function UmamiSection() {
         </p>
       ) : (
         <div className={cn("transition-opacity duration-200", loading && "pointer-events-none opacity-50")}>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 md:grid-cols-5">
             {stats.map((s) => (
               <div key={s.label} className="rounded-xl border bg-muted/30 px-3.5 py-3">
                 <p className="truncate text-[13px] font-medium text-muted-foreground">{s.label}</p>

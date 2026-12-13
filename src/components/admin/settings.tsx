@@ -241,7 +241,7 @@ function FontSection({ initial }: { initial: string }) {
 
   return (
     <SectionCard title="فونت سایت" description="فونت همه‌ی صفحه‌ها عوض می‌شه. همه‌ی این فونت‌ها آزادن و روی سرور خودمونن." action={<Type className="size-5 text-muted-foreground" />}>
-      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="فونت سایت">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2" role="radiogroup" aria-label="فونت سایت">
         {SITE_FONTS.map((f) => {
           const selected = active === f.key
           return (

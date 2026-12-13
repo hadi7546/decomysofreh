@@ -17,7 +17,7 @@ import { Sparkline } from "@/components/admin/charts"
 export function DeltaChip({ dir, text }: { dir: "up" | "down" | "flat"; text: string }) {
   const Icon = dir === "up" ? TrendingUp : dir === "down" ? TrendingDown : Minus
   return (
-    <Badge variant={dir === "up" ? "success" : dir === "down" ? "destructive" : "outline"}>
+    <Badge variant={dir === "up" ? "success" : dir === "down" ? "destructive" : "outline"} className="max-w-full shrink whitespace-normal text-center leading-4">
       <Icon />
       {text}
     </Badge>
@@ -46,17 +46,17 @@ export function StatCard({
   footer?: ReactNode
 }) {
   return (
-    <Card className="overflow-hidden transition-colors hover:border-gold/30">
-      <CardContent className="pt-4">
-        <div className="flex items-center justify-between gap-2">
+    <Card className="min-w-0 overflow-hidden transition-colors hover:border-gold/30">
+      <CardContent className="px-3.5 pt-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <p className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-medium text-muted-foreground">
             <Icon className={cn("size-4 shrink-0 text-gold", iconClassName)} />
             {label}
           </p>
           {delta && <DeltaChip {...delta} />}
         </div>
-        <p className="mt-2 text-[30px] leading-9 font-extrabold tracking-tight tabular-nums">{value}</p>
-        {hint && <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>}
+        <p className="mt-2 text-[26px] leading-9 font-extrabold tracking-tight break-words tabular-nums sm:text-[30px]">{value}</p>
+        {hint && <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>}
         {spark && spark.length > 1 && (
           <div className="-mx-1 mt-2">
             <Sparkline values={spark} color={sparkColor} />
@@ -84,7 +84,7 @@ export function SectionCard({
   children: ReactNode
 }) {
   return (
-    <Card className={className}>
+    <Card className={cn("min-w-0", className)}>
       <CardHeader>
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>
@@ -112,7 +112,7 @@ export function EmptyState({ title, hint }: { title: string; hint?: string }) {
 // One row of the recent-items feed, shared by summary and activity.
 export function ItemFeedRow({ item, time = "relative" }: { item: AdminItem; time?: "relative" | "exact" | "hour" }) {
   return (
-    <Link href={"/s/" + item.sofrehId} prefetch={false} className="flex items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
+    <Link href={"/s/" + item.sofrehId} prefetch={false} className="flex min-w-0 items-center gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-muted/50">
       <span className="grid size-10 shrink-0 place-items-center rounded-lg border bg-muted/40">
         <ItemArt kind={item.kind} className="w-7" />
       </span>
@@ -123,7 +123,7 @@ export function ItemFeedRow({ item, time = "relative" }: { item: AdminItem; time
         </span>
         <span className="block truncate text-xs text-muted-foreground">سفره‌ی {item.sofreh}</span>
       </span>
-      <span className="shrink-0 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums" title={when(item.created_at)}>
+      <span className="min-w-0 shrink text-end text-[11px] text-muted-foreground tabular-nums" title={when(item.created_at)}>
         {time === "relative" ? relativeTime(item.created_at) : time === "hour" ? hourTime(item.created_at) : when(item.created_at)}
       </span>
     </Link>

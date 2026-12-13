@@ -207,7 +207,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     <div className="space-y-4">
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-56 flex-1">
+          <div className="relative min-w-0 flex-1 sm:min-w-56">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={contactQuery}

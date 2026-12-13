@@ -111,7 +111,7 @@ export function SummaryPage({
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های اصلی">
+      <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های اصلی">
         <StatCard
           label="سفره‌ها"
           value={fa(liveSofrehs)}
@@ -173,7 +173,7 @@ export function SummaryPage({
 
       <RatesSection rates={rates} />
 
-      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard
           title="نمودار فعالیت"
           description="چیدنی‌ها و سفره‌های ساخته‌شده در هر روز"
@@ -194,12 +194,12 @@ export function SummaryPage({
       </section>
 
       <SectionCard title="وضعیت سرور" description="لود، پردازنده و حافظه در لحظه‌ی باز شدن صفحه">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-3">
           <div className={cn("rounded-xl border px-4 py-3", loadTone)}>
             <p className="flex items-center gap-1.5 text-[13px] font-medium">
               <Gauge className="size-4" /> لود سرور
             </p>
-            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{fa2(server.load[0])}</p>
+            <p className="mt-1 text-[24px] leading-8 font-extrabold break-words tabular-nums sm:text-[28px]">{fa2(server.load[0])}</p>
             <p className="mt-1 text-xs opacity-80 tabular-nums">
               ۵ دقیقه {fa2(server.load[1])} · ۱۵ دقیقه {fa2(server.load[2])} · {fa(server.cores)} هسته
             </p>
@@ -208,7 +208,7 @@ export function SummaryPage({
             <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
               <Cpu className="size-4 text-gold" /> مصرف CPU
             </p>
-            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">
+            <p className="mt-1 text-[24px] leading-8 font-extrabold break-words tabular-nums sm:text-[28px]">
               {fa(Math.round(server.containerCpuPct ?? server.hostCpuPct))}٪
             </p>
             <p className="mt-1 text-xs text-muted-foreground tabular-nums">
@@ -220,7 +220,7 @@ export function SummaryPage({
             <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
               <MemoryStick className="size-4 text-gold" /> مصرف رم
             </p>
-            <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{fa(memPct)}٪</p>
+            <p className="mt-1 text-[24px] leading-8 font-extrabold break-words tabular-nums sm:text-[28px]">{fa(memPct)}٪</p>
             <ProgressBar value={server.memUsed} max={Math.max(1, server.memTotal)} className="mt-2" />
             <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
               {gb(server.memUsed)} از {gb(server.memTotal)} · اپ {humanSize(server.rss)}
@@ -240,7 +240,7 @@ export function SummaryPage({
         <ChevronLeft className="ms-auto size-4 text-muted-foreground" />
       </Link>
 
-      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
+      <section className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard title="طرح سفره‌ها" description="محبوبیت طرح‌های فرش و عکس دلخواه">
           <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
         </SectionCard>
@@ -285,7 +285,7 @@ export function SummaryPage({
         </SectionCard>
       </section>
 
-      <section aria-label="برترین‌ها" className="grid gap-4 lg:gap-5 xl:grid-cols-2">
+      <section aria-label="برترین‌ها" className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5 xl:grid-cols-2">
         <SectionCard title="پرشورترین سفره‌ها" description="بیشترین چیدنی" action={<Trophy className="size-5 text-gold" />}>
           {top.length === 0 ? (
             <p className="text-sm text-muted-foreground">هنوز سفره‌ای ساخته نشده.</p>
@@ -350,7 +350,7 @@ export function SummaryPage({
           </Link>
         }
       >
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-2">
           <div>
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
               <span className="text-sm text-muted-foreground">
@@ -405,7 +405,7 @@ export function SummaryPage({
         {recent.length === 0 ? (
           <p className="text-sm text-muted-foreground">هنوز چیدنی‌ای گذاشته نشده.</p>
         ) : (
-          <div className="grid gap-x-6 md:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 md:grid-cols-2">
             {recent.map((it) => (
               <ItemFeedRow key={it.id} item={it} />
             ))}
@@ -437,11 +437,11 @@ function faDuration(sec: number) {
 
 function RateCard({ label, icon: Icon, rate }: { label: string; icon: typeof Zap; rate: RateWindow }) {
   return (
-    <div className="rounded-xl border px-4 py-3">
+    <div className="min-w-0 rounded-xl border px-4 py-3">
       <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
-        <Icon className="size-4" /> {label}
+        <Icon className="size-4 shrink-0" /> {label}
       </p>
-      <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">
+      <p className="mt-1 text-[24px] leading-8 font-extrabold break-words tabular-nums sm:text-[28px]">
         {faRate(rate.perSec)} <span className="text-sm font-medium text-muted-foreground">در ثانیه</span>
       </p>
       <p className="mt-1 text-sm font-bold tabular-nums">
@@ -468,12 +468,12 @@ function RatesSection({ rates }: { rates: AdminRates }) {
           : "نرخ ساخت صفره"
   return (
     <SectionCard title="نرخ‌ها و ظرفیت" description="میانگین ۵ دقیقه‌ی اخیر؛ هر ۱۰ ثانیه به‌روز می‌شه">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border px-4 py-3">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="min-w-0 rounded-xl border px-4 py-3">
           <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
             <Timer className="size-4" /> رسیدن به سقف ظرفیت
           </p>
-          <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{etaText}</p>
+          <p className="mt-1 text-[24px] leading-8 font-extrabold break-words tabular-nums sm:text-[28px]">{etaText}</p>
           <p className="mt-1 text-sm font-bold tabular-nums">
             {rates.maxSofrehs > 0 ? (
               <>

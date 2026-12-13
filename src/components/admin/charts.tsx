@@ -298,7 +298,7 @@ export function DonutChart({ data, total }: { data: ItemKindCount[]; total: numb
           </div>
         </div>
       </div>
-      <ul className="min-w-44 flex-1 space-y-1">
+      <ul className="min-w-0 flex-1 basis-44 space-y-1">
         {data.map((d, i) => (
           <li
             key={d.kind}
