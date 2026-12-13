@@ -10,6 +10,7 @@ type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: stri
 type MinePayload = {
   mineId: string | null
   minePlacedAt: number | null
+  canPlaceMore?: boolean
   name: string
   pubKey: string | null
   allowFile: boolean
@@ -23,6 +24,7 @@ type GuestData = {
   themeVars?: ThemeVars
   mineId: string | null
   minePlacedAt: number | null
+  canPlaceMore: boolean
 }
 type BoardProps = {
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
@@ -31,6 +33,7 @@ type BoardProps = {
   themeVars?: ThemeVars
   initialMineId: string | null
   initialMinePlacedAt: number | null
+  canPlaceMore?: boolean
 }
 
 // The guest page HTML is a static shell shared by every sofreh; the
@@ -78,6 +81,7 @@ export function Guest({ id }: { id: string }) {
             themeVars: mine.themeVars ?? undefined,
             mineId: mine.mineId,
             minePlacedAt: mine.minePlacedAt,
+            canPlaceMore: !!mine.canPlaceMore,
           },
         })
       })
@@ -109,7 +113,7 @@ export function Guest({ id }: { id: string }) {
     )
   if (state.kind !== "ready" || !Board) return <GuestSkeleton />
   const d = state.data
-  return <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMinePlacedAt={d.minePlacedAt} />
+  return <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMinePlacedAt={d.minePlacedAt} canPlaceMore={d.canPlaceMore} />
 }
 
 function DonateLink() {

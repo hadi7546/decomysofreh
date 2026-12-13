@@ -255,10 +255,12 @@ func pageThemeVars(s *Sofreh) themeVars {
 // ── DB helpers the page components used ────────────────────────────
 
 // guestItemPlacedAt mirrors db.ts: this guest's item anywhere in the
-// chain (reported included), for the 60s move window.
+// chain (reported included), for the 60s move window. Latest first,
+// so an admin who placed several gets the ring and move window on
+// their most recent item.
 func guestItemPlacedAt(groupID, guestHash string) (id string, createdAt int64, ok bool) {
 	err := sqldbRead.QueryRow(
-		"SELECT i.id, i.created_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1",
+		"SELECT i.id, i.created_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? ORDER BY i.created_at DESC LIMIT 1",
 		groupID, groupID, guestHash).Scan(&id, &createdAt)
 	return id, createdAt, err == nil
 }
@@ -308,6 +310,7 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 		"pages":        out,
 		"mineId":       mineID,
 		"minePlacedAt": minePlacedAt,
+		"canPlaceMore": adminSignedIn(r),
 		"allowFile":    allowFile,
 		"allowAudio":   allowAudio,
 		"themeVars":    pageThemeVars(sofreh),

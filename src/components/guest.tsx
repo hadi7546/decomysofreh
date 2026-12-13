@@ -25,7 +25,7 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMinePlacedAt }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMinePlacedAt: number | null }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMinePlacedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMinePlacedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -340,7 +340,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
         )}
         {step === "view" && mineKnown && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} />
+            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} />
           </SidePanel>
         )}
         {step === "move" && (
@@ -386,6 +386,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
               <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
               <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
               {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
+              {canPlaceMore && (
+                <Button size="xl" variant="outline" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("pick"))}>
+                  یه چیزی دیگه بذار
+                </Button>
+              )}
               <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
                 دیدن سفره
               </Button>
@@ -428,8 +433,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
             <>
               {canMove ? (
                 <MoveOffer remainSec={remainSec} onMove={startMove} />
-              ) : (
+              ) : canPlaceMore ? null : (
                 <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
+              )}
+              {canPlaceMore && (
+                <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
+                  یه چیزی بذار روی سفره
+                </Button>
               )}
               <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
                 سفره خودتو بنداز
@@ -921,19 +931,22 @@ function DonateButton() {
   )
 }
 
-function Actions({ mineId, canMove, remainSec, onMove, onPick, createHref }: { mineId: string | null; canMove: boolean; remainSec: number; onMove: () => void; onPick: () => void; createHref: string }) {
+function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref }: { mineId: string | null; canMove: boolean; remainSec: number; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string }) {
   return (
     <div className="flex flex-col gap-2">
-      {mineId ? (
+      {mineId && !canPlaceMore ? (
         canMove ? (
           <MoveOffer remainSec={remainSec} onMove={onMove} />
         ) : (
           <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
         )
       ) : (
-        <Button size="xl" className="w-full" onClick={onPick}>
-          یه چیزی بذار روی سفره
-        </Button>
+        <>
+          {mineId && canMove && <MoveOffer remainSec={remainSec} onMove={onMove} />}
+          <Button size="xl" className="w-full" onClick={onPick}>
+            یه چیزی بذار روی سفره
+          </Button>
+        </>
       )}
       <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
         سفره خودتو بنداز

@@ -182,7 +182,11 @@ const maxFormReads = 4
 
 func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if rateLimited(r, "item", 20, 10*60*1000) {
+	// A signed-in admin may place as many items as they want: no
+	// one-per-guest limit and no placement rate limit. The session
+	// cookie is validated server-side exactly like the admin routes.
+	isAdmin := adminSignedIn(r)
+	if !isAdmin && rateLimited(r, "item", 20, 10*60*1000) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
@@ -324,7 +328,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	guestIDVal, newGuest := guestID(r)
 	guestHash := hashToken(guestIDVal)
-	if guestItemInChain(groupID, guestHash) {
+	if !isAdmin && guestItemInChain(groupID, guestHash) {
 		bad(w, duplicateGuest, 409)
 		return
 	}
@@ -436,7 +440,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// serialized by placementMu (Node gets this from synchronous
 	// execution). The earlier checks are only a fast path.
 	placementMu.Lock()
-	if guestItemInChainOn(sqldb, groupID, guestHash) {
+	if !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
 		cleanup()
 		bad(w, duplicateGuest, 409)
@@ -483,7 +487,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: guestHash,
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
-		AudioStored: aStored, AudioEnc: aEnc,
+		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin,
 	})
 	placementMu.Unlock()
 	if err != nil {

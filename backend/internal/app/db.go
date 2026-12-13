@@ -143,8 +143,19 @@ func openDB() error {
 		"contact ADD COLUMN telegram TEXT",
 		"sofreh ADD COLUMN referrer_id TEXT",
 		"sofreh ADD COLUMN hide_names INTEGER NOT NULL DEFAULT 0",
+		"item ADD COLUMN admin_item INTEGER NOT NULL DEFAULT 0",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
+	}
+	// Admin placements are exempt from one-item-per-guest, so the
+	// unique index only covers regular guest items. Rebuilt each
+	// startup (32k rows, milliseconds) so existing databases migrate
+	// from the original full index.
+	if _, err = db.Exec("DROP INDEX IF EXISTS item_guest"); err != nil {
+		return err
+	}
+	if _, err = db.Exec("CREATE UNIQUE INDEX item_guest ON item (sofreh_id, guest_hash) WHERE admin_item = 0"); err != nil {
+		return err
 	}
 	for _, idx := range []string{
 		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
@@ -940,27 +951,33 @@ type addItemInput struct {
 	FileType    *string
 	AudioStored *string
 	AudioEnc    *string
+	Admin       bool
 }
 
 // addItem: enc set => message is ” and only the sealed ciphertext is
 // stored; file/audio bytes live on disk under their random-hex names.
 func addItem(i addItemInput) (string, error) {
 	id := newID()
-	_, err := sqldb.Exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	adminItem := 0
+	if i.Admin {
+		adminItem = 1
+	}
+	_, err := sqldb.Exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, admin_item, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		id, i.SofrehID, i.Kind, i.X, i.Y, i.Guest, i.Message, i.Enc, i.FalID, i.GuestHash,
-		i.FileName, i.FileStored, i.FileSize, i.FileType, i.AudioStored, i.AudioEnc, nowMs())
+		i.FileName, i.FileStored, i.FileSize, i.FileType, i.AudioStored, i.AudioEnc, adminItem, nowMs())
 	return id, err
 }
 
 // guestItemInChain: this guest already placed on ANY page of the group
-// (reported included).
+// (reported included). Admin placements do not count: they never block
+// a later regular placement from the same browser.
 func guestItemInChain(groupID, guestHash string) bool {
 	return guestItemInChainOn(sqldbRead, groupID, guestHash)
 }
 
 func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 	var id string
-	err := db.QueryRow("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1", groupID, groupID, guestHash).Scan(&id)
+	err := db.QueryRow("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? AND i.admin_item = 0 LIMIT 1", groupID, groupID, guestHash).Scan(&id)
 	return err == nil
 }
 
