@@ -42,6 +42,9 @@ services:
   backend:
     image: ghcr.io/hadi7546/decomysofreh-backend:latest
     container_name: yalda-go
+    # the data volume is owned by uid 1000 (the frontend's node user);
+    # running as root cannot write the WAL database
+    user: "1000:1000"
     restart: unless-stopped
     network_mode: bridge
     ports:
