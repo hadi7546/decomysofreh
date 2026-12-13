@@ -321,17 +321,37 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// ── GET /api/sofreh/{id}/mine — this guest's own item ──────────────
+// ── GET /api/sofreh/{id}/meta — name for page metadata ─────────────
 //
-// The guest page HTML is ISR-cached and shared by everyone, so the
-// per-guest bits (own item id + placement time for the move window)
-// cannot be baked into it. The browser asks here instead; the guest
-// cookie is HttpOnly, so only the server can resolve it. Returns only
-// the caller's own item, never anyone else's data.
+// The guest page is a static shell; only its <title>/OG tags are
+// per-sofreh, and those need just the name. The name never changes
+// after creation, so this answer is cacheable for a day and the shell
+// render that asks for it is amortized to once a day per sofreh.
+
+func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
+	sofreh := getSofreh(r.PathValue("id"))
+	if sofreh == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	writeJSON(w, 200, map[string]any{"id": sofreh.ID, "name": sofreh.Name})
+}
+
+// ── GET /api/sofreh/{id}/mine — guest bootstrap ────────────────────
+//
+// The guest page HTML is a static shell shared by everyone, so the
+// browser bootstraps from here plus /items: the caller's own item id
+// and placement time (the guest cookie is HttpOnly, so only the
+// server can resolve it), and the per-sofreh bits the board payload
+// does not carry (name, public key for sealing, file/voice toggles,
+// carpet theme). Returns only the caller's own item, never anyone
+// else's data.
 
 func handleMine(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if getSofreh(id) == nil {
+	sofreh := getSofreh(id)
+	if sofreh == nil {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
@@ -348,7 +368,15 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"mineId": mineID, "minePlacedAt": minePlacedAt})
+	writeJSON(w, 200, map[string]any{
+		"mineId":       mineID,
+		"minePlacedAt": minePlacedAt,
+		"name":         sofreh.Name,
+		"pubKey":       sofreh.PubKey,
+		"allowFile":    fileUploadGroups[groupID] && fileUploadEnabled(),
+		"allowAudio":   audioEnabled(),
+		"themeVars":    pageThemeVars(sofreh),
+	})
 }
 
 // ── PATCH /api/item/{id} — move own item ───────────────────────────

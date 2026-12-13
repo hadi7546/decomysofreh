@@ -25,35 +25,17 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function Guest({ pages: initialPages, allowFile, allowAudio, themeVars }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMinePlacedAt }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMinePlacedAt: number | null }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
   const [pages, setPages] = useState(initialPages)
-  // The page HTML is ISR-cached and shared, so whose gift is mine cannot
-  // be baked in: ask the backend (the guest cookie is HttpOnly) on mount.
-  // Until it answers, the call to action stays hidden so a returning
-  // guest never sees a place button they cannot use.
-  const [mineId, setMineId] = useState<string | null>(null)
-  const [minePlacedAt, setMinePlacedAt] = useState<number | null>(null)
-  const [mineKnown, setMineKnown] = useState(false)
-  useEffect(() => {
-    let stop = false
-    fetch("/api/sofreh/" + sofreh.id + "/mine")
-      .then((r) => r.json())
-      .then((d) => {
-        if (stop) return
-        setMineId(d?.mineId ?? null)
-        setMinePlacedAt(d?.minePlacedAt ?? null)
-      })
-      .catch(() => {})
-      .finally(() => !stop && setMineKnown(true))
-    return () => {
-      stop = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // Whose gift is mine comes with the bootstrap (/mine), so the call
+  // to action is right from the first loaded paint.
+  const [mineId, setMineId] = useState<string | null>(initialMineId)
+  const [minePlacedAt, setMinePlacedAt] = useState<number | null>(initialMinePlacedAt)
+  const mineKnown = true
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
@@ -85,13 +67,13 @@ export function Guest({ pages: initialPages, allowFile, allowAudio, themeVars }:
     }
   }, [canMove, step])
 
-  // Refresh the board from the (Go-cached) items endpoint: once on mount,
-  // because the ISR HTML can be a few seconds old and names the owner
-  // just hid must not linger, then every 5s while placing or moving so
-  // gifts other guests place at the same moment appear. The draft/drag
-  // is untouched.
+  // Refresh the board from the (Go-cached) items endpoint every 5s
+  // while placing or moving, so gifts other guests place at the same
+  // moment appear (and names the owner just hid do not linger). The
+  // initial board just came from the same endpoint, so plain viewing
+  // does not fetch again. The draft/drag is untouched.
   useEffect(() => {
-    if (step !== "view" && step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
+    if (step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
     let stop = false
     const load = async () => {
       if (document.hidden) return
@@ -109,7 +91,6 @@ export function Guest({ pages: initialPages, allowFile, allowAudio, themeVars }:
       })
     }
     load()
-    if (step === "view") return () => { stop = true }
     const t = setInterval(load, 5000)
     return () => {
       stop = true

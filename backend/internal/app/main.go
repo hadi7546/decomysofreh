@@ -123,6 +123,7 @@ func Run() {
 	mux.HandleFunc("GET /api/sofreh/{id}", handleGetSofreh)
 	mux.HandleFunc("GET /api/sofreh/{id}/items", handleBoardItems)
 	mux.HandleFunc("GET /api/sofreh/{id}/mine", handleMine)
+	mux.HandleFunc("GET /api/sofreh/{id}/meta", handleSofrehMeta)
 	mux.HandleFunc("POST /api/sofreh/{id}/items", handlePlaceItem)
 	mux.HandleFunc("PATCH /api/item/{id}", handleMoveItem)
 	mux.HandleFunc("GET /api/sofreh/{id}/image", handleSofrehImage)

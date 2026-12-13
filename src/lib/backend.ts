@@ -1,7 +1,7 @@
 import { cache } from "react"
 import { cookies } from "next/headers"
 
-import type { PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
+import type { ThemeVars } from "@/lib/catalog"
 import type {
   AdminCounts,
   AdminDay,
@@ -59,26 +59,21 @@ async function fetchPage<T>(path: string, extraHeaders?: Record<string, string>)
 
 // ── Guest / owner / about ───────────────────────────────────
 
-export type GuestPage = {
-  sofreh: { id: string; name: string }
-  pages: { sofreh: Sofreh; items: PublicItem[] }[]
-  allowFile: boolean
-  allowAudio: boolean
-  themeVars: ThemeVars | null
-}
+export type GuestMeta = { id: string; name: string }
 
-// The guest page is ISR-cached, so this fetch must be cacheable too and
-// must NOT forward the visitor's cookies: nothing per-guest may enter
-// the shared HTML. The guest's own item is fetched client-side from
-// /api/sofreh/{id}/mine instead. Everything else stays no-store.
-export const getGuestPage = cache(async (id: string): Promise<GuestPage | null> => {
-  const res = await fetch(backendUrl() + "/api/page/guest/" + encodeURIComponent(id), {
-    next: { revalidate: 10 },
+// The guest page is a static shell; only its title/OG tags are
+// per-sofreh and they need just the name, which never changes. This
+// fetch is cached for a day and must NOT forward the visitor's
+// cookies: nothing per-guest may enter the shared HTML. The board
+// itself is loaded client-side from /api/sofreh/{id}/items + /mine.
+export const getGuestMeta = cache(async (id: string): Promise<GuestMeta | null> => {
+  const res = await fetch(backendUrl() + "/api/sofreh/" + encodeURIComponent(id) + "/meta", {
+    next: { revalidate: 86400 },
     headers: { accept: "application/json" },
   })
   if (res.status === 404) return null
-  if (!res.ok) throw new Error(`backend guest page answered ${res.status}`)
-  return (await res.json()) as GuestPage
+  if (!res.ok) throw new Error(`backend guest meta answered ${res.status}`)
+  return (await res.json()) as GuestMeta
 })
 
 export type OwnerPage = { id: string; name: string; themeVars: ThemeVars | null }
