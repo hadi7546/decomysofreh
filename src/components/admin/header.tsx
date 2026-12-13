@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 const TITLES: Record<string, { title: string; sub: string }> = {
   "": { title: "خلاصه", sub: "نمای کلی سفره‌ها و فعالیت امروز" },
   sofrehs: { title: "سفره‌ها", sub: "جست‌وجو و مرور همه‌ی سفره‌ها" },
+  gallery: { title: "گالری", sub: "عکس‌های آپلودشده‌ی سفره‌ها" },
   activity: { title: "فعالیت", sub: "چیدنی‌ها به تفکیک ساعت و روز" },
   traffic: { title: "آمار بازدید", sub: "بازدیدهای سایت از اومامی" },
   referrals: { title: "مرجع‌ها", sub: "سفره‌ها از کجا اومدن؛ گراف و لیست زنجیره‌ها" },

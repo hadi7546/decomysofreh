@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useEffect, useState, type ComponentType } from "react"
-import { Activity, ChartColumn, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
+import { Activity, ChartColumn, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -14,6 +14,7 @@ function useItems(slug: string, unread: number): NavItem[] {
   return [
     { href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
     { href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
+    { href: `/${slug}/gallery`, label: "گالری", icon: Images },
     { href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
     { href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn },
     { href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
@@ -62,7 +63,7 @@ export function AdminNav({
     return (
       <nav
         aria-label="مدیریت"
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-7 rounded-2xl border bg-popover/95 p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-8 rounded-2xl border bg-popover/95 p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] backdrop-blur lg:hidden"
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       >
         {items.map((it) => {

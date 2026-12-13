@@ -10,6 +10,7 @@ package app
 //	GET /api/page/admin/activity  ~ [slug]/(panel)/activity/page.tsx
 //	GET /api/page/admin/contacts  ~ [slug]/(panel)/contacts/page.tsx
 //	GET /api/page/admin/settings  ~ [slug]/(panel)/settings/page.tsx
+//	GET /api/page/admin/gallery   ~ [slug]/(panel)/gallery/page.tsx
 //
 // The slug travels in the X-Admin-Slug header (Next forwards it from
 // the [slug] route param); the admin cookie is forwarded as-is. The
@@ -478,4 +479,54 @@ func handlePageAdminSettings(w http.ResponseWriter, r *http.Request) {
 			"sofrehCount":        logicalSofrehCount(),
 		}
 	})
+}
+
+// GET /api/page/admin/gallery?limit=&offset= : uploaded sofreh photos,
+// newest first. Page 0 rows stand for one logical sofreh each, so
+// continuation pages never duplicate a photo. The photo itself is
+// served by the public GET /api/sofreh/{id}/image; this list (owner
+// names included) stays behind the admin session like the rest.
+func handlePageAdminGallery(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	limit := 60
+	if v, present := queryParam(r, "limit"); present {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			limit = n
+		}
+	}
+	if limit > 200 {
+		limit = 200
+	}
+	offset := 0
+	if v, present := queryParam(r, "offset"); present {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			offset = n
+		}
+	}
+	var total int
+	_ = sqldb.QueryRow(`SELECT COUNT(*) FROM sofreh WHERE image IS NOT NULL AND page = 0`).Scan(&total)
+	type galleryItem struct {
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		CreatedAt int64  `json:"createdAt"`
+	}
+	items := []galleryItem{}
+	rows, err := sqldb.Query(`
+		SELECT id, name, created_at FROM sofreh
+		WHERE image IS NOT NULL AND page = 0
+		ORDER BY created_at DESC, rowid DESC
+		LIMIT ? OFFSET ?`, limit, offset)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var it galleryItem
+			if err := rows.Scan(&it.ID, &it.Name, &it.CreatedAt); err == nil {
+				items = append(items, it)
+			}
+		}
+	}
+	noStoreJSON(w, map[string]any{"total": total, "items": items})
 }

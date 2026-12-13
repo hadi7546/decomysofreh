@@ -125,6 +125,10 @@ export type AdminSettingsProps = {
   sofrehCount: number
 }
 
+export type AdminGalleryItem = { id: string; name: string; createdAt: number }
+
+export type AdminGalleryProps = { total: number; items: AdminGalleryItem[] }
+
 const adminPanel = <T,>(name: string, slug: string) =>
   fetchPage<T>("/api/page/admin/" + name, { "x-admin-slug": slug })
 
@@ -133,3 +137,4 @@ export const getAdminSofrehs = cache((slug: string) => adminPanel<AdminSofrehsPr
 export const getAdminActivity = cache((slug: string) => adminPanel<AdminActivityProps>("activity", slug))
 export const getAdminContacts = cache((slug: string) => adminPanel<AdminContactsProps>("contacts", slug))
 export const getAdminSettings = cache((slug: string) => adminPanel<AdminSettingsProps>("settings", slug))
+export const getAdminGallery = cache((slug: string) => adminPanel<AdminGalleryProps>("gallery", slug))
