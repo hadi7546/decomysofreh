@@ -195,5 +195,13 @@ func Run() {
 		})
 	}
 	log.Printf("yalda-go listening on %s:%s data=%s unlockAt=%d readOnly=%v", host, port, dataDir, unlockAtMs, readOnly)
-	log.Fatal(http.ListenAndServe(host+":"+port, handler))
+	// Header/idle timeouts only: no Read/WriteTimeout, so large file
+	// uploads, voice downloads and OG rendering are never cut off.
+	srv := &http.Server{
+		Addr:              host + ":" + port,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	log.Fatal(srv.ListenAndServe())
 }

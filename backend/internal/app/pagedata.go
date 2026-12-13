@@ -257,7 +257,7 @@ func pageThemeVars(s *Sofreh) themeVars {
 // guestItemPlacedAt mirrors db.ts: this guest's item anywhere in the
 // chain (reported included), for the 60s move window.
 func guestItemPlacedAt(groupID, guestHash string) (id string, createdAt int64, ok bool) {
-	err := sqldb.QueryRow(
+	err := sqldbRead.QueryRow(
 		"SELECT i.id, i.created_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1",
 		groupID, groupID, guestHash).Scan(&id, &createdAt)
 	return id, createdAt, err == nil

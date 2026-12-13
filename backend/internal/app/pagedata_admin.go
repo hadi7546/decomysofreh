@@ -47,7 +47,7 @@ type AdminCounts struct {
 // totals) and the pages that only need one number.
 func adminCounts() AdminCounts {
 	var c AdminCounts
-	_ = sqldb.QueryRow(`
+	_ = sqldbRead.QueryRow(`
 		SELECT
 			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)),
 			(SELECT COUNT(*) FROM item),
@@ -73,7 +73,7 @@ func adminExtraStats() AdminExtraStats {
 	today := dayStart(nowMs())
 	yesterday := today - dayMs
 	var s AdminExtraStats
-	_ = sqldb.QueryRow(`
+	_ = sqldbRead.QueryRow(`
 		SELECT
 			(SELECT COUNT(*) FROM sofreh s WHERE s.page = 0 AND COALESCE(s.group_id, s.id) NOT IN (
 				SELECT COALESCE(x.group_id, x.id) FROM item i JOIN sofreh x ON x.id = i.sofreh_id
@@ -92,7 +92,7 @@ func adminExtraStats() AdminExtraStats {
 
 func totalGuests() int {
 	var n int
-	_ = sqldb.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
+	_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
 	return n
 }
 
@@ -131,7 +131,7 @@ type ItemKindCount struct {
 
 func itemTypeDistribution() []ItemKindCount {
 	out := []ItemKindCount{}
-	rows, err := sqldb.Query("SELECT kind, COUNT(*) AS n FROM item GROUP BY kind ORDER BY n DESC")
+	rows, err := sqldbRead.Query("SELECT kind, COUNT(*) AS n FROM item GROUP BY kind ORDER BY n DESC")
 	if err != nil {
 		return out
 	}
@@ -158,7 +158,7 @@ type DesignCount struct {
 
 func designDistribution() []DesignCount {
 	out := []DesignCount{}
-	rows, err := sqldb.Query("SELECT design, COUNT(*) AS n FROM sofreh WHERE page = 0 GROUP BY design ORDER BY n DESC")
+	rows, err := sqldbRead.Query("SELECT design, COUNT(*) AS n FROM sofreh WHERE page = 0 GROUP BY design ORDER BY n DESC")
 	if err != nil {
 		return out
 	}
@@ -187,7 +187,7 @@ type TopGuest struct {
 // plaintext, fine for admin).
 func topGuests(limit int) []TopGuest {
 	out := []TopGuest{}
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT MAX(guest) AS guest, COUNT(*) AS n, MAX(created_at) AS last
 		FROM item WHERE guest_hash IS NOT NULL GROUP BY guest_hash
 		ORDER BY n DESC, last DESC LIMIT ?`, limit)
@@ -507,14 +507,14 @@ func handlePageAdminGallery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var total int
-	_ = sqldb.QueryRow(`SELECT COUNT(*) FROM sofreh WHERE image IS NOT NULL AND page = 0`).Scan(&total)
+	_ = sqldbRead.QueryRow(`SELECT COUNT(*) FROM sofreh WHERE image IS NOT NULL AND page = 0`).Scan(&total)
 	type galleryItem struct {
 		ID        string `json:"id"`
 		Name      string `json:"name"`
 		CreatedAt int64  `json:"createdAt"`
 	}
 	items := []galleryItem{}
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT id, name, created_at FROM sofreh
 		WHERE image IS NOT NULL AND page = 0
 		ORDER BY created_at DESC, rowid DESC

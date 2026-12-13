@@ -496,7 +496,7 @@ type ogPlaced struct {
 // placedItems: first-page gifts, kind+position only, reported
 // excluded (db.ts placedItems).
 func placedItems(sofrehID string) []ogPlaced {
-	rows, err := sqldb.Query("SELECT kind, x, y FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
+	rows, err := sqldbRead.Query("SELECT kind, x, y FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}

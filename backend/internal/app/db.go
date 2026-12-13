@@ -21,7 +21,18 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-var sqldb *sql.DB
+// sqldb is the single-connection write pool: every INSERT/UPDATE/DELETE
+// and the reads inside atomic sections (placement, cap re-check,
+// migration) go through it, so writes stay serialized like Node's
+// DatabaseSync. sqldbRead is a separate read-only pool (mode=ro +
+// query_only); WAL lets its connections read concurrently with the
+// writer, so page/admin reads no longer queue behind writes or behind
+// each other. A read-pool query starts a fresh snapshot, so it sees
+// every write committed before it began.
+var (
+	sqldb     *sql.DB
+	sqldbRead *sql.DB
+)
 
 func uploadDir() string { return filepath.Join(dataDir, "uploads") }
 func fileDir() string   { return filepath.Join(dataDir, "files") }
@@ -42,6 +53,7 @@ func openDB() error {
 		}
 		db.SetMaxOpenConns(1)
 		sqldb = db
+		sqldbRead = db
 		var n int
 		return db.QueryRow("SELECT count(*) FROM sofreh").Scan(&n)
 	}
@@ -145,8 +157,26 @@ func openDB() error {
 		}
 	}
 	// existing sofrehs are single-page groups of their own
-	_, err = db.Exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL")
-	return err
+	if _, err = db.Exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL"); err != nil {
+		return err
+	}
+	// Read pool, opened only after the write pool created the file and
+	// switched it to WAL: mode=ro connections then read fresh WAL
+	// frames concurrently with the writer (the volume is mounted rw,
+	// so they can maintain the shared -shm index).
+	dsn := "file:" + filepath.Join(dataDir, "sofreh.db") +
+		"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)"
+	rdb, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return err
+	}
+	rdb.SetMaxOpenConns(4)
+	var n int
+	if err := rdb.QueryRow("SELECT count(*) FROM sofreh").Scan(&n); err != nil {
+		return err
+	}
+	sqldbRead = rdb
+	return nil
 }
 
 func nowMs() int64 { return time.Now().UnixMilli() }
@@ -201,9 +231,11 @@ type Sofreh struct {
 
 // ── Settings + sofreh cap ──────────────────────────────────────────
 
-func getSetting(key string) *string {
+func getSetting(key string) *string { return getSettingOn(sqldbRead, key) }
+
+func getSettingOn(db *sql.DB, key string) *string {
 	var v string
-	if err := sqldb.QueryRow("SELECT value FROM settings WHERE key = ?", key).Scan(&v); err != nil {
+	if err := db.QueryRow("SELECT value FROM settings WHERE key = ?", key).Scan(&v); err != nil {
 		return nil
 	}
 	return &v
@@ -231,9 +263,11 @@ func carpetThemeEnabled() bool {
 }
 
 // Total logical sofrehs (continuation pages share a group_id, count once).
-func logicalSofrehCount() int {
+func logicalSofrehCount() int { return logicalSofrehCountOn(sqldbRead) }
+
+func logicalSofrehCountOn(db *sql.DB) int {
 	var n int
-	err := sqldb.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
+	err := db.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
 	if err != nil {
 		return 0
 	}
@@ -242,8 +276,10 @@ func logicalSofrehCount() int {
 
 // Sofreh cap, admin-editable (settings.max_sofrehs). Default 3000;
 // 0 = unlimited; missing/invalid/negative/non-integer -> 3000.
-func maxSofrehs() int {
-	raw := getSetting("max_sofrehs")
+func maxSofrehs() int { return maxSofrehsOn(sqldbRead) }
+
+func maxSofrehsOn(db *sql.DB) int {
+	raw := getSettingOn(db, "max_sofrehs")
 	if raw == nil {
 		return 3000
 	}
@@ -259,9 +295,14 @@ func maxSofrehs() int {
 	return int(n)
 }
 
-func sofrehCapReached() bool {
-	cap := maxSofrehs()
-	return cap > 0 && logicalSofrehCount() >= cap
+func sofrehCapReached() bool { return sofrehCapReachedOn(sqldbRead) }
+
+// sofrehCapReachedOn: createSofreh re-checks on the write pool inside
+// createMu, so the count it compares against cannot lag a concurrent
+// create that just committed.
+func sofrehCapReachedOn(db *sql.DB) bool {
+	cap := maxSofrehsOn(db)
+	return cap > 0 && logicalSofrehCountOn(db) >= cap
 }
 
 // Home-page variant: count cached 30s, cap read fresh (db.ts
@@ -313,7 +354,7 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 	}
 	createMu.Lock()
 	defer createMu.Unlock()
-	if sofrehCapReached() {
+	if sofrehCapReachedOn(sqldb) {
 		return "", errCapReached
 	}
 	_, err = sqldb.Exec(
@@ -334,7 +375,7 @@ func resolveReferrer(from any) *string {
 		return nil
 	}
 	var k string
-	if err := sqldb.QueryRow("SELECT COALESCE(group_id, id) FROM sofreh WHERE id = ?", s).Scan(&k); err != nil {
+	if err := sqldbRead.QueryRow("SELECT COALESCE(group_id, id) FROM sofreh WHERE id = ?", s).Scan(&k); err != nil {
 		return nil
 	}
 	if hidden[k] {
@@ -353,7 +394,7 @@ func ownerKeys(id string) *ownerKeysRow {
 		return nil
 	}
 	var kdf, wrapped sql.NullString
-	err := sqldb.QueryRow("SELECT kdf_salt, wrapped_key FROM sofreh WHERE id = ?", id).Scan(&kdf, &wrapped)
+	err := sqldbRead.QueryRow("SELECT kdf_salt, wrapped_key FROM sofreh WHERE id = ?", id).Scan(&kdf, &wrapped)
 	if err != nil {
 		return nil
 	}
@@ -378,7 +419,7 @@ func nullInt(ni sql.NullInt64) *int64 {
 // key and switches the group to the new keys (mirrors db.ts migrateSofreh).
 func migrateSofreh(id string, k Keys) error {
 	salt := newHex(16)
-	groupID := groupIDOf(id)
+	groupID := groupIDOfOn(sqldb, id)
 	if groupID == "" {
 		groupID = id
 	}
@@ -477,16 +518,18 @@ func getSofreh(id string) *Sofreh {
 	if hidden[id] {
 		return nil
 	}
-	s, err := scanSofreh(sqldb.QueryRow("SELECT "+sofrehCols+" FROM sofreh WHERE id = ?", id).Scan)
+	s, err := scanSofreh(sqldbRead.QueryRow("SELECT "+sofrehCols+" FROM sofreh WHERE id = ?", id).Scan)
 	if err != nil {
 		return nil
 	}
 	return s
 }
 
-func groupIDOf(id string) string {
+func groupIDOf(id string) string { return groupIDOfOn(sqldbRead, id) }
+
+func groupIDOfOn(db *sql.DB, id string) string {
 	var g sql.NullString
-	if err := sqldb.QueryRow("SELECT group_id FROM sofreh WHERE id = ?", id).Scan(&g); err != nil {
+	if err := db.QueryRow("SELECT group_id FROM sofreh WHERE id = ?", id).Scan(&g); err != nil {
 		return ""
 	}
 	if g.Valid {
@@ -497,12 +540,14 @@ func groupIDOf(id string) string {
 
 // sofrehPages: all pages of the logical sofreh this id belongs to, in page
 // order (a row whose group_id is still NULL is its own single-page group).
-func sofrehPages(id string) []Sofreh {
-	groupID := groupIDOf(id)
+func sofrehPages(id string) []Sofreh { return sofrehPagesOn(sqldbRead, id) }
+
+func sofrehPagesOn(db *sql.DB, id string) []Sofreh {
+	groupID := groupIDOfOn(db, id)
 	if groupID == "" {
 		groupID = id
 	}
-	rows, err := sqldb.Query("SELECT "+sofrehCols+" FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC", groupID, groupID)
+	rows, err := db.Query("SELECT "+sofrehCols+" FROM sofreh WHERE group_id = ? OR id = ? ORDER BY page ASC, created_at ASC", groupID, groupID)
 	if err != nil {
 		return nil
 	}
@@ -564,7 +609,7 @@ func checkPassword(id, password string) bool {
 		return false
 	}
 	var saltHex, hashHex string
-	err := sqldb.QueryRow("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?", id).Scan(&saltHex, &hashHex)
+	err := sqldbRead.QueryRow("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?", id).Scan(&saltHex, &hashHex)
 	// unknown sofreh still pays for a scrypt so timing does not reveal which ids exist
 	if err != nil {
 		saltHex = strings.Repeat("00", 16)
@@ -596,7 +641,7 @@ func hasSession(sofrehID, token string) bool {
 		return false
 	}
 	var one int
-	err := sqldb.QueryRow("SELECT 1 FROM session WHERE token_hash = ? AND sofreh_id = ? AND expires_at > ?", hashToken(token), sofrehID, nowMs()).Scan(&one)
+	err := sqldbRead.QueryRow("SELECT 1 FROM session WHERE token_hash = ? AND sofreh_id = ? AND expires_at > ?", hashToken(token), sofrehID, nowMs()).Scan(&one)
 	return err == nil
 }
 
@@ -620,7 +665,7 @@ func hasAdminSession(token string) bool {
 		return false
 	}
 	var one int
-	err := sqldb.QueryRow("SELECT 1 FROM admin_session WHERE token_hash = ? AND expires_at > ?", hashToken(token), nowMs()).Scan(&one)
+	err := sqldbRead.QueryRow("SELECT 1 FROM admin_session WHERE token_hash = ? AND expires_at > ?", hashToken(token), nowMs()).Scan(&one)
 	return err == nil
 }
 
@@ -661,11 +706,15 @@ type OwnerItem struct {
 // owner hid names, guest names are blanked in the query itself so they
 // never reach the payload; owner/admin reads keep the real names.
 func publicItems(sofrehID string, hideNames bool) []PublicItem {
+	return publicItemsOn(sqldbRead, sofrehID, hideNames)
+}
+
+func publicItemsOn(db *sql.DB, sofrehID string, hideNames bool) []PublicItem {
 	guest := "guest"
 	if hideNames {
 		guest = "''"
 	}
-	rows, err := sqldb.Query("SELECT id, kind, x, y, "+guest+" AS guest FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
+	rows, err := db.Query("SELECT id, kind, x, y, "+guest+" AS guest FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -694,7 +743,7 @@ type ownerItemRaw struct {
 // with the raw enc/audio_enc JSON strings for the handler to safe-parse
 // (and to withhold entirely while locked).
 func ownerItemsRaw(sofrehID string) []ownerItemRaw {
-	rows, err := sqldb.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -731,7 +780,7 @@ func getItemFile(id string) *itemFile {
 	var f itemFile
 	var fn, fs sql.NullString
 	var size sql.NullInt64
-	err := sqldb.QueryRow("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?", id).
+	err := sqldbRead.QueryRow("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?", id).
 		Scan(&f.SofrehID, &fn, &fs, &size, &f.Reported)
 	if err != nil {
 		return nil
@@ -754,7 +803,7 @@ type itemAudio struct {
 func getItemAudio(id string) *itemAudio {
 	var a itemAudio
 	var stored, enc sql.NullString
-	err := sqldb.QueryRow("SELECT sofreh_id, audio_stored, audio_enc, reported FROM item WHERE id = ?", id).
+	err := sqldbRead.QueryRow("SELECT sofreh_id, audio_stored, audio_enc, reported FROM item WHERE id = ?", id).
 		Scan(&a.SofrehID, &stored, &enc, &a.Reported)
 	if err != nil {
 		return nil
@@ -808,7 +857,7 @@ func countChainItems(id string) int {
 		groupID = id
 	}
 	var n int
-	err := sqldb.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.reported = 0 AND (s.group_id = ? OR s.id = ?)", groupID, groupID).Scan(&n)
+	err := sqldbRead.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.reported = 0 AND (s.group_id = ? OR s.id = ?)", groupID, groupID).Scan(&n)
 	if err != nil {
 		return 0
 	}
@@ -845,8 +894,12 @@ func addItem(i addItemInput) (string, error) {
 // guestItemInChain: this guest already placed on ANY page of the group
 // (reported included).
 func guestItemInChain(groupID, guestHash string) bool {
+	return guestItemInChainOn(sqldbRead, groupID, guestHash)
+}
+
+func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 	var id string
-	err := sqldb.QueryRow("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1", groupID, groupID, guestHash).Scan(&id)
+	err := db.QueryRow("SELECT i.id FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? LIMIT 1", groupID, groupID, guestHash).Scan(&id)
 	return err == nil
 }
 
@@ -888,7 +941,7 @@ func addContact(contact string, telegram *string, message, senderHash string) {
 // §13) — a fractional value makes SQLite raise "datatype mismatch",
 // which Node surfaces as a 500; the error is returned for the same reason.
 func moreContacts(limit, offset float64) ([]ContactMessage, error) {
-	rows, err := sqldb.Query("SELECT "+contactCols+" FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?", limit, offset)
+	rows, err := sqldbRead.Query("SELECT "+contactCols+" FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -921,7 +974,7 @@ type SenderContactMessage struct {
 // read back on the /about page. Old rows with NULL sender_hash can never
 // be answered in-app.
 func contactMessagesForSender(senderHash string, limit int) []SenderContactMessage {
-	rows, err := sqldb.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY created_at DESC LIMIT ?", senderHash, limit)
+	rows, err := sqldbRead.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY created_at DESC LIMIT ?", senderHash, limit)
 	if err != nil {
 		return nil
 	}
@@ -1011,7 +1064,7 @@ func adminStats() AdminStats {
 	today := dayStart(nowMs())
 	week := today - 6*dayMs
 	var s AdminStats
-	err := sqldb.QueryRow(`
+	err := sqldbRead.QueryRow(`
 		SELECT
 			((SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)),
 			(SELECT COUNT(*) FROM item),
@@ -1048,7 +1101,7 @@ func adminActivity(days int) []AdminDay {
 	first := dayIndex(nowMs()) - int64(days) + 1
 	since := first*dayMs - tehranOffsetMs
 	count := func(query string) map[int64]int {
-		rows, err := sqldb.Query(query, tehranOffsetMs, dayMs, since)
+		rows, err := sqldbRead.Query(query, tehranOffsetMs, dayMs, since)
 		if err != nil {
 			return map[int64]int{}
 		}
@@ -1115,7 +1168,7 @@ func scanAdminSofreh(scan func(...any) error) (AdminSofreh, error) {
 // recentSofrehs: one row per logical sofreh (latest page wins), newest
 // activity first.
 func recentSofrehs(limit int) []AdminSofreh {
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		WITH `+chainAgg+`
 		SELECT latest_id AS id, latest_name AS name, latest_design AS design, first_at AS created_at, items, pages,
 			MAX(COALESCE(last_item, 0), latest_created_at) AS last, latest_hide_names AS hideNames
@@ -1148,7 +1201,7 @@ type AdminTopSofreh struct {
 
 // topSofrehs: busiest logical sofrehs by gift count (pages grouped).
 func topSofrehs(limit int) []AdminTopSofreh {
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		WITH `+chainAgg+`
 		SELECT latest_id AS id, latest_name AS name, latest_design AS design, items, pages, last_page_at AS last
 		FROM agg
@@ -1198,7 +1251,7 @@ func scanAdminItems(rows *sql.Rows) []AdminItem {
 // limit/offset float64: admin pagination params pass through untruncated
 // (fractional => SQLite datatype mismatch => error, like Node's 500).
 func moreItems(limit, offset float64) ([]AdminItem, error) {
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT `+adminItemCols+`
 		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
 		ORDER BY i.created_at DESC
@@ -1241,7 +1294,7 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0`
 	where := `WHERE g.name LIKE ? ESCAPE '\' AND ` + filterSQL
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, g.hideNames, COUNT(*) OVER () AS total
 		FROM (`+inner+`) g
 		`+where+`
@@ -1269,7 +1322,7 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
 	}
 	// empty page: count-only fallback so total stays correct past the end
 	var total int
-	err = sqldb.QueryRow(`
+	err = sqldbRead.QueryRow(`
 		SELECT COUNT(*) AS n
 		FROM (
 			WITH `+chainAgg+`
@@ -1305,7 +1358,7 @@ func guestsOfChain(id string) (int, []AdminGuest) {
 	if groupID == "" {
 		groupID = id
 	}
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT i.id, i.guest, i.kind, s.page, i.created_at,
 			(i.audio_enc IS NOT NULL) AS voice, (i.file_stored IS NOT NULL) AS file, i.reported
 		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
@@ -1328,7 +1381,7 @@ func guestsOfChain(id string) (int, []AdminGuest) {
 		rows.Close()
 	}
 	var total int
-	_ = sqldb.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE s.group_id = ? OR s.id = ?", groupID, groupID).Scan(&total)
+	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE s.group_id = ? OR s.id = ?", groupID, groupID).Scan(&total)
 	return total, out
 }
 
@@ -1389,7 +1442,7 @@ func hourlyCounts(from, to *int64) []HourlyCount {
 	if len(where) > 0 {
 		clause = "WHERE " + strings.Join(where, " AND ")
 	}
-	rows, err := sqldb.Query("SELECT "+hourSQL+" AS hour, COUNT(*) AS n FROM item "+clause+" GROUP BY hour ORDER BY hour", params...)
+	rows, err := sqldbRead.Query("SELECT "+hourSQL+" AS hour, COUNT(*) AS n FROM item "+clause+" GROUP BY hour ORDER BY hour", params...)
 	if err != nil {
 		return nil
 	}
@@ -1450,8 +1503,8 @@ func hourItems(scope string, hour int, limit, offset float64) (int, []AdminItem,
 	}
 	clause := "WHERE " + strings.Join(where, " AND ")
 	var total int
-	_ = sqldb.QueryRow("SELECT COUNT(*) FROM item i "+clause, params...).Scan(&total)
-	rows, err := sqldb.Query(`
+	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM item i "+clause, params...).Scan(&total)
+	rows, err := sqldbRead.Query(`
 		SELECT `+adminItemCols+`
 		FROM item i JOIN sofreh s ON s.id = i.sofreh_id `+clause+`
 		ORDER BY i.created_at DESC
@@ -1476,7 +1529,7 @@ type ReferralNode struct {
 // referralGraph: one node per logical sofreh (page-0 row), gifts = chain
 // item count with reported=0, oldest first. Names/dates/counts only.
 func referralGraph() []ReferralNode {
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT s.id, s.name, s.design, s.created_at AS createdAt, s.referrer_id AS referrerId,
 			COUNT(i.id) AS gifts
 		FROM sofreh s
@@ -1517,7 +1570,7 @@ type ReferralStats struct {
 // its chain's page 0. (Admin page SSR in Node; kept for /api/admin/data.)
 func referralStats(limit int) ReferralStats {
 	var st ReferralStats
-	_ = sqldb.QueryRow("SELECT COUNT(*), COALESCE(SUM(referrer_id IS NOT NULL), 0) FROM sofreh WHERE page = 0").
+	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(referrer_id IS NOT NULL), 0) FROM sofreh WHERE page = 0").
 		Scan(&st.Total, &st.Referred)
 	st.Direct = st.Total - st.Referred
 	st.Top = []struct {
@@ -1525,7 +1578,7 @@ func referralStats(limit int) ReferralStats {
 		Name string `json:"name"`
 		N    int    `json:"n"`
 	}{}
-	rows, err := sqldb.Query(`
+	rows, err := sqldbRead.Query(`
 		SELECT s.referrer_id AS id, COALESCE(r.name, '') AS name, COUNT(*) AS n
 		FROM sofreh s
 		LEFT JOIN sofreh r ON r.id = s.referrer_id AND r.page = 0

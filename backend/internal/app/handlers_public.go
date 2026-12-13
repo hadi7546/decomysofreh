@@ -371,7 +371,7 @@ func handleMoveItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "فرصت جابه‌جا کردن تموم شده.", 410)
 		return
 	}
-	sx, sy, _ := nearestFreeSpot(x, y, publicItems(item.SofrehID, false), id)
+	sx, sy, _ := nearestFreeSpot(x, y, publicItemsOn(sqldb, item.SofrehID, false), id)
 	err := moveItem(id, sx, sy)
 	placementMu.Unlock()
 	if err != nil {

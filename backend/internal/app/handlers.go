@@ -430,7 +430,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// serialized by placementMu (Node gets this from synchronous
 	// execution). The earlier checks are only a fast path.
 	placementMu.Lock()
-	if guestItemInChain(groupID, guestHash) {
+	if guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
 		cleanup()
 		bad(w, duplicateGuest, 409)
@@ -439,7 +439,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// A full page spills over to the next one; a new page opens when the
 	// chain runs out.
 	targetID := id
-	pages := sofrehPages(id)
+	pages := sofrehPagesOn(sqldb, id)
 	for n := 0; n < 100; n++ {
 		if countItems(targetID) < maxItems {
 			break
@@ -463,7 +463,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		targetID = created
-		pages = sofrehPages(id)
+		pages = sofrehPagesOn(sqldb, id)
 	}
 	if countItems(targetID) >= maxItems {
 		placementMu.Unlock()
@@ -472,7 +472,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Dropped on an occupied spot: slide to the nearest free one.
-	sx, sy, nudged := nearestFreeSpot(x, y, publicItems(targetID, false), "")
+	sx, sy, nudged := nearestFreeSpot(x, y, publicItemsOn(sqldb, targetID, false), "")
 	itemID, err := addItem(addItemInput{
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: guestHash,
