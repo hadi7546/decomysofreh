@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import type { ComponentType } from "react"
 import { Activity, ChartColumn, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 
@@ -61,19 +61,15 @@ export function AdminNav({
   collapsed?: boolean
 }) {
   const pathname = usePathname()
-  const router = useRouter()
   const groups = useGroups(slug, unread)
   const items = groups.flatMap((g) => g.items)
-  // No viewport prefetch: every admin page is a dynamic SSR render, and
-  // prefetching all eight on dashboard load stole CPU from the page the
-  // admin was actually looking at (twice, both nav variants mount).
-  // Prefetch on hover/touch intent instead; the backend caches make the
-  // render itself cheap and the skeleton covers the click.
-  const intent = (href: string) => ({
-    onMouseEnter: () => router.prefetch(href),
-    onTouchStart: () => router.prefetch(href),
-    onFocus: () => router.prefetch(href),
-  })
+  // No prefetch at all, viewport or hover: every admin page is a dynamic
+  // SSR render, and the old hover/touch/focus handlers fired a prefetch
+  // render, then the navigation render on click, then another prefetch
+  // after arrival while the link stayed hovered. Three full renders per
+  // tap on a loaded box made each page visibly reload over and over.
+  // One click, one render; the skeleton covers the wait and the backend
+  // caches keep that single render cheap.
 
   if (variant === "bottom") {
     return (
@@ -90,7 +86,6 @@ export function AdminNav({
               key={it.href}
               href={it.href}
               prefetch={false}
-              {...intent(it.href)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] transition-all duration-150 active:scale-95",
@@ -131,7 +126,6 @@ export function AdminNav({
                 key={it.href}
                 href={it.href}
                 prefetch={false}
-                {...intent(it.href)}
                 title={collapsed ? it.label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(

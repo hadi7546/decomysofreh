@@ -46,6 +46,7 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
                 <Link
                   href={"/s/" + it.id}
                   target="_blank"
+                  prefetch={false}
                   className="group block overflow-hidden rounded-xl border bg-muted/30 transition hover:border-gold/40"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
