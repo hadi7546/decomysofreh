@@ -168,6 +168,10 @@ function FullCapacity({ className }: { className?: string }) {
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         دونیت
       </Button>
+      <Button size="xl" variant="outline" className="mt-2 flex w-full" render={<a href="https://t.me/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
+        <SendIcon className="size-4 -scale-x-100" />
+        تلگرام
+      </Button>
     </div>
   )
 }
@@ -205,7 +209,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const uploaded = f.tab === "upload" && !!f.preview
 
   return (
-    <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-80" : "pb-28")}>
+    <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-96" : "pb-28")}>
       <header className="flex h-10 items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
         <div className="flex items-center gap-1">
