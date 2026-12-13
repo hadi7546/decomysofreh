@@ -1,13 +1,12 @@
 "use client"
 
 import { useState, type ComponentType } from "react"
-import { AudioLines, Ban, Layers, Palette, Paperclip, SlidersHorizontal, Type } from "lucide-react"
+import { AudioLines, Ban, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2, Type } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/admin/primitives"
@@ -130,25 +129,29 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
   )
 }
 
-function BlockedReferrersRow({ initial }: { initial: string }) {
-  const [saved, setSaved] = useState(initial)
-  const [draft, setDraft] = useState(initial)
-  const [busy, setBusy] = useState(false)
-  const [justSaved, setJustSaved] = useState(false)
-  const dirty = draft !== saved
+type BlockedEntry = { host: string; enabled: boolean }
 
-  async function save() {
-    if (!dirty) return
+function BlockedReferrersRow({ initial }: { initial: BlockedEntry[] }) {
+  const [entries, setEntries] = useState<BlockedEntry[]>(initial)
+  const [draft, setDraft] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  async function save(next: BlockedEntry[]) {
+    const prev = entries
+    setEntries(next)
     setBusy(true)
-    setJustSaved(false)
-    const res = await fetch("/api/admin/blocked-referrers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hosts: draft }) }).catch(() => null)
+    const res = await fetch("/api/admin/blocked-referrers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ entries: next }) }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
-    if (res?.ok && data?.ok) {
-      setSaved(data.blockedReferrers)
-      setDraft(data.blockedReferrers)
-      setJustSaved(true)
-    }
+    if (res?.ok && data?.ok && Array.isArray(data.blockedReferrers)) setEntries(data.blockedReferrers)
+    else setEntries(prev)
+  }
+
+  function add() {
+    const host = draft.trim().toLowerCase().replace(/^https?:\/\//, "").split(/[/?#]/)[0].replace(/^www\./, "")
+    if (!host || entries.some((e) => e.host === host)) return
+    setDraft("")
+    save([...entries, { host, enabled: true }])
   }
 
   return (
@@ -158,23 +161,55 @@ function BlockedReferrersRow({ initial }: { initial: string }) {
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">سایت‌های مسدود برای ساخت سفره</p>
-        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">هر دامنه تو یه خط. بازدیدکننده‌ای که از این سایت‌ها بیاد نمی‌تونه سفره بسازه.</p>
-        <div className="mt-2.5 flex items-start gap-2">
-          <Textarea
-            dir="ltr"
-            rows={3}
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value)
-              setJustSaved(false)
-            }}
-            placeholder={"example.com"}
-            aria-label="سایت‌های مسدود برای ساخت سفره"
-            className="max-w-sm text-left tabular-nums"
-          />
-          <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
-            {justSaved && !dirty ? "ذخیره شد" : "ذخیره"}
-          </Button>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">بازدیدکننده‌ای که از سایت فعال بیاد نمی‌تونه سفره بسازه. خاموشش کنی تو لیست می‌مونه ولی دیگه مسدود نیست.</p>
+        <div className="mt-2.5 max-w-md space-y-1.5">
+          {entries.map((e) => (
+            <div key={e.host} className="flex items-center gap-2.5 rounded-xl border px-3 py-2">
+              <span dir="ltr" className={cn("min-w-0 flex-1 truncate text-left text-sm tabular-nums", !e.enabled && "text-muted-foreground line-through")}>{e.host}</span>
+              <Badge variant={e.enabled ? "destructive" : "outline"}>{e.enabled ? "مسدود" : "آزاد"}</Badge>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={e.enabled}
+                aria-label={"مسدود کردن " + e.host}
+                disabled={busy}
+                onClick={() => save(entries.map((x) => (x.host === e.host ? { ...x, enabled: !x.enabled } : x)))}
+                className={cn(
+                  "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+                  e.enabled ? "border-gold/50 bg-gold" : "border-input bg-muted",
+                )}
+              >
+                <span className={cn("absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-background shadow transition-all duration-200", e.enabled ? "start-[calc(100%-1.375rem)]" : "start-0.5")}>
+                  {busy && <Spinner className="size-3 text-neutral-700" />}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={"حذف " + e.host}
+                disabled={busy}
+                onClick={() => save(entries.filter((x) => x.host !== e.host))}
+                className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-60"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          ))}
+          {entries.length === 0 && <p className="text-xs text-muted-foreground">هیچ سایتی مسدود نیست.</p>}
+          <div className="flex items-center gap-2 pt-1">
+            <Input
+              dir="ltr"
+              value={draft}
+              onChange={(ev) => setDraft(ev.target.value)}
+              onKeyDown={(ev) => ev.key === "Enter" && add()}
+              placeholder="example.com"
+              aria-label="دامنه‌ی تازه برای مسدود کردن"
+              className="h-9 max-w-56 text-left tabular-nums"
+            />
+            <Button size="sm" variant="outline" disabled={busy || !draft.trim()} onClick={add}>
+              <Plus className="size-4" />
+              اضافه کن
+            </Button>
+          </div>
         </div>
       </div>
     </div>
@@ -241,7 +276,7 @@ function FontSection({ initial }: { initial: string }) {
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, blockedReferrers, siteFont }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; blockedReferrers: string; siteFont: string }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, blockedReferrers, siteFont }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; blockedReferrers: BlockedEntry[]; siteFont: string }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)

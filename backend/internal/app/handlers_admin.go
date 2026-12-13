@@ -231,22 +231,41 @@ func handleAdminBlockedReferrers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	hosts, isStr := jsField(b, "hosts").(string)
-	if !isJSObject(b) || !isStr {
+	if !isJSObject(b) {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	var clean []string
-	seen := map[string]bool{}
-	for _, part := range strings.FieldsFunc(hosts, func(r rune) bool { return r == '\n' || r == ',' }) {
-		if h := normalizeHost(part); h != "" && !seen[h] {
-			seen[h] = true
-			clean = append(clean, h)
+	var entries []blockedReferrerEntry
+	if raw, present := jsField(b, "entries").([]any); present {
+		if len(raw) > 100 {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
 		}
+		seen := map[string]bool{}
+		for _, item := range raw {
+			host, isStr := jsField(item, "host").(string)
+			enabled, isBool := jsField(item, "enabled").(bool)
+			h := normalizeHost(host)
+			if !isJSObject(item) || !isStr || !isBool || h == "" {
+				bad(w, "درخواست نامعتبره.", 400)
+				return
+			}
+			if !seen[h] {
+				seen[h] = true
+				entries = append(entries, blockedReferrerEntry{Host: h, Enabled: enabled})
+			}
+		}
+	} else if hosts, isStr := jsField(b, "hosts").(string); isStr {
+		entries = parseBlockedReferrers(hosts)
+	} else {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
 	}
-	stored := strings.Join(clean, "\n")
-	setSetting("blocked_referrers", stored)
-	noStoreJSON(w, map[string]any{"ok": true, "blockedReferrers": stored})
+	if entries == nil {
+		entries = []blockedReferrerEntry{}
+	}
+	setSetting("blocked_referrers", serializeBlockedReferrers(entries))
+	noStoreJSON(w, map[string]any{"ok": true, "blockedReferrers": entries})
 }
 
 // ── POST /api/admin/site-font ─────────────────────────────────────

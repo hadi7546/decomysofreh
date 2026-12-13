@@ -318,18 +318,61 @@ func normalizeHost(s string) string {
 	return s
 }
 
-// blockedReferrers is the admin-edited list of hosts whose visitors may
-// not create a sofreh (settings.blocked_referrers, one host per line or
-// comma separated). Empty list blocks nobody.
-func blockedReferrers() []string {
+// blockedReferrerEntry is one admin-listed host with its toggle state.
+type blockedReferrerEntry struct {
+	Host    string `json:"host"`
+	Enabled bool   `json:"enabled"`
+}
+
+// parseBlockedReferrers reads settings.blocked_referrers: one host per
+// line (or comma separated). A leading "!" marks a host whose toggle is
+// off: it stays listed but blocks nobody. Plain hosts are on, so lists
+// saved before toggles existed keep blocking exactly as before.
+func parseBlockedReferrers(raw string) []blockedReferrerEntry {
+	out := []blockedReferrerEntry{}
+	seen := map[string]bool{}
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == ',' }) {
+		part = strings.TrimSpace(part)
+		enabled := true
+		if strings.HasPrefix(part, "!") {
+			enabled = false
+			part = strings.TrimSpace(part[1:])
+		}
+		if h := normalizeHost(part); h != "" && !seen[h] {
+			seen[h] = true
+			out = append(out, blockedReferrerEntry{Host: h, Enabled: enabled})
+		}
+	}
+	return out
+}
+
+func serializeBlockedReferrers(entries []blockedReferrerEntry) string {
+	lines := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if e.Enabled {
+			lines = append(lines, e.Host)
+		} else {
+			lines = append(lines, "!"+e.Host)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func blockedReferrerEntries() []blockedReferrerEntry {
 	raw := getSetting("blocked_referrers")
 	if raw == nil {
-		return nil
+		return []blockedReferrerEntry{}
 	}
+	return parseBlockedReferrers(*raw)
+}
+
+// blockedReferrers is the enabled hosts whose visitors may not create a
+// sofreh. Empty list blocks nobody.
+func blockedReferrers() []string {
 	var out []string
-	for _, part := range strings.FieldsFunc(*raw, func(r rune) bool { return r == '\n' || r == ',' }) {
-		if h := normalizeHost(part); h != "" {
-			out = append(out, h)
+	for _, e := range blockedReferrerEntries() {
+		if e.Enabled {
+			out = append(out, e.Host)
 		}
 	}
 	return out

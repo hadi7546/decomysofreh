@@ -130,7 +130,7 @@ export type AdminSettingsProps = {
   carpetThemeEnabled: boolean
   maxSofrehs: number
   sofrehCount: number
-  blockedReferrers: string
+  blockedReferrers: { host: string; enabled: boolean }[]
   siteFont: string
 }
 
