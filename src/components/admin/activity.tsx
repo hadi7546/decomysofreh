@@ -92,7 +92,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
           hint={peak ? fa(peak.n) + " چیدنی در ساعت " + hourRange(peak.hour) : "داده‌ای نیست"}
         />
         <StatCard label="چیدنی ۱۴ روز اخیر" value={fa(seriesItems)} icon={CalendarDays} spark={series.map((d) => d.items)} />
-        <StatCard label="سفره‌ی ۱۴ روز اخیر" value={fa(seriesSofrehs)} icon={Clock3} spark={series.map((d) => d.sofrehs)} sparkColor="#3b82f6" />
+        <StatCard label="سفره‌ی ۱۴ روز اخیر" value={fa(seriesSofrehs)} icon={Clock3} spark={series.map((d) => d.sofrehs)} sparkColor="var(--chart-2)" />
       </section>
 
       <SectionCard

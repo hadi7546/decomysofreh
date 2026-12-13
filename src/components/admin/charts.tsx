@@ -11,11 +11,11 @@ import { hourTime, shortDay } from "@/components/admin/common"
 // Time always flows left (oldest) to right (newest) inside the plot, like
 // every analytics tool; surrounding labels stay Persian RTL.
 
-// AdminCN chart palette: violet primary series, teal second series, then
-// blue, green, pink and amber. Readable on both light and dark surfaces.
-const AMBER = "#8b5cf6"
-const TEAL_SERIES = "#14b8a6"
-const PALETTE = [AMBER, TEAL_SERIES, "#3b82f6", "#22c55e", "#ec4899", "#f59e0b", "#06b6d4", "#a855f7", "#84cc16", "#64748b", "#f97316", "#eab308"]
+// Standard shadcn chart palette (chart-1..5 tokens, defined per admin
+// theme in globals.css), so series colors follow light and dark mode.
+const AMBER = "var(--chart-1)"
+const TEAL_SERIES = "var(--chart-2)"
+const PALETTE = [AMBER, TEAL_SERIES, "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 
 // ── Sparkline (stat cards) ──────────────────────────────────
 
