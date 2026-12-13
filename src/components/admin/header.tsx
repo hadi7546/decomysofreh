@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 import { useTransition } from "react"
-import { ChevronLeft, ExternalLink, LogOut, PanelRight, RefreshCw } from "lucide-react"
+import { ChevronLeft, ExternalLink, LogOut, Moon, PanelRight, RefreshCw, Sun } from "lucide-react"
 
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
@@ -19,7 +19,7 @@ const TITLES: Record<string, { title: string; sub: string }> = {
   settings: { title: "تنظیمات", sub: "قابلیت‌های سفره" },
 }
 
-export function AdminHeader({ slug, onToggleSidebar, collapsed }: { slug: string; onToggleSidebar?: () => void; collapsed?: boolean }) {
+export function AdminHeader({ slug, onToggleSidebar, collapsed, theme, onToggleTheme }: { slug: string; onToggleSidebar?: () => void; collapsed?: boolean; theme?: "dark" | "light"; onToggleTheme?: () => void }) {
   const router = useRouter()
   const pathname = usePathname()
   const [refreshing, startRefresh] = useTransition()
@@ -58,6 +58,11 @@ export function AdminHeader({ slug, onToggleSidebar, collapsed }: { slug: string
           <h1 className="truncate text-base leading-6 font-extrabold">{title}</h1>
         </div>
         <span className="hidden max-w-64 truncate text-xs text-muted-foreground xl:block">{sub}</span>
+        {onToggleTheme && (
+          <Button variant="ghost" size="icon-sm" onClick={onToggleTheme} aria-label={theme === "dark" ? "حالت روشن" : "حالت تیره"} title={theme === "dark" ? "حالت روشن" : "حالت تیره"}>
+            {theme === "dark" ? <Sun /> : <Moon />}
+          </Button>
+        )}
         <Button variant="ghost" size="icon-sm" render={<Link href="/" prefetch={false} target="_blank" />} aria-label="مشاهده‌ی سایت" title="مشاهده‌ی سایت">
           <ExternalLink />
         </Button>

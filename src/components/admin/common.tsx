@@ -41,12 +41,12 @@ export const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دل
 
 // Design badge tint, neutral like the rest of the panel.
 export const DESIGN_TINT: Record<string, string> = {
-  toranj: "border-white/15 bg-white/5 text-neutral-300",
-  kashan: "border-white/15 bg-white/5 text-neutral-300",
-  qashqai: "border-white/15 bg-white/5 text-neutral-300",
-  termeh: "border-white/15 bg-white/5 text-neutral-300",
-  gelim: "border-white/15 bg-white/5 text-neutral-300",
-  upload: "border-white/15 bg-white/5 text-neutral-300",
+  toranj: "border-border bg-muted text-muted-foreground",
+  kashan: "border-border bg-muted text-muted-foreground",
+  qashqai: "border-border bg-muted text-muted-foreground",
+  termeh: "border-border bg-muted text-muted-foreground",
+  gelim: "border-border bg-muted text-muted-foreground",
+  upload: "border-border bg-muted text-muted-foreground",
 }
 
 export const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empty: "خالی", full: "پُر", multi: "چندصفحه‌ای", files: "فایل‌دار", voice: "ویس‌دار", upload: "عکس دلخواه" }

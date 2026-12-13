@@ -166,7 +166,7 @@ const GraphLayer = memo(function GraphLayer({
             key={"e" + p.id}
             d={`M ${par.x} ${par.y} C ${par.x} ${par.y + DY / 2}, ${p.x} ${p.y - DY / 2}, ${p.x} ${p.y}`}
             fill="none"
-            stroke={dim ? "rgb(255 255 255 / 0.05)" : "rgb(231 180 90 / 0.35)"}
+            stroke={dim ? "var(--border)" : "rgb(139 92 246 / 0.4)"}
             strokeWidth={1.4 / labelK}
           />
         )
@@ -192,8 +192,8 @@ const GraphLayer = memo(function GraphLayer({
             <circle r={r + 7} fill="transparent" />
             <circle
               r={r}
-              fill={kids >= 3 ? "#f5f5f5" : p.depth === 0 ? "#d4d4d4" : "#737373"}
-              stroke={isSel ? "#fff" : "rgb(0 0 0 / 0.45)"}
+              fill={kids >= 3 ? "var(--primary)" : p.depth === 0 ? "var(--muted-foreground)" : "var(--border)"}
+              stroke={isSel ? "var(--foreground)" : "var(--background)"}
               strokeWidth={(isSel ? 2.4 : 1.2) / labelK}
             />
             {showLabel && (
@@ -201,8 +201,8 @@ const GraphLayer = memo(function GraphLayer({
                 y={r + 13 / labelK}
                 textAnchor="middle"
                 fontSize={Math.min(30, 11.5 / labelK)}
-                fill="rgb(245 238 225 / 0.92)"
-                style={{ paintOrder: "stroke", stroke: "rgb(13 10 8 / 0.85)", strokeWidth: 3 / labelK }}
+                fill="var(--foreground)"
+                style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 3 / labelK }}
               >
                 {p.name.length > 14 ? p.name.slice(0, 14) + "…" : p.name}
               </text>
@@ -481,7 +481,7 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
               <div className="flex justify-between"><dt>ساخته‌شده</dt><dd className="font-bold text-foreground">{jalali(selected.createdAt)}</dd></div>
               <div className="flex justify-between"><dt>مرجع</dt><dd className="font-bold text-foreground">{parentName ? "سفرهٔ " + parentName : "مستقیم / نامعلوم"}</dd></div>
             </dl>
-            <a href={`/s/${selected.id}`} target="_blank" rel="noreferrer" className="mt-3 block rounded-xl bg-gold px-3 py-2 text-center text-sm font-bold text-black transition hover:brightness-110">
+            <a href={`/s/${selected.id}`} target="_blank" rel="noreferrer" className="mt-3 block rounded-xl bg-primary px-3 py-2 text-center text-sm font-bold text-primary-foreground transition hover:brightness-110">
               باز کردن سفره
             </a>
           </div>

@@ -282,7 +282,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
 // Owner hid guest names on the guest page; admin still sees them below.
 function HiddenNamesBadge() {
   return (
-    <Badge variant="outline" className="shrink-0 border-white/15 bg-white/5 text-neutral-300" title="صاحب سفره اسم مهمون‌ها رو از بقیه پنهان کرده">
+    <Badge variant="outline" className="shrink-0 border-border bg-muted text-muted-foreground" title="صاحب سفره اسم مهمون‌ها رو از بقیه پنهان کرده">
       <EyeOff className="size-3" />
       اسم‌ها پنهان
     </Badge>

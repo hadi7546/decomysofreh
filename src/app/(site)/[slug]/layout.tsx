@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { cookies } from "next/headers"
 import { notFound } from "next/navigation"
 import { AdminShell } from "@/components/admin/shell"
 import { getAdminSession } from "@/lib/backend"
@@ -11,11 +12,13 @@ export default async function AdminLayout({ children, params }: { children: Reac
   // boundary so the status stays a real 404 instead of a streamed 200.
   if (!session?.isAdminPath) notFound()
   // Not signed in: pages render bare, exactly like today (the login form).
-  if (!session.signedIn || !session.counts) return <>{children}</>
+  const theme = (await cookies()).get("admin-theme")?.value === "light" ? "light" : "dark"
+  if (!session.signedIn || !session.counts)
+    return <div className={theme === "dark" ? "admin-dark bg-(--admin-shell) text-foreground" : "admin-light bg-(--admin-shell) text-foreground"}>{children}</div>
   return (
     <>
       <AdminRouteAttr />
-      <AdminShell slug={slug} counts={session.counts}>
+      <AdminShell slug={slug} counts={session.counts} initialTheme={theme}>
         {children}
       </AdminShell>
     </>

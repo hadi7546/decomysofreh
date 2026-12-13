@@ -13,15 +13,29 @@ import { cn } from "@/lib/utils"
 // Inset shell, after the Studio Admin template: the sidebar sits on the
 // page background and the content lives in one rounded panel. The sidebar
 // collapses to icons on desktop and the choice is remembered.
+export type AdminTheme = "dark" | "light"
+
 export function AdminShell({
   slug,
   counts,
+  initialTheme = "dark",
   children,
 }: {
   slug: string
   counts: { sofrehs: number; items: number; unread: number }
+  initialTheme?: AdminTheme
   children: ReactNode
 }) {
+  const [theme, setTheme] = useState<AdminTheme>(initialTheme)
+  const toggleTheme = () =>
+    setTheme((t) => {
+      const next = t === "dark" ? "light" : "dark"
+      try {
+        localStorage.setItem("admin-theme", next)
+        document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
+      } catch {}
+      return next
+    })
   const [collapsed, setCollapsed] = useState(false)
   useEffect(() => {
     try {
@@ -37,7 +51,7 @@ export function AdminShell({
     })
 
   return (
-    <div className={cn("admin-black min-h-dvh bg-[#171717] text-foreground lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
+    <div className={cn(theme === "dark" ? "admin-dark" : "admin-light", "min-h-dvh bg-(--admin-shell) text-foreground lg:grid", collapsed ? "lg:grid-cols-[4.5rem_minmax(0,1fr)]" : "lg:grid-cols-[15.5rem_minmax(0,1fr)]")}>
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh flex-col lg:flex">
         <Link
@@ -46,7 +60,7 @@ export function AdminShell({
           className={cn("flex items-center gap-2.5 px-4 pt-5 pb-4", collapsed && "justify-center px-2")}
           title="سفره‌مو بچین"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-gold text-black">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
             <Logo className="size-6" />
           </span>
           {!collapsed && (
@@ -66,7 +80,7 @@ export function AdminShell({
               prefetch={false}
               title={fa(counts.unread) + " پیام نخونده"}
               className={cn(
-                "flex items-center gap-2 rounded-lg border border-gold/30 bg-gold/5 px-3 py-2.5 text-xs font-medium text-gold transition hover:bg-gold/10",
+                "flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-xs font-medium text-primary transition hover:bg-primary/10",
                 collapsed && "justify-center px-2",
               )}
             >
@@ -87,7 +101,7 @@ export function AdminShell({
       {/* Content panel */}
       <div className="min-w-0 lg:py-3 lg:pe-3">
         <div className="min-h-dvh bg-background lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:shadow-[0_8px_40px_rgb(0_0_0/0.35)]">
-          <AdminHeader slug={slug} onToggleSidebar={toggle} collapsed={collapsed} />
+          <AdminHeader slug={slug} onToggleSidebar={toggle} collapsed={collapsed} theme={theme} onToggleTheme={toggleTheme} />
           <main className="mx-auto w-full max-w-[1400px] px-4 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">{children}</main>
         </div>
       </div>

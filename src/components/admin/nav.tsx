@@ -41,7 +41,7 @@ function BadgePill({ n, tone }: { n: number; tone?: "gold" | "red" }) {
     <span
       className={cn(
         "ms-auto rounded-full px-1.5 py-0.5 text-[11px] leading-4 font-bold tabular-nums",
-        tone === "red" ? "bg-primary text-primary-foreground" : "bg-gold text-black",
+        tone === "red" ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground",
       )}
     >
       {fa(n)}
@@ -103,7 +103,7 @@ export function AdminNav({
                   <span
                     className={cn(
                       "absolute -top-1.5 -end-2.5 grid min-w-4 place-items-center rounded-full px-0.5 text-[9px] leading-4 font-bold tabular-nums",
-                      it.badgeTone === "red" ? "bg-primary text-primary-foreground" : "bg-gold text-black",
+                      it.badgeTone === "red" ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground",
                     )}
                   >
                     {fa(it.badge)}
@@ -137,7 +137,7 @@ export function AdminNav({
                 className={cn(
                   "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98]",
                   collapsed && "justify-center px-2",
-                  active ? "bg-gold font-bold text-black" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  active ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                 )}
               >
                 <Icon className="size-[18px] shrink-0" />

@@ -11,11 +11,11 @@ import { hourTime, shortDay } from "@/components/admin/common"
 // Time always flows left (oldest) to right (newest) inside the plot, like
 // every analytics tool; surrounding labels stay Persian RTL.
 
-// Chart colors stay colorful on the neutral charcoal shell: soft, distinct,
-// readable on dark gray, no neon.
-const AMBER = "#e0a458"
-const TEAL_SERIES = "#4fb3a9"
-const PALETTE = [AMBER, TEAL_SERIES, "#7aa2d6", "#8fbf6f", "#e08a9c", "#a58ad6", "#5fc4d6", "#d67ab1", "#c9b458", "#94a3b8", "#e08a4c", "#b08968"]
+// AdminCN chart palette: violet primary series, teal second series, then
+// blue, green, pink and amber. Readable on both light and dark surfaces.
+const AMBER = "#8b5cf6"
+const TEAL_SERIES = "#14b8a6"
+const PALETTE = [AMBER, TEAL_SERIES, "#3b82f6", "#22c55e", "#ec4899", "#f59e0b", "#06b6d4", "#a855f7", "#84cc16", "#64748b", "#f97316", "#eab308"]
 
 // ── Sparkline (stat cards) ──────────────────────────────────
 
@@ -32,7 +32,7 @@ export function Sparkline({ values, color = AMBER, className }: { values: number
     <svg viewBox={`0 0 ${W} ${H}`} className={cn("h-9 w-full", className)} preserveAspectRatio="none" aria-hidden="true">
       <polygon points={area} fill={color} opacity={0.14} />
       <polyline points={line} fill="none" stroke={color} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.6} fill={color} stroke="#1f1f1f" strokeWidth={1.2} />
+      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.6} fill={color} stroke="var(--card)" strokeWidth={1.2} />
     </svg>
   )
 }
