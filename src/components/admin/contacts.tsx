@@ -17,13 +17,17 @@ import { EmptyState } from "@/components/admin/primitives"
 const ContactCard = memo(function ContactCard({
   contact: c,
   busyRead,
+  senderCount,
   onMarkRead,
   onReplySaved,
+  onSenderFilter,
 }: {
   contact: ContactMessage
   busyRead: boolean
+  senderCount: number
   onMarkRead: (id: string, read: boolean) => void
   onReplySaved: (id: string, reply: string | null) => void
+  onSenderFilter: (senderId: string) => void
 }) {
   const [draft, setDraft] = useState(c.reply ?? "")
   const [busyReply, setBusyReply] = useState(false)
@@ -55,6 +59,18 @@ const ContactCard = memo(function ContactCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p dir={c.telegram ? "ltr" : "auto"} className="min-w-0 truncate text-sm font-bold">{name}</p>
+              {c.sender_id && (
+                <button
+                  type="button"
+                  dir="ltr"
+                  onClick={() => onSenderFilter(c.sender_id!)}
+                  title="فقط پیام‌های همین فرستنده"
+                  className="rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-gold/50 hover:text-gold"
+                >
+                  {c.sender_id}
+                  {senderCount > 1 && <span dir="rtl" className="font-sans"> · {fa(senderCount)} پیام</span>}
+                </button>
+              )}
               {!c.read && <Badge variant="gold">نخونده</Badge>}
               {c.reply && <Badge variant="success">جواب داده‌شده</Badge>}
               {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
@@ -180,9 +196,11 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0 }
   })
   const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
+  const senderCounts = new Map<string, number>()
+  for (const c of allContacts) if (c.sender_id) senderCounts.set(c.sender_id, (senderCounts.get(c.sender_id) ?? 0) + 1)
   const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq)),
+    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq)),
   )
 
   return (
@@ -194,9 +212,9 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
             <Input
               value={contactQuery}
               onChange={(e) => setContactQuery(e.target.value)}
-              placeholder="جست‌وجوی اسم یا متن پیام"
+              placeholder="جست‌وجوی اسم، آیدی فرستنده یا متن پیام"
               className="h-10 ps-9"
-              aria-label="جست‌وجوی اسم یا متن پیام"
+              aria-label="جست‌وجوی اسم، آیدی فرستنده یا متن پیام"
             />
           </div>
           <Button
@@ -237,7 +255,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
       ) : (
         <ul className="space-y-3">
           {shownContacts.map((c) => (
-            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={false} onMarkRead={markRead} onReplySaved={replySaved} />
+            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={false} senderCount={c.sender_id ? (senderCounts.get(c.sender_id) ?? 1) : 0} onMarkRead={markRead} onReplySaved={replySaved} onSenderFilter={setContactQuery} />
           ))}
         </ul>
       )}

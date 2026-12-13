@@ -1008,16 +1008,23 @@ type ContactMessage struct {
 	Reply     *string `json:"reply"`
 	ReplyAt   *int64  `json:"reply_at"`
 	CanReply  int     `json:"can_reply"`
+	SenderID  *string `json:"sender_id"`
 }
 
-const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply"
+const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id"
 
 func scanContact(scan func(...any) error) (ContactMessage, error) {
 	var c ContactMessage
-	var tg, reply sql.NullString
+	var tg, reply, senderID sql.NullString
 	var replyAt sql.NullInt64
-	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply)
+	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID)
 	c.Telegram = nullStr(tg)
+	// Short stable sender tag for the admin list: first 8 chars of the
+	// hash only, never the full hash. Missing hash stays null.
+	if senderID.Valid && senderID.String != "" {
+		tag := "#" + senderID.String
+		c.SenderID = &tag
+	}
 	c.Reply = nullStr(reply)
 	c.ReplyAt = nullInt(replyAt)
 	return c, err

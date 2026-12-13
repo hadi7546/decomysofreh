@@ -17,6 +17,7 @@ export type ContactMessage = {
   reply: string | null
   reply_at: number | null
   can_reply: number
+  sender_id: string | null
 }
 
 export type SenderContactMessage = {
