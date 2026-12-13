@@ -97,7 +97,10 @@ export function ActivityChart({
   const plotW = W - pad.left - pad.right
   const plotH = H - pad.top - pad.bottom
   const peak = Math.max(1, ...data.map((d) => Math.max(d.items, d.sofrehs)))
-  const step = peak > 200 ? 200 : peak > 50 ? 50 : 10
+  // Steps of 200 while that stays readable; coarsen past ~7 ticks so
+  // labels never overlap once daily counts reach the thousands.
+  const step =
+    [10, 50, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000].find((s) => peak / s <= 7) ?? 100000
   const niceMax = Math.ceil(peak / step) * step
   const ticks = Array.from({ length: niceMax / step + 1 }, (_, i) => i * step)
   const x = (i: number) => pad.left + (data.length < 2 ? plotW / 2 : (i / (data.length - 1)) * plotW)
