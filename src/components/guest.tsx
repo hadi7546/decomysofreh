@@ -19,6 +19,7 @@ import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
+import { readMySofreh } from "@/lib/my-sofreh"
 import { validateAudioBlob } from "@/lib/filecheck"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import type { Ghazal } from "@/lib/types"
@@ -626,10 +627,8 @@ function WriteDrawer({
 
   // if this browser already made a sofreh, prefill the name with it
   useEffect(() => {
-    try {
-      const mine = JSON.parse(localStorage.getItem("my-sofreh") ?? "null") as { name?: string } | null
-      if (mine?.name) setGuest(mine.name.slice(0, LIMITS.name))
-    } catch {}
+    const mine = readMySofreh()
+    if (mine?.name) setGuest(mine.name.slice(0, LIMITS.name))
   }, [])
 
   async function getFal() {

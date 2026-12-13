@@ -13,6 +13,7 @@ import { ShareButton } from "@/components/share"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -22,6 +23,7 @@ import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
+import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 
@@ -37,6 +39,23 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
   // decrypted voice notes, one blob URL per item, fetched only when the owner taps play
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
   const [audioBusy, setAudioBusy] = useState<string | null>(null)
+  const [logoutOpen, setLogoutOpen] = useState(false)
+  const [logoutBusy, setLogoutBusy] = useState(false)
+
+  // Leave this sofreh on this device: end the session on the server, drop
+  // the wrapped key and the saved-sofreh entry, clear any cache storage,
+  // then go home. Signing back in needs the password again.
+  async function logout(pageIds: string[]) {
+    setLogoutBusy(true)
+    await fetch("/api/sofreh/" + id + "/owner/logout", { method: "POST" }).catch(() => null)
+    await Promise.all(pageIds.map((pid) => forgetKey(pid)))
+    clearMySofrehIf(pageIds)
+    if ("caches" in window) {
+      const keys = await caches.keys().catch(() => [] as string[])
+      await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))
+    }
+    location.href = "/"
+  }
 
   async function playAudio(it: OwnerItem) {
     if (!key || !it.audioEnc || audioUrls[it.id]) return
@@ -61,7 +80,12 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
     if (res?.status === 401) return setData("login")
     if (!res?.ok) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
-    setData(await res.json())
+    const d = (await res.json()) as Data
+    // Signed in to this sofreh (fresh login or a live session): it becomes
+    // the saved sofreh on this device, replacing the previous one. A
+    // failed login never reaches here, so it saves nothing.
+    saveMySofrehRecord(d.sofreh)
+    setData(d)
   }, [id])
 
   useEffect(() => {
@@ -107,19 +131,34 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
           <Logo className="size-6" />
           سفره‌مو بچین
         </Link>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={async () => {
-            await fetch("/api/sofreh/" + id + "/owner/logout", { method: "POST" }).catch(() => null)
-            await forgetKey(id)
-            setData("login")
-          }}
-        >
+        <Button variant="ghost" size="sm" onClick={() => setLogoutOpen(true)}>
           <LogOutIcon />
-          خروج
+          خروج از سفره
         </Button>
       </header>
+      <Dialog open={logoutOpen} onOpenChange={setLogoutOpen}>
+        <DialogPopup className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>از این سفره خارج بشی؟</DialogTitle>
+            <DialogDescription>
+              نشستت بسته می‌شه و کش این سفره از این دستگاه پاک می‌شه. برای برگشتن باید دوباره رمزت رو بزنی؛ خود سفره و پیام‌ها سر جاشون می‌مونن.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="flex gap-2">
+            <Button variant="outline" size="xl" className="flex-1" onClick={() => setLogoutOpen(false)}>
+              نه، بمونم
+            </Button>
+            <Button
+              size="xl"
+              className="flex-1"
+              loading={logoutBusy}
+              onClick={() => logout([id, ...data.pages.map((p) => p.sofreh.id)])}
+            >
+              آره، خارج شو
+            </Button>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
       <div className="flex flex-col lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_24rem] lg:justify-center lg:items-start lg:gap-12">
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>

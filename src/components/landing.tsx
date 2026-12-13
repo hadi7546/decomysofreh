@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
+import { readMySofreh, saveMySofreh, type Mine } from "@/lib/my-sofreh"
 import { saveKey } from "@/lib/owner-key"
 import { captureRefHost } from "@/lib/ref-host"
 import { cn } from "@/lib/utils"
@@ -32,8 +33,6 @@ const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
 
 export const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
-
-type Mine = { id: string; name: string; design?: CarpetKey | "upload"; imageSrc?: string | null }
 
 // Calm countdown to the unlock moment; disappears once the messages are open.
 function Countdown({ unlockAt }: { unlockAt: number }) {
@@ -150,7 +149,7 @@ function useCreateForm() {
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     await saveKey(data.id, await unwrapPrivate(wrapKey, wrappedKey))
     const mine: Mine = { id: data.id, name: name.trim(), design: tab === "upload" ? "upload" : carpet, imageSrc: tab === "upload" ? preview : null }
-    localStorage.setItem("my-sofreh", JSON.stringify(mine))
+    saveMySofreh(mine)
     setMade(mine)
   }
 
@@ -211,10 +210,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const f = useCreateForm()
   const [showForm, setShowForm] = useState(false)
   useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMine(JSON.parse(localStorage.getItem("my-sofreh") ?? "null"))
-    } catch {}
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMine(readMySofreh())
   }, [])
 
   const uploaded = f.tab === "upload" && !!f.preview
