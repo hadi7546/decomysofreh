@@ -133,6 +133,7 @@ export type AdminSettingsProps = {
   carpetThemeEnabled: boolean
   maxSofrehs: number
   sofrehCount: number
+  blockedReferrers: string
 }
 
 export type AdminGalleryItem = { id: string; name: string; createdAt: number }

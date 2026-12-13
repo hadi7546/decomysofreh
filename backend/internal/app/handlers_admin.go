@@ -219,6 +219,35 @@ func handleAdminMaxSofrehs(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"ok": true, "max": maxSofrehs(), "count": logicalSofrehCount()})
 }
 
+// ── POST /api/admin/blocked-referrers ──────────────────────────────
+
+func handleAdminBlockedReferrers(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	b, ok := cappedJSONBody(w, r, 8000, "پیام خیلی بلنده.")
+	if !ok {
+		return
+	}
+	hosts, isStr := jsField(b, "hosts").(string)
+	if !isJSObject(b) || !isStr {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	var clean []string
+	seen := map[string]bool{}
+	for _, part := range strings.FieldsFunc(hosts, func(r rune) bool { return r == '\n' || r == ',' }) {
+		if h := normalizeHost(part); h != "" && !seen[h] {
+			seen[h] = true
+			clean = append(clean, h)
+		}
+	}
+	stored := strings.Join(clean, "\n")
+	setSetting("blocked_referrers", stored)
+	noStoreJSON(w, map[string]any{"ok": true, "blockedReferrers": stored})
+}
+
 // ── POST /api/admin/contact-reply ───────────────────────────────────
 
 func handleAdminContactReply(w http.ResponseWriter, r *http.Request) {

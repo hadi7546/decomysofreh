@@ -477,6 +477,7 @@ func handlePageAdminSettings(w http.ResponseWriter, r *http.Request) {
 			"carpetThemeEnabled": carpetThemeEnabled(),
 			"maxSofrehs":         maxSofrehs(),
 			"sofrehCount":        logicalSofrehCount(),
+			"blockedReferrers":   strings.Join(blockedReferrers(), "\n"),
 		}
 	})
 }

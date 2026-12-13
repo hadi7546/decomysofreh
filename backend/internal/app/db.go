@@ -262,6 +262,58 @@ func carpetThemeEnabled() bool {
 	return v != nil && *v == "1"
 }
 
+// normalizeHost reduces a pasted URL or hostname to a bare host:
+// lowercase, no scheme, path, port, leading www. or trailing dot.
+func normalizeHost(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.LastIndex(s, ":"); i >= 0 {
+		s = s[:i]
+	}
+	s = strings.TrimSuffix(s, ".")
+	s = strings.TrimPrefix(s, "www.")
+	return s
+}
+
+// blockedReferrers is the admin-edited list of hosts whose visitors may
+// not create a sofreh (settings.blocked_referrers, one host per line or
+// comma separated). Empty list blocks nobody.
+func blockedReferrers() []string {
+	raw := getSetting("blocked_referrers")
+	if raw == nil {
+		return nil
+	}
+	var out []string
+	for _, part := range strings.FieldsFunc(*raw, func(r rune) bool { return r == '\n' || r == ',' }) {
+		if h := normalizeHost(part); h != "" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// referrerBlocked reports whether a client-reported referrer host is on
+// the blocklist, matching the host itself and its subdomains. The host
+// comes from the browser (document.referrer), so this is a soft signal,
+// not a security boundary.
+func referrerBlocked(host string) bool {
+	h := normalizeHost(host)
+	if h == "" {
+		return false
+	}
+	for _, b := range blockedReferrers() {
+		if h == b || strings.HasSuffix(h, "."+b) {
+			return true
+		}
+	}
+	return false
+}
+
 // Total logical sofrehs (continuation pages share a group_id, count once).
 func logicalSofrehCount() int { return logicalSofrehCountOn(sqldbRead) }
 

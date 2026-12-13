@@ -108,6 +108,14 @@ function useCreateForm() {
   const [from, setFrom] = useState<string | null>(null)
   useEffect(() => {
     setFrom(new URLSearchParams(location.search).get("from"))
+    // Original referrer host, kept for the session so in-site navigation
+    // does not lose it; sent on create for the admin blocklist check.
+    try {
+      if (!sessionStorage.getItem("sofreh-ref-host") && document.referrer) {
+        const host = new URL(document.referrer).hostname
+        if (host && host !== location.hostname) sessionStorage.setItem("sofreh-ref-host", host)
+      }
+    } catch {}
   }, [])
 
   useEffect(() => {
@@ -140,6 +148,10 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
+    try {
+      const refHost = sessionStorage.getItem("sofreh-ref-host")
+      if (refHost) form.set("refHost", refHost)
+    } catch {}
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)

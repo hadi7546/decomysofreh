@@ -76,6 +76,12 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]string{"id": b64u(fb)})
 		return
 	}
+	// Visitors arriving from a blocked site cannot create; the message
+	// deliberately reads like the capacity cap.
+	if referrerBlocked(form.get("refHost")) {
+		bad(w, "ظرفیت پر شده", 409)
+		return
+	}
 	name, ok := cleanName(form.get("name"))
 	if !ok {
 		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)

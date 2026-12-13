@@ -1,12 +1,13 @@
 "use client"
 
 import { useState, type ComponentType } from "react"
-import { AudioLines, Layers, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
+import { AudioLines, Ban, Layers, Palette, Paperclip, SlidersHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { Textarea } from "@/components/ui/textarea"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/admin/primitives"
@@ -128,7 +129,58 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number }) {
+function BlockedReferrersRow({ initial }: { initial: string }) {
+  const [saved, setSaved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [justSaved, setJustSaved] = useState(false)
+  const dirty = draft !== saved
+
+  async function save() {
+    if (!dirty) return
+    setBusy(true)
+    setJustSaved(false)
+    const res = await fetch("/api/admin/blocked-referrers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hosts: draft }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (res?.ok && data?.ok) {
+      setSaved(data.blockedReferrers)
+      setDraft(data.blockedReferrers)
+      setJustSaved(true)
+    }
+  }
+
+  return (
+    <div className="flex items-start gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-gold/35 bg-gold/10 text-gold">
+        <Ban className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">سایت‌های مسدود برای ساخت سفره</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">هر دامنه تو یه خط. بازدیدکننده‌ای که از این سایت‌ها بیاد نمی‌تونه سفره بسازه.</p>
+        <div className="mt-2.5 flex items-start gap-2">
+          <Textarea
+            dir="ltr"
+            rows={3}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              setJustSaved(false)
+            }}
+            placeholder={"example.com"}
+            aria-label="سایت‌های مسدود برای ساخت سفره"
+            className="max-w-sm text-left tabular-nums"
+          />
+          <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
+            {justSaved && !dirty ? "ذخیره شد" : "ذخیره"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; blockedReferrers: string }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -200,6 +252,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
             onToggle={toggleAudio}
           />
           <CapRow initialMax={maxSofrehs} initialCount={sofrehCount} />
+          <BlockedReferrersRow initial={blockedReferrers} />
           <SettingRow
             icon={Palette}
             title="پس‌زمینهٔ هماهنگ با فرش"
