@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useState } from "react"
 
+import { CDN_BASE } from "@/lib/catalog"
 import { fa } from "@/lib/format"
 import type { AdminGalleryItem } from "@/lib/backend"
 import { Button } from "@/components/ui/button"
@@ -49,7 +50,7 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={`/api/sofreh/${it.id}/image`}
+                    src={`${CDN_BASE}/api/sofreh/${it.id}/image`}
                     alt={"سفره‌ی " + it.name}
                     loading="lazy"
                     className="aspect-[3/4] w-full object-cover transition duration-300 group-hover:scale-[1.03]"

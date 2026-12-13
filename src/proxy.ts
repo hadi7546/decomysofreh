@@ -29,7 +29,9 @@ export function proxy(request: NextRequest) {
     cached ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     // React and Base UI set positions through style attributes
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    // Images (photos, carpets, gift art) come from the CDN host; see
+    // CDN_BASE in src/lib/catalog.ts. Everything else stays 'self'.
+    "img-src 'self' data: blob: https://cdn.decomysofreh.ir",
     "media-src 'self' blob:",
     "font-src 'self'",
     "connect-src 'self'",

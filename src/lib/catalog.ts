@@ -26,10 +26,17 @@ export const ITEMS = {
 
 export type CarpetKey = keyof typeof CARPETS
 
+// Cacheable images (sofreh photos, carpets, gift art) load from the CDN
+// host, whose vhost serves only those paths and 404s everything else, so
+// no private response can ever be cached there. API data fetching stays
+// same-origin, and so do OG/meta images for crawlers. Override at build
+// time with NEXT_PUBLIC_CDN_BASE (empty string means same-origin).
+export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomysofreh.ir").replace(/\/$/, "")
+
 // Pre-rendered carpet image (served by the Go backend at /api/design/<key>):
 // the art is drawn once on the server instead of as inline SVG on every phone.
 // Widths: 240 picker thumbnail, 540 board, 1080 board at full phone width.
-export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => "/api/design/" + key + "?w=" + w
+export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w
 export type ItemKind = keyof typeof ITEMS
 
 export const LIMITS = { name: 40, message: 500 }

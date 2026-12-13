@@ -2,7 +2,7 @@ import { memo } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { CopyButton } from "@/components/ui/copy-button"
-import { designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { CDN_BASE, designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
 export { fa } from "@/lib/format"
@@ -53,7 +53,7 @@ export function Board({
   )
 }
 
-export const imageSrc = (s: Sofreh) => (s.image ? "/api/sofreh/" + s.id + "/image" : null)
+export const imageSrc = (s: Sofreh) => (s.image ? CDN_BASE + "/api/sofreh/" + s.id + "/image" : null)
 
 // Memoized: a full board is 35 of these, and parent state changes (drawer
 // open, form typing) should not re-render every gift on the board.

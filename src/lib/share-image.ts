@@ -3,7 +3,7 @@
 // nothing. Any failure returns null and the caller falls back to fetching
 // the server image, then to link-only.
 import { ITEM_ART_BOX, itemSvg } from "@/components/art/items"
-import { designImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CDN_BASE, designImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
 export type ShareCard = {
   design: CarpetKey | "upload"
@@ -24,8 +24,16 @@ const POMEGRANATE =
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image()
+    // Board images come from the CDN host now; without CORS the canvas
+    // would taint and toBlob would throw. The cdn vhost allows this
+    // origin. If the CDN load fails, retry the same path same-origin
+    // before giving up to the caller's server-image fallback.
+    if (CDN_BASE && src.startsWith(CDN_BASE + "/")) img.crossOrigin = "anonymous"
     img.onload = () => resolve(img)
-    img.onerror = () => resolve(null)
+    img.onerror = () => {
+      if (CDN_BASE && src.startsWith(CDN_BASE + "/")) resolve(loadImage(src.slice(CDN_BASE.length)))
+      else resolve(null)
+    }
     img.src = src
   })
 }
