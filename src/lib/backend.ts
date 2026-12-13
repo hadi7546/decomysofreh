@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import type { ThemeVars } from "@/lib/catalog"
 import type {
   AdminCounts,
+  AdminRates,
   AdminDay,
   AdminExtraStats,
   AdminItem,
@@ -114,6 +115,7 @@ export type AdminSummaryProps = {
   series: AdminDay[]
   recent: AdminItem[]
   server: ServerMetrics
+  rates: AdminRates
 }
 
 export type AdminSofrehsProps = { recent: AdminSofreh[]; totalSofrehs: number }

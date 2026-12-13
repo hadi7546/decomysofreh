@@ -189,13 +189,14 @@ func Run() {
 	mux.HandleFunc("GET /api/page/admin/contacts", handlePageAdminContacts)
 	mux.HandleFunc("GET /api/page/admin/settings", handlePageAdminSettings)
 	mux.HandleFunc("GET /api/page/admin/gallery", handlePageAdminGallery)
+	mux.HandleFunc("GET /api/page/admin/rates", handlePageAdminRates)
 	// OG share image (og.go), same path Next's opengraph-image served
 	mux.HandleFunc("GET /s/{id}/opengraph-image", handleOGImage)
 	// umami first-party proxy
 	mux.HandleFunc("GET /stats/script.js", handleUmamiScript)
 	mux.HandleFunc("POST /stats/api/send", handleUmamiSend)
 
-	handler := globalHeaders(mux)
+	handler := requestCounter(globalHeaders(mux))
 	if readOnly {
 		// Phase-2 read routes only: refuse anything that could write.
 		// /stats/api/send is a pure proxy POST (no DB/file writes).

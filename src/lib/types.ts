@@ -146,3 +146,17 @@ export interface UmamiStats {
   countries: UmamiMetric[]
   active: number | null
 }
+
+export type RateWindow = { count1m: number; count5m: number; count60m: number; perSec: number; perMin: number }
+
+export type AdminRates = {
+  requests: RateWindow
+  items: RateWindow
+  sofrehs: RateWindow
+  count: number
+  maxSofrehs: number
+  remaining: number
+  full: boolean
+  etaSeconds: number | null
+  at: number
+}

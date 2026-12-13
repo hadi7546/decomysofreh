@@ -462,6 +462,7 @@ func summaryProps(slug string) map[string]any {
 	}
 	props["storage"] = storageStats()
 	props["server"] = serverMetrics()
+	props["rates"] = adminRates()
 	return props
 }
 

@@ -1,12 +1,13 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
-import { AudioLines, ChartColumn, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, Mail, MemoryStick, Share2, Trophy, Users } from "lucide-react"
+import { AudioLines, ChartColumn, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, Mail, MemoryStick, Share2, Timer, Trophy, Users, Zap } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { humanSize } from "@/lib/catalog"
-import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, ReferralStats, StorageStats, TopGuest, ServerMetrics } from "@/lib/types"
+import type { AdminDay, AdminExtraStats, AdminItem, AdminStats, AdminTopSofreh, DesignCount, ItemKindCount, ReferralStats, StorageStats, TopGuest, ServerMetrics, AdminRates, RateWindow } from "@/lib/types"
 import { ActivityChart, DesignBars, DonutChart } from "@/components/admin/charts"
 import { DESIGN_TINT, deltaOf, designName } from "@/components/admin/common"
 import { ItemFeedRow, ProgressBar, RankBadge, SectionCard, StatCard } from "@/components/admin/primitives"
@@ -26,6 +27,7 @@ export function SummaryPage({
   series,
   recent,
   server,
+  rates,
 }: {
   slug: string
   stats: AdminStats
@@ -40,6 +42,7 @@ export function SummaryPage({
   series: AdminDay[]
   recent: AdminItem[]
   server: ServerMetrics
+  rates: AdminRates
 }) {
   const fa2 = (n: number) => n.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const gb = (n: number) => fa2(n / 1024 ** 3) + " گیگ"
@@ -145,6 +148,8 @@ export function SummaryPage({
           }
         />
       </section>
+
+      <RatesSection initial={rates} />
 
       <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard
@@ -386,5 +391,99 @@ export function SummaryPage({
         )}
       </SectionCard>
     </div>
+  )
+}
+
+
+function faRate(n: number) {
+  const digits = n >= 100 ? 0 : n >= 10 ? 1 : 2
+  return n.toLocaleString("fa-IR", { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
+
+function faDuration(sec: number) {
+  if (sec < 90) return fa(Math.max(1, Math.round(sec))) + " ثانیه"
+  const min = sec / 60
+  if (min < 90) return fa(Math.round(min)) + " دقیقه"
+  const hour = min / 60
+  if (hour < 48) {
+    const h = Math.floor(hour)
+    const m = Math.round((hour - h) * 60)
+    return fa(h) + " ساعت" + (m > 0 ? " و " + fa(m) + " دقیقه" : "")
+  }
+  return fa(Math.round(hour / 24)) + " روز"
+}
+
+function RateCard({ label, icon: Icon, rate }: { label: string; icon: typeof Zap; rate: RateWindow }) {
+  return (
+    <div className="rounded-xl border px-4 py-3">
+      <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+        <Icon className="size-4" /> {label}
+      </p>
+      <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">
+        {faRate(rate.perSec)} <span className="text-sm font-medium text-muted-foreground">در ثانیه</span>
+      </p>
+      <p className="mt-1 text-sm font-bold tabular-nums">
+        {faRate(rate.perMin)} <span className="text-xs font-normal text-muted-foreground">در دقیقه</span>
+      </p>
+      <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
+        ۱ دقیقه {fa(rate.count1m)} · ۵ دقیقه {fa(rate.count5m)} · ۱ ساعت {fa(rate.count60m)}
+      </p>
+    </div>
+  )
+}
+
+// Live rates: polls the admin rates endpoint every 10s and swaps the
+// numbers in place, no page reload. Per-second/minute figures are
+// the 5 minute average from the backend.
+function RatesSection({ initial }: { initial: AdminRates }) {
+  const [rates, setRates] = useState(initial)
+  useEffect(() => {
+    let live = true
+    const tick = () =>
+      fetch("/api/page/admin/rates")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => live && d && setRates(d))
+        .catch(() => {})
+    const t = setInterval(tick, 10_000)
+    return () => {
+      live = false
+      clearInterval(t)
+    }
+  }, [])
+  const etaText =
+    rates.maxSofrehs <= 0
+      ? "محدودیت نداریم"
+      : rates.full
+        ? "پر شده"
+        : rates.etaSeconds != null
+          ? "حدود " + faDuration(rates.etaSeconds) + " دیگه"
+          : "نرخ ساخت صفره"
+  return (
+    <SectionCard title="نرخ‌ها و ظرفیت" description="میانگین ۵ دقیقه‌ی اخیر؛ هر ۱۰ ثانیه به‌روز می‌شه">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-xl border px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground">
+            <Timer className="size-4" /> رسیدن به سقف ظرفیت
+          </p>
+          <p className="mt-1 text-[28px] leading-8 font-extrabold tabular-nums">{etaText}</p>
+          <p className="mt-1 text-sm font-bold tabular-nums">
+            {rates.maxSofrehs > 0 ? (
+              <>
+                {fa(rates.remaining)} <span className="text-xs font-normal text-muted-foreground">سفره مونده</span>
+              </>
+            ) : (
+              <span className="text-xs font-normal text-muted-foreground">سقفی گذاشته نشده</span>
+            )}
+          </p>
+          <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">
+            {fa(rates.count)} سفره{rates.maxSofrehs > 0 ? " از سقف " + fa(rates.maxSofrehs) : ""} · ساخت {faRate(rates.sofrehs.perMin)} در دقیقه
+          </p>
+          {rates.maxSofrehs > 0 && <ProgressBar value={rates.count} max={rates.maxSofrehs} className="mt-2" />}
+        </div>
+        <RateCard label="رکوئست به بک‌اند" icon={Zap} rate={rates.requests} />
+        <RateCard label="چیدنی" icon={Gift} rate={rates.items} />
+        <RateCard label="سفره‌ی جدید" icon={Layers} rate={rates.sofrehs} />
+      </div>
+    </SectionCard>
   )
 }
