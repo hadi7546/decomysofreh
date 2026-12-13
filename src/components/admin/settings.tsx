@@ -58,7 +58,7 @@ function SettingRow({
       >
         <span
           className={cn(
-            "absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200",
+            "absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-background shadow transition-all duration-200",
             enabled ? "start-[calc(100%-1.375rem)]" : "start-0.5",
           )}
         >

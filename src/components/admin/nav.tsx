@@ -10,16 +10,29 @@ import { cn } from "@/lib/utils"
 
 type NavItem = { href: string; label: string; icon: ComponentType<{ className?: string }>; badge?: number; badgeTone?: "gold" | "red" }
 
-function useItems(slug: string, unread: number): NavItem[] {
+function useGroups(slug: string, unread: number): { title: string; items: NavItem[] }[] {
   return [
-    { href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
-    { href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
-    { href: `/${slug}/gallery`, label: "گالری", icon: Images },
-    { href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
-    { href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn },
-    { href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
-    { href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread, badgeTone: "gold" },
-    { href: `/${slug}/settings`, label: "تنظیمات", icon: Settings },
+    {
+      title: "نمای کلی",
+      items: [
+        { href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
+        { href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
+        { href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn },
+      ],
+    },
+    {
+      title: "محتوا",
+      items: [
+        { href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
+        { href: `/${slug}/gallery`, label: "گالری", icon: Images },
+        { href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
+        { href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread, badgeTone: "gold" },
+      ],
+    },
+    {
+      title: "سیستم",
+      items: [{ href: `/${slug}/settings`, label: "تنظیمات", icon: Settings }],
+    },
   ]
 }
 
@@ -28,7 +41,7 @@ function BadgePill({ n, tone }: { n: number; tone?: "gold" | "red" }) {
     <span
       className={cn(
         "ms-auto rounded-full px-1.5 py-0.5 text-[11px] leading-4 font-bold tabular-nums",
-        tone === "red" ? "bg-primary text-primary-foreground" : "bg-gold text-black",
+        tone === "red" ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground",
       )}
     >
       {fa(n)}
@@ -40,14 +53,17 @@ export function AdminNav({
   slug,
   unread,
   variant,
+  collapsed = false,
 }: {
   slug: string
   unread: number
   variant: "sidebar" | "bottom"
+  collapsed?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
-  const items = useItems(slug, unread)
+  const groups = useGroups(slug, unread)
+  const items = groups.flatMap((g) => g.items)
   // No viewport prefetch: every admin page is a dynamic SSR render, and
   // prefetching all eight on dashboard load stole CPU from the page the
   // admin was actually looking at (twice, both nav variants mount).
@@ -87,7 +103,7 @@ export function AdminNav({
                   <span
                     className={cn(
                       "absolute -top-1.5 -end-2.5 grid min-w-4 place-items-center rounded-full px-0.5 text-[9px] leading-4 font-bold tabular-nums",
-                      it.badgeTone === "red" ? "bg-primary text-primary-foreground" : "bg-gold text-black",
+                      it.badgeTone === "red" ? "bg-primary text-primary-foreground" : "bg-primary text-primary-foreground",
                     )}
                   >
                     {fa(it.badge)}
@@ -103,31 +119,38 @@ export function AdminNav({
   }
 
   return (
-    <nav aria-label="مدیریت" className="space-y-1">
-      <p className="px-3 pt-1 pb-2 text-[11px] font-medium tracking-wide text-muted-foreground/70">مدیریت</p>
-      {items.map((it) => {
-        const active = pathname === it.href
-        const Icon = it.icon
-        return (
-          <Link
-            key={it.href}
-            href={it.href}
-            prefetch={false}
-            {...intent(it.href)}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98]",
-              active
-                ? "bg-gold/12 font-bold text-gold before:absolute before:inset-y-2 before:start-0 before:w-0.5 before:rounded-full before:bg-gold"
-                : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-            )}
-          >
-            <Icon className="size-[18px] shrink-0" />
-            {it.label}
-            {it.badge !== undefined && it.badge > 0 && <BadgePill n={it.badge} tone={it.badgeTone} />}
-          </Link>
-        )
-      })}
+    <nav aria-label="مدیریت" className="space-y-5">
+      {groups.map((group) => (
+        <div key={group.title} className="space-y-1">
+          {!collapsed && <p className="px-3 pb-1.5 text-[11px] font-medium text-muted-foreground/60">{group.title}</p>}
+          {group.items.map((it) => {
+            const active = pathname === it.href
+            const Icon = it.icon
+            return (
+              <Link
+                key={it.href}
+                href={it.href}
+                prefetch={false}
+                {...intent(it.href)}
+                title={collapsed ? it.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all duration-150 active:scale-[0.98]",
+                  collapsed && "justify-center px-2",
+                  active ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <Icon className="size-[18px] shrink-0" />
+                {!collapsed && it.label}
+                {!collapsed && it.badge !== undefined && it.badge > 0 && <BadgePill n={it.badge} tone={it.badgeTone} />}
+                {collapsed && it.badge !== undefined && it.badge > 0 && (
+                  <span className="absolute top-1 end-1 size-2 rounded-full bg-gold" />
+                )}
+              </Link>
+            )
+          })}
+        </div>
+      ))}
     </nav>
   )
 }

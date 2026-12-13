@@ -39,14 +39,14 @@ export const HOUR_SCOPE_NOUN: Record<HourlyScope, string> = { today: "امروز
 
 export const designName = (d: string) => CARPETS[d as CarpetKey] ?? "عکس دلخواه"
 
-// Per-design badge tint, echoing each carpet's own palette.
+// Design badge tint, neutral like the rest of the panel.
 export const DESIGN_TINT: Record<string, string> = {
-  toranj: "border-sky-300/30 bg-sky-300/10 text-sky-200",
-  kashan: "border-rose-300/30 bg-rose-300/10 text-rose-200",
-  qashqai: "border-amber-100/30 bg-amber-100/10 text-amber-100",
-  termeh: "border-gold/35 bg-gold/10 text-gold",
-  gelim: "border-orange-300/30 bg-orange-300/10 text-orange-200",
-  upload: "border-teal-300/30 bg-teal-300/10 text-teal-200",
+  toranj: "border-border bg-muted text-muted-foreground",
+  kashan: "border-border bg-muted text-muted-foreground",
+  qashqai: "border-border bg-muted text-muted-foreground",
+  termeh: "border-border bg-muted text-muted-foreground",
+  gelim: "border-border bg-muted text-muted-foreground",
+  upload: "border-border bg-muted text-muted-foreground",
 }
 
 export const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empty: "خالی", full: "پُر", multi: "چندصفحه‌ای", files: "فایل‌دار", voice: "ویس‌دار", upload: "عکس دلخواه" }

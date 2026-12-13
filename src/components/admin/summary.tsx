@@ -47,8 +47,8 @@ export function SummaryPage({
     server.load[0] > server.cores * 1.5
       ? "border-red-500/40 bg-red-500/5 text-red-400"
       : server.load[0] >= server.cores * 0.85
-        ? "border-amber-500/40 bg-amber-500/5 text-amber-400"
-        : "border-emerald-500/40 bg-emerald-500/5 text-emerald-400"
+        ? "border-foreground/25 bg-muted text-foreground"
+        : "border-border bg-muted text-muted-foreground"
   const memPct = server.memTotal > 0 ? Math.round((server.memUsed / server.memTotal) * 100) : 0
   const storageRows = [
     { label: "عکس‌های سفره", icon: Images, countText: fa(storage.photos.count) + " عکس", bytes: storage.photos.bytes },
@@ -94,7 +94,21 @@ export function SummaryPage({
           delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
           hint={fa(stats.sofrehsToday) + " امروز" + (stats.maxSofrehs > 0 ? " · سقف " + fa(stats.maxSofrehs) : "")}
           spark={series.slice(-14).map((d) => d.sofrehs)}
-          sparkColor="#9db4c8"
+          sparkColor="var(--chart-2)"
+          footer={
+            stats.maxSofrehs > 0 ? (
+              <div className="mt-3 border-t pt-3">
+                <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
+                  <span>ظرفیت</span>
+                  <span className="font-bold text-foreground tabular-nums">
+                    {fa(stats.sofrehs)} از {fa(stats.maxSofrehs)}
+                    {stats.sofrehs >= stats.maxSofrehs ? " · پر" : ""}
+                  </span>
+                </div>
+                <ProgressBar value={stats.sofrehs} max={stats.maxSofrehs} />
+              </div>
+            ) : undefined
+          }
         />
         <StatCard
           label="چیدنی‌ها"
@@ -132,6 +146,26 @@ export function SummaryPage({
         />
       </section>
 
+      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
+        <SectionCard
+          title="نمودار فعالیت"
+          description="چیدنی‌ها و سفره‌های ساخته‌شده در هر روز"
+          className="xl:col-span-2"
+          action={
+            <Link href={`/${slug}/activity`} prefetch={false} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
+              جزئیات فعالیت
+              <ChevronLeft className="size-3.5" />
+            </Link>
+          }
+        >
+          <ActivityChart series={series} />
+        </SectionCard>
+
+        <SectionCard title="نوع چیدنی‌ها" description="توزیع چیدنی‌ها بر اساس نوع">
+          <DonutChart data={itemTypes} total={stats.items} />
+        </SectionCard>
+      </section>
+
       <SectionCard title="وضعیت سرور" description="لود، پردازنده و حافظه در لحظه‌ی باز شدن صفحه">
         <div className="grid gap-3 sm:grid-cols-3">
           <div className={cn("rounded-xl border px-4 py-3", loadTone)}>
@@ -167,26 +201,6 @@ export function SummaryPage({
           </div>
         </div>
       </SectionCard>
-
-      <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
-        <SectionCard
-          title="نمودار فعالیت"
-          description="چیدنی‌ها و سفره‌های ساخته‌شده در هر روز"
-          className="xl:col-span-2"
-          action={
-            <Link href={`/${slug}/activity`} prefetch={false} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
-              جزئیات فعالیت
-              <ChevronLeft className="size-3.5" />
-            </Link>
-          }
-        >
-          <ActivityChart series={series} />
-        </SectionCard>
-
-        <SectionCard title="نوع چیدنی‌ها" description="توزیع چیدنی‌ها بر اساس نوع">
-          <DonutChart data={itemTypes} total={stats.items} />
-        </SectionCard>
-      </section>
 
       <Link
         href={`/${slug}/traffic`}
