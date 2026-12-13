@@ -144,6 +144,8 @@ func openDB() error {
 		"sofreh ADD COLUMN referrer_id TEXT",
 		"sofreh ADD COLUMN hide_names INTEGER NOT NULL DEFAULT 0",
 		"item ADD COLUMN admin_item INTEGER NOT NULL DEFAULT 0",
+		"sofreh ADD COLUMN creator_hash TEXT",
+		"contact ADD COLUMN sofreh_id TEXT",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}
@@ -171,6 +173,7 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS item_chain ON item (sofreh_id, created_at, (file_stored IS NOT NULL), (audio_enc IS NOT NULL))",
 		"CREATE INDEX IF NOT EXISTS item_files ON item (sofreh_id) WHERE file_stored IS NOT NULL",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
+		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 	} {
 		if _, err := db.Exec(idx); err != nil {
 			return err
@@ -475,7 +478,7 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string) (string, error) {
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash string) (string, error) {
 	if sofrehCapReached() {
 		return "", errCapReached
 	}
@@ -491,8 +494,8 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 		return "", errCapReached
 	}
 	_, err = sqldb.Exec(
-		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
-		id, salt, hex.EncodeToString(hash), name, design, image, nowMs(), k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID)
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
+		id, salt, hex.EncodeToString(hash), name, design, image, nowMs(), k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash)
 	if err != nil {
 		return "", err
 	}
@@ -778,6 +781,20 @@ func hasSession(sofrehID, token string) bool {
 	return err == nil
 }
 
+// sessionSofreh resolves a valid owner session cookie to its sofreh, so
+// a support message sent while logged in as owner can link to it.
+func sessionSofreh(token string) *string {
+	if token == "" || len(token) > 100 {
+		return nil
+	}
+	var id string
+	err := sqldbRead.QueryRow("SELECT sofreh_id FROM session WHERE token_hash = ? AND expires_at > ?", hashToken(token), nowMs()).Scan(&id)
+	if err != nil || hidden[id] {
+		return nil
+	}
+	return &id
+}
+
 func endSession(token string) {
 	if token != "" {
 		_, _ = sqldb.Exec("DELETE FROM session WHERE token_hash = ?", hashToken(token))
@@ -1045,25 +1062,40 @@ func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 // ── Contact / support replies ──────────────────────────────────────
 
 type ContactMessage struct {
-	ID        string  `json:"id"`
-	Contact   string  `json:"contact"`
-	Telegram  *string `json:"telegram"`
-	Message   string  `json:"message"`
-	Read      int     `json:"read"`
-	CreatedAt int64   `json:"created_at"`
-	Reply     *string `json:"reply"`
-	ReplyAt   *int64  `json:"reply_at"`
-	CanReply  int     `json:"can_reply"`
-	SenderID  *string `json:"sender_id"`
+	ID         string         `json:"id"`
+	Contact    string         `json:"contact"`
+	Telegram   *string        `json:"telegram"`
+	Message    string         `json:"message"`
+	Read       int            `json:"read"`
+	CreatedAt  int64          `json:"created_at"`
+	Reply      *string        `json:"reply"`
+	ReplyAt    *int64         `json:"reply_at"`
+	CanReply   int            `json:"can_reply"`
+	SenderID   *string        `json:"sender_id"`
+	Sofrehs    []LinkedSofreh `json:"sofrehs"`
+	senderHash string
+	linkedID   *string
 }
 
-const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id"
+// LinkedSofreh is a sofreh tied to a support sender: created from the
+// same browser (creator_hash matches the contact cookie hash) or owned
+// by the session active when the message was sent.
+type LinkedSofreh struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id"
 
 func scanContact(scan func(...any) error) (ContactMessage, error) {
 	var c ContactMessage
-	var tg, reply, senderID sql.NullString
+	var tg, reply, senderID, senderHash, linkedID sql.NullString
 	var replyAt sql.NullInt64
-	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID)
+	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID, &senderHash, &linkedID)
+	c.senderHash = senderHash.String
+	c.linkedID = nullStr(linkedID)
+	c.Sofrehs = []LinkedSofreh{}
 	c.Telegram = nullStr(tg)
 	// Short stable sender tag for the admin list: first 8 chars of the
 	// hash only, never the full hash. Missing hash stays null.
@@ -1077,9 +1109,34 @@ func scanContact(scan func(...any) error) (ContactMessage, error) {
 }
 
 // addContact: only the sender cookie hash is stored, never the token.
-func addContact(contact string, telegram *string, message, senderHash string) {
-	_, _ = sqldb.Exec("INSERT INTO contact (id, contact, telegram, message, created_at, sender_hash) VALUES (?, ?, ?, ?, ?, ?)",
-		newID(), contact, telegram, message, nowMs(), senderHash)
+func addContact(contact string, telegram *string, message, senderHash string, sofrehID *string) {
+	_, _ = sqldb.Exec("INSERT INTO contact (id, contact, telegram, message, created_at, sender_hash, sofreh_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		newID(), contact, telegram, message, nowMs(), senderHash, sofrehID)
+}
+
+// linkContactSofrehs fills each message's sofrehs from the same-browser
+// creator hash or the owner session captured at send time. Admin only;
+// the full hash never leaves the server.
+func linkContactSofrehs(list []ContactMessage) {
+	for i := range list {
+		c := &list[i]
+		if c.senderHash == "" && c.linkedID == nil {
+			continue
+		}
+		rows, err := sqldbRead.Query(
+			"SELECT id, name, created_at FROM sofreh WHERE page = 0 AND (creator_hash = ? OR id = ?) ORDER BY created_at DESC LIMIT 5",
+			c.senderHash, c.linkedID)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var s LinkedSofreh
+			if rows.Scan(&s.ID, &s.Name, &s.CreatedAt) == nil && !hidden[s.ID] {
+				c.Sofrehs = append(c.Sofrehs, s)
+			}
+		}
+		rows.Close()
+	}
 }
 
 // listContacts / moreContacts: newest first. limit/offset are float64 so
@@ -1100,6 +1157,7 @@ func moreContacts(limit, offset float64) ([]ContactMessage, error) {
 		}
 		out = append(out, c)
 	}
+	linkContactSofrehs(out)
 	return out, rows.Err()
 }
 

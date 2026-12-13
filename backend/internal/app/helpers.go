@@ -155,8 +155,9 @@ func mintOrReuse(r *http.Request, cookie string) (string, bool) {
 
 func guestID(r *http.Request) (string, bool) { return mintOrReuse(r, guestCookie) }
 
-// contactID is deliberately a separate identity from the guest id, so a
-// support message is never linkable to the sender's sofreh placements.
+// contactID is a separate identity from the guest id. Its hash is also
+// stored as sofreh creator_hash at creation, so admin can link a support
+// message to the sender's own sofreh (Hadi's request, 2026-12-13).
 func contactID(r *http.Request) (string, bool) { return mintOrReuse(r, contactCookie) }
 
 // readCapped mirrors body.ts readCapped: streams the body enforcing the

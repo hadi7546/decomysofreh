@@ -20,10 +20,13 @@ func scanFake(senderID any) ContactMessage {
 		if senderID == nil {
 			*(dest[8].(*int)) = 0
 			*(dest[9].(*sql.NullString)) = sql.NullString{}
+			*(dest[10].(*sql.NullString)) = sql.NullString{}
 		} else {
 			*(dest[8].(*int)) = 1
 			*(dest[9].(*sql.NullString)) = sql.NullString{String: senderID.(string), Valid: true}
+			*(dest[10].(*sql.NullString)) = sql.NullString{String: senderID.(string) + "fullhash", Valid: true}
 		}
+		*(dest[11].(*sql.NullString)) = sql.NullString{}
 		return nil
 	})
 	if err != nil {

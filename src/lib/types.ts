@@ -18,6 +18,7 @@ export type ContactMessage = {
   reply_at: number | null
   can_reply: number
   sender_id: string | null
+  sofrehs: { id: string; name: string; created_at: number }[]
 }
 
 export type SenderContactMessage = {

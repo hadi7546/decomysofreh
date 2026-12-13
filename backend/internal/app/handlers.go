@@ -128,7 +128,11 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// Referral source (?from= forwarded by the form); unknown values count
 	// as direct and never block creation.
 	referrerID := resolveReferrer(form.get("from"))
-	id, err := createSofreh(name, design, image, keys, referrerID)
+	// Same-browser link for support: the contact cookie hash is stored
+	// as creator_hash so admin can tie a later support message from
+	// this browser to this sofreh. Minted here if absent.
+	creatorID, mintedContact := contactID(r)
+	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID))
 	if err != nil {
 		if errors.Is(err, errCapReached) {
 			// Node does not clean up the uploaded image here either.
@@ -137,6 +141,9 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(500)
 		return
+	}
+	if mintedContact {
+		setCookie(w, contactCookie, creatorID, contactMaxAge)
 	}
 	writeJSON(w, 200, map[string]string{"id": id})
 }

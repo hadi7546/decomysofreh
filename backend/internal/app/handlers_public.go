@@ -695,7 +695,7 @@ func handleContact(w http.ResponseWriter, r *http.Request) {
 	if telegram == nil && cleanedOK {
 		contact = cleaned
 	}
-	addContact(contact, telegram, message, hashToken(senderID))
+	addContact(contact, telegram, message, hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie)))
 	w.Header().Set("Cache-Control", "no-store")
 	if minted {
 		setCookie(w, contactCookie, senderID, contactMaxAge)

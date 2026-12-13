@@ -71,6 +71,18 @@ const ContactCard = memo(function ContactCard({
                   {senderCount > 1 && <span dir="rtl" className="font-sans"> · {fa(senderCount)} پیام</span>}
                 </button>
               )}
+              {(c.sofrehs ?? []).map((s) => (
+                <a
+                  key={s.id}
+                  href={"/s/" + s.id}
+                  target="_blank"
+                  rel="noreferrer"
+                  title="سفره‌ای که این فرستنده ساخته"
+                  className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
+                >
+                  سفره: {s.name}
+                </a>
+              ))}
               {!c.read && <Badge variant="gold">نخونده</Badge>}
               {c.reply && <Badge variant="success">جواب داده‌شده</Badge>}
               {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
@@ -200,7 +212,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
   for (const c of allContacts) if (c.sender_id) senderCounts.set(c.sender_id, (senderCounts.get(c.sender_id) ?? 0) + 1)
   const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq)),
+    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
   )
 
   return (
