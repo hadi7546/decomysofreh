@@ -17,6 +17,7 @@ import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { saveKey } from "@/lib/owner-key"
+import { captureRefHost } from "@/lib/ref-host"
 import { cn } from "@/lib/utils"
 
 const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
@@ -92,24 +93,6 @@ function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
   doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
 }
 
-// Original referrer host, kept for the session so in-site navigation
-// does not lose it; sent on create and with the status check so a
-// visitor from a blocked site sees the capacity-full home page.
-function refHost(): string | null {
-  try {
-    let host = sessionStorage.getItem("sofreh-ref-host")
-    if (!host && document.referrer) {
-      const h = new URL(document.referrer).hostname
-      if (h && h !== location.hostname) {
-        host = h
-        sessionStorage.setItem("sofreh-ref-host", host)
-      }
-    }
-    return host
-  } catch {
-    return null
-  }
-}
 
 function useCreateForm() {
   const [name, setName] = useState("")
@@ -159,7 +142,7 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
-    const ref = refHost()
+    const ref = captureRefHost()
     if (ref) form.set("refHost", ref)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
@@ -210,7 +193,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   useEffect(() => {
     let live = true
     const check = () => {
-      const ref = refHost()
+      const ref = captureRefHost()
       return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
         .then((r) => r.json())
         .then((d) => live && setFull(!!d.full))
