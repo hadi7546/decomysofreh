@@ -31,11 +31,11 @@ export const rootViewport: Viewport = { themeColor: "#0d0a08", width: "device-wi
 
 // Root layouts share this shell: (site) renders per request with the CSP
 // nonce, (home) and (guest) are cached, so they get no nonce (see proxy.ts).
-export function RootShell({ children, nonce }: Readonly<{ children: React.ReactNode; nonce?: string }>) {
+export function RootShell({ children, nonce, canvas }: Readonly<{ children: React.ReactNode; nonce?: string; canvas?: { background: string; colorScheme: "light" | "dark" } }>) {
   const umamiId = process.env.UMAMI_WEBSITE_ID ?? "5bcb4c6c-78c9-43e4-8dfe-b404916d836f"
   return (
-    <html lang="fa" dir="rtl" className={"dark " + vazir.variable}>
-      <body className="min-h-dvh font-sans">
+    <html lang="fa" dir="rtl" className={"dark " + vazir.variable} style={canvas ? { backgroundColor: canvas.background, colorScheme: canvas.colorScheme } : undefined}>
+      <body className="min-h-dvh font-sans" style={canvas ? { backgroundColor: canvas.background } : undefined}>
         <CSPProvider nonce={nonce}>
           <ToastProvider position="top-center">
             <ViewTransition default="page">{children}</ViewTransition>

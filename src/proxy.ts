@@ -46,6 +46,7 @@ export function proxy(request: NextRequest) {
     .join("; ")
   const headers = new Headers(request.headers)
   if (nonce) headers.set("x-nonce", nonce)
+  headers.set("x-pathname", path)
   headers.set("Content-Security-Policy", csp)
   const res = NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)

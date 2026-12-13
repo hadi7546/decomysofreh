@@ -82,6 +82,15 @@ type AdminRates struct {
 	// creation rate is zero.
 	EtaSeconds *float64 `json:"etaSeconds"`
 	At         int64    `json:"at"`
+	// Top stat row of the summary page, so it can poll this same
+	// endpoint and update in place instead of waiting for a refresh.
+	ItemsTotal   int `json:"itemsTotal"`
+	SofrehsToday int `json:"sofrehsToday"`
+	ItemsToday   int `json:"itemsToday"`
+	PeopleToday  int `json:"peopleToday"`
+	TotalGuests  int `json:"totalGuests"`
+	AudioCount   int `json:"audioCount"`
+	Unread       int `json:"unread"`
 }
 
 func etaSeconds(count, max int, perSec float64) *float64 {
@@ -95,7 +104,9 @@ func etaSeconds(count, max int, perSec float64) *float64 {
 func adminRates() AdminRates {
 	now := nowMs()
 	nowSec := now / 1000
+	today := dayStart(now)
 	var items1, items5, items60, sof1, sof5, sof60 int64
+	var itemsTotal, sofrehsToday, itemsToday, peopleToday, totalGuestsN, audioCount, unread int
 	_ = sqldbRead.QueryRow(`
 		SELECT
 			(SELECT COUNT(*) FROM item WHERE created_at > ?),
@@ -103,10 +114,19 @@ func adminRates() AdminRates {
 			(SELECT COUNT(*) FROM item WHERE created_at > ?),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?),
-			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?)`,
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?),
+			(SELECT COUNT(*) FROM item),
+			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
+			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
+			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
+			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL),
+			(SELECT COUNT(*) FROM item WHERE audio_enc IS NOT NULL),
+			(SELECT COUNT(*) FROM contact WHERE read = 0)`,
 		now-60_000, now-300_000, now-3_600_000,
-		now-60_000, now-300_000, now-3_600_000).
-		Scan(&items1, &items5, &items60, &sof1, &sof5, &sof60)
+		now-60_000, now-300_000, now-3_600_000,
+		today, today, today).
+		Scan(&items1, &items5, &items60, &sof1, &sof5, &sof60,
+			&itemsTotal, &sofrehsToday, &itemsToday, &peopleToday, &totalGuestsN, &audioCount, &unread)
 	count := logicalSofrehCount()
 	max := maxSofrehs()
 	sofrehs := rateWindow(sof1, sof5, sof60)
@@ -127,6 +147,8 @@ func adminRates() AdminRates {
 		Full:       max > 0 && count >= max,
 		EtaSeconds: etaSeconds(count, max, sofrehs.PerSec),
 		At:         now,
+		ItemsTotal: itemsTotal, SofrehsToday: sofrehsToday, ItemsToday: itemsToday,
+		PeopleToday: peopleToday, TotalGuests: totalGuestsN, AudioCount: audioCount, Unread: unread,
 	}
 }
 

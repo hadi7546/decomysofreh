@@ -160,4 +160,11 @@ export type AdminRates = {
   full: boolean
   etaSeconds: number | null
   at: number
+  itemsTotal: number
+  sofrehsToday: number
+  itemsToday: number
+  peopleToday: number
+  totalGuests: number
+  audioCount: number
+  unread: number
 }

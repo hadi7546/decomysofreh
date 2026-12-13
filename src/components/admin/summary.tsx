@@ -27,7 +27,7 @@ export function SummaryPage({
   series,
   recent,
   server,
-  rates,
+  rates: initialRates,
 }: {
   slug: string
   stats: AdminStats
@@ -44,6 +44,28 @@ export function SummaryPage({
   server: ServerMetrics
   rates: AdminRates
 }) {
+  // Live top row: poll the rates endpoint every 10s and swap the
+  // numbers in place. The rates section below reads the same state,
+  // so there is one poll for the whole page.
+  const [rates, setRates] = useState(initialRates)
+  useEffect(() => {
+    let live = true
+    const tick = () =>
+      fetch("/api/page/admin/rates")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => live && d && setRates(d))
+        .catch(() => {})
+    const timer = setInterval(tick, 10_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [])
+  const liveSofrehs = rates.count ?? stats.sofrehs
+  const liveItems = rates.itemsTotal ?? stats.items
+  const liveGuests = rates.totalGuests ?? totalGuests
+  const liveAudio = rates.audioCount ?? storage.audio.count
+  const liveAvg = liveSofrehs > 0 ? Math.round((liveItems / liveSofrehs) * 10) / 10 : stats.avgItems
   const fa2 = (n: number) => n.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const gb = (n: number) => fa2(n / 1024 ** 3) + " گیگ"
   const loadTone =
@@ -59,7 +81,7 @@ export function SummaryPage({
     { label: "فایل‌های ضمیمه", icon: Files, countText: fa(storage.files.count) + " فایل", bytes: storage.files.bytes },
   ]
   const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes
-  const voiceShare = stats.items > 0 ? Math.round((storage.audio.count / stats.items) * 100) : 0
+  const voiceShare = liveItems > 0 ? Math.round((liveAudio / liveItems) * 100) : 0
   const referredShare = referrals.total > 0 ? Math.round((referrals.referred / referrals.total) * 100) : 0
 
   const facts: [string, string][] = [
@@ -76,13 +98,13 @@ export function SummaryPage({
 
   return (
     <div className="space-y-4 lg:space-y-5">
-      {stats.unread > 0 && (
+      {(rates.unread ?? stats.unread) > 0 && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-gold/35 bg-gold/5 px-4 py-3 text-sm">
           <span className="font-bold text-gold">نیاز به رسیدگی</span>
-          {stats.unread > 0 && (
+          {(rates.unread ?? stats.unread) > 0 && (
             <Link href={`/${slug}/contacts`} prefetch={false} className="inline-flex items-center gap-1.5 font-medium hover:text-gold">
               <Mail className="size-4 text-gold" />
-              {fa(stats.unread)} پیام نخونده
+              {fa(rates.unread ?? stats.unread)} پیام نخونده
               <ChevronLeft className="size-3.5 text-muted-foreground" />
             </Link>
           )}
@@ -92,49 +114,49 @@ export function SummaryPage({
       <section className="grid grid-cols-2 gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های اصلی">
         <StatCard
           label="سفره‌ها"
-          value={fa(stats.sofrehs)}
+          value={fa(liveSofrehs)}
           icon={Layers}
-          delta={deltaOf(stats.sofrehsToday, extra.sofrehsYesterday)}
-          hint={fa(stats.sofrehsToday) + " امروز" + (stats.maxSofrehs > 0 ? " · سقف " + fa(stats.maxSofrehs) : "")}
+          delta={deltaOf(rates.sofrehsToday ?? stats.sofrehsToday, extra.sofrehsYesterday)}
+          hint={fa(rates.sofrehsToday ?? stats.sofrehsToday) + " امروز" + (rates.maxSofrehs > 0 ? " · سقف " + fa(rates.maxSofrehs) : "")}
           spark={series.slice(-14).map((d) => d.sofrehs)}
           sparkColor="var(--chart-2)"
           footer={
-            stats.maxSofrehs > 0 ? (
+            rates.maxSofrehs > 0 ? (
               <div className="mt-3 border-t pt-3">
                 <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
                   <span>ظرفیت</span>
                   <span className="font-bold text-foreground tabular-nums">
-                    {fa(stats.sofrehs)} از {fa(stats.maxSofrehs)}
-                    {stats.sofrehs >= stats.maxSofrehs ? " · پر" : ""}
+                    {fa(liveSofrehs)} از {fa(rates.maxSofrehs)}
+                    {liveSofrehs >= rates.maxSofrehs ? " · پر" : ""}
                   </span>
                 </div>
-                <ProgressBar value={stats.sofrehs} max={stats.maxSofrehs} />
+                <ProgressBar value={liveSofrehs} max={rates.maxSofrehs} />
               </div>
             ) : undefined
           }
         />
         <StatCard
           label="چیدنی‌ها"
-          value={fa(stats.items)}
+          value={fa(liveItems)}
           icon={Gift}
-          delta={deltaOf(stats.itemsToday, extra.itemsYesterday)}
-          hint={fa(stats.itemsToday) + " امروز"}
+          delta={deltaOf(rates.itemsToday ?? stats.itemsToday, extra.itemsYesterday)}
+          hint={fa(rates.itemsToday ?? stats.itemsToday) + " امروز"}
           spark={series.slice(-14).map((d) => d.items)}
         />
         <StatCard
           label="مهمون یکتا"
-          value={fa(totalGuests)}
+          value={fa(liveGuests)}
           icon={Users}
-          hint={fa(extra.guestsToday) + " مهمون امروز · " + fa(stats.peopleToday) + " نفر چیدن"}
+          hint={fa(rates.peopleToday ?? extra.guestsToday) + " مهمون امروز · " + fa(rates.peopleToday ?? stats.peopleToday) + " نفر چیدن"}
           footer={
             <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
-              میانگین <span className="font-bold text-foreground tabular-nums">{fa(stats.avgItems)}</span> چیدنی در هر سفره
+              میانگین <span className="font-bold text-foreground tabular-nums">{fa(liveAvg)}</span> چیدنی در هر سفره
             </div>
           }
         />
         <StatCard
           label="پیام‌های صوتی"
-          value={fa(storage.audio.count)}
+          value={fa(liveAudio)}
           icon={AudioLines}
           hint={humanSize(storage.audio.bytes) + " حجم"}
           footer={
@@ -143,13 +165,13 @@ export function SummaryPage({
                 <span>سهم از چیدنی‌ها</span>
                 <span className="font-bold text-foreground tabular-nums">{fa(voiceShare)}٪</span>
               </div>
-              <ProgressBar value={storage.audio.count} max={Math.max(1, stats.items)} />
+              <ProgressBar value={liveAudio} max={Math.max(1, liveItems)} />
             </div>
           }
         />
       </section>
 
-      <RatesSection initial={rates} />
+      <RatesSection rates={rates} />
 
       <section className="grid gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard
@@ -435,21 +457,7 @@ function RateCard({ label, icon: Icon, rate }: { label: string; icon: typeof Zap
 // Live rates: polls the admin rates endpoint every 10s and swaps the
 // numbers in place, no page reload. Per-second/minute figures are
 // the 5 minute average from the backend.
-function RatesSection({ initial }: { initial: AdminRates }) {
-  const [rates, setRates] = useState(initial)
-  useEffect(() => {
-    let live = true
-    const tick = () =>
-      fetch("/api/page/admin/rates")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => live && d && setRates(d))
-        .catch(() => {})
-    const t = setInterval(tick, 10_000)
-    return () => {
-      live = false
-      clearInterval(t)
-    }
-  }, [])
+function RatesSection({ rates }: { rates: AdminRates }) {
   const etaText =
     rates.maxSofrehs <= 0
       ? "محدودیت نداریم"

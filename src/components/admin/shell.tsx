@@ -33,6 +33,12 @@ export function AdminShell({
       try {
         localStorage.setItem("admin-theme", next)
         document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
+        // Keep the document canvas in step so overscroll and the next
+        // refresh never show the other theme behind the panel.
+        const bg = next === "light" ? "oklch(0.97 0 0)" : "oklch(0.145 0 0)"
+        document.documentElement.style.backgroundColor = bg
+        document.documentElement.style.colorScheme = next
+        document.body.style.backgroundColor = bg
       } catch {}
       return next
     })
