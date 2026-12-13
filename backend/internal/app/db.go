@@ -1712,8 +1712,13 @@ func dirStats(dir string) DirStats {
 	return st
 }
 
-func fetchStorageStats() StorageStats {
-	if s3ListPrefix != nil {
+// fetchStorageStats returns the stats plus whether they are
+// authoritative: an S3 total, or a local scan when S3 is disabled.
+// When S3 is configured but a listing fails, the local scan comes
+// back as a placeholder with ok=false so callers keep the previous
+// S3 numbers instead of replacing them with the small local subset.
+func fetchStorageStats() (StorageStats, bool) {
+	if s3ListPrefix != nil && s3Enabled() {
 		// The three prefix listings are independent network calls;
 		// running them in sequence tripled the wait on a cold cache.
 		var photos, audio, files DirStats
@@ -1725,9 +1730,14 @@ func fetchStorageStats() StorageStats {
 		go func() { defer wg.Done(); files, ok3 = s3ListPrefix("files/") }()
 		wg.Wait()
 		if ok1 && ok2 && ok3 {
-			return StorageStats{Photos: photos, Audio: audio, Files: files, Source: "s3"}
+			return StorageStats{Photos: photos, Audio: audio, Files: files, Source: "s3"}, true
 		}
+		return localStorageStats(), false
 	}
+	return localStorageStats(), true
+}
+
+func localStorageStats() StorageStats {
 	return StorageStats{
 		Photos: dirStats(uploadDir()),
 		Audio:  dirStats(audioDir()),
@@ -1740,6 +1750,7 @@ var (
 	storageMu       sync.Mutex
 	storageCache    *StorageStats
 	storageCacheAt  int64
+	storageRetryAt  int64
 	storageInflight bool
 )
 
@@ -1785,35 +1796,45 @@ func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
 // so the first dashboard load after a deploy never waits on an S3 listing.
 func warmStorageStats() { go storageStats() }
 
-// storageStats: 60s cache, stale-while-revalidate — once numbers exist,
-// callers never block on a listing again; only the first call waits.
+// storageStats: 60s cache, stale-while-revalidate. Callers never
+// block on a listing: Parspack lists at roughly 8ms per object, so a
+// full refresh takes tens of seconds in the background. Until the
+// first refresh lands, the local scan is served as a placeholder.
 func storageStats() StorageStats {
 	storageMu.Lock()
-	fresh := storageCache != nil && nowMs()-storageCacheAt < 60_000
-	if !fresh && !storageInflight {
-		storageInflight = true
-		if storageCache != nil {
-			go func() {
-				stats := fetchStorageStats()
-				storageMu.Lock()
-				storageCache = &stats
-				storageCacheAt = nowMs()
-				storageInflight = false
-				storageMu.Unlock()
-			}()
-		}
-	}
-	if storageCache != nil {
-		stats := *storageCache
+	if storageCache == nil {
+		refreshStorageStatsLocked()
 		storageMu.Unlock()
-		return stats
+		return localStorageStats()
 	}
-	storageMu.Unlock()
-	stats := fetchStorageStats()
-	storageMu.Lock()
-	storageCache = &stats
-	storageCacheAt = nowMs()
-	storageInflight = false
+	stats := *storageCache
+	if nowMs()-storageCacheAt >= 60_000 {
+		refreshStorageStatsLocked()
+	}
 	storageMu.Unlock()
 	return stats
+}
+
+// refreshStorageStatsLocked starts one background refresh unless one
+// is already running or the last failure is still in its backoff.
+// Caller holds storageMu.
+func refreshStorageStatsLocked() {
+	if storageInflight || nowMs() < storageRetryAt {
+		return
+	}
+	storageInflight = true
+	go func() {
+		stats, ok := fetchStorageStats()
+		storageMu.Lock()
+		storageInflight = false
+		if ok {
+			storageCache = &stats
+			storageCacheAt = nowMs()
+			storageRetryAt = 0
+		} else {
+			// Keep the previous S3 numbers; retry in 30s.
+			storageRetryAt = nowMs() + 30_000
+		}
+		storageMu.Unlock()
+	}()
 }
