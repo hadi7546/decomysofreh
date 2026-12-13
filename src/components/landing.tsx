@@ -36,11 +36,13 @@ type Mine = { id: string; name: string; design?: CarpetKey | "upload"; imageSrc?
 
 // Calm countdown to the unlock moment; disappears once the messages are open.
 function Countdown({ unlockAt }: { unlockAt: number }) {
-  const [now, setNow] = useState(() => Date.now())
+  const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
+    setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
   }, [])
+  if (now === null) return null
   const diff = unlockAt - now
   if (diff <= 0) return null
   const s = Math.floor(diff / 1000)
