@@ -545,6 +545,7 @@ func handlePageAdminSettings(w http.ResponseWriter, r *http.Request) {
 			"maxSofrehs":         maxSofrehs(),
 			"sofrehCount":        logicalSofrehCount(),
 			"blockedReferrers":   strings.Join(blockedReferrers(), "\n"),
+			"siteFont":           siteFont(),
 		}
 	})
 }

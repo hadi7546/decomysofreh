@@ -131,6 +131,7 @@ export type AdminSettingsProps = {
   maxSofrehs: number
   sofrehCount: number
   blockedReferrers: string
+  siteFont: string
 }
 
 export type AdminGalleryItem = { id: string; name: string; createdAt: number }

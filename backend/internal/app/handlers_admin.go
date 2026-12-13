@@ -249,6 +249,26 @@ func handleAdminBlockedReferrers(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"ok": true, "blockedReferrers": stored})
 }
 
+// ── POST /api/admin/site-font ─────────────────────────────────────
+
+func handleAdminSiteFont(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	b, ok := cappedJSONBody(w, r, 8000, "پیام خیلی بلنده.")
+	if !ok {
+		return
+	}
+	font, isStr := jsField(b, "font").(string)
+	if !isJSObject(b) || !isStr || !siteFontKeys[font] {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	setSetting("site_font", font)
+	noStoreJSON(w, map[string]any{"ok": true, "siteFont": siteFont()})
+}
+
 // ── POST /api/admin/contact-reply ───────────────────────────────────
 
 func handleAdminContactReply(w http.ResponseWriter, r *http.Request) {
