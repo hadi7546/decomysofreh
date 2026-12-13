@@ -46,21 +46,17 @@ export function StatCard({
   footer?: ReactNode
 }) {
   return (
-    <Card className="overflow-hidden">
-      <CardContent className="pt-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium text-muted-foreground">{label}</p>
-            <p className="mt-1.5 text-[28px] leading-8 font-extrabold tracking-tight tabular-nums">{value}</p>
-          </div>
-          <span className={cn("grid size-10 shrink-0 place-items-center rounded-lg border border-gold/25 bg-gold/10 text-gold", iconClassName)}>
-            <Icon className="size-5" />
-          </span>
-        </div>
-        <div className="mt-3 flex min-h-6 flex-wrap items-center gap-2">
+    <Card className="overflow-hidden transition-colors hover:border-gold/30">
+      <CardContent className="pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-medium text-muted-foreground">
+            <Icon className={cn("size-4 shrink-0 text-gold", iconClassName)} />
+            {label}
+          </p>
           {delta && <DeltaChip {...delta} />}
-          {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
         </div>
+        <p className="mt-2 text-[30px] leading-9 font-extrabold tracking-tight tabular-nums">{value}</p>
+        {hint && <p className="mt-1 truncate text-xs text-muted-foreground">{hint}</p>}
         {spark && spark.length > 1 && (
           <div className="-mx-1 mt-2">
             <Sparkline values={spark} color={sparkColor} />
