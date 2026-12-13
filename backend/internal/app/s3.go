@@ -31,10 +31,12 @@ import (
 
 const (
 	s3ObjectTimeout = 5 * time.Second
-	// Listing feeds admin stats; keep it snappier than object reads so a
-	// slow bucket never stalls the page (the caller falls back to a
-	// local scan).
-	s3ListTimeout  = 2500 * time.Millisecond
+	// Listing feeds admin stats from a background refresh, never from
+	// the request path, so it can afford to be slow: Parspack takes
+	// roughly 8ms per object, so a 1000-object page needs ~8s. The old
+	// 2.5s cap timed out on every page and the stats silently fell
+	// back to the local disk scan.
+	s3ListTimeout  = 30 * time.Second
 	s3ListMaxPages = 20
 )
 
@@ -249,6 +251,7 @@ func listS3Prefix(prefix string) (DirStats, bool) {
 		}
 		body, outcome := s3SignedGet("/"+encodeURIComponent(s3Bucket), query, s3ListTimeout)
 		if outcome != s3OK {
+			log.Printf("[s3] list %s page %d failed, keeping previous storage stats", prefix, page)
 			return DirStats{}, false
 		}
 		xml := string(body)
