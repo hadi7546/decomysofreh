@@ -46,7 +46,7 @@ export default async function AboutPage() {
           </a>
           ، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز.
         </p>
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-col items-start gap-3">
           <a
             href="https://daramet.com/decomysofreh"
             rel="noopener"
