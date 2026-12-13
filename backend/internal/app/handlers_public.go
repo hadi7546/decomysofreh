@@ -321,6 +321,36 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
+// ── GET /api/sofreh/{id}/mine — this guest's own item ──────────────
+//
+// The guest page HTML is ISR-cached and shared by everyone, so the
+// per-guest bits (own item id + placement time for the move window)
+// cannot be baked into it. The browser asks here instead; the guest
+// cookie is HttpOnly, so only the server can resolve it. Returns only
+// the caller's own item, never anyone else's data.
+
+func handleMine(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	var mineID *string
+	var minePlacedAt *int64
+	if guest := readCookie(r, guestCookie); guest != "" {
+		if mid, at, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
+			mineID = &mid
+			minePlacedAt = &at
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"mineId": mineID, "minePlacedAt": minePlacedAt})
+}
+
 // ── PATCH /api/item/{id} — move own item ───────────────────────────
 
 func handleMoveItem(w http.ResponseWriter, r *http.Request) {

@@ -62,14 +62,24 @@ async function fetchPage<T>(path: string, extraHeaders?: Record<string, string>)
 export type GuestPage = {
   sofreh: { id: string; name: string }
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
-  mineId: string | null
-  minePlacedAt: number | null
   allowFile: boolean
   allowAudio: boolean
   themeVars: ThemeVars | null
 }
 
-export const getGuestPage = cache((id: string) => fetchPage<GuestPage>("/api/page/guest/" + encodeURIComponent(id)))
+// The guest page is ISR-cached, so this fetch must be cacheable too and
+// must NOT forward the visitor's cookies: nothing per-guest may enter
+// the shared HTML. The guest's own item is fetched client-side from
+// /api/sofreh/{id}/mine instead. Everything else stays no-store.
+export const getGuestPage = cache(async (id: string): Promise<GuestPage | null> => {
+  const res = await fetch(backendUrl() + "/api/page/guest/" + encodeURIComponent(id), {
+    next: { revalidate: 10 },
+    headers: { accept: "application/json" },
+  })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`backend guest page answered ${res.status}`)
+  return (await res.json()) as GuestPage
+})
 
 export type OwnerPage = { id: string; name: string; themeVars: ThemeVars | null }
 

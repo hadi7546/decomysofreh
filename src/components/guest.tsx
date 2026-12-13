@@ -25,14 +25,35 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: initialMinePlacedAt, allowFile, allowAudio, themeVars }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; mineId: string | null; minePlacedAt: number | null; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars }) {
+export function Guest({ pages: initialPages, allowFile, allowAudio, themeVars }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
   const [pages, setPages] = useState(initialPages)
-  const [mineId, setMineId] = useState(initialMine)
-  const [minePlacedAt, setMinePlacedAt] = useState(initialMinePlacedAt)
+  // The page HTML is ISR-cached and shared, so whose gift is mine cannot
+  // be baked in: ask the backend (the guest cookie is HttpOnly) on mount.
+  // Until it answers, the call to action stays hidden so a returning
+  // guest never sees a place button they cannot use.
+  const [mineId, setMineId] = useState<string | null>(null)
+  const [minePlacedAt, setMinePlacedAt] = useState<number | null>(null)
+  const [mineKnown, setMineKnown] = useState(false)
+  useEffect(() => {
+    let stop = false
+    fetch("/api/sofreh/" + sofreh.id + "/mine")
+      .then((r) => r.json())
+      .then((d) => {
+        if (stop) return
+        setMineId(d?.mineId ?? null)
+        setMinePlacedAt(d?.minePlacedAt ?? null)
+      })
+      .catch(() => {})
+      .finally(() => !stop && setMineKnown(true))
+    return () => {
+      stop = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
@@ -64,10 +85,13 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
     }
   }, [canMove, step])
 
-  // while placing or moving, refresh the board every 5s so gifts other
-  // guests place at the same moment appear; the draft/drag is untouched
+  // Refresh the board from the (Go-cached) items endpoint: once on mount,
+  // because the ISR HTML can be a few seconds old and names the owner
+  // just hid must not linger, then every 5s while placing or moving so
+  // gifts other guests place at the same moment appear. The draft/drag
+  // is untouched.
   useEffect(() => {
-    if (step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
+    if (step !== "view" && step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
     let stop = false
     const load = async () => {
       if (document.hidden) return
@@ -85,6 +109,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
       })
     }
     load()
+    if (step === "view") return () => { stop = true }
     const t = setInterval(load, 5000)
     return () => {
       stop = true
@@ -212,7 +237,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
         {dragging
           ? "بکشش و جایی که دوست داری بذارش."
           : total
-            ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
+            ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (pages[0].sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
             : "هنوز کسی چیزی نچیده. اولی تو باش."}
       </p>
       <div className="mx-auto mt-4 max-w-[380px] lg:hidden">
@@ -260,8 +285,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
                     <Placed
                       key={it.id}
                       item={mp ? { ...it, x: mp.x, y: mp.y } : it}
-                      label={sofreh.hideNames ? null : it.guest}
-                      aria-label={ITEMS[it.kind] + (sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
+                      label={pages[0].sofreh.hideNames ? null : it.guest}
+                      aria-label={ITEMS[it.kind] + (pages[0].sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
                       className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (mp && moveOverlap ? "ring-red-400" : "ring-gold") : "") + (mp ? " z-10 cursor-grab" : "") + (mp && nudging ? " transition-[left,top] duration-300" : "")}
                     />
                   )
@@ -332,7 +357,7 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
             )}
           </SidePanel>
         )}
-        {step === "view" && (
+        {step === "view" && mineKnown && (
           <SidePanel>
             <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} />
           </SidePanel>
@@ -416,6 +441,8 @@ export function Guest({ pages: initialPages, mineId: initialMine, minePlacedAt: 
                 </Button>
               </div>
             </div>
+          ) : !mineKnown ? (
+            <div className="h-11" aria-hidden />
           ) : mineId ? (
             <>
               {canMove ? (

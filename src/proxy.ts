@@ -2,21 +2,24 @@ import { NextRequest, NextResponse } from "next/server"
 
 export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development"
-  const home = request.nextUrl.pathname === "/"
-  // The home page is a prerendered, cached shell (see app/(home)), so it
-  // cannot carry a per-request nonce: Next's inline RSC scripts and Base
-  // UI's style elements need 'unsafe-inline' there. That is the tradeoff
-  // for serving 75% of traffic from cache; the home page holds no session
-  // or user data. 'strict-dynamic' must go too, as it would make browsers
-  // ignore 'unsafe-inline'. Every other page keeps the nonce policy below.
-  const nonce = home ? null : btoa(crypto.randomUUID())
+  const path = request.nextUrl.pathname
+  // The home page and the guest sofreh page are cached shells (see
+  // app/(home) and app/(guest)), so they cannot carry a per-request
+  // nonce: Next's inline RSC scripts and Base UI's style elements need
+  // 'unsafe-inline' there. That is the tradeoff for serving most traffic
+  // from cache; neither page holds a session or letter text, only
+  // React-escaped names and the sofreh photo. 'strict-dynamic' must go
+  // too, as it would make browsers ignore 'unsafe-inline'. The owner
+  // page (/s/<id>/owner) and every other page keep the nonce policy.
+  const cached = path === "/" || /^\/s\/[^/]+$/.test(path)
+  const nonce = cached ? null : btoa(crypto.randomUUID())
   const csp = [
     "default-src 'self'",
-    home
+    cached
       ? `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`
       : // strict-dynamic lets the nonce'd bundle load its chunks
         `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    home ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
+    cached ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     // React and Base UI set positions through style attributes
     "style-src-attr 'unsafe-inline'",
     "img-src 'self' data: blob:",

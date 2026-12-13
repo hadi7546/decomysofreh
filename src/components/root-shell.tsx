@@ -27,8 +27,8 @@ export const rootMetadata: Metadata = {
 
 export const rootViewport: Viewport = { themeColor: "#0d0a08", width: "device-width", initialScale: 1 }
 
-// Two root layouts share this shell: (site) renders per request with the CSP
-// nonce, (home) is prerendered and cached, so it gets no nonce (see proxy.ts).
+// Root layouts share this shell: (site) renders per request with the CSP
+// nonce, (home) and (guest) are cached, so they get no nonce (see proxy.ts).
 export function RootShell({ children, nonce }: Readonly<{ children: React.ReactNode; nonce?: string }>) {
   const umamiId = process.env.UMAMI_WEBSITE_ID ?? "5bcb4c6c-78c9-43e4-8dfe-b404916d836f"
   return (

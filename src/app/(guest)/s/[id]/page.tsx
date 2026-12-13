@@ -6,6 +6,20 @@ import { getGuestPage } from "@/lib/backend"
 
 type Props = { params: Promise<{ id: string }> }
 
+// ISR: one render per sofreh per 10s at most, shared by every guest.
+// The HTML holds nothing per-visitor; the guest's own item comes from
+// GET /api/sofreh/{id}/mine in the browser, and the board polling
+// refreshes items (and hidden names) while placing. A few seconds of
+// staleness is invisible next to that.
+export const revalidate = 10
+
+// No sofreh is known at build time; an empty list plus dynamicParams
+// (the default) makes each page render on first visit and then serve
+// from the ISR cache until revalidation.
+export function generateStaticParams() {
+  return []
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const data = await getGuestPage((await params).id)
   if (!data) return {}
@@ -28,5 +42,5 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function SharePage({ params }: Props) {
   const data = await getGuestPage((await params).id)
   if (!data) notFound()
-  return <Guest pages={data.pages} mineId={data.mineId} minePlacedAt={data.minePlacedAt} allowFile={data.allowFile} allowAudio={data.allowAudio} themeVars={data.themeVars ?? undefined} />
+  return <Guest pages={data.pages} allowFile={data.allowFile} allowAudio={data.allowAudio} themeVars={data.themeVars ?? undefined} />
 }
