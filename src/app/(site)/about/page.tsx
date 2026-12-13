@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 
+import { DonateGoal } from "@/components/donate-goal"
 import { Logo } from "@/components/logo"
 import { ContactForm } from "@/components/contact"
 import { Faq } from "@/components/faq"
@@ -69,6 +70,7 @@ export default async function AboutPage() {
             تلگرام
           </a>
         </div>
+        <DonateGoal className="mt-4" />
         {isSha && (
           <p className="mt-6 text-sm leading-7 text-muted-foreground">
             نسخه‌ی در حال اجرا:{" "}

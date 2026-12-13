@@ -5,6 +5,7 @@ import Link from "next/link"
 import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
+import { DonateGoal } from "@/components/donate-goal"
 import { Logo } from "@/components/logo"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
@@ -174,6 +175,7 @@ function FullCapacity({ className }: { className?: string }) {
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         دونیت
       </Button>
+      <DonateGoal className="mt-3" />
       <p className="mt-4 text-center text-sm leading-7 text-muted-foreground">برای اطلاع از آخرین بروزرسانی‌ها:</p>
       <Button size="xl" variant="outline" className="mt-2 flex w-full" render={<a href="https://t.me/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-4">

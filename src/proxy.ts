@@ -35,6 +35,8 @@ export function proxy(request: NextRequest) {
     "media-src 'self' blob:",
     "font-src 'self'",
     "connect-src 'self'",
+    // The Daramet donation goal bar is the only external frame allowed.
+    "frame-src https://panel.daramet.com",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
