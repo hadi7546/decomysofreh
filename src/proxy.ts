@@ -7,10 +7,17 @@ export function proxy(request: NextRequest) {
   // app/(home) and app/(guest)), so they cannot carry a per-request
   // nonce: Next's inline RSC scripts and Base UI's style elements need
   // 'unsafe-inline' there. That is the tradeoff for serving most traffic
-  // from cache; neither page holds a session or letter text, only
-  // React-escaped names and the sofreh photo. 'strict-dynamic' must go
-  // too, as it would make browsers ignore 'unsafe-inline'. The owner
-  // page (/s/<id>/owner) and every other page keep the nonce policy.
+  // from cache. Be honest about the guest page: it holds no session, but
+  // the guest types their letter there, so plaintext sits in the DOM
+  // before it is encrypted, which makes this page more sensitive than
+  // the home page. The risk is accepted because nothing on that page
+  // injects raw HTML (no dangerouslySetInnerHTML or innerHTML; names
+  // are React-escaped) and connect-src and form-action stay 'self', so
+  // an injected script would have no easy way out. Adding any raw-HTML
+  // injection to the guest page breaks that assumption: revisit this
+  // policy first. 'strict-dynamic' must go too, as it would make
+  // browsers ignore 'unsafe-inline'. The owner page (/s/<id>/owner)
+  // and every other page keep the nonce policy.
   const cached = path === "/" || /^\/s\/[^/]+$/.test(path)
   const nonce = cached ? null : btoa(crypto.randomUUID())
   const csp = [
