@@ -81,6 +81,7 @@ export default async function AboutPage() {
             </a>
           </p>
         )}
+        <ContactForm messages={contactMessages} />
         <Faq />
         <section className="mt-10" aria-labelledby="disclaimer-title">
           <h2 id="disclaimer-title" className="text-xl font-extrabold">سلب مسئولیت</h2>
@@ -88,7 +89,6 @@ export default async function AboutPage() {
             مسئولیت تمامی تصاویر آپلودشده و نامه‌های نوشته‌شده به عهده‌ی خود کاربره و سایت هیچ مسئولیتی در قبالشون نداره.
           </p>
         </section>
-        <ContactForm messages={contactMessages} />
       </div>
     </main>
   )
