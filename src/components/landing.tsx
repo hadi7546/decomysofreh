@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { Logo } from "@/components/logo"
+import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
@@ -330,6 +331,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 برات باز می‌شن.
               </p>
               <Countdown unlockAt={unlockAt} />
+              <NowruzTimer />
               <div className="mt-8">
                 {full ? (
                   hourlyFull ? (
@@ -358,6 +360,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
             برات باز می‌شن.
           </p>
           <Countdown unlockAt={unlockAt} />
+          <NowruzTimer />
       </div>
       </div>
       </div>
