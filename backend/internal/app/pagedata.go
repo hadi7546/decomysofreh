@@ -18,6 +18,7 @@ package app
 
 import (
 	"bytes"
+	"database/sql"
 	"fmt"
 	"image"
 	"math"
@@ -254,15 +255,19 @@ func pageThemeVars(s *Sofreh) themeVars {
 
 // ── DB helpers the page components used ────────────────────────────
 
-// guestItemPlacedAt mirrors db.ts: this guest's item anywhere in the
-// chain (reported included), for the 60s move window. Latest first,
-// so an admin who placed several gets the ring and move window on
-// their most recent item.
-func guestItemPlacedAt(groupID, guestHash string) (id string, createdAt int64, ok bool) {
+// guestItemPlacedAt: this guest's item anywhere in the chain (reported
+// included), its placement time, and when they first pressed move (nil
+// while the 60s window has not started). Latest first, so an admin who
+// placed several gets the ring and move window on their most recent item.
+func guestItemPlacedAt(groupID, guestHash string) (id string, createdAt int64, moveStartedAt *int64, ok bool) {
+	var started sql.NullInt64
 	err := sqldbRead.QueryRow(
-		"SELECT i.id, i.created_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? ORDER BY i.created_at DESC LIMIT 1",
-		groupID, groupID, guestHash).Scan(&id, &createdAt)
-	return id, createdAt, err == nil
+		"SELECT i.id, i.created_at, i.move_started_at FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE (s.group_id = ? OR s.id = ?) AND i.guest_hash = ? ORDER BY i.created_at DESC LIMIT 1",
+		groupID, groupID, guestHash).Scan(&id, &createdAt, &started)
+	if started.Valid {
+		moveStartedAt = &started.Int64
+	}
+	return id, createdAt, moveStartedAt, err == nil
 }
 
 // ── GET /api/page/guest/{id} ───────────────────────────────────────
@@ -291,10 +296,12 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 	// check on the page path); an absent cookie means no mine.
 	var mineID *string
 	var minePlacedAt *int64
+	var mineMoveStartedAt *int64
 	if guest := readCookie(r, guestCookie); guest != "" {
-		if mid, at, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
+		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
 			mineID = &mid
 			minePlacedAt = &at
+			mineMoveStartedAt = started
 		}
 	}
 	// file attach only on FILE_UPLOAD_GROUPS while the toggle is on;
@@ -306,14 +313,15 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
 		// id+name of the requested page, for generateMetadata
 		// (title/description/canonical) without a second fetch.
-		"sofreh":       map[string]any{"id": sofreh.ID, "name": sofreh.Name},
-		"pages":        out,
-		"mineId":       mineID,
-		"minePlacedAt": minePlacedAt,
-		"canPlaceMore": adminSignedIn(r),
-		"allowFile":    allowFile,
-		"allowAudio":   allowAudio,
-		"themeVars":    pageThemeVars(sofreh),
+		"sofreh":            map[string]any{"id": sofreh.ID, "name": sofreh.Name},
+		"pages":             out,
+		"mineId":            mineID,
+		"minePlacedAt":      minePlacedAt,
+		"mineMoveStartedAt": mineMoveStartedAt,
+		"canPlaceMore":      adminSignedIn(r),
+		"allowFile":         allowFile,
+		"allowAudio":        allowAudio,
+		"themeVars":         pageThemeVars(sofreh),
 	})
 }
 

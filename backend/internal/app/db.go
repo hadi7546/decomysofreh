@@ -147,6 +147,7 @@ func openDB() error {
 		"sofreh ADD COLUMN creator_hash TEXT",
 		"contact ADD COLUMN sofreh_id TEXT",
 		"sofreh ADD COLUMN deleted_at INTEGER",
+		"item ADD COLUMN move_started_at INTEGER",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}
@@ -1191,28 +1192,41 @@ func getItemAudio(id string) *itemAudio {
 }
 
 type moveItemRow struct {
-	SofrehID  string
-	GuestHash *string
-	CreatedAt int64
+	SofrehID      string
+	GuestHash     *string
+	CreatedAt     int64
+	MoveStartedAt *int64
 }
 
 // getItemForMove: the fields the move route gates on (existence, owner
-// guest_hash, placement time for the 60s window). Reported items can
-// still be moved, so reported is not selected.
+// guest_hash, placement time, and when the guest pressed move). Reported
+// items can still be moved, so reported is not selected.
 func getItemForMove(id string) *moveItemRow {
 	var m moveItemRow
 	var gh sql.NullString
-	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, created_at FROM item WHERE id = ?", id).
-		Scan(&m.SofrehID, &gh, &m.CreatedAt)
+	var started sql.NullInt64
+	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, created_at, move_started_at FROM item WHERE id = ?", id).
+		Scan(&m.SofrehID, &gh, &m.CreatedAt, &started)
 	if err != nil {
 		return nil
 	}
 	m.GuestHash = nullStr(gh)
+	if started.Valid {
+		m.MoveStartedAt = &started.Int64
+	}
 	return &m
 }
 
-// moveItem updates position only; the move window runs from the original
-// placement and never extends.
+// startMoveWindow stamps the first press of «جابه‌جاش کن»; later presses
+// keep the original stamp, so the 60s window never extends. Caller holds
+// placementMu.
+func startMoveWindow(id string, at int64) error {
+	_, err := sqldb.Exec("UPDATE item SET move_started_at = ? WHERE id = ? AND move_started_at IS NULL", at, id)
+	return err
+}
+
+// moveItem updates position only; the move window runs from the first
+// press of the move button and never extends.
 func moveItem(id string, x, y float64) error {
 	_, err := sqldb.Exec("UPDATE item SET x = ?, y = ? WHERE id = ?", x, y, id)
 	return err

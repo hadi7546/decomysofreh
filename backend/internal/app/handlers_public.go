@@ -363,16 +363,19 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 	}
 	var mineID *string
 	var minePlacedAt *int64
+	var mineMoveStartedAt *int64
 	if guest := readCookie(r, guestCookie); guest != "" {
-		if mid, at, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
+		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
 			mineID = &mid
 			minePlacedAt = &at
+			mineMoveStartedAt = started
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{
-		"mineId":       mineID,
-		"minePlacedAt": minePlacedAt,
+		"mineId":            mineID,
+		"minePlacedAt":      minePlacedAt,
+		"mineMoveStartedAt": mineMoveStartedAt,
 		// Only ever true for the caller's own valid admin session;
 		// the UI keeps the place button visible for them.
 		"canPlaceMore": adminSignedIn(r),
@@ -382,6 +385,50 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"allowAudio":   audioEnabled(),
 		"themeVars":    pageThemeVars(sofreh),
 	})
+}
+
+// ── POST /api/item/{id}/move-start — start the move window ─────────
+// Pressing «جابه‌جاش کن» starts the guest's one 60s move window; until
+// then no timer runs. The first press stamps move_started_at and later
+// presses return the same stamp, so the window never extends.
+
+func handleMoveStart(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !adminSignedIn(r) && rateLimited(r, "move", 20, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	guestIDVal, _ := guestID(r)
+	guestHash := hashToken(guestIDVal)
+
+	placementMu.Lock()
+	item := getItemForMove(id)
+	if item == nil {
+		placementMu.Unlock()
+		bad(w, "این چیزی پیدا نشد.", 404)
+		return
+	}
+	if item.GuestHash == nil || *item.GuestHash != guestHash {
+		placementMu.Unlock()
+		bad(w, "این مال تو نیست.", 403)
+		return
+	}
+	started := item.MoveStartedAt
+	if started == nil {
+		now := nowMs()
+		if err := startMoveWindow(id, now); err != nil {
+			placementMu.Unlock()
+			w.WriteHeader(500)
+			return
+		}
+		started = &now
+	}
+	placementMu.Unlock()
+	if nowMs()-*started > moveWindowMs {
+		bad(w, "فرصت جابه‌جا کردن تموم شده.", 410)
+		return
+	}
+	writeJSON(w, 200, map[string]int64{"moveStartedAt": *started})
 }
 
 // ── PATCH /api/item/{id} — move own item ───────────────────────────
@@ -429,7 +476,14 @@ func handleMoveItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
-	if nowMs()-item.CreatedAt > moveWindowMs {
+	// The window starts when the guest presses «جابه‌جاش کن» (move-start),
+	// not at placement. A never-started item may still move inside the
+	// old placement window, so a client from before this change works.
+	windowFrom := item.CreatedAt
+	if item.MoveStartedAt != nil {
+		windowFrom = *item.MoveStartedAt
+	}
+	if nowMs()-windowFrom > moveWindowMs {
 		placementMu.Unlock()
 		bad(w, "فرصت جابه‌جا کردن تموم شده.", 410)
 		return

@@ -11,6 +11,7 @@ type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: stri
 type MinePayload = {
   mineId: string | null
   minePlacedAt: number | null
+  mineMoveStartedAt: number | null
   canPlaceMore?: boolean
   name: string
   pubKey: string | null
@@ -24,7 +25,7 @@ type GuestData = {
   allowAudio: boolean
   themeVars?: ThemeVars
   mineId: string | null
-  minePlacedAt: number | null
+  mineMoveStartedAt: number | null
   canPlaceMore: boolean
 }
 type BoardProps = {
@@ -33,7 +34,7 @@ type BoardProps = {
   allowAudio?: boolean
   themeVars?: ThemeVars
   initialMineId: string | null
-  initialMinePlacedAt: number | null
+  initialMineMoveStartedAt: number | null
   canPlaceMore?: boolean
 }
 
@@ -81,7 +82,7 @@ export function Guest({ id }: { id: string }) {
             allowAudio: mine.allowAudio,
             themeVars: mine.themeVars ?? undefined,
             mineId: mine.mineId,
-            minePlacedAt: mine.minePlacedAt,
+            mineMoveStartedAt: mine.mineMoveStartedAt ?? null,
             canPlaceMore: !!mine.canPlaceMore,
           },
         })
@@ -116,7 +117,7 @@ export function Guest({ id }: { id: string }) {
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMinePlacedAt={d.minePlacedAt} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} canPlaceMore={d.canPlaceMore} />
       <AdminSofrehPanel id={id} />
     </>
   )

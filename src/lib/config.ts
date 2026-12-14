@@ -1,7 +1,8 @@
 export const SITE_URL = process.env.SITE_URL ?? "https://decomysofreh.ir"
 // Sunset of Yalda night 1405: 30 Azar, 18:00 Tehran
 export const UNLOCK_AT = Date.parse(process.env.UNLOCK_AT ?? "2026-12-21T18:00:00+03:30")
-// A guest may move what they placed for 60 seconds after placing it; the window never extends.
+// A guest may move what they placed for 60 seconds; the window starts
+// when they press «جابه‌جاش کن» and never extends.
 export const MOVE_WINDOW_MS = 60_000
 // Voice notes: raw recorded audio is capped at 1MB; the sealed file is a little larger (GCM tag).
 // At 16kbps that is about 524 seconds of audio; the recorder stops at 480s

@@ -10,7 +10,6 @@ import { FalView } from "@/components/fal"
 import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -27,7 +26,7 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMinePlacedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMinePlacedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -36,7 +35,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
   // Whose gift is mine comes with the bootstrap (/mine), so the call
   // to action is right from the first loaded paint.
   const [mineId, setMineId] = useState<string | null>(initialMineId)
-  const [minePlacedAt, setMinePlacedAt] = useState<number | null>(initialMinePlacedAt)
+  // The 60s move window starts when the guest presses «جابه‌جاش کن»,
+  // not at placement; null means the timer has not started yet.
+  const [mineMoveStartedAt, setMineMoveStartedAt] = useState<number | null>(initialMineMoveStartedAt)
+  const [doneDelete, setDoneDelete] = useState(false)
+  const [moveStarting, setMoveStarting] = useState(false)
   const mineKnown = true
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
@@ -51,16 +54,16 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
-  // the move window runs 60 seconds from the original placement and never extends
-  const remainSec = minePlacedAt == null ? 0 : Math.max(0, Math.ceil((minePlacedAt + MOVE_WINDOW_MS - now) / 1000))
-  const canMove = mineId != null && remainSec > 0
+  const remainSec = mineMoveStartedAt == null ? null : Math.max(0, Math.ceil((mineMoveStartedAt + MOVE_WINDOW_MS - now) / 1000))
+  const canMove = mineId != null && (remainSec == null || remainSec > 0)
 
   useEffect(() => {
-    if (!canMove) return
+    if (mineMoveStartedAt == null || (remainSec != null && remainSec <= 0)) return
     setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
-  }, [canMove])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mineMoveStartedAt])
 
   useEffect(() => {
     if (!canMove && step === "move") {
@@ -155,9 +158,25 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
     setStep("write")
   }
 
-  function startMove() {
+  async function startMove() {
     const mine = pages.flatMap((p) => p.items).find((it) => it.id === mineId)
-    if (!mine || !canMove) return
+    if (!mine || !mineId || !canMove || moveStarting) return
+    if (mineMoveStartedAt == null) {
+      // First press starts the timer on the server; the stamp it returns
+      // is the one the move route enforces.
+      setMoveStarting(true)
+      const res = await fetch("/api/item/" + mineId + "/move-start", { method: "POST" }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      setMoveStarting(false)
+      if (res?.ok && typeof data?.moveStartedAt === "number") setMineMoveStartedAt(data.moveStartedAt)
+      else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
+      else {
+        if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
+        return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+      }
+      setNow(Date.now())
+    }
+    setDoneDelete(false)
     setDraft(null)
     setMovePos({ x: mine.x, y: mine.y })
     setStep("move")
@@ -174,7 +193,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
   function onMineDeleted() {
     setPages((ps) => ps.map((p) => ({ ...p, items: p.items.filter((it) => it.id !== mineId) })))
     setMineId(null)
-    setMinePlacedAt(null)
+    setMineMoveStartedAt(null)
+    setDoneDelete(false)
     setDraft(null)
     setMovePos(null)
     setStep("view")
@@ -315,25 +335,64 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
       </Drawer>
 
 
-      <Drawer open={step === "done" && !desktop} onOpenChange={(o) => !o && (setDraft(null), setStep("view"))}>
+      <Drawer open={step === "done" && !desktop} onOpenChange={(o) => !o && (setDraft(null), setDoneDelete(false), setStep("view"))}>
         <DrawerPopup showBar className="mx-auto max-w-md">
-          <DrawerHeader className="items-center text-center">
-            {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
-            <DrawerTitle className="text-xl">سفرهٔ {sofreh.name}</DrawerTitle>
-            <DrawerDescription className="text-[15px] leading-7">
-              پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
-            </DrawerDescription>
-          </DrawerHeader>
-          <DrawerFooter className="gap-2">
-            {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
-            {mineId && <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />}
-            <Button size="xl" variant="ghost" className="w-full" onClick={() => (setDraft(null), setStep("view"))}>
-              دیدن سفره
-            </Button>
-            <Button size="xl" className="w-full" render={<Link href={createHref} />}>
-              سفره خودتو بنداز
-            </Button>
-          </DrawerFooter>
+          {doneDelete && mineId ? (
+            <>
+              <DrawerHeader className="items-center text-center">
+                <span className="mb-1 grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive-foreground">
+                  <Trash2Icon className="size-6" />
+                </span>
+                <DrawerTitle className="text-xl">چیدنی‌ت حذف بشه؟</DrawerTitle>
+                <DrawerDescription className="text-[15px] leading-7">
+                  چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.
+                </DrawerDescription>
+              </DrawerHeader>
+              <DrawerFooter className="gap-2">
+                <DeleteMineConfirm mineId={mineId} onDeleted={onMineDeleted} onCancel={() => setDoneDelete(false)} />
+              </DrawerFooter>
+            </>
+          ) : (
+            <>
+              <DrawerHeader className="items-center text-center">
+                {draft && <ItemArt kind={draft.kind} className="item-shadow mb-1 w-16" />}
+                <DrawerTitle className="text-xl">سفرهٔ {sofreh.name}</DrawerTitle>
+                <DrawerDescription className="text-[15px] leading-7">
+                  پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
+                </DrawerDescription>
+              </DrawerHeader>
+              <DrawerFooter className="gap-2">
+                <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+                  سفره خودتو بنداز
+                </Button>
+                {canPlaceMore && (
+                  <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
+                    یه چیزی دیگه بذار
+                  </Button>
+                )}
+                {(canMove || mineId) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {canMove && (
+                      <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
+                        جابه‌جاش کن
+                      </Button>
+                    )}
+                    {mineId && (
+                      <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
+                        <Trash2Icon />
+                        حذف چیدنی‌م
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {canMove && (
+                  <p className="text-center text-xs text-muted-foreground">
+                    {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
+                  </p>
+                )}
+              </DrawerFooter>
+            </>
+          )}
         </DrawerPopup>
       </Drawer>
       <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
@@ -360,7 +419,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
         {step === "move" && (
           <SidePanel>
             <div className="flex flex-col gap-2">
-              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec ?? 60)} ثانیه فرصت داری جابه‌جاش کنی</p>
               <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
                 همین‌جا خوبه
               </Button>
@@ -388,31 +447,60 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
               return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [item] }]
             })
             setMineId(id)
-            setMinePlacedAt(Date.now())
+            setMineMoveStartedAt(null)
+            setDoneDelete(false)
             setStep("done")
           }}
         />
       )}
         {desktop && step === "done" && (
           <SidePanel>
-            <div className="flex flex-col items-center gap-2 text-center">
-              {draft && <ItemArt kind={draft.kind} className="item-shadow mb-2 w-20" />}
-              <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
-              <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
-              {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
-              {mineId && <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />}
-              {canPlaceMore && (
-                <Button size="xl" variant="outline" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("pick"))}>
-                  یه چیزی دیگه بذار
+            {doneDelete && mineId ? (
+              <div className="flex flex-col items-center gap-2 text-center">
+                <span className="mb-1 grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive-foreground">
+                  <Trash2Icon className="size-6" />
+                </span>
+                <h2 className="text-xl font-bold">چیدنی‌ت حذف بشه؟</h2>
+                <p className="text-[15px] leading-7 text-muted-foreground">چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.</p>
+                <div className="mt-2 w-full">
+                  <DeleteMineConfirm mineId={mineId} onDeleted={onMineDeleted} onCancel={() => setDoneDelete(false)} />
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-center">
+                {draft && <ItemArt kind={draft.kind} className="item-shadow mb-1 w-16" />}
+                <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
+                <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
+                <Button size="xl" className="mt-2 w-full" render={<Link href={createHref} />}>
+                  سفره خودتو بنداز
                 </Button>
-              )}
-              <Button size="xl" variant="ghost" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("view"))}>
-                دیدن سفره
-              </Button>
-              <Button size="xl" className="w-full" render={<Link href={createHref} />}>
-                سفره خودتو بنداز
-              </Button>
-            </div>
+                {canPlaceMore && (
+                  <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
+                    یه چیزی دیگه بذار
+                  </Button>
+                )}
+                {(canMove || mineId) && (
+                  <div className="grid w-full grid-cols-2 gap-2">
+                    {canMove && (
+                      <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
+                        جابه‌جاش کن
+                      </Button>
+                    )}
+                    {mineId && (
+                      <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
+                        <Trash2Icon />
+                        حذف چیدنی‌م
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {canMove && (
+                  <p className="text-xs text-muted-foreground">
+                    {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
+                  </p>
+                )}
+              </div>
+            )}
           </SidePanel>
         )}
         <DonateButton />
@@ -432,7 +520,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
-              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec ?? 60)} ثانیه فرصت داری جابه‌جاش کنی</p>
               <div className="flex gap-2">
                 <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
                   همین‌جا خوبه
@@ -917,10 +1005,11 @@ function ItemGrid({ onPick }: { onPick: (k: ItemKind) => void }) {
   )
 }
 
-// «حذف چیدنی‌م» with a confirm dialog; only ever rendered for the
-// caller's own item (mineId comes from the guest-cookie bootstrap).
-function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: () => void }) {
-  const [open, setOpen] = useState(false)
+// «حذف چیدنی‌م»: the confirm replaces the button in place (in the done
+// sheet it takes over the whole sheet), never a separate dialog. Only
+// ever rendered for the caller's own item (mineId comes from the
+// guest-cookie bootstrap).
+function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; onDeleted: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
 
   async function confirm() {
@@ -929,47 +1018,50 @@ function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: ()
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok) return toastManager.add({ title: data?.error ?? "حذف نشد، دوباره امتحان کن.", type: "error" })
-    setOpen(false)
     onDeleted()
     toastManager.add({ title: "چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", type: "success" })
   }
 
   return (
-    <>
-      <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
-        <Trash2Icon />
-        حذف چیدنی‌م
+    <div className="flex gap-2">
+      <Button variant="outline" size="xl" className="flex-1" onClick={onCancel}>
+        نه، نگهش دار
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>چیدنی‌ت حذف بشه؟</DialogTitle>
-            <DialogDescription>
-              چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPanel className="flex gap-2">
-            <Button variant="outline" size="xl" className="flex-1" onClick={() => setOpen(false)}>
-              نه، نگهش دار
-            </Button>
-            <Button variant="destructive" size="xl" className="flex-1" loading={busy} onClick={confirm}>
-              آره، حذف کن
-            </Button>
-          </DialogPanel>
-        </DialogPopup>
-      </Dialog>
-    </>
+      <Button variant="destructive" size="xl" className="flex-1" loading={busy} onClick={confirm}>
+        آره، حذف کن
+      </Button>
+    </div>
   )
 }
 
-// «جابه‌جاش کن» with a live countdown; shown while the 60s move window is open
-function MoveOffer({ remainSec, onMove }: { remainSec: number; onMove: () => void }) {
+function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false)
+  if (open)
+    return (
+      <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
+        <p className="text-center text-[15px] leading-7">چیدنی‌ت با پیامت برای همیشه پاک می‌شه و برنمی‌گرده.</p>
+        <DeleteMineConfirm mineId={mineId} onDeleted={onDeleted} onCancel={() => setOpen(false)} />
+      </div>
+    )
+  return (
+    <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
+      <Trash2Icon />
+      حذف چیدنی‌م
+    </Button>
+  )
+}
+
+// «جابه‌جاش کن»: no timer runs until it is pressed; remainSec is null
+// before the first press and counts down after it.
+function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: () => void }) {
   return (
     <div className="flex w-full flex-col items-center gap-1">
       <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
         جابه‌جاش کن
       </Button>
-      <p className="text-xs text-muted-foreground">{fa(remainSec)} ثانیه فرصت داری جابه‌جاش کنی</p>
+      <p className="text-xs text-muted-foreground">
+        {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
+      </p>
     </div>
   )
 }
@@ -990,7 +1082,7 @@ function DonateButton() {
   )
 }
 
-function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref, onDeleted }: { mineId: string | null; canMove: boolean; remainSec: number; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void }) {
+function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref, onDeleted }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
