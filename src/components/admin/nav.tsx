@@ -82,7 +82,7 @@ export function AdminNav({
     return (
       <nav
         aria-label="مدیریت"
-        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-8 rounded-2xl border bg-popover/95 p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] backdrop-blur lg:hidden"
+        className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-8 rounded-2xl border bg-popover p-1.5 shadow-[0_12px_32px_rgb(0_0_0/0.45)] lg:hidden"
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       >
         {items.map((it) => {

@@ -33,7 +33,7 @@ export function AdminHeader({ slug, onToggleSidebar, collapsed, theme, onToggleT
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur-md lg:top-3 lg:rounded-t-2xl">
+    <header className="sticky top-0 z-30 border-b bg-background lg:top-3 lg:rounded-t-2xl">
       <div className="mx-auto flex h-14 w-full max-w-[1400px] items-center gap-2 px-4 sm:px-6 lg:px-7">
         <Link href={`/${slug}`} prefetch={false} className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="مدیریت سفره‌مو بچین">
           <Logo className="size-8" />

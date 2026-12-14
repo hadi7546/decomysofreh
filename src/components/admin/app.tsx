@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic"
 import {
+  Activity,
   createContext,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -16,9 +18,11 @@ import {
 // with its props (fast first paint, real 404/login gate in the layout),
 // but navigation after that never touches Next routing again: the shell
 // stays mounted, page data comes straight from the Go admin APIs, and
-// every visited page stays mounted (hidden) so switching back is a
-// paint, not a fetch. Data is cached stale-while-revalidate and all
-// pages are prefetched on idle, so a click normally lands on warm data.
+// visited pages stay mounted inside React <Activity> (bounded, most
+// recent few) so switching back is a paint, not a fetch, while their
+// effects (polling, listeners) are torn down while hidden. Data is
+// cached stale-while-revalidate; only the page under the pointer is
+// prefetched, never all of them on idle.
 //
 // Auth is unchanged: the Go endpoints answer an empty 404 without a
 // valid admin session cookie, and no admin data is in any public HTML.
@@ -67,6 +71,7 @@ const DATA_ENDPOINT: Partial<Record<AdminPageKey, string>> = {
 }
 
 const STALE_MS = 20_000
+const EMPTY_PROPS: Record<string, unknown> = {}
 
 type Entry = { props: Record<string, unknown>; at: number; version: number }
 export type AdminCounts = { sofrehs: number; items: number; unread: number }
@@ -117,6 +122,12 @@ export function AdminAppProvider({
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const inflight = useRef(new Map<AdminPageKey, Promise<boolean>>())
+  const loadedChunks = useRef(new Set<AdminPageKey>())
+  const loadChunk = useCallback((key: AdminPageKey) => {
+    const p = PAGE_IMPORTS[key]?.() ?? Promise.resolve()
+    void p.then(() => loadedChunks.current.add(key)).catch(() => {})
+    return p
+  }, [])
 
   const fetchPage = useCallback(
     (key: AdminPageKey, force = false): Promise<boolean> => {
@@ -153,7 +164,11 @@ export function AdminAppProvider({
   const show = useCallback((key: AdminPageKey) => {
     setRoute(key)
     setPending(null)
-    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key]))
+    // Bounded keep-alive: only the most recent pages stay mounted.
+    // Evicted pages keep their cached data, so returning is still a
+    // fetch-free remount, but the DOM never accumulates all 8 pages
+    // (charts, gallery images, the referral graph) at once.
+    setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-4))
     document.title = TITLES[key]
     window.scrollTo({ top: 0 })
   }, [])
@@ -164,30 +179,33 @@ export function AdminAppProvider({
       const url = seg ? `/${slug}/${seg}` : `/${slug}`
       if (window.location.pathname !== url) window.history.pushState(null, "", url)
       if (key === route && !pending) return
-      if (entriesRef.current[key] || !DATA_ENDPOINT[key]) {
-        // Warm cache (or a self-fetching page): switch this frame,
-        // revalidate in the background if the data is stale.
+      const warm = (entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)
+      if (warm) {
+        // Warm cache and chunk: switch this frame, revalidate in the
+        // background if the data is stale.
         show(key)
         void fetchPage(key)
       } else {
-        // Cold page: keep the current page on screen, light the nav
-        // item, and switch the moment data lands.
+        // Cold page: keep the current page fully on screen until both
+        // the data and the JS chunk have landed. Switching earlier
+        // painted an empty panel (next/dynamic renders nothing while
+        // its chunk loads), which read as the whole screen going dark.
         setPending(key)
-        void fetchPage(key).then((ok) => {
+        void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) => {
           if (ok) show(key)
           else setPending(null)
         })
       }
     },
-    [slug, route, pending, show, fetchPage],
+    [slug, route, pending, show, fetchPage, loadChunk],
   )
 
   const prefetch = useCallback(
     (key: AdminPageKey) => {
       void fetchPage(key)
-      void PAGE_IMPORTS[key]?.()
+      void loadChunk(key)
     },
-    [fetchPage],
+    [fetchPage, loadChunk],
   )
 
   const refresh = useCallback(async () => {
@@ -201,7 +219,8 @@ export function AdminAppProvider({
   }, [route, slug, fetchPage])
 
   const seed = useCallback((key: AdminPageKey, props: Record<string, unknown> | null) => {
-    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key]))
+    loadedChunks.current.add(key)
+    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key].slice(-4)))
     if (!props) return
     setEntries((prev) =>
       prev[key] ? prev : { ...prev, [key]: { props, at: Date.now(), version: 0 } },
@@ -213,17 +232,19 @@ export function AdminAppProvider({
     const onPop = () => {
       const key = keyFromPath(slug, window.location.pathname)
       if (!key) return
-      if (entriesRef.current[key] || !DATA_ENDPOINT[key]) {
+      if ((entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)) {
         show(key)
         void fetchPage(key)
       } else {
         setPending(key)
-        void fetchPage(key).then((ok) => (ok ? show(key) : setPending(null)))
+        void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) =>
+          ok ? show(key) : setPending(null),
+        )
       }
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [slug, show, fetchPage])
+  }, [slug, show, fetchPage, loadChunk])
 
   // Intercept in-panel links (nav, summary shortcuts, sidebar) so they
   // switch client-side instead of triggering an RSC navigation.
@@ -245,28 +266,6 @@ export function AdminAppProvider({
     document.addEventListener("click", onClick, true)
     return () => document.removeEventListener("click", onClick, true)
   }, [slug, navigate])
-
-  // Warm every page on idle: data + JS chunk, one at a time so the
-  // prefetch never competes with what is on screen.
-  useEffect(() => {
-    let cancelled = false
-    const keys = (Object.keys(ADMIN_SEGMENTS) as AdminPageKey[]).filter((k) => k !== route)
-    const step = (i: number) => {
-      if (cancelled || i >= keys.length) return
-      const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 300))
-      idle(() => {
-        if (cancelled) return
-        void PAGE_IMPORTS[keys[i]]?.()
-        void fetchPage(keys[i]).then(() => step(i + 1))
-      })
-    }
-    step(0)
-    return () => {
-      cancelled = true
-    }
-    // Once on mount; route here is only the landing page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const value = useMemo<AdminApp>(
     () => ({ slug, route, pending, counts, entries, visited, navigate, prefetch, refresh, seed }),
@@ -301,10 +300,30 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
 }
 
+// One mounted page, memoized on its cached props identity: a data
+// refresh for another page (or a nav state change) must not re-render
+// every kept-alive page, charts and lists included.
+const PageSlot = memo(function PageSlot({
+  pageKey,
+  slug,
+  props,
+  version,
+}: {
+  pageKey: AdminPageKey
+  slug: string
+  props: Record<string, unknown>
+  version: number
+}) {
+  const Page = PAGES[pageKey]
+  return <Page key={version} slug={slug} {...props} />
+})
+
 // Rendered by each admin route with that route's server-fetched props.
-// Seeds the cache, then renders every visited page (inactive ones
-// hidden) so switching back preserves scroll-free instant paint and
-// per-page state like search text and reply drafts.
+// Seeds the cache, then renders the bounded set of visited pages,
+// inactive ones inside <Activity mode="hidden">: state and DOM are
+// preserved for an instant switch back, but effects (the summary
+// rates poll, graph listeners) are destroyed while hidden instead of
+// running forever behind display:none.
 export function AdminHost({
   initial,
   initialProps,
@@ -322,14 +341,18 @@ export function AdminHost({
   return (
     <>
       {keys.map((key) => {
-        const Page = PAGES[key]
+        // The referral graph alone is ~9k SVG nodes and the gallery
+        // holds dozens of decoded images; keeping either mounted
+        // behind the current page taxes every style/layout pass.
+        // They unmount on leave and remount from cache on return.
+        if ((key === "referrals" || key === "gallery") && key !== route) return null
         const entry = entries[key]
         const props = entry?.props ?? (key === initial ? initialProps : null)
         if (DATA_ENDPOINT[key] && !props) return null
         return (
-          <div key={key} hidden={key !== route} className={key === route ? "admin-page-in" : undefined}>
-            <Page key={entry?.version ?? 0} slug={slug} {...(props ?? {})} />
-          </div>
+          <Activity key={key} mode={key === route ? "visible" : "hidden"}>
+            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} />
+          </Activity>
         )
       })}
     </>

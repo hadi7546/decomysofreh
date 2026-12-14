@@ -348,16 +348,13 @@ html[data-admin]::view-transition-new(.page) {
   animation: none;
 }
 
-/* Admin page content arriving after a nav click: a short fade from near
-   opaque, so the swap reads as one smooth change instead of a refresh. */
-@keyframes admin-page-in {
-  from { opacity: 0.35; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
-}
-.admin-page-in { animation: admin-page-in 180ms ease-out both; }
-@media (prefers-reduced-motion: reduce) {
-  .admin-page-in { animation: none; }
-}
+/* Admin nav swaps are instant paints with no fade: fading the incoming
+   page from opacity 0.35 over the dark shell canvas darkened the whole
+   panel on every click, which read as a black flash. The document
+   canvas also follows the admin theme class directly, so no frame can
+   show the public near-black background behind the panel. */
+body:has(.admin-light) { background-color: oklch(0.97 0 0); }
+body:has(.admin-dark) { background-color: oklch(0.145 0 0); }
 
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {
