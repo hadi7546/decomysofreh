@@ -62,6 +62,22 @@ func TestHourlyWindowCap(t *testing.T) {
 		t.Fatalf("after batch aged out retry = %d, want 0", got)
 	}
 	// And it stays open while refilling through the band.
+	// Admin reset: creations before the reset stop counting.
+	for i := 0; i < 20; i++ {
+		insert(fmt.Sprint("r", i), 0, now+20_000)
+	}
+	if got := gate(now + 20_000); got == 0 {
+		t.Fatal("gate open at quota before reset")
+	}
+	if _, err := db.Exec("INSERT INTO settings VALUES ('hourly_reset_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", fmt.Sprint(now+20_000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE settings SET value = '0' WHERE key = 'hourly_latched'"); err != nil {
+		t.Fatal(err)
+	}
+	if got := gate(now + 20_000); got != 0 {
+		t.Fatalf("after reset retry = %d, want 0", got)
+	}
 	insert("t0", 0, now+11_500)
 	if got := gate(now + 11_500); got != 0 {
 		t.Fatalf("refilling through band retry = %d, want 0", got)

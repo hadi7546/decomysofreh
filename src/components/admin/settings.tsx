@@ -134,6 +134,8 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
   const [stats, setStats] = useState(initial)
   const [hourlyDraft, setHourlyDraft] = useState(String(initial.hourlyCap))
   const [busy, setBusy] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetDone, setResetDone] = useState(false)
   const [saved, setSaved] = useState(false)
   const hourly = hourlyDraft.trim() === "" ? 0 : Number(hourlyDraft)
   const valid = Number.isInteger(hourly) && hourly >= 0 && hourly <= 100_000
@@ -154,6 +156,18 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
       setStats(data.capacity)
       setHourlyDraft(String(data.capacity.hourlyCap))
       setSaved(true)
+    }
+  }
+
+  async function resetHourly() {
+    setResetBusy(true)
+    setResetDone(false)
+    const res = await fetch("/api/admin/capacity/reset", { method: "POST" }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setResetBusy(false)
+    if (res?.ok && data?.ok && data.capacity) {
+      setStats(data.capacity)
+      setResetDone(true)
     }
   }
 
@@ -193,6 +207,9 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
           </label>
           <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
             {saved && !dirty ? "ذخیره شد" : "ذخیره"}
+          </Button>
+          <Button size="sm" variant="outline" disabled={resetBusy} loading={resetBusy} onClick={resetHourly}>
+            {resetDone ? "ریست شد" : "ریست ساعتی"}
           </Button>
         </div>
       </div>

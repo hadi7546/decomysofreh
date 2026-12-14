@@ -82,10 +82,18 @@ func hourlyGateIn(q rowExecer, quota int, now, windowMs int64) int64 {
 	if quota <= 0 {
 		return 0
 	}
+	windowStart := now - windowMs
+	var resetRaw string
+	if err := q.QueryRow(
+		"SELECT value FROM settings WHERE key = 'hourly_reset_at'").Scan(&resetRaw); err == nil {
+		if resetAt, err := strconv.ParseInt(strings.TrimSpace(resetRaw), 10, 64); err == nil && resetAt > windowStart {
+			windowStart = resetAt
+		}
+	}
 	var n int
 	if err := q.QueryRow(
 		"SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?",
-		now-windowMs).Scan(&n); err != nil {
+		windowStart).Scan(&n); err != nil {
 		return 0
 	}
 	latched := false
@@ -121,7 +129,7 @@ func hourlyGateIn(q rowExecer, quota int, now, windowMs int64) int64 {
 	var oldest int64
 	if err := q.QueryRow(
 		"SELECT created_at FROM sofreh WHERE page = 0 AND created_at > ? ORDER BY created_at ASC LIMIT 1 OFFSET ?",
-		now-windowMs, n-target-1).Scan(&oldest); err != nil {
+		windowStart, n-target-1).Scan(&oldest); err != nil {
 		return now + windowMs
 	}
 	return oldest + windowMs
@@ -167,13 +175,19 @@ type CapacityStats struct {
 
 func capacityStats() CapacityStats {
 	now := nowMs()
+	windowStart := now - hourlyWindowMs
+	if raw := getSetting("hourly_reset_at"); raw != nil {
+		if resetAt, err := strconv.ParseInt(strings.TrimSpace(*raw), 10, 64); err == nil && resetAt > windowStart {
+			windowStart = resetAt
+		}
+	}
 	var lastHour, referralLastHour, referralTotal, total int
 	_ = sqldbRead.QueryRow(`SELECT
 		(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?),
 		(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND referrer_id IS NOT NULL AND created_at > ?),
 		(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND referrer_id IS NOT NULL),
 		(SELECT COUNT(*) FROM sofreh WHERE page = 0)`,
-		now-hourlyWindowMs, now-hourlyWindowMs).
+		windowStart, windowStart).
 		Scan(&lastHour, &referralLastHour, &referralTotal, &total)
 	r := 0.0
 	if total > 0 {

@@ -243,6 +243,20 @@ func handleAdminCapacity(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"ok": true, "capacity": capacityStats()})
 }
 
+// ── POST /api/admin/capacity/reset ────────────────────────────────
+// Reset the rolling-hour window: creations before now stop counting
+// and the latch clears, so creation reopens immediately.
+
+func handleAdminCapacityReset(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	setSetting("hourly_reset_at", strconv.FormatInt(nowMs(), 10))
+	setSetting("hourly_latched", "0")
+	noStoreJSON(w, map[string]any{"ok": true, "capacity": capacityStats()})
+}
+
 // ── POST /api/admin/blocked-referrers ──────────────────────────────
 
 func handleAdminBlockedReferrers(w http.ResponseWriter, r *http.Request) {
