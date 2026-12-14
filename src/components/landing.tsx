@@ -25,10 +25,10 @@ import { cn } from "@/lib/utils"
 const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
   { kind: "watermelon", x: 0.3, y: 0.3, guest: "هادی" },
   { kind: "pomegranate", x: 0.68, y: 0.24, guest: "مبینا" },
-  { kind: "candle", x: 0.5, y: 0.5, guest: "طاها" },
+  { kind: "candle", x: 0.5, y: 0.5, guest: "تارا" },
   { kind: "divan", x: 0.27, y: 0.62, guest: "سینا" },
   { kind: "ajil", x: 0.72, y: 0.6, guest: "نگار" },
-  { kind: "tea", x: 0.45, y: 0.8, guest: "بهار" },
+  { kind: "tea", x: 0.45, y: 0.8, guest: "طاها" },
   { kind: "persimmon", x: 0.76, y: 0.83, guest: "مهرگان" },
 ]
 
