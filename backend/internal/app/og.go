@@ -43,7 +43,7 @@ import (
 	"golang.org/x/text/unicode/bidi"
 )
 
-//go:embed assets/fonts/Vazirmatn-Regular.ttf assets/fonts/Vazirmatn-ExtraBold.ttf assets/pomegranate.png assets/itemart-png/*.png
+//go:embed assets/fonts/Vazirmatn-Regular.ttf assets/fonts/Vazirmatn-ExtraBold.ttf assets/pomegranate.png assets/logo.png assets/itemart-png/*.png
 var ogAssets embed.FS
 
 const (
@@ -75,6 +75,7 @@ var (
 	ogFontsOnce            sync.Once
 	ogRegular, ogExtraBold *opentype.Font
 	ogPomegranate          image.Image
+	ogLogo                 image.Image
 	ogBackground           *image.RGBA
 	ogGiftMu               sync.Mutex
 	ogGiftCache            = map[string]image.Image{}
@@ -93,6 +94,9 @@ func ogLoadAssets() {
 		}
 		if b, err := ogAssets.ReadFile("assets/pomegranate.png"); err == nil {
 			ogPomegranate, _, _ = image.Decode(bytes.NewReader(b))
+		}
+		if b, err := ogAssets.ReadFile("assets/logo.png"); err == nil {
+			ogLogo, _, _ = image.Decode(bytes.NewReader(b))
 		}
 		ogBackground = renderOGBackground()
 	})
@@ -615,7 +619,7 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 		float64(len(lineLines))*lineLH + 44 + 40
 	y := (ogH - contentH) / 2
 
-	drawScaled(img, ogPomegranate, ogTextRight-46, y+46, 92)
+	drawScaled(img, ogLogo, ogTextRight-46, y+46, 92)
 	y += 92 + 26
 	for _, l := range titleLines {
 		drawTextRight(img, titleFace, l, ogTextRight, y+titleSize*0.92, ogInk)
@@ -627,8 +631,8 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 		y += lineLH
 	}
 	y += 44
-	// Footer: pomegranate + «سفره‌مو بچین», RTL row (icon rightmost).
-	drawScaled(img, ogPomegranate, ogTextRight-19, y+20, 38)
+	// Footer: logo + «سفره‌مو بچین», RTL row (icon rightmost).
+	drawScaled(img, ogLogo, ogTextRight-19, y+20, 38)
 	drawTextRight(img, footerFace, "سفره‌مو بچین", ogTextRight-38-10, y+30*0.92+5, ogGold)
 
 	var buf bytes.Buffer

@@ -13,7 +13,7 @@ const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir
 
 const TITLE = "سفره‌مو بچین"
 const DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
-const OG_IMAGE = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
+const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
 
 export const rootMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),

@@ -8,7 +8,7 @@ import { getAboutPage } from "@/lib/backend"
 
 const TITLE = "درباره | سفره‌مو بچین"
 const DESCRIPTION = "ساخته شده توسط هادی، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز."
-const OG = { url: "/og.jpg", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
+const OG = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
 
 export const metadata: Metadata = {
   title: TITLE,
