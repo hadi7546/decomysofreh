@@ -142,6 +142,7 @@ const GraphLayer = memo(function GraphLayer({
   highlighted,
   selectedId,
   labelK,
+  simplified,
   dragMoved,
   onSelect,
 }: {
@@ -151,9 +152,52 @@ const GraphLayer = memo(function GraphLayer({
   highlighted: Set<string> | null
   selectedId: string | null
   labelK: number
+  simplified: boolean
   dragMoved: () => boolean
   onSelect: (id: string | null) => void
 }) {
+  // Overview level of detail: at ~15k chain nodes the detailed layer
+  // is 60k+ SVG elements and opening the page froze. Simplified mode
+  // draws every edge and node as a handful of <path> elements (no
+  // per-node DOM, no labels, no click targets — the dots are a few
+  // pixels at that zoom anyway). Zooming in culls to the viewport
+  // and the detailed layer returns.
+  const simplePaths = useMemo(() => {
+    if (!simplified) return null
+    const edges: string[] = []
+    const edgesDim: string[] = []
+    const fills = new Map<string, string[]>()
+    for (const p of placedList) {
+      const pid = parent.get(p.id)
+      const par = pid ? placed.get(pid) : undefined
+      const dim = !!highlighted && !highlighted.has(p.id)
+      if (par) {
+        const edgeDim = !!highlighted && !(highlighted.has(p.id) && highlighted.has(pid!))
+        ;(edgeDim ? edgesDim : edges).push(`M${par.x} ${par.y}L${p.x} ${p.y}`)
+      }
+      const kids = p.children.length
+      const r = 5 + Math.min(10, Math.sqrt(p.gifts) * 1.6) + Math.min(5, kids)
+      const fill = kids >= 3 ? "var(--primary)" : p.depth === 0 ? "var(--muted-foreground)" : "var(--border)"
+      const key = fill + (dim ? "|dim" : "")
+      const arr = fills.get(key) ?? []
+      arr.push(`M${p.x - r} ${p.y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`)
+      fills.set(key, arr)
+    }
+    return { edges: edges.join(""), edgesDim: edgesDim.join(""), fills: [...fills.entries()] }
+  }, [simplified, placedList, placed, parent, highlighted])
+  if (simplePaths) {
+    const sel = selectedId ? placed.get(selectedId) : undefined
+    return (
+      <>
+        <path d={simplePaths.edgesDim} fill="none" stroke="var(--border)" strokeWidth={1.4 / labelK} />
+        <path d={simplePaths.edges} fill="none" stroke="rgb(139 92 246 / 0.4)" strokeWidth={1.4 / labelK} />
+        {simplePaths.fills.map(([key, parts]) => (
+          <path key={key} d={parts.join("")} fill={key.split("|")[0]} opacity={key.endsWith("|dim") ? 0.25 : 1} />
+        ))}
+        {sel && <circle cx={sel.x} cy={sel.y} r={10 / labelK} fill="none" stroke="var(--foreground)" strokeWidth={2.4 / labelK} />}
+      </>
+    )
+  }
   return (
     <>
       {placedList.map((p) => {
@@ -223,6 +267,10 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   // lag. React state only tracks the zoom bucket that label/stroke sizing
   // depends on, synced when a gesture ends or the bucket changes.
   const viewRef = useRef<View>({ x: 0, y: 0, k: 1 })
+  // State mirror of the view, synced at gesture end / fit / focus /
+  // zoom-bucket changes (never per pointermove): viewport culling
+  // and the simplified overview key off it.
+  const [view, setViewState] = useState<View>({ x: 0, y: 0, k: 1 })
   const [labelK, setLabelKState] = useState(1)
   const labelKRef = useRef(1)
   const setLabelK = useCallback((k: number) => {
@@ -240,7 +288,10 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
       const v = viewRef.current
       gRef.current?.setAttribute("transform", `translate(${v.x} ${v.y}) scale(${v.k})`)
     })
-    if (syncLabels) setLabelK(viewRef.current.k)
+    if (syncLabels) {
+      setLabelK(viewRef.current.k)
+      setViewState({ ...viewRef.current })
+    }
   }, [])
   const setView = useCallback(
     (fn: (v: View) => View) => {
@@ -249,6 +300,7 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
     },
     [applyView],
   )
+  const wheelEnd = useRef(0)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const drag = useRef<{ moved: boolean; lastX: number; lastY: number; pinch: number } | null>(null)
 
@@ -280,6 +332,8 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
       const k = Math.min(2.5, Math.max(0.05, v.k * Math.exp(-e.deltaY * 0.0016)))
       viewRef.current = { k, x: mx - ((mx - v.x) / v.k) * k, y: my - ((my - v.y) / v.k) * k }
       applyView(Math.abs(k - labelKRef.current) / labelKRef.current > 0.35)
+      window.clearTimeout(wheelEnd.current)
+      wheelEnd.current = window.setTimeout(() => applyView(true), 160)
     }
     svg.addEventListener("wheel", onWheel, { passive: false })
     return () => svg.removeEventListener("wheel", onWheel)
@@ -343,6 +397,22 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   const selectedParent = selectedId ? graph.parent.get(selectedId) : undefined
   const parentName = selectedParent ? nodes.find((n) => n.id === selectedParent)?.name : undefined
   const placedList = useMemo(() => [...graph.placed.values()], [graph])
+  // Detailed SVG only for what is on screen (plus a margin so a pan
+  // does not pop nodes in at the edges); beyond a few thousand
+  // visible nodes the simplified path layer takes over.
+  const renderList = useMemo(() => {
+    if (placedList.length <= 3000) return placedList
+    const bw = boxRef.current?.clientWidth ?? 1200
+    const bh = boxRef.current?.clientHeight ?? 700
+    const mx = bw / view.k
+    const my = bh / view.k
+    const x0 = -view.x / view.k - mx * 0.6
+    const x1 = (-view.x + bw) / view.k + mx * 0.6
+    const y0 = -view.y / view.k - my * 0.6
+    const y1 = (-view.y + bh) / view.k + my * 0.6
+    return placedList.filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)
+  }, [placedList, view])
+  const simplified = renderList.length > 3000
 
   return (
     <div className="space-y-4">
@@ -437,7 +507,10 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
           onPointerUp={(e) => {
             pointers.current.delete(e.pointerId)
             if (drag.current && !drag.current.moved && e.target === svgRef.current) setSelectedId(null)
-            if (drag.current?.moved) setLabelK(viewRef.current.k)
+            if (drag.current?.moved) {
+              setLabelK(viewRef.current.k)
+              setViewState({ ...viewRef.current })
+            }
             drag.current = null
           }}
           onPointerCancel={(e) => {
@@ -447,7 +520,8 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
         >
           <g ref={gRef} transform={`translate(${viewRef.current.x} ${viewRef.current.y}) scale(${viewRef.current.k})`}>
             <GraphLayer
-              placedList={placedList}
+              placedList={renderList}
+              simplified={simplified}
               placed={graph.placed}
               parent={graph.parent}
               highlighted={highlighted}
@@ -498,17 +572,25 @@ function ReferralGraph({ nodes }: { nodes: ReferralNode[] }) {
   )
 }
 
+let nodesCache: { at: number; nodes: ReferralNode[] } | null = null
+
 export function ReferralsPage() {
-  const [nodes, setNodes] = useState<ReferralNode[] | null>(null)
+  const [nodes, setNodes] = useState<ReferralNode[] | null>(() =>
+    nodesCache && Date.now() - nodesCache.at < 300_000 ? nodesCache.nodes : null,
+  )
   const [error, setError] = useState(false)
   const [view, setView] = useState<"graph" | "list">(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "list" ? "list" : "graph",
   )
 
   useEffect(() => {
+    if (nodesCache && Date.now() - nodesCache.at < 300_000) return
     fetch("/api/admin/referral-graph")
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((d) => setNodes(d.nodes))
+      .then((d) => {
+        nodesCache = { at: Date.now(), nodes: d.nodes }
+        setNodes(d.nodes)
+      })
       .catch(() => setError(true))
   }, [])
 

@@ -50,6 +50,15 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   // owner hid them on the guest page)
   const [openId, setOpenId] = useState<string | null>(null)
   const [guests, setGuests] = useState<Record<string, GuestsState>>({})
+  // Repeat searches (retyping a name, paging back) answer from a
+  // 60s client cache instead of another server aggregate; in-flight
+  // requests are aborted when a newer query supersedes them.
+  const searchCache = useRef(new Map<string, { at: number; total: number; rows: AdminSofreh[] }>())
+  const searchAbort = useRef<AbortController | null>(null)
+  const cachedSearch = (key: string) => {
+    const hit = searchCache.current.get(key)
+    return hit && Date.now() - hit.at < 60_000 ? hit : null
+  }
 
   async function toggleGuests(id: string) {
     if (openId === id) return setOpenId(null)
@@ -70,17 +79,31 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       setSearchTotal(0)
       return
     }
+    const key = `${qq}\x00${filter}\x000`
+    const hit = cachedSearch(key)
+    if (hit) {
+      setResults(hit.rows)
+      setSearchTotal(hit.total)
+      setSearching(false)
+      return
+    }
     let cancelled = false
     setSearching(true)
+    // SearchBox already debounces typing by 180ms; this shorter
+    // pause only coalesces filter clicks.
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&limit=30&offset=0`).catch(() => null)
+      searchAbort.current?.abort()
+      const ctl = new AbortController()
+      searchAbort.current = ctl
+      const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&limit=30&offset=0`, { signal: ctl.signal }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (cancelled) return
       setSearching(false)
       if (!res?.ok || !data) return
+      searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
       setResults(data.rows)
       setSearchTotal(data.total)
-    }, 300)
+    }, 120)
     return () => {
       cancelled = true
       clearTimeout(t)
@@ -89,11 +112,22 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
 
   async function loadMoreSofrehs() {
     const shown = results ?? recent
+    const key = `${query.trim()}\x00${filter}\x00${shown.length}`
+    const hit = cachedSearch(key)
+    if (hit) {
+      setResults([...shown, ...hit.rows])
+      setSearchTotal(hit.total)
+      return
+    }
     setSearching(true)
-    const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&limit=30&offset=${shown.length}`).catch(() => null)
+    searchAbort.current?.abort()
+    const ctl = new AbortController()
+    searchAbort.current = ctl
+    const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&limit=30&offset=${shown.length}`, { signal: ctl.signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setSearching(false)
     if (!res?.ok || !data) return
+    searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
     setResults([...shown, ...data.rows])
     setSearchTotal(data.total)
   }

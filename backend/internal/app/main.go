@@ -123,8 +123,10 @@ func Run() {
 		// deploy; fill them off the request path so the first
 		// dashboard open never pays the full scan.
 		go func() { _ = adminRates() }()
-		go func() { _ = summaryCache.get(15_000, summaryAggregates) }()
-		go func() { _ = referralGraphCache.get(60_000, referralGraph) }()
+		go func() { _ = summaryCache.get(60_000, summaryAggregates) }()
+		go func() { _ = sofrehsProps() }()
+		go func() { _ = activityProps() }()
+		go func() { _ = referralGraphCache.get(300_000, referralGraph) }()
 	}
 	mux := http.NewServeMux()
 	// public

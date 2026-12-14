@@ -1523,19 +1523,66 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
 	}
 	esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)
 	pattern := "%" + esc + "%"
-	inner := `WITH ` + chainAgg + `
+
+	// With a name query, aggregate only the matching chains: the old
+	// shape ran the full chainAgg over every item (~0.5s at 98k items
+	// on the live server) for every distinct keystroke, even when the
+	// name matched a handful of sofrehs. Candidates are the page-0
+	// rows whose name matches; pages/per then touch only those
+	// chains. A filter-only search (empty q) still needs every chain.
+	var inner string
+	var innerParams []any
+	if q != "" {
+		inner = `WITH cand AS MATERIALIZED (
+        SELECT id, name, design, created_at, rowid AS rid, COALESCE(group_id, id) AS k
+        FROM sofreh WHERE page = 0 AND name LIKE ? ESCAPE '\'
+      ),
+      pages AS MATERIALIZED (
+        SELECT s.id, COALESCE(s.group_id, s.id) AS k, s.page, s.created_at,
+          s.name, s.design, s.hide_names, s.rowid AS rid
+        FROM sofreh s WHERE COALESCE(s.group_id, s.id) IN (SELECT k FROM cand)
+      ),
+      per AS MATERIALIZED (
+        SELECT sofreh_id, COUNT(*) AS items, MAX(created_at) AS last_item,
+          SUM(file_stored IS NOT NULL) AS files, SUM(audio_enc IS NOT NULL) AS voices
+        FROM item WHERE sofreh_id IN (SELECT id FROM pages) GROUP BY sofreh_id
+      ),
+      agg AS MATERIALIZED (
+        SELECT c.k, c.pages, c.first_at,
+          l.id AS latest_id, l.hide_names AS latest_hide_names,
+          c.items, c.last_item, c.files, c.voices, COALESCE(li.items, 0) AS latestItems
+        FROM (SELECT p.k, COUNT(*) AS pages, MIN(p.created_at) AS first_at,
+            COALESCE(SUM(g.items), 0) AS items, MAX(g.last_item) AS last_item,
+            COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices
+          FROM pages p LEFT JOIN per g ON g.sofreh_id = p.id
+          GROUP BY p.k) c
+        JOIN (SELECT id, hide_names, k FROM (
+            SELECT id, hide_names, k,
+              ROW_NUMBER() OVER (PARTITION BY k ORDER BY page DESC, created_at DESC, rid ASC) AS rn
+            FROM pages) WHERE rn = 1) l ON l.k = c.k
+        LEFT JOIN per li ON li.sofreh_id = l.id
+      )
+      SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rid AS rid, a.latest_hide_names AS hideNames
+      FROM cand s
+      JOIN agg a ON a.k = s.k`
+		innerParams = []any{pattern}
+	} else {
+		inner = `WITH ` + chainAgg + `
       SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
         MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid, a.latest_hide_names AS hideNames
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
-      WHERE s.page = 0`
-	where := `WHERE g.name LIKE ? ESCAPE '\' AND ` + filterSQL
+      WHERE s.page = 0 AND s.name LIKE ? ESCAPE '\'`
+		innerParams = []any{pattern}
+	}
+	where := `WHERE ` + filterSQL
 	rows, err := sqldbRead.Query(`
 		SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, g.hideNames, COUNT(*) OVER () AS total
 		FROM (`+inner+`) g
 		`+where+`
 		ORDER BY g.last DESC, g.rid ASC
-		LIMIT ? OFFSET ?`, pattern, limit, offset)
+		LIMIT ? OFFSET ?`, append(append([]any{}, innerParams...), limit, offset)...)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -1559,15 +1606,7 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
 	// empty page: count-only fallback so total stays correct past the end
 	var total int
 	err = sqldbRead.QueryRow(`
-		SELECT COUNT(*) AS n
-		FROM (
-			WITH `+chainAgg+`
-			SELECT s.name, s.design, a.items, a.pages, a.latestItems, a.files, a.voices
-			FROM sofreh s
-			JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
-			WHERE s.page = 0
-		) g
-		`+where, pattern).Scan(&total)
+		SELECT COUNT(*) AS n FROM (`+inner+`) g `+where, innerParams...).Scan(&total)
 	if err != nil {
 		return 0, nil, err
 	}
