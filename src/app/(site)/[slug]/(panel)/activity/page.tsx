@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
-import { ActivityPage } from "@/components/admin/activity"
+import { AdminHost } from "@/components/admin/app"
 import { AdminLogin } from "@/components/admin/login"
 import { getAdminActivity, getAdminSession } from "@/lib/backend"
 
@@ -16,5 +16,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!session.signedIn) return <AdminLogin slug={slug} />
   const props = await getAdminActivity(slug)
   if (!props) return <AdminLogin slug={slug} />
-  return <ActivityPage {...props} />
+  return <AdminHost initial="activity" initialProps={props as unknown as Record<string, unknown>} />
 }

@@ -1,37 +1,37 @@
 "use client"
 
-import Link, { useLinkStatus } from "next/link"
-import { usePathname } from "next/navigation"
-import { useEffect, useState, type ComponentType } from "react"
+import Link from "next/link"
+import type { ComponentType } from "react"
+import { useAdminApp, type AdminPageKey } from "@/components/admin/app"
 import { Activity, ChartColumn, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-type NavItem = { href: string; label: string; icon: ComponentType<{ className?: string }>; badge?: number; badgeTone?: "gold" | "red" }
+type NavItem = { key: AdminPageKey; href: string; label: string; icon: ComponentType<{ className?: string }>; badge?: number; badgeTone?: "gold" | "red" }
 
 function useGroups(slug: string, unread: number): { title: string; items: NavItem[] }[] {
   return [
     {
       title: "نمای کلی",
       items: [
-        { href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
-        { href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
-        { href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn },
+        { key: "summary", href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
+        { key: "activity", href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
+        { key: "traffic", href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn },
       ],
     },
     {
       title: "محتوا",
       items: [
-        { href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
-        { href: `/${slug}/gallery`, label: "گالری", icon: Images },
-        { href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
-        { href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread, badgeTone: "gold" },
+        { key: "sofrehs", href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
+        { key: "gallery", href: `/${slug}/gallery`, label: "گالری", icon: Images },
+        { key: "referrals", href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
+        { key: "contacts", href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread, badgeTone: "gold" },
       ],
     },
     {
       title: "سیستم",
-      items: [{ href: `/${slug}/settings`, label: "تنظیمات", icon: Settings }],
+      items: [{ key: "settings", href: `/${slug}/settings`, label: "تنظیمات", icon: Settings }],
     },
   ]
 }
@@ -49,9 +49,9 @@ function BadgePill({ n, tone }: { n: number; tone?: "gold" | "red" }) {
   )
 }
 
-function PendingDot() {
-  const { pending } = useLinkStatus()
-  if (!pending) return null
+function PendingDot({ itemKey }: { itemKey: AdminPageKey }) {
+  const { pending } = useAdminApp()
+  if (pending !== itemKey) return null
   return <span aria-hidden className="absolute top-1.5 end-1.5 size-1.5 animate-pulse rounded-full bg-current opacity-70" />
 }
 
@@ -66,18 +66,17 @@ export function AdminNav({
   variant: "sidebar" | "bottom"
   collapsed?: boolean
 }) {
-  const pathname = usePathname()
+  const { route, pending, prefetch } = useAdminApp()
   const groups = useGroups(slug, unread)
   const items = groups.flatMap((g) => g.items)
-  // No prefetch: measured again 2026-12-14, a hover prefetch plus the
-  // click render duplicates work (2-3 RSC per click) instead of reusing
-  // the cache, recreating the aa77871 storm. One click, one render.
-  // Instant active state: the clicked item lights up on the tap itself,
-  // while the previous page stays on screen until the new one is ready
-  // (no loading skeleton blanking the content on every navigation).
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
-  useEffect(() => setPendingHref(null), [pathname])
-  const intent = (href: string) => ({ onClick: () => setPendingHref(href) })
+  // Client-side app: clicks are intercepted by the provider and switch
+  // from the data cache. Hover/focus prefetches that page's data and
+  // chunk (not an RSC render, so no aa77871 storm).
+  const intent = (key: AdminPageKey) => ({
+    onMouseEnter: () => prefetch(key),
+    onFocus: () => prefetch(key),
+    onTouchStart: () => prefetch(key),
+  })
 
   if (variant === "bottom") {
     return (
@@ -87,14 +86,14 @@ export function AdminNav({
         style={{ marginBottom: "env(safe-area-inset-bottom)" }}
       >
         {items.map((it) => {
-          const active = pathname === it.href || pendingHref === it.href
+          const active = (pending ?? route) === it.key
           const Icon = it.icon
           return (
             <Link
               key={it.href}
               href={it.href}
               prefetch={false}
-              {...intent(it.href)}
+              {...intent(it.key)}
               aria-current={active ? "page" : undefined}
               className={cn(
                 "relative flex flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] transition-all duration-150 active:scale-95",
@@ -115,7 +114,7 @@ export function AdminNav({
                 )}
               </span>
               {it.label}
-              <PendingDot />
+              <PendingDot itemKey={it.key} />
             </Link>
           )
         })}
@@ -129,14 +128,14 @@ export function AdminNav({
         <div key={group.title} className="space-y-1">
           {!collapsed && <p className="px-3 pb-1.5 text-[11px] font-medium text-muted-foreground/60">{group.title}</p>}
           {group.items.map((it) => {
-            const active = pathname === it.href || pendingHref === it.href
+            const active = (pending ?? route) === it.key
             const Icon = it.icon
             return (
               <Link
                 key={it.href}
                 href={it.href}
                 prefetch={false}
-                {...intent(it.href)}
+                {...intent(it.key)}
                 title={collapsed ? it.label : undefined}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -151,7 +150,7 @@ export function AdminNav({
                 {collapsed && it.badge !== undefined && it.badge > 0 && (
                   <span className="absolute top-1 end-1 size-2 rounded-full bg-gold" />
                 )}
-                <PendingDot />
+                <PendingDot itemKey={it.key} />
               </Link>
             )
           })}

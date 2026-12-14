@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
-import { SettingsPage } from "@/components/admin/settings"
+import { AdminHost } from "@/components/admin/app"
 import { getAdminSession, getAdminSettings } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
@@ -16,5 +16,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!session.signedIn) return <AdminLogin slug={slug} />
   const props = await getAdminSettings(slug)
   if (!props) return <AdminLogin slug={slug} />
-  return <SettingsPage {...props} />
+  return <AdminHost initial="settings" initialProps={props as unknown as Record<string, unknown>} />
 }

@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
+import { useAdminApp, ADMIN_SEGMENTS } from "@/components/admin/app"
 import { useTransition } from "react"
 import { ChevronLeft, ExternalLink, LogOut, Moon, PanelRight, RefreshCw, Sun } from "lucide-react"
 
@@ -21,9 +22,9 @@ const TITLES: Record<string, { title: string; sub: string }> = {
 
 export function AdminHeader({ slug, onToggleSidebar, collapsed, theme, onToggleTheme }: { slug: string; onToggleSidebar?: () => void; collapsed?: boolean; theme?: "dark" | "light"; onToggleTheme?: () => void }) {
   const router = useRouter()
-  const pathname = usePathname()
+  const { route, refresh } = useAdminApp()
   const [refreshing, startRefresh] = useTransition()
-  const section = pathname.replace(`/${slug}`, "").replace(/^\//, "")
+  const section = ADMIN_SEGMENTS[route]
   const { title, sub } = TITLES[section] ?? TITLES[""]
 
   async function logout() {
@@ -66,7 +67,7 @@ export function AdminHeader({ slug, onToggleSidebar, collapsed, theme, onToggleT
         <Button variant="ghost" size="icon-sm" render={<Link href="/" prefetch={false} target="_blank" />} aria-label="مشاهده‌ی سایت" title="مشاهده‌ی سایت">
           <ExternalLink />
         </Button>
-        <Button variant="ghost" size="icon-sm" loading={refreshing} onClick={() => startRefresh(() => router.refresh())} aria-label="به‌روزرسانی" title="به‌روزرسانی">
+        <Button variant="ghost" size="icon-sm" loading={refreshing} onClick={() => startRefresh(() => refresh())} aria-label="به‌روزرسانی" title="به‌روزرسانی">
           {!refreshing && <RefreshCw />}
         </Button>
         <Button variant="ghost" size="icon-sm" onClick={logout} aria-label="خروج" title="خروج">
