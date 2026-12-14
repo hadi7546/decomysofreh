@@ -101,7 +101,19 @@ func etaSeconds(count, max int, perSec float64) *float64 {
 	return &eta
 }
 
+// The summary page polls rates every 10s and every summary load
+// embeds them; the aggregate query scans item several ways
+// (~0.5s at 96k items, mostly the audio count before its partial
+// index). Cache stale-while-revalidate just under the poll
+// interval: polls answer instantly, one background refresh per
+// cycle keeps the numbers a few seconds old at most.
+var ratesCache swrCache[AdminRates]
+
 func adminRates() AdminRates {
+	return ratesCache.get(9_000, computeAdminRates)
+}
+
+func computeAdminRates() AdminRates {
 	now := nowMs()
 	nowSec := now / 1000
 	today := dayStart(now)
@@ -120,7 +132,7 @@ func adminRates() AdminRates {
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL),
-			(SELECT COUNT(*) FROM item WHERE audio_enc IS NOT NULL),
+			(SELECT COUNT(*) FROM item INDEXED BY item_audio WHERE audio_enc IS NOT NULL),
 			(SELECT COUNT(*) FROM contact WHERE read = 0)`,
 		now-60_000, now-300_000, now-3_600_000,
 		now-60_000, now-300_000, now-3_600_000,

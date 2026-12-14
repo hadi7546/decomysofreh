@@ -172,6 +172,10 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS item_kind ON item (kind)",
 		"CREATE INDEX IF NOT EXISTS item_chain ON item (sofreh_id, created_at, (file_stored IS NOT NULL), (audio_enc IS NOT NULL))",
 		"CREATE INDEX IF NOT EXISTS item_files ON item (sofreh_id) WHERE file_stored IS NOT NULL",
+		// Partial index for the voice-note count: without INDEXED BY
+		// the planner scans the wide item_chain index instead
+		// (~360ms at 96k items vs ~2ms here).
+		"CREATE INDEX IF NOT EXISTS item_audio ON item (sofreh_id) WHERE audio_enc IS NOT NULL",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 	} {
@@ -187,8 +191,13 @@ func openDB() error {
 	// switched it to WAL: mode=ro connections then read fresh WAL
 	// frames concurrently with the writer (the volume is mounted rw,
 	// so they can maintain the shared -shm index).
+	// cache_size: the 2MB default page cache thrashes on the admin
+	// aggregates (121MB DB, ~35MB of indexes); 8MB per read
+	// connection keeps the hot indexes resident. temp_store keeps
+	// GROUP BY temp b-trees off disk.
 	dsn := "file:" + filepath.Join(dataDir, "sofreh.db") +
-		"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)"
+		"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)&_pragma=foreign_keys(1)" +
+		"&_pragma=cache_size(-8192)&_pragma=temp_store(2)"
 	rdb, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return err

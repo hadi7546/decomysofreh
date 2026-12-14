@@ -118,6 +118,14 @@ func Run() {
 		log.Fatalf("db: %v", err)
 	}
 	warmStorageStats()
+	if !readOnly {
+		// Admin aggregates are SWR-cached but cold after every
+		// deploy; fill them off the request path so the first
+		// dashboard open never pays the full scan.
+		go func() { _ = adminRates() }()
+		go func() { _ = summaryCache.get(15_000, summaryAggregates) }()
+		go func() { _ = referralGraphCache.get(60_000, referralGraph) }()
+	}
 	mux := http.NewServeMux()
 	// public
 	mux.HandleFunc("POST /api/sofreh", handleCreateSofreh)
@@ -208,7 +216,7 @@ func Run() {
 	mux.HandleFunc("GET /stats/script.js", handleUmamiScript)
 	mux.HandleFunc("POST /stats/api/send", handleUmamiSend)
 
-	handler := requestCounter(globalHeaders(mux))
+	handler := requestCounter(globalHeaders(gzipMiddleware(mux)))
 	if readOnly {
 		// Phase-2 read routes only: refuse anything that could write.
 		// /stats/api/send is a pure proxy POST (no DB/file writes).
