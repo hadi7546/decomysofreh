@@ -17,8 +17,19 @@ import (
 // quota during quiet spells (so one hour could see 2x the cap), lost its
 // state on every restart and quota save, and flipped hourlyFull on and
 // off every few seconds as single tokens refilled, which read as broken
-// on the home page. Counting the window is exact, survives restarts,
-// and reopens gradually as old creations age out of the window.
+// on the home page. Counting the window is exact and survives restarts.
+//
+// A plain window still flickers at the boundary: with demand above the
+// quota the count hovers at the cap, one creation ages out, the home
+// page flips open, someone takes the slot within a second, and it flips
+// shut again with a seconds-long countdown that never pays off. So the
+// gate latches: once the window hits the quota it stays shut until a
+// whole batch (a tenth of the quota) has aged out, then opens for that
+// batch. The countdown then means something, and the home box is
+// stable for minutes instead of blinking. The latch lives in settings
+// so restarts keep it; transitions only happen at the two thresholds,
+// so the status read path and the create transaction cannot disagree
+// inside the band between them.
 const hourlyWindowMs = 3_600_000
 
 // Hourly creation quota; 0 or missing = no hourly limit.
@@ -38,33 +49,86 @@ type rowQuerier interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-// hourlyRetryAtIn reports when creation reopens under the hourly cap:
-// 0 while fewer than quota sofrehs were created in the last window,
-// otherwise the moment enough of them age out. Runs on the read pool
-// for status, and inside the create transaction for the real check.
-func hourlyRetryAtIn(q rowQuerier, quota int, now, windowMs int64) int64 {
+type rowExecer interface {
+	rowQuerier
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// statusGate reads through the read pool but persists latch transitions
+// on the write pool; the create path passes its transaction instead.
+type statusGate struct{}
+
+func (statusGate) QueryRow(query string, args ...any) *sql.Row {
+	return sqldbRead.QueryRow(query, args...)
+}
+
+func (statusGate) Exec(query string, args ...any) (sql.Result, error) {
+	return sqldb.Exec(query, args...)
+}
+
+// hourlyBatch is how many slots must free up before a latched gate
+// reopens: a tenth of the quota (50 at the current 500/hour).
+func hourlyBatch(quota int) int {
+	if b := quota / 10; b > 1 {
+		return b
+	}
+	return 1
+}
+
+// hourlyGateIn reports when creation reopens under the hourly cap:
+// 0 while creation is open, otherwise the moment a whole batch has
+// aged out of the window. See the latch note at the top of the file.
+func hourlyGateIn(q rowExecer, quota int, now, windowMs int64) int64 {
 	if quota <= 0 {
 		return 0
 	}
 	var n int
 	if err := q.QueryRow(
 		"SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at > ?",
-		now-windowMs).Scan(&n); err != nil || n < quota {
+		now-windowMs).Scan(&n); err != nil {
 		return 0
 	}
-	// Reopens when the (n-quota+1)th oldest creation in the window
-	// ages out, i.e. the one at offset n-quota.
+	latched := false
+	var v string
+	if err := q.QueryRow(
+		"SELECT value FROM settings WHERE key = 'hourly_latched'").Scan(&v); err == nil {
+		latched = v == "1"
+	}
+	target := quota - hourlyBatch(quota)
+	setLatch := func(on bool) {
+		val := "0"
+		if on {
+			val = "1"
+		}
+		_, _ = q.Exec(
+			"INSERT INTO settings (key, value) VALUES ('hourly_latched', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+			val)
+	}
+	if !latched {
+		if n < quota {
+			return 0
+		}
+		setLatch(true)
+		latched = true
+	}
+	if n <= target {
+		setLatch(false)
+		return 0
+	}
+	// Latched and still above the reopen target: reopens when the
+	// (n-target)th oldest creation in the window ages out, i.e. the
+	// one at offset n-target-1.
 	var oldest int64
 	if err := q.QueryRow(
 		"SELECT created_at FROM sofreh WHERE page = 0 AND created_at > ? ORDER BY created_at ASC LIMIT 1 OFFSET ?",
-		now-windowMs, n-quota).Scan(&oldest); err != nil {
+		now-windowMs, n-target-1).Scan(&oldest); err != nil {
 		return now + windowMs
 	}
 	return oldest + windowMs
 }
 
 func hourlyRetryAt() int64 {
-	return hourlyRetryAtIn(sqldbRead, hourlyCap(), nowMs(), hourlyWindowMs)
+	return hourlyGateIn(statusGate{}, hourlyCap(), nowMs(), hourlyWindowMs)
 }
 
 // ── Creation gate ───────────────────────────────────────────────────

@@ -494,7 +494,7 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 			return "", errCapReached
 		}
 	}
-	if hourlyRetryAtIn(tx, hourlyCap(), nowMs(), hourlyWindowMs) > 0 {
+	if hourlyGateIn(tx, hourlyCap(), nowMs(), hourlyWindowMs) > 0 {
 		return "", errHourlyFull
 	}
 	_, err = tx.Exec(

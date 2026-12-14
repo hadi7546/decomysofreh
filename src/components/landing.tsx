@@ -229,7 +229,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     let live = true
     const check = () => {
       const ref = captureRefHost()
-      return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
+      return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (!live) return
@@ -254,7 +254,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     let t: ReturnType<typeof setTimeout>
     const check = () => {
       const ref = captureRefHost()
-      fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
+      fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status", { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (cancelled) return
