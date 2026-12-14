@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react"
 
 import { fa } from "@/components/sofreh"
+import { NOWRUZ_FROM } from "@/lib/nowruz"
 
 // Prepared at Hadi's order before Yalda; stays hidden until Yalda is over.
 // Client-side gate, so the cached static home flips on its own at midnight
 // Tehran on 1 Dey (2026-12-22) with no deploy or admin action.
-const SHOW_FROM = Date.parse("2026-12-22T00:00:00+03:30")
+const SHOW_FROM = NOWRUZ_FROM
 const ESFAND_20 = Date.parse("2027-03-11T00:00:00+03:30") // 20 Esfand 1405
 const TAHVIL = Date.parse("2027-03-20T23:54:00+03:30") // tahvil-e sal 1406, Tehran
 

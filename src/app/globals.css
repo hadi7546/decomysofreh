@@ -401,3 +401,26 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
   }
 }
 
+/* Nowruz mode (html[data-nowruz], set client-side after Yalda): soft
+   green palette. Admin keeps its own neutral tokens, which override
+   these on the admin shell element. */
+html[data-nowruz] {
+  --background: #101a12;
+  --foreground: #eef6e9;
+  --card: #16241a;
+  --card-foreground: #eef6e9;
+  --popover: #1a2b1f;
+  --popover-foreground: #eef6e9;
+  --primary: #4f9d69;
+  --primary-foreground: #f2fbf0;
+  --secondary: rgb(190 230 190 / 9%);
+  --secondary-foreground: #eef6e9;
+  --muted: rgb(190 230 190 / 7%);
+  --muted-foreground: #b9cfb2;
+  --accent: rgb(190 230 190 / 9%);
+  --accent-foreground: #eef6e9;
+  --border: rgb(190 230 190 / 14%);
+  --input: rgb(190 230 190 / 18%);
+  --ring: #8fce9b;
+  --gold: #a8d5a2;
+}

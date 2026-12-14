@@ -1,6 +1,7 @@
 import { memo } from "react"
 
 import { ItemArt } from "@/components/art/items"
+import { HaftSinStrip } from "@/components/haft-sin"
 import { CopyButton } from "@/components/ui/copy-button"
 import { CDN_BASE, designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
@@ -48,6 +49,7 @@ export function Board({
           />
         ) : null}
       </div>
+      <HaftSinStrip />
       {children}
     </div>
   )
