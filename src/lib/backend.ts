@@ -69,7 +69,7 @@ export type GuestMeta = { id: string; name: string }
 // itself is loaded client-side from /api/sofreh/{id}/items + /mine.
 export const getGuestMeta = cache(async (id: string): Promise<GuestMeta | null> => {
   const res = await fetch(backendUrl() + "/api/sofreh/" + encodeURIComponent(id) + "/meta", {
-    next: { revalidate: 86400 },
+    next: { revalidate: 3600 },
     headers: { accept: "application/json" },
   })
   if (res.status === 404) return null

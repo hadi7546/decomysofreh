@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, MicIcon, RotateCcwIcon, SquareIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -10,6 +10,7 @@ import { FalView } from "@/components/fal"
 import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -168,6 +169,17 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
     setStep("view")
   }
 
+  // Take back my own gift: the server erases it (letter, voice,
+  // attachment) and frees the one-per-guest slot, so I can place again.
+  function onMineDeleted() {
+    setPages((ps) => ps.map((p) => ({ ...p, items: p.items.filter((it) => it.id !== mineId) })))
+    setMineId(null)
+    setMinePlacedAt(null)
+    setDraft(null)
+    setMovePos(null)
+    setStep("view")
+  }
+
   async function confirmMove() {
     if (!mineId || !movePos || moveBusy) return
     const spot = nudgeMove() ?? movePos
@@ -314,6 +326,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
           </DrawerHeader>
           <DrawerFooter className="gap-2">
             {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
+            {mineId && <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />}
             <Button size="xl" variant="ghost" className="w-full" onClick={() => (setDraft(null), setStep("view"))}>
               دیدن سفره
             </Button>
@@ -341,7 +354,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
         )}
         {step === "view" && mineKnown && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} />
+            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} />
           </SidePanel>
         )}
         {step === "move" && (
@@ -387,6 +400,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
               <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
               <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
               {canMove && <MoveOffer remainSec={remainSec} onMove={startMove} />}
+              {mineId && <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />}
               {canPlaceMore && (
                 <Button size="xl" variant="outline" className="mt-2 w-full" onClick={() => (setDraft(null), setStep("pick"))}>
                   یه چیزی دیگه بذار
@@ -442,6 +456,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
                   یه چیزی بذار روی سفره
                 </Button>
               )}
+              <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />
               <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
                 سفره خودتو بنداز
               </Button>
@@ -902,6 +917,51 @@ function ItemGrid({ onPick }: { onPick: (k: ItemKind) => void }) {
   )
 }
 
+// «حذف چیدنی‌م» with a confirm dialog; only ever rendered for the
+// caller's own item (mineId comes from the guest-cookie bootstrap).
+function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  async function confirm() {
+    setBusy(true)
+    const res = await fetch("/api/item/" + mineId, { method: "DELETE" }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok) return toastManager.add({ title: data?.error ?? "حذف نشد، دوباره امتحان کن.", type: "error" })
+    setOpen(false)
+    onDeleted()
+    toastManager.add({ title: "چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", type: "success" })
+  }
+
+  return (
+    <>
+      <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
+        <Trash2Icon />
+        حذف چیدنی‌م
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>چیدنی‌ت حذف بشه؟</DialogTitle>
+            <DialogDescription>
+              چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="flex gap-2">
+            <Button variant="outline" size="xl" className="flex-1" onClick={() => setOpen(false)}>
+              نه، نگهش دار
+            </Button>
+            <Button variant="destructive" size="xl" className="flex-1" loading={busy} onClick={confirm}>
+              آره، حذف کن
+            </Button>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    </>
+  )
+}
+
 // «جابه‌جاش کن» with a live countdown; shown while the 60s move window is open
 function MoveOffer({ remainSec, onMove }: { remainSec: number; onMove: () => void }) {
   return (
@@ -930,7 +990,7 @@ function DonateButton() {
   )
 }
 
-function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref }: { mineId: string | null; canMove: boolean; remainSec: number; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string }) {
+function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref, onDeleted }: { mineId: string | null; canMove: boolean; remainSec: number; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
@@ -947,6 +1007,7 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, cre
           </Button>
         </>
       )}
+      {mineId && <DeleteMineButton mineId={mineId} onDeleted={onDeleted} />}
       <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
         سفره خودتو بنداز
       </Button>

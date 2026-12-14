@@ -11,8 +11,9 @@ type Props = { params: Promise<{ id: string }> }
 // never renders a board. Profiling showed the old per-sofreh ISR-miss
 // render cost ~31ms CPU and about a third of Next's CPU in the
 // production mix. Only the title/OG tags are per-sofreh; they need
-// just the name, which never changes, so a day of ISR is plenty.
-export const revalidate = 86400
+// just the name; the owner can rename the sofreh, so an hour of ISR
+// keeps the title/OG tags fresh enough.
+export const revalidate = 3600
 
 // No sofreh is known at build time; an empty list plus dynamicParams
 // (the default) makes each shell render on first visit and then serve

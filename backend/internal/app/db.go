@@ -756,6 +756,21 @@ func setHideNames(id string, hide bool) bool {
 	return hide
 }
 
+// renameSofreh: owner rename, chain-wide so every page reads the new
+// name. A soft-deleted sofreh cannot be renamed.
+func renameSofreh(id, name string) bool {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET name = ? WHERE (group_id = ? OR id = ?) AND deleted_at IS NULL", name, groupID, groupID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
 // deleteGraceMs: a deleted sofreh stays restorable for one day,
 // then purgeExpiredDeleted erases it for good.
 const deleteGraceMs = 24 * 60 * 60 * 1000
@@ -1201,6 +1216,44 @@ func getItemForMove(id string) *moveItemRow {
 func moveItem(id string, x, y float64) error {
 	_, err := sqldb.Exec("UPDATE item SET x = ?, y = ? WHERE id = ?", x, y, id)
 	return err
+}
+
+// deleteOwnItem removes one item only when the caller's guest hash
+// owns it. It returns the item's page id and the stored objects
+// (attachment, voice note) nothing else references, for the caller to
+// erase after the row is gone. found=false means no such item;
+// owned=false means it belongs to another guest. Caller holds
+// placementMu so placement cannot race the delete.
+func deleteOwnItem(id, guestHash string) (sofrehID string, objects []storedObject, found, owned bool) {
+	var gh, file, audio sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, file_stored, audio_stored FROM item WHERE id = ?", id).
+		Scan(&sofrehID, &gh, &file, &audio)
+	if err != nil {
+		return "", nil, false, false
+	}
+	if !gh.Valid || gh.String != guestHash {
+		return sofrehID, nil, true, false
+	}
+	res, err := sqldb.Exec("DELETE FROM item WHERE id = ? AND guest_hash = ?", id, guestHash)
+	if err != nil {
+		return sofrehID, nil, true, false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sofrehID, nil, true, false
+	}
+	if file.Valid && fileStoredRe.MatchString(file.String) {
+		var n int
+		if sqldb.QueryRow("SELECT count(*) FROM item WHERE file_stored = ?", file.String).Scan(&n) == nil && n == 0 {
+			objects = append(objects, storedObject{"files/" + file.String, filepath.Join(fileDir(), file.String)})
+		}
+	}
+	if audio.Valid && fileStoredRe.MatchString(audio.String) {
+		var n int
+		if sqldb.QueryRow("SELECT count(*) FROM item WHERE audio_stored = ?", audio.String).Scan(&n) == nil && n == 0 {
+			objects = append(objects, storedObject{"audio/" + audio.String, filepath.Join(audioDir(), audio.String)})
+		}
+	}
+	return sofrehID, objects, true, true
 }
 
 func countItems(sofrehID string) int {

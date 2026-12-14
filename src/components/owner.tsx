@@ -1,6 +1,6 @@
 "use client"
 
-import { EyeOffIcon, LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon, Trash2Icon } from "lucide-react"
+import { EyeOffIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -225,6 +225,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
         <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
         <InstallSofreh />
+        <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
+          saveMySofrehRecord({ ...sofreh, name })
+        }} />
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
         <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
           <Trash2Icon />
@@ -331,6 +335,50 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
+  )
+}
+
+function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string; onRenamed: (name: string) => void }) {
+  const [name, setName] = useState(initial)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const next = name.trim()
+    if (!next || next === initial || busy) return
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/rename", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) return toastManager.add({ title: data?.error ?? "اسم عوض نشد، دوباره امتحان کن.", type: "error" })
+    setName(data.name)
+    onRenamed(data.name)
+    toastManager.add({ title: "اسم سفره عوض شد.", type: "success" })
+  }
+
+  return (
+    <form onSubmit={submit} className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl border bg-muted/40 text-muted-foreground">
+        <PencilIcon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Label htmlFor="rename-sofreh" className="text-sm font-bold">اسم سفره</Label>
+        <Input
+          id="rename-sofreh"
+          value={name}
+          maxLength={40}
+          onChange={(e) => setName(e.target.value)}
+          className="h-10 text-base"
+        />
+      </div>
+      <Button type="submit" size="lg" loading={busy} disabled={!name.trim() || name.trim() === initial}>
+        ثبت
+      </Button>
+    </form>
   )
 }
 

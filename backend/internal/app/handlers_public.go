@@ -325,9 +325,10 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 // ── GET /api/sofreh/{id}/meta — name for page metadata ─────────────
 //
 // The guest page is a static shell; only its <title>/OG tags are
-// per-sofreh, and those need just the name. The name never changes
-// after creation, so this answer is cacheable for a day and the shell
-// render that asks for it is amortized to once a day per sofreh.
+// per-sofreh, and those need just the name. The owner can rename the
+// sofreh, so this answer is cached for an hour: a rename reaches the
+// title/OG tags within the hour, while the visible page name comes
+// fresh from /mine on every visit.
 
 func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
 	sofreh := getSofreh(r.PathValue("id"))
@@ -335,7 +336,7 @@ func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
 	writeJSON(w, 200, map[string]any{"id": sofreh.ID, "name": sofreh.Name})
 }
 
@@ -442,6 +443,39 @@ func handleMoveItem(w http.ResponseWriter, r *http.Request) {
 	}
 	boardCacheBust(item.SofrehID)
 	writeJSON(w, 200, map[string]float64{"x": sx, "y": sy})
+}
+
+// ── DELETE /api/item/{id} — delete own item ────────────────────────
+//
+// The guest who placed an item can take it back: the row (sealed
+// letter, voice note, attachment) is erased for good and the
+// one-per-guest slot frees up, so they can place again. Identity is
+// the guest cookie hash, exactly like the move route; nobody can
+// delete another guest's item, and there is no time window.
+
+func handleDeleteItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !adminSignedIn(r) && rateLimited(r, "move", 20, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	guestIDVal, _ := guestID(r)
+	guestHash := hashToken(guestIDVal)
+	placementMu.Lock()
+	sofrehID, objects, found, owned := deleteOwnItem(id, guestHash)
+	placementMu.Unlock()
+	if !found {
+		bad(w, "این چیزی پیدا نشد.", 404)
+		return
+	}
+	if !owned {
+		bad(w, "این مال تو نیست.", 403)
+		return
+	}
+	eraseStoredObjects(objects)
+	boardCacheBust(sofrehID)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // ── GET /api/design/{key}?w= — carpet raster ───────────────────────
@@ -605,6 +639,45 @@ func handleHideNames(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"ok": true, "hideNames": setHideNames(id, hide)})
+}
+
+// ── POST /api/sofreh/{id}/owner/rename ─────────────────────────────
+//
+// The owner renames their sofreh; every page of the chain takes the
+// new name. Same session gate and name rules as creation.
+
+func handleOwnerRename(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil || !hasSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	name, nameOK := cleanName(b["name"])
+	if !isObj || !nameOK {
+		bad(w, "اسم سفره رو درست بنویس.", 400)
+		return
+	}
+	if !renameSofreh(id, name) {
+		bad(w, "اسم عوض نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "name": name})
 }
 
 // ── POST /api/sofreh/{id}/owner/delete ────────────────────────────
