@@ -133,13 +133,9 @@ func Run() {
 	mux.HandleFunc("GET /api/fal", handleFal)
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
 		gate, retryAt := checkCreationGate()
-		// Invite mode is not full: the form shows with a code field.
-		full := gate == gateTotalFull || gate == gateClosed || gate == gateHourlyFull
 		out := map[string]any{
-			"full":           full,
-			"mode":           createMode(),
-			"hourlyFull":     gate == gateHourlyFull,
-			"inviteRequired": gate == gateInviteNeeded,
+			"full":       gate != gateOK,
+			"hourlyFull": gate == gateHourlyFull,
 		}
 		if retryAt > 0 {
 			out["retryAt"] = retryAt
@@ -151,7 +147,6 @@ func Run() {
 			if referrerBlocked(ref) {
 				out["full"] = true
 				out["hourlyFull"] = false
-				out["inviteRequired"] = false
 				delete(out, "retryAt")
 			}
 		} else {

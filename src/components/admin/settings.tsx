@@ -3,7 +3,7 @@
 import { useState, type ComponentType } from "react"
 import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2, Type } from "lucide-react"
 
-import type { CapacityMode, CapacityStats } from "@/lib/backend"
+import type { CapacityStats } from "@/lib/backend"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -131,23 +131,14 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
   )
 }
 
-const CAPACITY_MODES: { key: CapacityMode; label: string }[] = [
-  { key: "open", label: "باز" },
-  { key: "hourly", label: "سقف ساعتی" },
-  { key: "invite", label: "فقط کد دعوت" },
-  { key: "closed", label: "بسته" },
-]
-
 function CapacityRow({ initial }: { initial: CapacityStats }) {
   const [stats, setStats] = useState(initial)
-  const [mode, setMode] = useState<CapacityMode>(initial.mode)
   const [hourlyDraft, setHourlyDraft] = useState(String(initial.hourlyCap))
-  const [codeDraft, setCodeDraft] = useState(initial.inviteCode)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
   const hourly = hourlyDraft.trim() === "" ? 0 : Number(hourlyDraft)
-  const valid = Number.isInteger(hourly) && hourly >= 0 && hourly <= 100_000 && codeDraft.trim().length <= 64
-  const dirty = valid && (mode !== stats.mode || hourly !== stats.hourlyCap || codeDraft.trim() !== stats.inviteCode)
+  const valid = Number.isInteger(hourly) && hourly >= 0 && hourly <= 100_000
+  const dirty = valid && hourly !== stats.hourlyCap
 
   async function save() {
     if (!dirty) return
@@ -156,15 +147,13 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
     const res = await fetch("/api/admin/capacity", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode, hourlyCap: hourly, inviteCode: codeDraft.trim() }),
+      body: JSON.stringify({ hourlyCap: hourly }),
     }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (res?.ok && data?.ok && data.capacity) {
       setStats(data.capacity)
-      setMode(data.capacity.mode)
       setHourlyDraft(String(data.capacity.hourlyCap))
-      setCodeDraft(data.capacity.inviteCode)
       setSaved(true)
     }
   }
@@ -176,36 +165,16 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-bold">کنترل ساخت سفره</p>
-          <Badge variant="outline">{CAPACITY_MODES.find((m) => m.key === stats.mode)?.label}</Badge>
+          <p className="text-sm font-bold">سقف ساعتی ساخت سفره</p>
+          <Badge variant="outline">{stats.hourlyCap > 0 ? `ساعتی ${fa(stats.hourlyCap)} تا` : "بدون سقف ساعتی"}</Badge>
         </div>
         <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-          فقط ساختن سفره محدود می‌شه؛ مهمون‌ها همیشه می‌تونن روی سفره‌ها بچینن. سقف ساعتی یعنی حداکثر این تعداد سفره در ساعت، با ذخیره‌ی حداکثر دو برابرش.
+          فقط ساختن سفره محدود می‌شه؛ مهمون‌ها همیشه می‌تونن روی سفره‌ها بچینن. در هر ساعت حداکثر این تعداد سفره ساخته می‌شه و با گذشت زمان خودکار جا باز می‌شه. صفر یعنی بدون سقف ساعتی.
         </p>
         <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
           ساعت اخیر: {fa(stats.creationsLastHour)} سفره ساخته شده، {fa(stats.referralLastHour)} تاش از ارجاع. R تقریبی:{" "}
           <span className="font-bold text-foreground">{stats.r.toLocaleString("fa-IR", { maximumFractionDigits: 2 })}</span> سفره‌ی ارجاعی به ازای هر سفره.
         </p>
-        <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="حالت ساخت سفره">
-          {CAPACITY_MODES.map((m) => (
-            <button
-              key={m.key}
-              type="button"
-              role="radio"
-              aria-checked={mode === m.key}
-              onClick={() => {
-                setMode(m.key)
-                setSaved(false)
-              }}
-              className={cn(
-                "cursor-pointer rounded-full border px-3.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                mode === m.key ? "border-gold/60 bg-gold/10 font-bold" : "hover:bg-muted/50",
-              )}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
             سقف ساعتی
@@ -223,24 +192,10 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
               className="h-9 w-24 text-center tabular-nums"
             />
           </label>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            کد دعوت
-            <Input
-              value={codeDraft}
-              onChange={(e) => {
-                setCodeDraft(e.target.value)
-                setSaved(false)
-              }}
-              aria-label="کد دعوت ساخت سفره"
-              className="h-9 w-36"
-            />
-          </label>
           <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
             {saved && !dirty ? "ذخیره شد" : "ذخیره"}
           </Button>
         </div>
-        {mode === "hourly" && hourly === 0 && <p className="mt-2 text-xs text-muted-foreground">سقف ساعتی صفر یعنی بدون محدودیت ساعتی.</p>}
-        {mode === "invite" && !codeDraft.trim() && <p className="mt-2 text-xs text-destructive">بدون کد دعوت، هیچ‌کس نمی‌تونه سفره بسازه.</p>}
       </div>
     </div>
   )

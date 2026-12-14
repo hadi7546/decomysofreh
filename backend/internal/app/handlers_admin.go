@@ -221,8 +221,8 @@ func handleAdminMaxSofrehs(w http.ResponseWriter, r *http.Request) {
 }
 
 // ── POST /api/admin/capacity ────────────────────────────────────────
-// Creation mode (open/hourly/invite/closed), hourly quota and invite
-// code, all without a deploy. Guests are never limited by any of this.
+// Rolling-hour creation quota, without a deploy. 0 = no hourly limit.
+// Guests are never limited by this.
 
 func handleAdminCapacity(w http.ResponseWriter, r *http.Request) {
 	if !adminSignedIn(r) {
@@ -233,20 +233,13 @@ func handleAdminCapacity(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	mode, isMode := jsField(b, "mode").(string)
 	hourly, isNum := jsField(b, "hourlyCap").(float64)
-	code, isCode := jsField(b, "inviteCode").(string)
-	if !isJSObject(b) || !isMode || !isNum || !isCode ||
-		(mode != modeOpen && mode != modeHourly && mode != modeInvite && mode != modeClosed) ||
-		hourly != math.Trunc(hourly) || hourly < 0 || hourly > 100_000 ||
-		len([]rune(strings.TrimSpace(code))) > 64 {
+	if !isJSObject(b) || !isNum ||
+		hourly != math.Trunc(hourly) || hourly < 0 || hourly > 100_000 {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	setSetting("create_mode", mode)
 	setSetting("hourly_cap", strconv.Itoa(int(hourly)))
-	setSetting("invite_code", strings.TrimSpace(code))
-	resetCreateBucket()
 	noStoreJSON(w, map[string]any{"ok": true, "capacity": capacityStats()})
 }
 

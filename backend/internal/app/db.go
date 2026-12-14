@@ -471,12 +471,9 @@ func sofrehCapReachedCached() bool {
 // full (handler maps it to 409 with the FULL string).
 var errCapReached = errors.New("sofreh cap reached")
 
-// Capacity-mode refusals from createSofreh (capacity.go).
-var (
-	errHourlyFull   = errors.New("hourly creation cap reached")
-	errInviteNeeded = errors.New("invite code required")
-	errCreateClosed = errors.New("creation closed")
-)
+// errHourlyFull: createSofreh refused because the rolling-hour
+// creation cap is full (capacity.go).
+var errHourlyFull = errors.New("hourly creation cap reached")
 
 // createMu makes the cap re-check + insert atomic against concurrent
 // creates (Node gets this from its synchronous section after scrypt).
@@ -485,11 +482,8 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, givenInvite string) (string, error) {
-	if gate, _ := checkCreationGate(); gate == gateTotalFull || gate == gateClosed {
-		if gate == gateClosed {
-			return "", errCreateClosed
-		}
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash string) (string, error) {
+	if gate, _ := checkCreationGate(); gate == gateTotalFull {
 		return "", errCapReached
 	}
 	id := newID()
@@ -500,16 +494,9 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 	}
 	createMu.Lock()
 	defer createMu.Unlock()
-	// Authoritative gate inside createMu, and the total-cap count runs
-	// in the same transaction as the insert, so concurrent creates can
-	// never overshoot either cap.
-	mode := createMode()
-	if mode == modeClosed {
-		return "", errCreateClosed
-	}
-	if mode == modeInvite && !inviteCodeOK(givenInvite) {
-		return "", errInviteNeeded
-	}
+	// Authoritative caps inside createMu: both counts run in the same
+	// transaction as the insert, so concurrent creates can never
+	// overshoot the total or the hourly cap.
 	tx, err := sqldb.Begin()
 	if err != nil {
 		return "", err
@@ -525,12 +512,8 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 			return "", errCapReached
 		}
 	}
-	consumed := false
-	if mode == modeHourly {
-		if _, ok := consumeHourlyToken(); !ok {
-			return "", errHourlyFull
-		}
-		consumed = true
+	if hourlyRetryAtIn(tx, hourlyCap(), nowMs(), hourlyWindowMs) > 0 {
+		return "", errHourlyFull
 	}
 	_, err = tx.Exec(
 		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
@@ -539,9 +522,6 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 		err = tx.Commit()
 	}
 	if err != nil {
-		if consumed {
-			refundHourlyToken()
-		}
 		return "", err
 	}
 	return id, nil

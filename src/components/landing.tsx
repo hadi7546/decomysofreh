@@ -103,8 +103,6 @@ function useCreateForm() {
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState<Mine | null>(null)
-  const [inviteCode, setInviteCode] = useState("")
-  const [inviteRequired, setInviteRequired] = useState(false)
   // referral source: a guest who tapped «سفره خودتو بنداز» on another
   // sofreh arrives with ?from=<that sofreh>; kept here through the form
   // steps and forwarded on submit (the server validates it)
@@ -143,7 +141,6 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
-    if (inviteCode.trim()) form.set("inviteCode", inviteCode.trim())
     const ref = captureRefHost()
     if (ref) form.set("refHost", ref)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
@@ -156,7 +153,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, inviteCode, setInviteCode, inviteRequired, setInviteRequired }
+  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -231,7 +228,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [hourlyFull, setHourlyFull] = useState(false)
   const [retryAt, setRetryAt] = useState<number | null>(null)
   const f = useCreateForm()
-  const { setInviteRequired } = f
   useEffect(() => {
     let live = true
     const check = () => {
@@ -243,7 +239,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           setFull(!!d.full)
           setHourlyFull(!!d.hourlyFull)
           setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
-          setInviteRequired(!!d.inviteRequired)
         })
         .catch(() => live && setFull((v) => v ?? false))
     }
@@ -253,7 +248,24 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       live = false
       clearInterval(t)
     }
-  }, [setInviteRequired])
+  }, [])
+  // When the hourly countdown runs out, recheck right away instead of
+  // leaving the full box up until the next 30s poll.
+  useEffect(() => {
+    if (!retryAt || retryAt <= Date.now()) return
+    const t = setTimeout(() => {
+      const ref = captureRefHost()
+      fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
+        .then((r) => r.json())
+        .then((d) => {
+          setFull(!!d.full)
+          setHourlyFull(!!d.hourlyFull)
+          setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
+        })
+        .catch(() => {})
+    }, retryAt - Date.now() + 500)
+    return () => clearTimeout(t)
+  }, [retryAt])
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -404,12 +416,6 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         </div>
       </div>
       <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
-      {f.inviteRequired && (
-        <div className="space-y-2">
-          <Label htmlFor={id("invite")}>کد دعوت</Label>
-          <Input id={id("invite")} name="inviteCode" required value={f.inviteCode} onChange={(e) => f.setInviteCode(e.target.value)} placeholder="کدی که بهت دادن رو بنویس" className="h-11 text-base" autoComplete="off" />
-        </div>
-      )}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
       <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">

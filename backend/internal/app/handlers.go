@@ -54,8 +54,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	}
 	// Cap check before any body parsing or image work; createSofreh
 	// re-checks atomically at insert, so this early exit is a shortcut.
-	// Invite mode passes here: the code arrives with the form.
-	if gate, _ := checkCreationGate(); gate == gateTotalFull || gate == gateClosed || gate == gateHourlyFull {
+	if gate, _ := checkCreationGate(); gate != gateOK {
 		if gate == gateHourlyFull {
 			bad(w, "ظرفیت این ساعت تکمیله، یکم دیگه دوباره امتحان کن.", 409)
 		} else {
@@ -137,19 +136,15 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// as creator_hash so admin can tie a later support message from
 	// this browser to this sofreh. Minted here if absent.
 	creatorID, mintedContact := contactID(r)
-	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("inviteCode"))
+	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID))
 	if err != nil {
-		if errors.Is(err, errCapReached) || errors.Is(err, errCreateClosed) {
+		if errors.Is(err, errCapReached) {
 			// Node does not clean up the uploaded image here either.
 			bad(w, sofrehFull, 409)
 			return
 		}
 		if errors.Is(err, errHourlyFull) {
 			bad(w, "ظرفیت این ساعت تکمیله، یکم دیگه دوباره امتحان کن.", 409)
-			return
-		}
-		if errors.Is(err, errInviteNeeded) {
-			bad(w, "کد دعوت درست نیست.", 403)
 			return
 		}
 		w.WriteHeader(500)
