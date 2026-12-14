@@ -1,7 +1,9 @@
 "use client"
 
 import { useState, type ComponentType } from "react"
-import { AudioLines, Ban, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2, Type } from "lucide-react"
+import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2, Type } from "lucide-react"
+
+import type { CapacityMode, CapacityStats } from "@/lib/backend"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -124,6 +126,121 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
         <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
           {saved && !dirty ? "ذخیره شد" : "ذخیره"}
         </Button>
+      </div>
+    </div>
+  )
+}
+
+const CAPACITY_MODES: { key: CapacityMode; label: string }[] = [
+  { key: "open", label: "باز" },
+  { key: "hourly", label: "سقف ساعتی" },
+  { key: "invite", label: "فقط کد دعوت" },
+  { key: "closed", label: "بسته" },
+]
+
+function CapacityRow({ initial }: { initial: CapacityStats }) {
+  const [stats, setStats] = useState(initial)
+  const [mode, setMode] = useState<CapacityMode>(initial.mode)
+  const [hourlyDraft, setHourlyDraft] = useState(String(initial.hourlyCap))
+  const [codeDraft, setCodeDraft] = useState(initial.inviteCode)
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const hourly = hourlyDraft.trim() === "" ? 0 : Number(hourlyDraft)
+  const valid = Number.isInteger(hourly) && hourly >= 0 && hourly <= 100_000 && codeDraft.trim().length <= 64
+  const dirty = valid && (mode !== stats.mode || hourly !== stats.hourlyCap || codeDraft.trim() !== stats.inviteCode)
+
+  async function save() {
+    if (!dirty) return
+    setBusy(true)
+    setSaved(false)
+    const res = await fetch("/api/admin/capacity", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, hourlyCap: hourly, inviteCode: codeDraft.trim() }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (res?.ok && data?.ok && data.capacity) {
+      setStats(data.capacity)
+      setMode(data.capacity.mode)
+      setHourlyDraft(String(data.capacity.hourlyCap))
+      setCodeDraft(data.capacity.inviteCode)
+      setSaved(true)
+    }
+  }
+
+  return (
+    <div className="flex items-start gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-gold/35 bg-gold/10 text-gold">
+        <Gauge className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm font-bold">کنترل ساخت سفره</p>
+          <Badge variant="outline">{CAPACITY_MODES.find((m) => m.key === stats.mode)?.label}</Badge>
+        </div>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          فقط ساختن سفره محدود می‌شه؛ مهمون‌ها همیشه می‌تونن روی سفره‌ها بچینن. سقف ساعتی یعنی حداکثر این تعداد سفره در ساعت، با ذخیره‌ی حداکثر دو برابرش.
+        </p>
+        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+          ساعت اخیر: {fa(stats.creationsLastHour)} سفره ساخته شده، {fa(stats.referralLastHour)} تاش از ارجاع. R تقریبی:{" "}
+          <span className="font-bold text-foreground">{stats.r.toLocaleString("fa-IR", { maximumFractionDigits: 2 })}</span> سفره‌ی ارجاعی به ازای هر سفره.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="حالت ساخت سفره">
+          {CAPACITY_MODES.map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              role="radio"
+              aria-checked={mode === m.key}
+              onClick={() => {
+                setMode(m.key)
+                setSaved(false)
+              }}
+              className={cn(
+                "cursor-pointer rounded-full border px-3.5 py-1.5 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                mode === m.key ? "border-gold/60 bg-gold/10 font-bold" : "hover:bg-muted/50",
+              )}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            سقف ساعتی
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100_000}
+              value={hourlyDraft}
+              onChange={(e) => {
+                setHourlyDraft(e.target.value)
+                setSaved(false)
+              }}
+              aria-label="سقف ساعتی ساخت سفره"
+              className="h-9 w-24 text-center tabular-nums"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            کد دعوت
+            <Input
+              value={codeDraft}
+              onChange={(e) => {
+                setCodeDraft(e.target.value)
+                setSaved(false)
+              }}
+              aria-label="کد دعوت ساخت سفره"
+              className="h-9 w-36"
+            />
+          </label>
+          <Button size="sm" disabled={!dirty || busy} loading={busy} onClick={save}>
+            {saved && !dirty ? "ذخیره شد" : "ذخیره"}
+          </Button>
+        </div>
+        {mode === "hourly" && hourly === 0 && <p className="mt-2 text-xs text-muted-foreground">سقف ساعتی صفر یعنی بدون محدودیت ساعتی.</p>}
+        {mode === "invite" && !codeDraft.trim() && <p className="mt-2 text-xs text-destructive">بدون کد دعوت، هیچ‌کس نمی‌تونه سفره بسازه.</p>}
       </div>
     </div>
   )
@@ -276,7 +393,7 @@ function FontSection({ initial }: { initial: string }) {
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, blockedReferrers, siteFont }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; blockedReferrers: BlockedEntry[]; siteFont: string }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers, siteFont }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[]; siteFont: string }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -348,6 +465,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
             onToggle={toggleAudio}
           />
           <CapRow initialMax={maxSofrehs} initialCount={sofrehCount} />
+          <CapacityRow initial={capacity} />
           <BlockedReferrersRow initial={blockedReferrers} />
           <SettingRow
             icon={Palette}

@@ -132,18 +132,32 @@ func Run() {
 	mux.HandleFunc("GET /api/item-art/{kind}", handleItemArt)
 	mux.HandleFunc("GET /api/fal", handleFal)
 	mux.HandleFunc("GET /api/status", func(w http.ResponseWriter, r *http.Request) {
-		full := sofrehCapReachedCached()
+		gate, retryAt := checkCreationGate()
+		// Invite mode is not full: the form shows with a code field.
+		full := gate == gateTotalFull || gate == gateClosed || gate == gateHourlyFull
+		out := map[string]any{
+			"full":           full,
+			"mode":           createMode(),
+			"hourlyFull":     gate == gateHourlyFull,
+			"inviteRequired": gate == gateInviteNeeded,
+		}
+		if retryAt > 0 {
+			out["retryAt"] = retryAt
+		}
 		// A visitor from a blocked site sees the capacity-full home page.
 		// That answer is per-visitor, so it must never enter a shared cache.
 		if ref := r.URL.Query().Get("refHost"); ref != "" {
 			w.Header().Set("Cache-Control", "private, no-store")
 			if referrerBlocked(ref) {
-				full = true
+				out["full"] = true
+				out["hourlyFull"] = false
+				out["inviteRequired"] = false
+				delete(out, "retryAt")
 			}
 		} else {
 			w.Header().Set("Cache-Control", "public, max-age=5, stale-while-revalidate=25")
 		}
-		writeJSON(w, 200, map[string]any{"full": full})
+		writeJSON(w, 200, out)
 	})
 	mux.HandleFunc("POST /api/contact", handleContact)
 	mux.HandleFunc("GET /manifest.webmanifest", handleRootManifest)
@@ -167,6 +181,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/audio", handleAdminAudio)
 	mux.HandleFunc("POST /api/admin/carpet-theme", handleAdminCarpetTheme)
 	mux.HandleFunc("POST /api/admin/max-sofrehs", handleAdminMaxSofrehs)
+	mux.HandleFunc("POST /api/admin/capacity", handleAdminCapacity)
 	mux.HandleFunc("POST /api/admin/blocked-referrers", handleAdminBlockedReferrers)
 	mux.HandleFunc("POST /api/admin/site-font", handleAdminSiteFont)
 	mux.HandleFunc("POST /api/admin/contact-reply", handleAdminContactReply)

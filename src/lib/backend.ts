@@ -124,12 +124,24 @@ export type AdminActivityProps = { hourly: HourlyData; series: AdminDay[]; items
 
 export type AdminContactsProps = { contacts: ContactMessage[]; totalContacts: number; unread: number }
 
+export type CapacityMode = "open" | "hourly" | "invite" | "closed"
+
+export type CapacityStats = {
+  mode: CapacityMode
+  hourlyCap: number
+  inviteCode: string
+  creationsLastHour: number
+  referralLastHour: number
+  r: number
+}
+
 export type AdminSettingsProps = {
   fileUploadEnabled: boolean
   audioEnabled: boolean
   carpetThemeEnabled: boolean
   maxSofrehs: number
   sofrehCount: number
+  capacity: CapacityStats
   blockedReferrers: { host: string; enabled: boolean }[]
   siteFont: string
 }

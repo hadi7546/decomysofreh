@@ -471,6 +471,13 @@ func sofrehCapReachedCached() bool {
 // full (handler maps it to 409 with the FULL string).
 var errCapReached = errors.New("sofreh cap reached")
 
+// Capacity-mode refusals from createSofreh (capacity.go).
+var (
+	errHourlyFull   = errors.New("hourly creation cap reached")
+	errInviteNeeded = errors.New("invite code required")
+	errCreateClosed = errors.New("creation closed")
+)
+
 // createMu makes the cap re-check + insert atomic against concurrent
 // creates (Node gets this from its synchronous section after scrypt).
 var createMu sync.Mutex
@@ -478,8 +485,11 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash string) (string, error) {
-	if sofrehCapReached() {
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, givenInvite string) (string, error) {
+	if gate, _ := checkCreationGate(); gate == gateTotalFull || gate == gateClosed {
+		if gate == gateClosed {
+			return "", errCreateClosed
+		}
 		return "", errCapReached
 	}
 	id := newID()
@@ -490,13 +500,48 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 	}
 	createMu.Lock()
 	defer createMu.Unlock()
-	if sofrehCapReachedOn(sqldb) {
-		return "", errCapReached
+	// Authoritative gate inside createMu, and the total-cap count runs
+	// in the same transaction as the insert, so concurrent creates can
+	// never overshoot either cap.
+	mode := createMode()
+	if mode == modeClosed {
+		return "", errCreateClosed
 	}
-	_, err = sqldb.Exec(
+	if mode == modeInvite && !inviteCodeOK(givenInvite) {
+		return "", errInviteNeeded
+	}
+	tx, err := sqldb.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	if cap := maxSofrehs(); cap > 0 {
+		var n int
+		err = tx.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
+		if err != nil {
+			return "", err
+		}
+		if n >= cap {
+			return "", errCapReached
+		}
+	}
+	consumed := false
+	if mode == modeHourly {
+		if _, ok := consumeHourlyToken(); !ok {
+			return "", errHourlyFull
+		}
+		consumed = true
+	}
+	_, err = tx.Exec(
 		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
 		id, salt, hex.EncodeToString(hash), name, design, image, nowMs(), k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash)
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err != nil {
+		if consumed {
+			refundHourlyToken()
+		}
 		return "", err
 	}
 	return id, nil

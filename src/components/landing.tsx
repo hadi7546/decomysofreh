@@ -103,6 +103,8 @@ function useCreateForm() {
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState<Mine | null>(null)
+  const [inviteCode, setInviteCode] = useState("")
+  const [inviteRequired, setInviteRequired] = useState(false)
   // referral source: a guest who tapped «سفره خودتو بنداز» on another
   // sofreh arrives with ?from=<that sofreh>; kept here through the form
   // steps and forwarded on submit (the server validates it)
@@ -141,6 +143,7 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
+    if (inviteCode.trim()) form.set("inviteCode", inviteCode.trim())
     const ref = captureRefHost()
     if (ref) form.set("refHost", ref)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
@@ -153,7 +156,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit }
+  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, inviteCode, setInviteCode, inviteRequired, setInviteRequired }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -184,19 +187,62 @@ function FullCapacity({ className }: { className?: string }) {
   )
 }
 
+function HourlyFull({ retryAt, className }: { retryAt: number | null; className?: string }) {
+  const [now, setNow] = useState<number | null>(null)
+  useEffect(() => {
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const remain = retryAt && now !== null ? Math.max(0, Math.ceil((retryAt - now) / 1000)) : null
+  const mm = remain !== null ? Math.floor(remain / 60) : null
+  const ss = remain !== null ? remain % 60 : null
+  return (
+    <div className={className}>
+      <div className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-gold">
+        <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله</p>
+        <p className="mt-1 text-sm leading-7">
+          {remain !== null && remain > 0 ? (
+            <>
+              حدود{" "}
+              <span className="font-bold tabular-nums" suppressHydrationWarning>
+                {fa(mm ?? 0)}:{String(ss ?? 0).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])}
+              </span>{" "}
+              دیگه دوباره باز می‌شه.
+            </>
+          ) : (
+            "همین الان دوباره باز می‌شه."
+          )}
+        </p>
+      </div>
+      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">مهمون‌ها همچنان می‌تونن روی سفره‌ها بچینن؛ فقط ساختن سفره‌ی تازه یکم صبر می‌خواد.</p>
+    </div>
+  )
+}
+
 export function Landing({ unlockAt }: { unlockAt: number }) {
   // The home page is a cached static shell, so capacity comes from the
   // browser: ask /api/status on mount and every 30s. null = not known yet,
   // the call to action stays disabled for that first moment.
   const [full, setFull] = useState<boolean | null>(null)
+  const [hourlyFull, setHourlyFull] = useState(false)
+  const [retryAt, setRetryAt] = useState<number | null>(null)
+  const f = useCreateForm()
+  const { setInviteRequired } = f
   useEffect(() => {
     let live = true
     const check = () => {
       const ref = captureRefHost()
       return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
         .then((r) => r.json())
-        .then((d) => live && setFull(!!d.full))
-        .catch(() => live && setFull((f) => f ?? false))
+        .then((d) => {
+          if (!live) return
+          setFull(!!d.full)
+          setHourlyFull(!!d.hourlyFull)
+          setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
+          setInviteRequired(!!d.inviteRequired)
+        })
+        .catch(() => live && setFull((v) => v ?? false))
     }
     check()
     const t = setInterval(check, 30_000)
@@ -204,10 +250,9 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       live = false
       clearInterval(t)
     }
-  }, [])
+  }, [setInviteRequired])
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
-  const f = useCreateForm()
   const [showForm, setShowForm] = useState(false)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -272,7 +317,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               <Countdown unlockAt={unlockAt} />
               <div className="mt-8">
                 {full ? (
-                  <FullCapacity className="max-w-xs" />
+                  hourlyFull ? (
+                    <HourlyFull retryAt={retryAt} className="max-w-xs" />
+                  ) : (
+                    <FullCapacity className="max-w-xs" />
+                  )
                 ) : (
                   <Button size="xl" className="w-full max-w-xs" disabled={full === null} onClick={() => swap("panel-in", () => setShowForm(true))}>
                     سفره بنداز
@@ -299,7 +348,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </div>
       <div className={cn("fixed inset-x-0 bottom-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden", full ? "bg-background" : "bg-background/95")}>
           {full ? (
-            <FullCapacity className="mx-auto w-full max-w-md" />
+            hourlyFull ? (
+              <HourlyFull retryAt={retryAt} className="mx-auto w-full max-w-md" />
+            ) : (
+              <FullCapacity className="mx-auto w-full max-w-md" />
+            )
           ) : (
             <Button size="xl" className="mx-auto flex w-full max-w-md" disabled={full === null} onClick={() => setOpen(true)}>
               سفره بنداز
@@ -350,6 +403,12 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         </div>
       </div>
       <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
+      {f.inviteRequired && (
+        <div className="space-y-2">
+          <Label htmlFor={id("invite")}>کد دعوت</Label>
+          <Input id={id("invite")} name="inviteCode" required value={f.inviteCode} onChange={(e) => f.setInviteCode(e.target.value)} placeholder="کدی که بهت دادن رو بنویس" className="h-11 text-base" autoComplete="off" />
+        </div>
+      )}
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
       <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">

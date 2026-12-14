@@ -220,6 +220,36 @@ func handleAdminMaxSofrehs(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"ok": true, "max": maxSofrehs(), "count": logicalSofrehCount()})
 }
 
+// ── POST /api/admin/capacity ────────────────────────────────────────
+// Creation mode (open/hourly/invite/closed), hourly quota and invite
+// code, all without a deploy. Guests are never limited by any of this.
+
+func handleAdminCapacity(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	b, ok := cappedJSONBody(w, r, 8000, "پیام خیلی بلنده.")
+	if !ok {
+		return
+	}
+	mode, isMode := jsField(b, "mode").(string)
+	hourly, isNum := jsField(b, "hourlyCap").(float64)
+	code, isCode := jsField(b, "inviteCode").(string)
+	if !isJSObject(b) || !isMode || !isNum || !isCode ||
+		(mode != modeOpen && mode != modeHourly && mode != modeInvite && mode != modeClosed) ||
+		hourly != math.Trunc(hourly) || hourly < 0 || hourly > 100_000 ||
+		len([]rune(strings.TrimSpace(code))) > 64 {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	setSetting("create_mode", mode)
+	setSetting("hourly_cap", strconv.Itoa(int(hourly)))
+	setSetting("invite_code", strings.TrimSpace(code))
+	resetCreateBucket()
+	noStoreJSON(w, map[string]any{"ok": true, "capacity": capacityStats()})
+}
+
 // ── POST /api/admin/blocked-referrers ──────────────────────────────
 
 func handleAdminBlockedReferrers(w http.ResponseWriter, r *http.Request) {
