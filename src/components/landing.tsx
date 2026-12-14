@@ -284,9 +284,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
           </Link>
-          <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
-            دونیت
-          </a>
+          {!full && (
+            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+              دونیت
+            </a>
+          )}
           {mine && (
             <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
               سفره‌ی من
