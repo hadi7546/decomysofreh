@@ -25,10 +25,10 @@ const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
   { kind: "watermelon", x: 0.3, y: 0.3, guest: "هادی" },
   { kind: "pomegranate", x: 0.68, y: 0.24, guest: "مبینا" },
   { kind: "candle", x: 0.5, y: 0.5, guest: "طاها" },
-  { kind: "divan", x: 0.27, y: 0.62, guest: "رضا" },
+  { kind: "divan", x: 0.27, y: 0.62, guest: "آرش" },
   { kind: "ajil", x: 0.72, y: 0.6, guest: "نگار" },
-  { kind: "tea", x: 0.45, y: 0.8, guest: "امیر" },
-  { kind: "persimmon", x: 0.76, y: 0.83, guest: "زهرا" },
+  { kind: "tea", x: 0.45, y: 0.8, guest: "مهرنوش" },
+  { kind: "persimmon", x: 0.76, y: 0.83, guest: "آناهیتا" },
 ]
 
 export const jalali = (t: number) =>
