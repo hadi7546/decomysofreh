@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useState, type ComponentType } from "react"
 
+import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { Logo } from "@/components/logo"
 import type { PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
 
@@ -113,7 +114,12 @@ export function Guest({ id }: { id: string }) {
     )
   if (state.kind !== "ready" || !Board) return <GuestSkeleton />
   const d = state.data
-  return <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMinePlacedAt={d.minePlacedAt} canPlaceMore={d.canPlaceMore} />
+  return (
+    <>
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMinePlacedAt={d.minePlacedAt} canPlaceMore={d.canPlaceMore} />
+      <AdminSofrehPanel id={id} />
+    </>
+  )
 }
 
 function DonateLink() {

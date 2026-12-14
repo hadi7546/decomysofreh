@@ -171,6 +171,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/site-font", handleAdminSiteFont)
 	mux.HandleFunc("POST /api/admin/contact-reply", handleAdminContactReply)
 	mux.HandleFunc("GET /api/admin/guests", handleAdminGuests)
+	mux.HandleFunc("GET /api/admin/sofreh-data", handleAdminSofrehData)
 	mux.HandleFunc("GET /api/admin/search", handleAdminSearch)
 	mux.HandleFunc("GET /api/admin/more", handleAdminMore)
 	mux.HandleFunc("GET /api/admin/hour", handleAdminHour)

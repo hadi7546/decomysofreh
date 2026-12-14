@@ -4,6 +4,7 @@ import { EyeOffIcon, LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon } from 
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
+import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
 import { InstallSofreh } from "@/components/install-sofreh"
@@ -248,6 +249,7 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
       </div>
 
       <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} onClose={() => setOpen(null)} />
+      <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
   )
