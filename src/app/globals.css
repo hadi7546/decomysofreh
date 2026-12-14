@@ -397,6 +397,17 @@ html[data-admin]::view-transition-new(.page) {
   animation: none;
 }
 
+/* Admin page content arriving after a nav click: a short fade from near
+   opaque, so the swap reads as one smooth change instead of a refresh. */
+@keyframes admin-page-in {
+  from { opacity: 0.35; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+.admin-page-in { animation: admin-page-in 180ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .admin-page-in { animation: none; }
+}
+
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {
   view-transition-name: panel;

@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { useEffect, useState, type ReactNode } from "react"
+import { usePathname } from "next/navigation"
 import { Mail } from "lucide-react"
 
 import { Logo } from "@/components/logo"
@@ -42,6 +43,7 @@ export function AdminShell({
       } catch {}
       return next
     })
+  const pathname = usePathname()
   const [collapsed, setCollapsed] = useState(false)
   useEffect(() => {
     try {
@@ -108,7 +110,11 @@ export function AdminShell({
       <div className="min-w-0 lg:py-3 lg:pe-3">
         <div className="min-h-dvh bg-background lg:min-h-[calc(100dvh-1.5rem)] lg:rounded-2xl lg:border lg:shadow-[0_8px_40px_rgb(0_0_0/0.35)]">
           <AdminHeader slug={slug} onToggleSidebar={toggle} collapsed={collapsed} theme={theme} onToggleTheme={toggleTheme} />
-          <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">
+            {/* Keyed by route so each page fades in once when it lands;
+                the shell itself never remounts during navigation. */}
+            <div key={pathname} className="admin-page-in">{children}</div>
+          </main>
         </div>
       </div>
 
