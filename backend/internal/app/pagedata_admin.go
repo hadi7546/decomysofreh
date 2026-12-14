@@ -105,7 +105,7 @@ var itemLabels = map[string]string{
 	"persimmon":   "خرمالو",
 	"candle":      "شمع و شمعدون",
 	"tea":         "چای و سماور",
-	"divan":       "دیوان حافظ",
+	"divan":       "دیوان حافظ (فال)",
 	"shirini":     "شیرینی",
 	"basloogh":    "باسلوق",
 	"masghati":    "مسقطی",
