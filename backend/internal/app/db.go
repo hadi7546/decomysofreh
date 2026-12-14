@@ -841,6 +841,8 @@ type PublicItem struct {
 	Guest    string  `json:"guest"`
 	FileName *string `json:"fileName,omitempty"`
 	FileSize *int64  `json:"fileSize,omitempty"`
+	// Admin items get a gold halo on the board; boolean only, no identity.
+	Admin bool `json:"admin,omitempty"`
 }
 
 type OwnerItem struct {
@@ -864,7 +866,7 @@ func publicItemsOn(db *sql.DB, sofrehID string, hideNames bool) []PublicItem {
 	if hideNames {
 		guest = "''"
 	}
-	rows, err := db.Query("SELECT id, kind, x, y, "+guest+" AS guest FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
+	rows, err := db.Query("SELECT id, kind, x, y, "+guest+" AS guest, admin_item FROM item WHERE sofreh_id = ? AND reported = 0 ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -872,9 +874,11 @@ func publicItemsOn(db *sql.DB, sofrehID string, hideNames bool) []PublicItem {
 	out := []PublicItem{}
 	for rows.Next() {
 		var it PublicItem
-		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest); err != nil {
+		var admin int
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &admin); err != nil {
 			continue
 		}
+		it.Admin = admin != 0
 		out = append(out, it)
 	}
 	return out
@@ -893,7 +897,7 @@ type ownerItemRaw struct {
 // with the raw enc/audio_enc JSON strings for the handler to safe-parse
 // (and to withhold entirely while locked).
 func ownerItemsRaw(sofrehID string) []ownerItemRaw {
-	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -903,7 +907,8 @@ func ownerItemsRaw(sofrehID string) []ownerItemRaw {
 		var it ownerItemRaw
 		var enc, fn, audioEnc sql.NullString
 		var fal, fs sql.NullInt64
-		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc); err != nil {
+		var admin int
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin); err != nil {
 			continue
 		}
 		it.Enc = nullStr(enc)
@@ -911,6 +916,7 @@ func ownerItemsRaw(sofrehID string) []ownerItemRaw {
 		it.FalID = nullInt(fal)
 		it.FileName = nullStr(fn)
 		it.FileSize = nullInt(fs)
+		it.Admin = admin != 0
 		out = append(out, it)
 	}
 	return out

@@ -681,7 +681,7 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 		for _, it := range raw {
 			m := map[string]any{
 				"id": it.ID, "kind": it.Kind, "x": it.X, "y": it.Y, "guest": it.Guest,
-				"reported": it.Reported,
+				"reported": it.Reported, "admin": it.Admin,
 				// always present, null when no attachment
 				"fileName": it.FileName, "fileSize": it.FileSize,
 			}

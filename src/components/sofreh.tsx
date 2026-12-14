@@ -62,7 +62,7 @@ export const Placed = memo(function Placed({
   label,
   className,
   ...props
-}: { item: Pick<PublicItem, "kind" | "x" | "y">; label?: string | null } & React.ComponentProps<"button">) {
+}: { item: Pick<PublicItem, "kind" | "x" | "y" | "admin">; label?: string | null } & React.ComponentProps<"button">) {
   return (
     <button
       type="button"
@@ -70,7 +70,8 @@ export const Placed = memo(function Placed({
       style={{ left: item.x * 100 + "%", top: item.y * 100 + "%" }}
       {...props}
     >
-      <ItemArt kind={item.kind} className="item-shadow block w-full" />
+      {item.admin && <span aria-hidden className="item-halo" />}
+      <ItemArt kind={item.kind} className="item-shadow relative block w-full" />
       {label && (
         <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-0.5 max-w-[88px] -translate-x-1/2 truncate rounded-full bg-background/90 px-1.5 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap text-foreground shadow">
           {label}

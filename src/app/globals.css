@@ -186,6 +186,15 @@ html[data-font="nastaliq"] body { line-height: 2.1; }
   }
 }
 
+/* Gold halo behind items the admin placed: a soft radial glow, no label. */
+.item-halo {
+  pointer-events: none;
+  position: absolute;
+  inset: -22%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(250 204 21 / 55%) 0%, rgb(234 179 8 / 32%) 45%, transparent 70%);
+}
+
 .item-shadow {
   filter: drop-shadow(0 4px 3px rgb(20 8 4 / 55%)) drop-shadow(0 1px 1px rgb(20 8 4 / 40%));
 }
