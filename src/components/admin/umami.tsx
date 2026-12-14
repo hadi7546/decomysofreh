@@ -89,6 +89,7 @@ export function UmamiSection() {
   const [range, setRange] = useState<UmamiRange>("today")
   const [data, setData] = useState<UmamiStats | null | undefined>(undefined)
   const [loading, setLoading] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let live = true
@@ -110,7 +111,7 @@ export function UmamiSection() {
     return () => {
       live = false
     }
-  }, [range])
+  }, [range, attempt])
 
   const stats = data
     ? [
@@ -184,6 +185,9 @@ export function UmamiSection() {
         <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
           <BarChart3 className="size-5" />
           آمار در دسترس نیست.
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="font-bold text-gold hover:underline">
+            دوباره تلاش کن
+          </button>
         </p>
       ) : (
         <div className={cn("transition-opacity duration-200", loading && "pointer-events-none opacity-50")}>

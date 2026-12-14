@@ -32,7 +32,9 @@ import (
 const (
 	umamiProxyTimeout = 5 * time.Second
 	umamiScriptTTLMs  = 60 * 60_000
-	umamiAPITimeout   = 3 * time.Second
+	// 8 parallel stats calls under load each take ~1s alone; 3s made
+	// the whole section vanish («آمار در دسترس نیست») at peak.
+	umamiAPITimeout   = 10 * time.Second
 	umamiTokenTTLMs   = 3600_000
 	umamiStatsCacheMs = 60_000
 	// Tehran day math reuses db.go's tehranOffsetMs/dayMs/dayStart
@@ -457,6 +459,13 @@ func umamiStats(rangeName string) *umamiStatsData {
 	wg.Wait()
 
 	if !statsOK {
+		// Serve the last good stats instead of an empty section; one
+		// slow upstream minute must not blank the page.
+		umamiStatsMu.Lock()
+		defer umamiStatsMu.Unlock()
+		if hit, ok := umamiStatsCache[rangeName]; ok {
+			return hit.data
+		}
 		return nil
 	}
 

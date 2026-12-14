@@ -51,9 +51,10 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={`${CDN_BASE}/api/sofreh/${it.id}/image`}
+                    src={`${CDN_BASE}/api/sofreh/${it.id}/image?w=240`}
                     alt={"سفره‌ی " + it.name}
                     loading="lazy"
+                    decoding="async"
                     className="aspect-[3/4] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                   />
                   <span className="block px-3 py-2">

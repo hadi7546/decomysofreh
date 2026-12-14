@@ -1,20 +1,29 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 export function AdminLogin({ slug }: { slug: string }) {
-  const router = useRouter()
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const submitting = useRef(false)
+  // Until hydration the button must not submit natively: a pre-hydration
+  // click reloads the login page (GET) and wipes the typed password,
+  // which under load looked like the button ignoring clicks.
+  const [ready, setReady] = useState(false)
+  useEffect(() => setReady(true), [])
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    // One attempt only: every extra POST rotates the admin session and
+    // invalidates the cookie an in-flight refresh is carrying, which
+    // bounced the panel straight back to this form.
+    if (submitting.current) return
+    submitting.current = true
     setBusy(true)
     setError("")
     const res = await fetch("/api/admin/login", {
@@ -22,12 +31,16 @@ export function AdminLogin({ slug }: { slug: string }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ slug, password }),
     }).catch(() => null)
-    setBusy(false)
     if (!res?.ok) {
       const data = await res?.json().catch(() => null)
+      submitting.current = false
+      setBusy(false)
       return setError(data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.")
     }
-    router.refresh()
+    // Hard navigation, busy held until the page is gone: router.refresh()
+    // could repaint the signed-out form from the client router cache
+    // while the new cookie was already set, inviting more clicks.
+    window.location.assign(window.location.pathname)
   }
 
   return (
@@ -39,7 +52,7 @@ export function AdminLogin({ slug }: { slug: string }) {
           <Input id="admin-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" size="xl" className="w-full" loading={busy}>
+        <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!ready}>
           ورود
         </Button>
       </form>

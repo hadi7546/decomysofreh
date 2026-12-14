@@ -739,6 +739,17 @@ func handleSofrehImage(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
+	// ?w=240 is the admin gallery thumbnail: uploads are 900x1200
+	// lossless WebP, and 60 of those made the gallery crawl.
+	if r.URL.Query().Get("w") == "240" {
+		if thumb, ok := sofrehThumb(name, body); ok {
+			w.Header().Set("Content-Type", "image/jpeg")
+			w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
+			w.WriteHeader(200)
+			_, _ = w.Write(thumb)
+			return
+		}
+	}
 	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	w.WriteHeader(200)

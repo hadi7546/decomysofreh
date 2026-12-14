@@ -6,10 +6,11 @@ import (
 	"errors"
 	"image"
 	"image/draw"
-	_ "image/jpeg"
+	"image/jpeg"
 	_ "image/png"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/HugoSmits86/nativewebp"
 	xdraw "golang.org/x/image/draw"
@@ -251,4 +252,35 @@ func rotate270(src image.Image) image.Image { // 270 deg clockwise (= 90 CCW)
 		}
 	}
 	return out
+}
+
+// sofrehThumb renders (and caches, bounded) a 240x320 JPEG thumbnail of
+// an uploaded sofreh photo for the admin gallery.
+var thumbCache = struct {
+	sync.Mutex
+	m map[string][]byte
+}{m: map[string][]byte{}}
+
+func sofrehThumb(name string, body []byte) ([]byte, bool) {
+	thumbCache.Lock()
+	if hit, ok := thumbCache.m[name]; ok {
+		thumbCache.Unlock()
+		return hit, true
+	}
+	thumbCache.Unlock()
+	img, _, err := image.Decode(bytes.NewReader(body))
+	if err != nil {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, coverResize(img, 240, 320), &jpeg.Options{Quality: 72}); err != nil {
+		return nil, false
+	}
+	thumbCache.Lock()
+	if len(thumbCache.m) >= 300 {
+		thumbCache.m = map[string][]byte{}
+	}
+	thumbCache.m[name] = buf.Bytes()
+	thumbCache.Unlock()
+	return buf.Bytes(), true
 }
