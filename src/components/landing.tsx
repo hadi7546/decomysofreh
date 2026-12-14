@@ -199,19 +199,15 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
     <div className={className}>
       <div className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-gold">
         <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله. یه کم دیگه باز می‌شه.</p>
-        <p className="mt-1 text-sm leading-7">
-          {remain !== null && remain > 0 ? (
-            <>
-              حدود{" "}
-              <span className="font-bold tabular-nums" suppressHydrationWarning>
-                {fa(mm ?? 0)}:{String(ss ?? 0).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])}
-              </span>{" "}
-              دیگه دوباره باز می‌شه.
-            </>
-          ) : (
-            "همین الان دوباره باز می‌شه."
-          )}
-        </p>
+        {remain !== null && remain > 0 && (
+          <p className="mt-1 text-sm leading-7">
+            حدود{" "}
+            <span className="font-bold tabular-nums" suppressHydrationWarning>
+              {fa(mm ?? 0)}:{String(ss ?? 0).padStart(2, "0").replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[Number(d)])}
+            </span>{" "}
+            دیگه دوباره باز می‌شه.
+          </p>
+        )}
       </div>
       <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">مهمون‌ها همچنان می‌تونن روی سفره‌ها بچینن؛ فقط ساختن سفره‌ی تازه یکم صبر می‌خواد.</p>
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
@@ -253,19 +249,35 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   // When the hourly countdown runs out, recheck right away instead of
   // leaving the full box up until the next 30s poll.
   useEffect(() => {
-    if (!retryAt || retryAt <= Date.now()) return
-    const t = setTimeout(() => {
+    if (!retryAt) return
+    let cancelled = false
+    let t: ReturnType<typeof setTimeout>
+    const check = () => {
       const ref = captureRefHost()
       fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status")
         .then((r) => r.json())
         .then((d) => {
+          if (cancelled) return
           setFull(!!d.full)
           setHourlyFull(!!d.hourlyFull)
           setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
+          // Still full but the server time is already past (clock skew or
+          // the freed slot was taken): keep rechecking instead of leaving
+          // a stuck zero countdown until the 30s poll.
+          if (d.hourlyFull && (!d.retryAt || d.retryAt <= Date.now() + 1000)) {
+            t = setTimeout(check, 2000)
+          }
         })
-        .catch(() => {})
-    }, retryAt - Date.now() + 500)
-    return () => clearTimeout(t)
+        .catch(() => {
+          if (!cancelled) t = setTimeout(check, 2000)
+        })
+    }
+    const wait = retryAt - Date.now()
+    t = setTimeout(check, wait > 0 ? wait + 300 : 2000)
+    return () => {
+      cancelled = true
+      clearTimeout(t)
+    }
   }, [retryAt])
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
