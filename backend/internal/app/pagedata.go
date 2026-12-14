@@ -377,6 +377,5 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		"full":           sofrehCapReachedCached(),
 		"siteUrl":        siteURL,
 		"umamiWebsiteId": umamiWebsiteID,
-		"siteFont":       siteFont(),
 	})
 }

@@ -139,7 +139,6 @@ export type AdminSettingsProps = {
   sofrehCount: number
   capacity: CapacityStats
   blockedReferrers: { host: string; enabled: boolean }[]
-  siteFont: string
 }
 
 export type AdminGalleryItem = { id: string; name: string; createdAt: number }

@@ -5,7 +5,6 @@ import { ViewTransition } from "react"
 
 import { ToastProvider } from "@/components/ui/toast"
 import { RefCapture } from "@/components/ref-capture"
-import { SiteFont } from "@/components/site-font"
 import { Umami } from "@/components/umami"
 import { SITE_URL } from "@/lib/config"
 
@@ -42,7 +41,6 @@ export function RootShell({ children, nonce, canvas }: Readonly<{ children: Reac
           </ToastProvider>
         </CSPProvider>
         <RefCapture />
-        <SiteFont />
         <Umami websiteId={umamiId} />
       </body>
     </html>

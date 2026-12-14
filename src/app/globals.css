@@ -3,55 +3,6 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Site font choices (admin settings). Self-hosted OFL fonts; a face is
-   downloaded only when a page actually uses it, so non-default fonts
-   cost nothing until selected or previewed in admin. */
-@font-face { font-family: "Sahel"; src: url("/fonts/Sahel-VF.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Shabnam"; src: url("/fonts/Shabnam.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Shabnam"; src: url("/fonts/Shabnam-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Samim"; src: url("/fonts/Samim.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Samim"; src: url("/fonts/Samim-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Gandom"; src: url("/fonts/Gandom.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Parastoo"; src: url("/fonts/Parastoo.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Parastoo"; src: url("/fonts/Parastoo-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Estedad"; src: url("/fonts/Estedad-VF.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Mikhak"; src: url("/fonts/Mikhak-VF.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Tanha"; src: url("/fonts/Tanha.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Arad"; src: url("/fonts/Arad-VF.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; }
-@font-face { font-family: "Behdad"; src: url("/fonts/Behdad-Regular.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Sepehr"; src: url("/fonts/Sepehr-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Sepehr"; src: url("/fonts/Sepehr-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Sorena"; src: url("/fonts/Sorena-Normal.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Ganjnameh"; src: url("/fonts/GanjNamehSans-Regular.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Nahid"; src: url("/fonts/Nahid.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Rooyin"; src: url("/fonts/RooyinFree-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Rooyin"; src: url("/fonts/RooyinFree-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Markazi Text"; src: url("/fonts/MarkaziText-VF.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Amiri"; src: url("/fonts/Amiri-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Amiri"; src: url("/fonts/Amiri-Bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Lalezar"; src: url("/fonts/Lalezar-Regular.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "Noto Nastaliq Urdu"; src: url("/fonts/NotoNastaliqUrdu-VF.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-html[data-font="sahel"] { --site-font: "Sahel"; }
-html[data-font="shabnam"] { --site-font: "Shabnam"; }
-html[data-font="samim"] { --site-font: "Samim"; }
-html[data-font="gandom"] { --site-font: "Gandom"; }
-html[data-font="parastoo"] { --site-font: "Parastoo"; }
-html[data-font="estedad"] { --site-font: "Estedad"; }
-html[data-font="mikhak"] { --site-font: "Mikhak"; }
-html[data-font="tanha"] { --site-font: "Tanha"; }
-html[data-font="arad"] { --site-font: "Arad"; }
-html[data-font="behdad"] { --site-font: "Behdad"; }
-html[data-font="sepehr"] { --site-font: "Sepehr"; }
-html[data-font="sorena"] { --site-font: "Sorena"; }
-html[data-font="ganjnameh"] { --site-font: "Ganjnameh"; }
-html[data-font="nahid"] { --site-font: "Nahid"; }
-html[data-font="rooyin"] { --site-font: "Rooyin"; }
-html[data-font="markazi"] { --site-font: "Markazi Text"; }
-html[data-font="amiri"] { --site-font: "Amiri"; }
-html[data-font="lalezar"] { --site-font: "Lalezar"; }
-html[data-font="nastaliq"] { --site-font: "Noto Nastaliq Urdu"; }
-/* Nastaliq glyphs stack tall; give lines room so nothing clips. */
-html[data-font="nastaliq"] body { line-height: 2.1; }
 
 
 :root {
@@ -146,7 +97,7 @@ html[data-font="nastaliq"] body { line-height: 2.1; }
 }
 
 @theme inline {
-  --font-sans: var(--site-font, var(--font-vazir)), var(--font-vazir), system-ui, sans-serif;
+  --font-sans: var(--font-vazir), system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -449,3 +400,4 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
     animation: none !important;
   }
 }
+

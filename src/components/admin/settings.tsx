@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, type ComponentType } from "react"
-import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2, Type } from "lucide-react"
+import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
 
 import type { CapacityStats } from "@/lib/backend"
 
@@ -12,7 +12,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SectionCard } from "@/components/admin/primitives"
-import { SITE_FONTS, isSiteFontKey, type SiteFontKey } from "@/lib/site-fonts"
 
 function SettingRow({
   icon: Icon,
@@ -288,67 +287,7 @@ function BlockedReferrersRow({ initial }: { initial: BlockedEntry[] }) {
   )
 }
 
-function FontSection({ initial }: { initial: string }) {
-  const [active, setActive] = useState<SiteFontKey>(isSiteFontKey(initial) ? initial : "vazirmatn")
-  const [busy, setBusy] = useState<SiteFontKey | null>(null)
-
-  async function choose(key: SiteFontKey) {
-    if (key === active || busy) return
-    const prev = active
-    setActive(key)
-    setBusy(key)
-    const res = await fetch("/api/admin/site-font", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ font: key }) }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusy(null)
-    if (!res?.ok || !data?.ok) setActive(prev)
-    else if (isSiteFontKey(data.siteFont)) {
-      setActive(data.siteFont)
-      if (data.siteFont === "vazirmatn") delete document.documentElement.dataset.font
-      else document.documentElement.dataset.font = data.siteFont
-      try {
-        localStorage.setItem("site-font", data.siteFont)
-      } catch {}
-    }
-  }
-
-  return (
-    <SectionCard title="فونت سایت" description="فونت همه‌ی صفحه‌ها عوض می‌شه. همه‌ی این فونت‌ها آزادن و روی سرور خودمونن." action={<Type className="size-5 text-muted-foreground" />}>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2" role="radiogroup" aria-label="فونت سایت">
-        {SITE_FONTS.map((f) => {
-          const selected = active === f.key
-          return (
-            <button
-              key={f.key}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              disabled={busy !== null}
-              onClick={() => choose(f.key)}
-              className={cn(
-                "cursor-pointer rounded-xl border p-3.5 text-start transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-wait",
-                selected ? "border-gold/60 bg-gold/10" : "hover:bg-muted/50",
-              )}
-            >
-              <span className="flex items-center gap-2">
-                <span className="text-sm font-bold">{f.name}</span>
-                {selected && <Badge variant="success">{busy === f.key ? "در حال ذخیره" : "فعال"}</Badge>}
-                <span className="ms-auto text-[11px] text-muted-foreground">{f.note}</span>
-              </span>
-              <span className="mt-2 block text-lg leading-8" style={{ fontFamily: f.family }}>
-                سفره‌مو بچین، شب یلدا ۱۴۰۵
-              </span>
-              <span className="block text-sm leading-6 text-muted-foreground" style={{ fontFamily: f.family }}>
-                انار و هندونه و فال حافظ، پیام‌ها غروب یلدا باز می‌شن.
-              </span>
-            </button>
-          )
-        })}
-      </div>
-    </SectionCard>
-  )
-}
-
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers, siteFont }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[]; siteFont: string }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -432,7 +371,6 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
           />
         </div>
       </SectionCard>
-      <FontSection initial={siteFont} />
       <p className="px-1 text-xs leading-5 text-muted-foreground">
         خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
       </p>

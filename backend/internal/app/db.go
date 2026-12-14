@@ -285,24 +285,6 @@ func carpetThemeEnabled() bool {
 	return v != nil && *v == "1"
 }
 
-// Site font choice (settings.site_font), admin-selectable. Unknown or
-// missing values fall back to the default Vazirmatn.
-var siteFontKeys = map[string]bool{
-	"vazirmatn": true, "sahel": true, "shabnam": true, "samim": true,
-	"gandom": true, "parastoo": true, "estedad": true, "mikhak": true,
-	"tanha": true, "arad": true, "behdad": true, "sepehr": true,
-	"sorena": true, "ganjnameh": true, "nahid": true, "rooyin": true,
-	"markazi": true, "amiri": true, "lalezar": true, "nastaliq": true,
-}
-
-func siteFont() string {
-	v := getSetting("site_font")
-	if v == nil || !siteFontKeys[*v] {
-		return "vazirmatn"
-	}
-	return *v
-}
-
 // normalizeHost reduces a pasted URL or hostname to a bare host:
 // lowercase, no scheme, path, port, leading www. or trailing dot.
 func normalizeHost(s string) string {
