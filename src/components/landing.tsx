@@ -200,7 +200,7 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
   return (
     <div className={className}>
       <div className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-gold">
-        <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله</p>
+        <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله. یه کم دیگه باز می‌شه.</p>
         <p className="mt-1 text-sm leading-7">
           {remain !== null && remain > 0 ? (
             <>
@@ -216,6 +216,9 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
         </p>
       </div>
       <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">مهمون‌ها همچنان می‌تونن روی سفره‌ها بچینن؛ فقط ساختن سفره‌ی تازه یکم صبر می‌خواد.</p>
+      <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
+        دونیت
+      </Button>
     </div>
   )
 }
@@ -269,11 +272,9 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
           </Link>
-          {!full && (
-            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
-              دونیت
-            </a>
-          )}
+          <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+            دونیت
+          </a>
           {mine && (
             <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
               سفره‌ی من
