@@ -18,5 +18,5 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function OwnerPage({ params }: { params: Promise<{ id: string }> }) {
   const data = await getOwnerPage((await params).id)
   if (!data) notFound()
-  return <Owner id={data.id} name={data.name} themeVars={data.themeVars ?? undefined} />
+  return <Owner id={data.id} name={data.name} themeVars={data.themeVars ?? undefined} deletedAt={data.deletedAt} restoreUntil={data.restoreUntil} />
 }

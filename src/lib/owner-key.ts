@@ -63,3 +63,12 @@ export async function unlockWithPassword(id: string, password: string, wrappedKe
   if (key) await saveKey(id, key)
   return key
 }
+
+// Re-derive the authKey for a destructive action (deleting the sofreh):
+// the server wants the password again, not just the session cookie.
+export async function ownerAuthKey(id: string, password: string) {
+  const { kdfSalt, iterations } = await kdf(id)
+  if (!kdfSalt) return null
+  const { authKey } = await deriveKeys(password, kdfSalt, iterations)
+  return authKey
+}

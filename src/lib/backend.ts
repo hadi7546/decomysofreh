@@ -77,7 +77,7 @@ export const getGuestMeta = cache(async (id: string): Promise<GuestMeta | null> 
   return (await res.json()) as GuestMeta
 })
 
-export type OwnerPage = { id: string; name: string; themeVars: ThemeVars | null }
+export type OwnerPage = { id: string; name: string; themeVars: ThemeVars | null; deletedAt?: number; restoreUntil?: number }
 
 export const getOwnerPage = cache((id: string) => fetchPage<OwnerPage>("/api/page/owner/" + encodeURIComponent(id)))
 

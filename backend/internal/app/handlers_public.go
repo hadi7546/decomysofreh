@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"log"
 	"math"
 	"mime"
 	"mime/multipart"
@@ -604,6 +605,144 @@ func handleHideNames(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"ok": true, "hideNames": setHideNames(id, hide)})
+}
+
+// ── POST /api/sofreh/{id}/owner/delete ────────────────────────────
+
+// handleOwnerDelete: the owner deletes their whole logical sofreh.
+// It stays restorable for one day, then is purged for good. A live owner session is not enough on its own: the password
+// (as the derived authKey, like login) must be re-entered, so a
+// borrowed unlocked phone cannot wipe the sofreh. The login lockout
+// covers password guessing here too.
+func handleOwnerDelete(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	token := readCookie(r, ownerCookie)
+	sessionID := sessionSofreh(token)
+	w.Header().Set("Cache-Control", "no-store")
+	if getSofreh(id) == nil || sessionID == nil || groupIDOf(*sessionID) != groupIDOf(id) {
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-delete", 10, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if loginLocked(r, id) {
+		bad(w, loginLockedMsg, 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, _ := jsonObject(v)
+	authKey, _ := b["authKey"].(string)
+	if !isAuthKey(authKey) {
+		noteLoginFail(r, id)
+		bad(w, wrongPass, 401)
+		return
+	}
+	stamp, ok := beginLoginAttempt(r, id)
+	if !ok {
+		bad(w, loginLockedMsg, 429)
+		return
+	}
+	if !checkPassword(id, authKey) {
+		bad(w, wrongPass, 401)
+		return
+	}
+	clearLoginAttempt(r, id, stamp)
+
+	placementMu.Lock()
+	deleted := softDeleteSofrehGroup(id, nowMs())
+	placementMu.Unlock()
+	if !deleted {
+		bad(w, "حذف نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	setCookie(w, ownerCookie, "", 0)
+	writeJSON(w, 200, map[string]any{"ok": true, "restoreUntil": nowMs() + deleteGraceMs})
+}
+
+// eraseStoredObjects removes purged bytes from disk and S3. Failures
+// only orphan an unreachable object, so they never fail a request.
+func eraseStoredObjects(objects []storedObject) {
+	for _, obj := range objects {
+		if err := os.Remove(obj.Local); err != nil && !os.IsNotExist(err) {
+			log.Printf("[delete] local object removal failed")
+		}
+		if s3Enabled() && !deleteS3Object(obj.Key) {
+			log.Printf("[delete] s3 object removal failed")
+		}
+	}
+}
+
+// ── POST /api/sofreh/{id}/owner/restore ───────────────────────────
+
+// handleOwnerRestore: within the grace day, the owner brings a
+// deleted sofreh back with their password (authKey, like login; no
+// session exists any more). Past grace the sofreh is purged on the
+// spot and the answer is 410.
+func handleOwnerRestore(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	w.Header().Set("Cache-Control", "no-store")
+	deletedAt := deletedAtOf(id)
+	if deletedAt == 0 {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	if rateLimited(r, "owner-restore", 10, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if loginLocked(r, id) {
+		bad(w, loginLockedMsg, 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, _ := jsonObject(v)
+	authKey, _ := b["authKey"].(string)
+	if !isAuthKey(authKey) {
+		noteLoginFail(r, id)
+		bad(w, wrongPass, 401)
+		return
+	}
+	stamp, ok := beginLoginAttempt(r, id)
+	if !ok {
+		bad(w, loginLockedMsg, 429)
+		return
+	}
+	if !checkPassword(id, authKey) {
+		bad(w, wrongPass, 401)
+		return
+	}
+	clearLoginAttempt(r, id, stamp)
+	if nowMs() > deletedAt+deleteGraceMs {
+		purgeExpiredDeleted(nowMs())
+		bad(w, "مهلت برگردوندن این سفره تموم شده و برای همیشه پاک شده.", 410)
+		return
+	}
+	placementMu.Lock()
+	restored := restoreSofrehGroup(id)
+	placementMu.Unlock()
+	if !restored {
+		bad(w, "برنگشت، دوباره امتحان کن.", 500)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // ── GET /api/item/{id}/audio — sealed voice (owner, after unlock) ──

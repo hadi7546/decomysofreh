@@ -1,6 +1,6 @@
 "use client"
 
-import { EyeOffIcon, LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon } from "lucide-react"
+import { EyeOffIcon, LogOutIcon, PaperclipIcon, PlayIcon, ScrollTextIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -25,13 +25,13 @@ import { ITEMS, humanSize, type PublicItem, type Sofreh, type ThemeVars } from "
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
-import { forgetKey, loadKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
-export function Owner({ id, name, themeVars }: { id: string; name: string; themeVars?: ThemeVars }) {
+export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }) {
   const [data, setData] = useState<Data | "login" | null>(null)
   const [open, setOpen] = useState<OwnerItem | null>(null)
   // the private key lives only in this browser; messages are decrypted here
@@ -42,6 +42,10 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
   const [audioBusy, setAudioBusy] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deletePassword, setDeletePassword] = useState("")
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // Leave this sofreh on this device: end the session on the server, drop
   // the wrapped key and the saved-sofreh entry, clear any cache storage,
@@ -56,6 +60,31 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
       await Promise.all(keys.map((k) => caches.delete(k).catch(() => false)))
     }
     location.href = "/"
+  }
+
+  // Delete the whole sofreh: password again, then the server hides
+  // every page. Restorable for one day, then purged for good.
+  async function deleteSofreh(pageIds: string[]) {
+    setDeleteBusy(true)
+    setDeleteError(null)
+    const authKey = await ownerAuthKey(id, deletePassword).catch(() => null)
+    const res = authKey
+      ? await fetch("/api/sofreh/" + id + "/owner/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authKey }),
+        }).catch(() => null)
+      : null
+    if (!res?.ok) {
+      setDeleteBusy(false)
+      const d = await res?.json().catch(() => null)
+      return setDeleteError(d?.error ?? "حذف نشد، دوباره امتحان کن.")
+    }
+    // Soft-deleted: keep the key and saved entry so restoring within
+    // the grace day is one password away. Reload lands on the
+    // restore screen.
+    void pageIds
+    location.reload()
   }
 
   async function playAudio(it: OwnerItem) {
@@ -105,6 +134,8 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
       setPlain(Object.fromEntries(pairs)),
     )
   }, [data, key])
+
+  if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
 
   if (data === null)
     return (
@@ -195,7 +226,55 @@ export function Owner({ id, name, themeVars }: { id: string; name: string; theme
         <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
         <InstallSofreh />
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
+        <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
+          <Trash2Icon />
+          حذف سفره
+        </Button>
       </div>
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogPopup className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>سفره رو حذف کنی؟</DialogTitle>
+            <DialogDescription>
+              هشدار: سفره و همه‌ی پیام‌ها، صداها و فایل‌هاش حذف می‌شن و لینکش دیگه کار نمی‌کنه. تا یک روز می‌تونی با رمزت از همین صفحه برش گردونی؛ بعد از اون برای همیشه پاک می‌شه و هیچ‌کس نمی‌تونه برش گردونه.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="delete-password">برای تأیید، رمزت رو دوباره بزن</Label>
+              <Input
+                id="delete-password"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                className="h-11 text-base"
+                aria-invalid={!!deleteError}
+              />
+              {deleteError && (
+                <p role="alert" className="text-sm text-destructive-foreground">
+                  {deleteError}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="xl" className="flex-1" onClick={() => setDeleteOpen(false)}>
+                نه، نگهش دار
+              </Button>
+              <Button
+                variant="destructive"
+                size="xl"
+                className="flex-1"
+                loading={deleteBusy}
+                disabled={!deletePassword}
+                onClick={() => deleteSofreh([id, ...data.pages.map((p) => p.sofreh.id)])}
+              >
+                آره، حذف کن
+              </Button>
+            </div>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
 
       {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
       {needsKey && (
@@ -340,6 +419,70 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
         ))}
       </div>
     </div>
+  )
+}
+
+function Restore({ id, name, restoreUntil, themeVars }: { id: string; name: string; restoreUntil: number; themeVars?: ThemeVars }) {
+  const [password, setPassword] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const leftHours = Math.max(0, Math.ceil((restoreUntil - Date.now()) / 3600000))
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    const authKey = await ownerAuthKey(id, password).catch(() => null)
+    const res = authKey
+      ? await fetch("/api/sofreh/" + id + "/owner/restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ authKey }),
+        }).catch(() => null)
+      : null
+    if (res?.ok) return location.reload()
+    setBusy(false)
+    const d = await res?.json().catch(() => null)
+    setError(d?.error ?? "برنگشت، دوباره امتحان کن.")
+  }
+
+  return (
+    <ThemeVarsProvider vars={themeVars}>
+    <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+      {themeVars && <ThemeBackdrop />}
+      <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
+        <Logo className="size-6" />
+        سفره‌مو بچین
+      </Link>
+      <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name} حذف شده</h1>
+      <p className="mt-1 text-[15px] leading-7 text-muted-foreground">
+        هنوز حدود {fa(leftHours)} ساعت فرصت داری برش گردونی. بعد از اون برای همیشه پاک می‌شه. برای برگردوندنش رمزت رو بزن.
+      </p>
+      <form onSubmit={submit} className="mt-6 space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="restore-password">رمز</Label>
+          <Input
+            id="restore-password"
+            type="password"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="h-11 text-base"
+            aria-invalid={!!error}
+          />
+          {error && (
+            <p role="alert" className="text-sm text-destructive-foreground">
+              {error}
+            </p>
+          )}
+        </div>
+        <Button type="submit" size="xl" className="w-full" loading={busy}>
+          برگردوندن سفره
+        </Button>
+      </form>
+    </main>
+    </ThemeVarsProvider>
   )
 }
 

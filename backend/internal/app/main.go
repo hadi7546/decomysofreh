@@ -119,6 +119,14 @@ func Run() {
 	}
 	warmStorageStats()
 	if !readOnly {
+		// Purge sofrehs whose one-day restore grace has passed:
+		// once at startup, then hourly.
+		go func() {
+			purgeExpiredDeleted(nowMs())
+			for range time.Tick(time.Hour) {
+				purgeExpiredDeleted(nowMs())
+			}
+		}()
 		// Admin aggregates are SWR-cached but cold after every
 		// deploy; fill them off the request path so the first
 		// dashboard open never pays the full scan.
@@ -176,6 +184,8 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/login", handleOwnerLogin)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/logout", handleOwnerLogout)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/hide-names", handleHideNames)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/delete", handleOwnerDelete)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/restore", handleOwnerRestore)
 	mux.HandleFunc("GET /api/item/{id}/file", handleItemFile)
 	mux.HandleFunc("GET /api/item/{id}/audio", handleItemAudio)
 	// admin (unauthenticated = empty 404, checked inside each handler)

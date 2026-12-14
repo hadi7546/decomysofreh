@@ -84,12 +84,17 @@ const (
 	s3NetworkError // also: disabled, unparsable endpoint, body read error
 )
 
-// s3SignedGet performs one SigV4-signed GET. path is already
+// s3SignedGet performs one SigV4-signed GET.
+func s3SignedGet(path string, query [][2]string, timeout time.Duration) ([]byte, s3Outcome) {
+	return s3SignedRequest("GET", path, query, timeout)
+}
+
+// s3SignedRequest performs one SigV4-signed request. path is already
 // URI-encoded; query pairs are encoded and sorted here, and the exact
 // same string goes on the wire. Signed headers are
 // host;x-amz-content-sha256;x-amz-date with the empty-payload hash.
 // Never returns an error; failures come back as an outcome.
-func s3SignedGet(path string, query [][2]string, timeout time.Duration) ([]byte, s3Outcome) {
+func s3SignedRequest(method, path string, query [][2]string, timeout time.Duration) ([]byte, s3Outcome) {
 	if !s3Enabled() {
 		return nil, s3NetworkError
 	}
@@ -127,7 +132,7 @@ func s3SignedGet(path string, query [][2]string, timeout time.Duration) ([]byte,
 	scope := dateStamp + "/" + s3Region + "/s3/aws4_request"
 	signedHeaders := "host;x-amz-content-sha256;x-amz-date"
 	canonicalRequest := strings.Join([]string{
-		"GET", path, canonicalQuery,
+		method, path, canonicalQuery,
 		"host:" + host,
 		"x-amz-content-sha256:" + payloadHash,
 		"x-amz-date:" + amzDate,
@@ -151,7 +156,7 @@ func s3SignedGet(path string, query [][2]string, timeout time.Duration) ([]byte,
 	if canonicalQuery != "" {
 		wireURL += "?" + canonicalQuery
 	}
-	req, err := http.NewRequest(http.MethodGet, wireURL, nil)
+	req, err := http.NewRequest(method, wireURL, nil)
 	if err != nil {
 		return nil, s3NetworkError
 	}
@@ -286,4 +291,17 @@ func listS3Prefix(prefix string) (DirStats, bool) {
 	}
 	// More pages than the cap: failure rather than a partial sum.
 	return DirStats{}, false
+}
+
+// deleteS3Object erases one mirrored object (owner deleted their
+// sofreh). S3 DELETE is idempotent, so a missing object still counts
+// as success. Disabled S3 reports false; the caller only calls this
+// when s3Enabled.
+func deleteS3Object(key string) bool {
+	segments := append([]string{s3Bucket, s3Prefix}, strings.Split(key, "/")...)
+	for i, seg := range segments {
+		segments[i] = encodeURIComponent(seg)
+	}
+	_, outcome := s3SignedRequest("DELETE", "/"+strings.Join(segments, "/"), nil, s3ObjectTimeout)
+	return outcome == s3OK
 }

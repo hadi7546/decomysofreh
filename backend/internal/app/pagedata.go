@@ -322,12 +322,24 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 // The owner page shell needs only id+name (+theme); the data itself
 // comes from GET /api/sofreh/{id}/owner after login, as in Node.
 func handlePageOwner(w http.ResponseWriter, r *http.Request) {
-	sofreh := getSofreh(r.PathValue("id"))
+	id := r.PathValue("id")
+	sofreh := getSofreh(id)
+	w.Header().Set("Cache-Control", "no-store")
 	if sofreh == nil {
+		// Soft-deleted within its grace day: the owner page becomes
+		// the restore screen instead of a 404.
+		if deletedAt := deletedAtOf(id); deletedAt > 0 && nowMs() <= deletedAt+deleteGraceMs {
+			var name string
+			_ = sqldbRead.QueryRow("SELECT name FROM sofreh WHERE id = ?", id).Scan(&name)
+			writeJSON(w, 200, map[string]any{
+				"id": id, "name": name, "themeVars": nil,
+				"deletedAt": deletedAt, "restoreUntil": deletedAt + deleteGraceMs,
+			})
+			return
+		}
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{
 		"id":        sofreh.ID,
 		"name":      sofreh.Name,
