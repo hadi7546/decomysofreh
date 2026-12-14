@@ -1,18 +1,21 @@
 "use client"
 
 import { useEffect } from "react"
+import { usePathname } from "next/navigation"
 
 import { isNowruz, NOWRUZ_FROM, NOWRUZ_UNTIL } from "@/lib/nowruz"
 
-// Flips html[data-nowruz] at the gate moments; globals.css carries the
-// soft green palette under that attribute. Before the gate nothing is
-// set, so the live site is pixel-identical to the Yalda theme.
+// Flips html[data-nowruz] at the gate moments, home page only (Hadi:
+// «فقط صفحه اصلی»); globals.css carries the soft green palette under
+// that attribute. Before the gate, and on every other page, nothing is
+// set, so the site stays pixel-identical to the Yalda theme.
 export function NowruzMode() {
+  const pathname = usePathname()
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const apply = () => {
       const now = Date.now()
-      const on = isNowruz(now)
+      const on = pathname === "/" && isNowruz(now)
       if (on) document.documentElement.dataset.nowruz = "1"
       else delete document.documentElement.dataset.nowruz
       const meta = document.querySelector('meta[name="theme-color"]')
@@ -22,6 +25,6 @@ export function NowruzMode() {
     }
     apply()
     return () => clearTimeout(timer)
-  }, [])
+  }, [pathname])
   return null
 }

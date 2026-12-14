@@ -4,9 +4,9 @@ import { useEffect, useState } from "react"
 
 import { isNowruz, NOWRUZ_FROM, NOWRUZ_UNTIL } from "@/lib/nowruz"
 
-// The seven haft-sin bowls along the bottom edge of every board, only in
-// Nowruz mode (after Yalda). Decorative and pointer-transparent, so guest
-// placement and owner taps pass straight through.
+// The seven haft-sin bowls along the bottom edge of the home board, only
+// in Nowruz mode (after Yalda) and only where the caller opts in (home
+// page; Hadi: «فقط صفحه اصلی»). Decorative and pointer-transparent.
 const BOWLS: { name: string; fill: string; top: React.ReactNode }[] = [
   {
     name: "سبزه",

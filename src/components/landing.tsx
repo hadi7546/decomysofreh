@@ -299,7 +299,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </header>
       <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
       <div className="md:order-2">
-      <Board design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
           return <Placed key={i} item={it} label={it.guest} aria-label={text} />
