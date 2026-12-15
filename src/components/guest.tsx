@@ -26,7 +26,7 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -116,7 +116,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
 
   async function pickItem(k: ItemKind) {
-    if (PAID_ITEMS[k] && !unlocked[k]) {
+    if (PAID_ITEMS[k] && !unlocked[k] && !paidFree) {
       setPayKind(k)
       setPaySheetOpen(true)
       setPayStatus("idle")
@@ -460,7 +460,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -556,7 +556,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
@@ -1149,7 +1149,7 @@ function SidePanel({ title, children }: { title?: string; children: React.ReactN
   )
 }
 
-function ItemGrid({ onPick, unlocked, allowPaid }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean }) {
+function ItemGrid({ onPick, unlocked, allowPaid, paidFree }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean }) {
   return (
     <div className="grid grid-cols-3 gap-x-2 gap-y-4">
       {(Object.keys(ITEMS) as ItemKind[]).filter((k) => allowPaid || !PAID_ITEMS[k]).map((k) => (
@@ -1163,8 +1163,8 @@ function ItemGrid({ onPick, unlocked, allowPaid }: { onPick: (k: ItemKind) => vo
           <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
           {PAID_ITEMS[k] && (
             <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-              {!unlocked?.[k] && <LockIcon className="size-3" />}
-              {fa(PAID_ITEMS[k] ?? 0)} تومان
+              {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}
+              {paidFree ? "رایگان برای تو" : `${fa(PAID_ITEMS[k] ?? 0)} تومان`}
             </span>
           )}
         </button>

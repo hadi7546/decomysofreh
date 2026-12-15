@@ -32,15 +32,14 @@ func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 // paidVisibleFor: paid items show when the public toggle is on, or in
 // admin test mode for the admin's own session only.
 func paidVisibleFor(r *http.Request) bool {
-	return paidItemsEnabled() || (paidAdminTestEnabled() && adminSignedIn(r))
+	// Admin always sees paid items and places them free (Hadi's order).
+	return paidItemsEnabled() || adminSignedIn(r)
 }
 
 // paidTestModeFor: the admin is testing while the public toggle is
 // off. Placement then needs a real paid order like a guest's, instead
 // of the usual admin bypass, so the whole payment flow is exercised.
-func paidTestModeFor(r *http.Request) bool {
-	return !paidItemsEnabled() && paidAdminTestEnabled() && adminSignedIn(r)
-}
+func paidTestModeFor(r *http.Request) bool { return false }
 
 // darametPayURL carries the exact amount and order code as query
 // params. Daramet does not document prefill params; if its page

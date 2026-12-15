@@ -230,6 +230,7 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/hourly", handleAdminHourly)
 	mux.HandleFunc("GET /api/admin/referral-graph", handleAdminReferralGraph)
 	mux.HandleFunc("GET /api/admin/paid-orders", handleAdminPaidOrders)
+	mux.HandleFunc("GET /api/admin/users", handleAdminUsers)
 	mux.HandleFunc("POST /api/admin/paid-orders", handleAdminPaidOrderUpdate)
 	mux.HandleFunc("GET /api/admin/referral-codes", handleAdminReferralCodes)
 	mux.HandleFunc("POST /api/admin/referral-codes", handleAdminReferralCodeCreate)

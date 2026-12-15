@@ -69,28 +69,19 @@ func TestPaidAdminTestMode(t *testing.T) {
 	admin := &http.Request{Header: http.Header{}}
 	admin.AddCookie(&http.Cookie{Name: adminCookie, Value: newAdminSession()})
 
-	// Public toggle off, test mode on by default: only the admin sees
-	// paid items, and placement needs a real order (test mode).
+	// Admin always sees paid items and places them free; guests only
+	// when the public toggle is on.
 	if paidItemsEnabled() {
 		t.Fatal("public paid toggle must default off")
 	}
-	if !paidAdminTestEnabled() {
-		t.Fatal("admin test mode must default on")
-	}
 	if paidVisibleFor(guest) {
-		t.Fatal("guest must not see paid items in test mode")
+		t.Fatal("guest must not see paid items while public toggle off")
 	}
-	if !paidVisibleFor(admin) || !paidTestModeFor(admin) {
-		t.Fatal("admin must see paid items in test mode")
+	if !paidVisibleFor(admin) || paidTestModeFor(admin) {
+		t.Fatal("admin must see paid items free")
 	}
-	// Turning test mode off hides them from the admin too.
-	setSetting("paid_items_admin_test_enabled", "0")
-	if paidVisibleFor(admin) || paidTestModeFor(admin) {
-		t.Fatal("test mode off must hide paid items from admin")
-	}
-	// Public toggle on: everyone sees them, no test mode.
 	setSetting("paid_items_enabled", "1")
-	if !paidVisibleFor(guest) || paidTestModeFor(admin) {
+	if !paidVisibleFor(guest) {
 		t.Fatal("public toggle on must show paid items to everyone")
 	}
 }

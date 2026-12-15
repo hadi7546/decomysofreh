@@ -72,8 +72,8 @@ export function PaidPage() {
         <div className="mt-4 flex items-center gap-3 border-t pt-4">
           <span className="grid size-11 place-items-center rounded-xl border bg-muted/40"><Gem className="size-5" /></span>
           <div className="flex-1">
-            <p className="text-sm font-bold">حالت تست فقط برای خودم</p>
-            <p className="text-xs text-muted-foreground">وقتی روشنه و با نشست ادمین واردی، آیتم‌های پولی رو روی سفره می‌بینی و پرداخت واقعی دارمت رو تست می‌کنی؛ برای بقیه خاموشه، مگر کلید اصلی بالا روشن باشه.</p>
+            <p className="text-sm font-bold">برای خودت رایگانه</p>
+            <p className="text-xs text-muted-foreground">با نشست ادمین آیتم‌های پولی رو همیشه می‌بینی و بدون پرداخت می‌چینی. این کلید دیگه اثری نداره.</p>
           </div>
           <Badge variant={testEnabled ? "success" : "outline"}>{testEnabled == null ? "…" : testEnabled ? "فعال" : "غیرفعال"}</Badge>
           <Button size="sm" variant="outline" disabled={busyTest || testEnabled == null} onClick={toggleTest}>{testEnabled ? "خاموش کن" : "روشن کن"}</Button>

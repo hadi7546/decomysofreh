@@ -384,6 +384,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"allowFile":    fileUploadGroups[groupID] && fileUploadEnabled(),
 		"allowAudio":   audioEnabled(),
 		"allowPaid":    paidVisibleFor(r),
+		"paidFree":     adminSignedIn(r),
 		"themeVars":    pageThemeVars(sofreh),
 	})
 }
