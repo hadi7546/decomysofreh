@@ -34,6 +34,7 @@ const ContactCard = memo(function ContactCard({
   const [error, setError] = useState("")
   const unchanged = draft.trim() === (c.reply ?? "")
   const name = c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
+  const usernameSofreh = (c.sofrehs ?? []).find((s) => s.username && s.username === c.username) ?? (c.sofrehs ?? []).find((s) => s.username)
 
   async function saveReply(reply: string) {
     setBusyReply(true)
@@ -59,7 +60,19 @@ const ContactCard = memo(function ContactCard({
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p dir={c.telegram ? "ltr" : "auto"} className="min-w-0 truncate text-sm font-bold">{name}</p>
-              {c.sender_id && (
+              {c.username && usernameSofreh ? (
+                <a
+                  href={"/s/" + usernameSofreh.id}
+                  target="_blank"
+                  rel="noreferrer"
+                  dir="ltr"
+                  title="سفره‌ی این کاربر"
+                  className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
+                >
+                  @{c.username}
+                  {senderCount > 1 && <span dir="rtl"> · {fa(senderCount)} پیام</span>}
+                </a>
+              ) : c.sender_id ? (
                 <button
                   type="button"
                   dir="ltr"
@@ -70,8 +83,8 @@ const ContactCard = memo(function ContactCard({
                   {c.sender_id}
                   {senderCount > 1 && <span dir="rtl" className="font-sans"> · {fa(senderCount)} پیام</span>}
                 </button>
-              )}
-              {(c.sofrehs ?? []).map((s) => (
+              ) : null}
+              {(c.sofrehs ?? []).filter((s) => s.id !== usernameSofreh?.id).map((s) => (
                 <a
                   key={s.id}
                   href={"/s/" + s.id}
@@ -212,7 +225,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
   for (const c of allContacts) if (c.sender_id) senderCounts.set(c.sender_id, (senderCounts.get(c.sender_id) ?? 0) + 1)
   const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
+    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq) || (c.username ?? "").includes(cq.replace(/^@/, "")) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
   )
 
   return (
@@ -224,9 +237,9 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
             <Input
               value={contactQuery}
               onChange={(e) => setContactQuery(e.target.value)}
-              placeholder="جست‌وجوی اسم، آیدی فرستنده یا متن پیام"
+              placeholder="جست‌وجوی اسم، نام کاربری یا متن پیام"
               className="h-10 ps-9"
-              aria-label="جست‌وجوی اسم، آیدی فرستنده یا متن پیام"
+              aria-label="جست‌وجوی اسم، نام کاربری یا متن پیام"
             />
           </div>
           <Button

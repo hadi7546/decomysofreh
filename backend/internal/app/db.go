@@ -1451,6 +1451,7 @@ type ContactMessage struct {
 	ReplyAt    *int64         `json:"reply_at"`
 	CanReply   int            `json:"can_reply"`
 	SenderID   *string        `json:"sender_id"`
+	Username   *string        `json:"username"`
 	Sofrehs    []LinkedSofreh `json:"sofrehs"`
 	senderHash string
 	linkedID   *string
@@ -1460,9 +1461,10 @@ type ContactMessage struct {
 // same browser (creator_hash matches the contact cookie hash) or owned
 // by the session active when the message was sent.
 type LinkedSofreh struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	CreatedAt int64  `json:"created_at"`
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	Username  *string `json:"username"`
+	CreatedAt int64   `json:"created_at"`
 }
 
 const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id"
@@ -1503,15 +1505,20 @@ func linkContactSofrehs(list []ContactMessage) {
 			continue
 		}
 		rows, err := sqldbRead.Query(
-			"SELECT id, name, created_at FROM sofreh WHERE page = 0 AND (creator_hash = ? OR id = ?) ORDER BY created_at DESC LIMIT 5",
+			"SELECT id, name, username, created_at FROM sofreh WHERE page = 0 AND (creator_hash = ? OR id = ?) ORDER BY created_at DESC LIMIT 5",
 			c.senderHash, c.linkedID)
 		if err != nil {
 			continue
 		}
 		for rows.Next() {
 			var s LinkedSofreh
-			if rows.Scan(&s.ID, &s.Name, &s.CreatedAt) == nil && !hidden[s.ID] {
+			var username sql.NullString
+			if rows.Scan(&s.ID, &s.Name, &username, &s.CreatedAt) == nil && !hidden[s.ID] {
+				s.Username = nullStr(username)
 				c.Sofrehs = append(c.Sofrehs, s)
+				if c.Username == nil && s.Username != nil {
+					c.Username = s.Username
+				}
 			}
 		}
 		rows.Close()
