@@ -496,9 +496,6 @@ const DesignPicker = memo(function DesignPicker({ carpet, onPick }: { carpet: Ca
       </div>
       <button type="button" onClick={() => scroll(1)} aria-label="طرح‌های قبلی" className="absolute top-[38%] -right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-foreground/10 bg-background/90 shadow backdrop-blur transition hover:bg-muted"><ChevronRightIcon className="size-5" /></button>
       <button type="button" onClick={() => scroll(-1)} aria-label="طرح‌های بعدی" className="absolute top-[38%] -left-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-foreground/10 bg-background/90 shadow backdrop-blur transition hover:bg-muted"><ChevronLeftIcon className="size-5" /></button>
-      <div className="mt-1 flex justify-center gap-1.5" aria-hidden>
-        {keys.map((k) => <span key={k} className={cn("size-1.5 rounded-full transition", carpet === k ? "bg-gold" : "bg-foreground/25")} />)}
-      </div>
     </div>
   )
 })
