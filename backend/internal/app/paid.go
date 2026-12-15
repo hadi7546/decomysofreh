@@ -187,7 +187,12 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 			orders = append(orders, *o)
 		}
 	}
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet()})
+	stats := map[string]any{}
+	var total, claimed, verified, used, rejected int64
+	var revenue int64
+	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
+	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
+	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "prices": paidItems, "stats": stats})
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}

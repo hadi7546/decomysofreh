@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ComponentType } from "react"
-import { AudioLines, Ban, Gem, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
+import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
 
 import type { CapacityStats } from "@/lib/backend"
 
@@ -306,86 +306,6 @@ function BlockedReferrersRow({ initial }: { initial: BlockedEntry[] }) {
 }
 
 
-type PaidOrder = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number }
-
-const PAID_STATUS: Record<string, string> = {
-  pending: "در انتظار پرداخت",
-  claimed: "گفته پرداخت کرده",
-  verified: "تأییدشده",
-  rejected: "ردشده",
-  used: "چیده شده",
-}
-
-function PaidItemsCard({ initialEnabled }: { initialEnabled: boolean }) {
-  const [enabled, setEnabled] = useState(initialEnabled)
-  const [busyToggle, setBusyToggle] = useState(false)
-  async function toggle() {
-    const next = !enabled
-    setEnabled(next); setBusyToggle(true)
-    const res = await fetch("/api/admin/paid-items", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyToggle(false)
-    if (!res?.ok || !data?.ok) setEnabled(!next); else setEnabled(data.enabled)
-  }
-  const [orders, setOrders] = useState<PaidOrder[] | null>(null)
-  const [tokenSet, setTokenSet] = useState(false)
-
-  async function load() {
-    const res = await fetch("/api/admin/paid-orders").catch(() => null)
-    const data = await res?.json().catch(() => null)
-    if (res?.ok && Array.isArray(data?.orders)) {
-      setOrders(data.orders)
-      setTokenSet(!!data.darametTokenSet)
-    } else setOrders([])
-  }
-
-  useEffect(() => {
-    load()
-  }, [])
-
-  async function setStatus(id: string, status: string) {
-    await fetch("/api/admin/paid-orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, status }),
-    }).catch(() => null)
-    load()
-  }
-
-  return (
-    <SectionCard title="چیدنی‌های پولی" description="شکلات ۱۰ هزار، میوه کاج ۲۰ هزار، گلدون گل ۳۰ هزار تومان؛ پرداخت با دارمت. پیش‌فرض خاموشه.">
-      <div className="mb-2 border-b pb-2">
-        <SettingRow icon={Gem} title="چیدنی‌های خاص پولی" description="روشنش کنی مهمون‌ها تو انتخاب‌گر می‌بیننشون و با کد پرداخت دارمت می‌چینن. خاموش باشه اصلاً نشون داده نمی‌شن." enabled={enabled} busy={busyToggle} onToggle={toggle} />
-      </div>
-      {!tokenSet && (
-        <p className="mb-3 rounded-xl border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
-          توکن API دارمت هنوز روی سرور نیست؛ مهمون بعد پرداخت خودش «پرداخت کردم» می‌زنه و سفارش اینجا برای تطبیق میاد. توکن رو بدی، تأیید خودکار می‌شه.
-        </p>
-      )}
-      {orders == null ? (
-        <Spinner />
-      ) : orders.length === 0 ? (
-        <p className="text-sm text-muted-foreground">هنوز سفارشی نیست.</p>
-      ) : (
-        <div className="divide-y">
-          {orders.map((o) => (
-            <div key={o.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-              <span dir="ltr" className="font-mono font-bold">{o.code}</span>
-              <span>{ITEMS[o.kind as ItemKind] ?? o.kind}</span>
-              <span className="text-muted-foreground">{fa(o.amount)} تومان</span>
-              <Badge variant={o.status === "claimed" ? "default" : "outline"}>{PAID_STATUS[o.status] ?? o.status}</Badge>
-              <span className="ms-auto flex gap-1">
-                <Button size="sm" variant="outline" onClick={() => setStatus(o.id, "verified")}>تأیید</Button>
-                <Button size="sm" variant="ghost" onClick={() => setStatus(o.id, "rejected")}>رد</Button>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </SectionCard>
-  )
-}
-
 export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, paidItemsEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; paidItemsEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
@@ -470,7 +390,6 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
           />
         </div>
       </SectionCard>
-      <PaidItemsCard initialEnabled={paidItemsEnabled} />
       <p className="px-1 text-xs leading-5 text-muted-foreground">
         خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
       </p>

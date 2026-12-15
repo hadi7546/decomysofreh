@@ -2,7 +2,7 @@
 import Link from "next/link"
 import type { ComponentType } from "react"
 import { useAdminApp, type AdminPageKey } from "@/components/admin/app"
-import { Activity, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
+import { Activity, Images, Layers, LayoutDashboard, Gem, Mail, Network, Settings } from "lucide-react"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
@@ -17,6 +17,7 @@ export function useGroups(slug: string, unread: number): { title: string; items:
       { key: "gallery", href: `/${slug}/gallery`, label: "گالری", icon: Images } ] },
     { title: "مدیریت", items: [
       { key: "referrals", href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
+      { key: "paid", href: `/${slug}/paid`, label: "پولی‌ها", icon: Gem },
       { key: "contacts", href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread },
       { key: "settings", href: `/${slug}/settings`, label: "تنظیمات", icon: Settings } ] },
   ]
@@ -30,7 +31,7 @@ export function AdminNav({ slug, unread, variant }: { slug: string; unread: numb
 
   if (variant === "bottom") {
     return (
-      <nav aria-label="مدیریت" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-7 rounded-2xl border bg-popover p-1.5 shadow-lg lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+      <nav aria-label="مدیریت" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-8 rounded-2xl border bg-popover p-1.5 shadow-lg lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {items.map((it) => {
           const active = (pending ?? route) === it.key; const Icon = it.icon
           return (

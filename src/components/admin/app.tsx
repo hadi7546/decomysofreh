@@ -36,6 +36,7 @@ export type AdminPageKey =
   | "referrals"
   | "contacts"
   | "settings"
+  | "paid"
 
 export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   summary: "",
@@ -46,6 +47,7 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   referrals: "referrals",
   contacts: "contacts",
   settings: "settings",
+  paid: "paid",
 }
 
 const TITLES: Record<AdminPageKey, string> = {
@@ -57,6 +59,7 @@ const TITLES: Record<AdminPageKey, string> = {
   referrals: "مدیریت · مرجع‌ها",
   contacts: "مدیریت · پیام‌ها",
   settings: "مدیریت · تنظیمات",
+  paid: "مدیریت · چیدنی‌های پولی",
 }
 
 // Pages whose props come from a Go page-data endpoint. Traffic and
@@ -285,6 +288,7 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   referrals: () => import("@/components/admin/referral-graph"),
   contacts: () => import("@/components/admin/contacts"),
   settings: () => import("@/components/admin/settings"),
+  paid: () => import("@/components/admin/paid"),
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -298,6 +302,7 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   referrals: dynamic(() => import("@/components/admin/referral-graph").then((m) => m.ReferralsPage)),
   contacts: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactsPage)),
   settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
+  paid: dynamic(() => import("@/components/admin/paid").then((m) => m.PaidPage)),
 }
 
 // One mounted page, memoized on its cached props identity: a data
