@@ -50,13 +50,6 @@ func darametPayURL(amount int64, code string) string {
 	return "https://daramet.com/decomysofreh?" + q.Encode()
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 type paidOrder struct {
 	ID        string `json:"id"`
 	Code      string `json:"code"`
@@ -172,14 +165,16 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
 		nowMs(), r.PathValue("id"), hashToken(token))
-	writeJSON(w, 200, map[string]any{"ok": true, "status": "claimed"})
+	// Never unlock on the guest's word alone: without Daramet
+	// verification the order stays claimed until admin verifies it.
+	writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": "manual_review", "retryAfterMs": 5000, "checkedAt": nowMs()})
 }
 
-// consumePaidOrder validates and spends a claimed/verified order for a
+// consumePaidOrder validates and spends a verified order for a
 // placement. Called inside placementMu after the item insert.
 func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) bool {
-	res, err := sqldb.Exec("UPDATE paid_order SET status='used', item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified') AND (? = 0 OR status='verified')",
-		itemID, orderID, hashToken(token), groupID, kind, guestHash, boolInt(darametTokenSet()))
+	res, err := sqldb.Exec("UPDATE paid_order SET status='used', item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status='verified'",
+		itemID, orderID, hashToken(token), groupID, kind, guestHash)
 	if err != nil {
 		return false
 	}
@@ -189,8 +184,8 @@ func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) b
 
 func paidOrderUsable(orderID, token, groupID, kind, guestHash string) bool {
 	var n int
-	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM paid_order WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified') AND (? = 0 OR status='verified')",
-		orderID, hashToken(token), groupID, kind, guestHash, boolInt(darametTokenSet())).Scan(&n)
+	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM paid_order WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status='verified'",
+		orderID, hashToken(token), groupID, kind, guestHash).Scan(&n)
 	return n == 1
 }
 

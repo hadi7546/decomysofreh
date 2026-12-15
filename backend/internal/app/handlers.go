@@ -477,6 +477,12 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// serialized by placementMu (Node gets this from synchronous
 	// execution). The earlier checks are only a fast path.
 	placementMu.Lock()
+	if paidNeedsOrder && !paidOrderUsable(paidOrderID, paidToken, groupID, kind, guestHash) {
+		placementMu.Unlock()
+		cleanup()
+		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
+		return
+	}
 	if !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
 		cleanup()
@@ -526,8 +532,12 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
 		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin,
 	})
-	if err == nil && paidNeedsOrder {
-		consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID)
+	if err == nil && paidNeedsOrder && !consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID) {
+		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
+		placementMu.Unlock()
+		cleanup()
+		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
+		return
 	}
 	placementMu.Unlock()
 	if err != nil {

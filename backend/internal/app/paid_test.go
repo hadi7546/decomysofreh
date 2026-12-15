@@ -26,8 +26,17 @@ func TestPaidOrderConsumeOnce(t *testing.T) {
 	if _, err := sqldb.Exec("UPDATE paid_order SET status='claimed' WHERE id='o1'"); err != nil {
 		t.Fatal(err)
 	}
+	if paidOrderUsable("o1", token, "s1", "chocolate", "guest1") {
+		t.Fatal("claimed order must not be usable before verification")
+	}
+	if consumePaidOrder("o1", token, "s1", "chocolate", "guest1", "itemX") {
+		t.Fatal("claimed order must not be consumed before verification")
+	}
+	if _, err := sqldb.Exec("UPDATE paid_order SET status='verified' WHERE id='o1'"); err != nil {
+		t.Fatal(err)
+	}
 	if !paidOrderUsable("o1", token, "s1", "chocolate", "guest1") {
-		t.Fatal("claimed order should be usable")
+		t.Fatal("verified order should be usable")
 	}
 	if paidOrderUsable("o1", token, "s1", "pinecone", "guest1") {
 		t.Fatal("wrong kind must not be usable")

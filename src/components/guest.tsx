@@ -165,7 +165,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (claimRun.current !== run) return
-      if (res?.ok) {
+      if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
         setPayStatus("verified")
         setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
