@@ -100,11 +100,11 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// can claim one from the owner page.
 	u, valid := normalizeUsername(form.get("username"))
 	if !valid {
-		bad(w, "یه یوزرنیم انتخاب کن؛ ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین.", 400)
+		bad(w, "یه نام کاربری انتخاب کن؛ ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین.", 400)
 		return
 	}
 	if !usernameAvailable(u) {
-		bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
+		bad(w, "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن.", 409)
 		return
 	}
 	username := &u
@@ -156,7 +156,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"), username)
 	if err != nil {
 		if errors.Is(err, errUsernameTaken) {
-			bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
+			bad(w, "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن.", 409)
 			return
 		}
 		if errors.Is(err, errCapReached) {

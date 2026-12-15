@@ -427,14 +427,14 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
     const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: username.trim().toLowerCase().replace(/^@/, "") }) }).catch(() => null)
     const d = await res?.json().catch(() => null); setBusy(false)
     if (!res?.ok) return toastManager.add({ title: d?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
-    setUsername(d.username); toastManager.add({ title: "یوزرنیمت ثبت شد.", type: "success" }); location.reload()
+    setUsername(d.username); toastManager.add({ title: "نام کاربری‌ات ثبت شد.", type: "success" }); location.reload()
   }
   return (
     <form onSubmit={submit} className={"flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه یوزرنیم برای سفره‌ت انتخاب کن" : "یوزرنیم"}</Label>
+        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه نام کاربری برای سفره‌ت انتخاب کن" : "نام کاربری"}</Label>
         <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
-        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین یوزرنیم و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این یوزرنیم آزاده ✓" : state==="taken" ? "این یوزرنیم گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "سفره‌ت هنوز یوزرنیم نداره؛ خودت انتخابش کن تا بعداً با یوزرنیم و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با یوزرنیم وارد سفره‌ت می‌شی."}</p>
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "سفره‌ت هنوز نام کاربری نداره؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری وارد سفره‌ت می‌شی."}</p>
       </div>
       {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
     </form>

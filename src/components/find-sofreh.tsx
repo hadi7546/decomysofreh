@@ -22,7 +22,7 @@ export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?:
       const u = username.trim().toLowerCase().replace(/^@/, "")
       const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(u)).catch(() => null)
       d = await res?.json().catch(() => null)
-      if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این یوزرنیم پیدا نشد. اگه یوزرنیم نداری، لینک سفره‌ت رو بچسبون.") }
+      if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این نام کاربری پیدا نشد. اگه نام کاربری نداری، لینک سفره‌ت رو بچسبون.") }
     }
     const r = await ownerLogin(d!.id!, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
     setBusy(false)
@@ -31,8 +31,8 @@ export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?:
   }
   return (
     <form onSubmit={login} className={bare ? "space-y-3" : "mt-8 space-y-3 rounded-2xl border bg-card p-4"}>
-      {!bare && <p className="text-[15px] font-bold">ورود با یوزرنیم یا لینک سفره</p>}
-      <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>یوزرنیم یا لینک سفره</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
+      {!bare && <p className="text-[15px] font-bold">ورود با نام کاربری یا لینک سفره</p>}
+      <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>نام کاربری یا لینک سفره</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
       <div className="space-y-2"><Label htmlFor={idPrefix + "password"}>رمز</Label><Input id={idPrefix + "password"} type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
       {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
       <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>

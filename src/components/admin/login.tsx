@@ -49,7 +49,7 @@ export function AdminLogin({ slug }: { slug: string }) {
       <form onSubmit={submit} className="space-y-4 rounded-2xl border bg-card p-5">
         <h1 className="text-xl font-bold">ورود مدیر</h1>
         <div className="space-y-2">
-          <Label htmlFor="admin-username">یوزرنیم (ادمین اصلی خالی بذاره)</Label>
+          <Label htmlFor="admin-username">نام کاربری (ادمین اصلی خالی بذاره)</Label>
           <Input id="admin-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} className="h-11 text-left text-base" />
         </div>
         <div className="space-y-2">

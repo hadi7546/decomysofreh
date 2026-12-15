@@ -325,7 +325,7 @@ function AdminAccounts() {
     await fetch("/api/admin/accounts", { method:"DELETE", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username:u}) }).catch(()=>null); load()
   }
   return (
-    <SectionCard title="ادمین‌ها" description="ادمین‌های جدا با یوزرنیم و رمز خودشون. ادمین اصلی همچنان با رمز اصلی وارد می‌شه.">
+    <SectionCard title="ادمین‌ها" description="ادمین‌های جدا با نام کاربری و رمز خودشون. ادمین اصلی همچنان با رمز اصلی وارد می‌شه.">
       <div className="space-y-2">
         {admins == null ? <Spinner /> : admins.length === 0 ? <p className="text-sm text-muted-foreground">هنوز ادمین جدایی ساخته نشده.</p> : admins.map(a => (
           <div key={a.username} className="flex items-center gap-2 rounded-xl border px-3 py-2">
@@ -334,7 +334,7 @@ function AdminAccounts() {
           </div>
         ))}
         <div className="flex flex-wrap items-center gap-2 pt-2">
-          <Input dir="ltr" autoCapitalize="none" spellCheck={false} value={username} onChange={e=>setUsername(e.target.value)} placeholder="username" aria-label="یوزرنیم ادمین" className="h-9 max-w-44 text-left" />
+          <Input dir="ltr" autoCapitalize="none" spellCheck={false} value={username} onChange={e=>setUsername(e.target.value)} placeholder="username" aria-label="نام کاربری ادمین" className="h-9 max-w-44 text-left" />
           <Input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="رمز حداقل ۸ حرف" aria-label="رمز ادمین" className="h-9 max-w-52" />
           <Button size="sm" disabled={busy || !username.trim() || password.length < 8} loading={busy} onClick={add}>ساختن ادمین</Button>
         </div>

@@ -66,7 +66,7 @@ func TestCreateSofrehRequiresUsername(t *testing.T) {
 		return rec
 	}
 
-	if rec := create(""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "یوزرنیم") {
+	if rec := create(""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "نام کاربری") {
 		t.Fatalf("no username: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := create("tara_2026"); rec.Code != 200 {

@@ -54,14 +54,14 @@ func handleOwnerByUsername(w http.ResponseWriter, r *http.Request) {
 	}
 	u, ok := normalizeUsername(r.URL.Query().Get("username"))
 	if !ok {
-		bad(w, "این یوزرنیم پیدا نشد.", 404)
+		bad(w, "این نام کاربری پیدا نشد.", 404)
 		return
 	}
 	var id string
 	var salt sql.NullString
 	err := sqldbRead.QueryRow("SELECT id,kdf_salt FROM sofreh WHERE username=? AND page=0 AND deleted_at IS NULL", u).Scan(&id, &salt)
 	if err != nil || hidden[id] {
-		bad(w, "این یوزرنیم پیدا نشد.", 404)
+		bad(w, "این نام کاربری پیدا نشد.", 404)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -83,7 +83,7 @@ func handleOwnerSetUsername(w http.ResponseWriter, r *http.Request) {
 	raw, _ := b["username"].(string)
 	u, valid := normalizeUsername(raw)
 	if !valid {
-		bad(w, "یوزرنیم باید ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
+		bad(w, "نام کاربری باید ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
 		return
 	}
 	groupID := groupIDOf(id)
@@ -92,7 +92,7 @@ func handleOwnerSetUsername(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := sqldb.Exec("UPDATE sofreh SET username=? WHERE id=? AND page=0 AND (username IS NULL OR username=?)", u, groupID, u)
 	if err != nil {
-		bad(w, "این یوزرنیم گرفته شده.", 409)
+		bad(w, "این نام کاربری گرفته شده.", 409)
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
@@ -100,7 +100,7 @@ func handleOwnerSetUsername(w http.ResponseWriter, r *http.Request) {
 		var cur sql.NullString
 		_ = sqldbRead.QueryRow("SELECT username FROM sofreh WHERE id=? AND page=0", groupID).Scan(&cur)
 		if !cur.Valid || cur.String != u {
-			bad(w, "برای این سفره قبلاً یوزرنیم ثبت شده.", 409)
+			bad(w, "برای این سفره قبلاً نام کاربری ثبت شده.", 409)
 			return
 		}
 	}
@@ -181,7 +181,7 @@ func handleAdminAccounts(w http.ResponseWriter, r *http.Request) {
 	u, valid := normalizeUsername(raw)
 	if r.Method == http.MethodDelete {
 		if !valid {
-			bad(w, "یوزرنیم نامعتبره.", 400)
+			bad(w, "نام کاربری نامعتبره.", 400)
 			return
 		}
 		_, _ = sqldb.Exec("DELETE FROM admin_user WHERE username=?", u)
@@ -191,11 +191,11 @@ func handleAdminAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 	password, _ := b["password"].(string)
 	if !valid || len([]rune(password)) < 8 || len([]rune(password)) > 200 {
-		bad(w, "یوزرنیم معتبر و رمز حداقل ۸ حرف لازم است.", 400)
+		bad(w, "نام کاربری معتبر و رمز حداقل ۸ حرف لازم است.", 400)
 		return
 	}
 	if !usernameAvailable(u) {
-		bad(w, "این یوزرنیم گرفته شده.", 409)
+		bad(w, "این نام کاربری گرفته شده.", 409)
 		return
 	}
 	hash, err := hashAdminPassword(password)
@@ -204,7 +204,7 @@ func handleAdminAccounts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := sqldb.Exec("INSERT INTO admin_user (username,password_hash,created_at) VALUES (?,?,?)", u, hash, nowMs()); err != nil {
-		bad(w, "این یوزرنیم گرفته شده.", 409)
+		bad(w, "این نام کاربری گرفته شده.", 409)
 		return
 	}
 	noStoreJSON(w, map[string]any{"ok": true, "username": u})

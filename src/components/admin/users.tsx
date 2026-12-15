@@ -40,7 +40,7 @@ export function UsersPage() {
       <SectionCard title="کاربرها" description="هر کاربر یعنی یه مرورگر؛ سفره‌هاش، چیدنی‌های دریافتی و پیام‌های پشتیبانی‌ش کنار همن.">
         <div className="relative mb-4">
           <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی اسم یا یوزرنیم…" className="ps-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی اسم یا نام کاربری…" className="ps-9" />
         </div>
         <p className="mb-3 text-xs text-muted-foreground">{fa(total)} کاربر{q.trim() ? " با این اسم" : ""}</p>
         {users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (

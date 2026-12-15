@@ -1,8 +1,8 @@
 "use client"
 
-import { ArrowRightIcon, ImageUpIcon } from "lucide-react"
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react"
 import Link from "next/link"
-import { memo, useCallback, useEffect, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { UsernameLogin } from "@/components/find-sofreh"
@@ -145,8 +145,8 @@ function useCreateForm() {
     e.preventDefault()
     if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
-    if (!username.trim()) return toastManager.add({ title: "یه یوزرنیم برای سفره‌ت انتخاب کن.", type: "error" })
-    if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم یوزرنیم رو چک می‌کنم…" : "یوزرنیم معتبر انتخاب کن.", type: "error" })
+    if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای سفره‌ت انتخاب کن.", type: "error" })
+    if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
     const form = new FormData(e.currentTarget)
     form.set("design", tab === "upload" ? "upload" : carpet)
     form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
@@ -464,7 +464,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader>
             <DrawerTitle className="text-xl">ورود به سفره</DrawerTitle>
-            <DrawerDescription>با یوزرنیم و رمزت وارد شو؛ یوزرنیم نداری؟ لینک سفره‌ت رو بچسبون.</DrawerDescription>
+            <DrawerDescription>با نام کاربری و رمزت وارد شو؛ نام کاربری نداری؟ لینک سفره‌ت رو بچسبون.</DrawerDescription>
           </DrawerHeader>
           <DrawerPanel>
             <UsernameLogin idPrefix="home-" bare />
@@ -478,17 +478,27 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
 // Memoized, thumbnails are pre-rendered images: form typing re-renders the
 // landing tree, and inline carpet SVGs made the sheet heavy to open and type in.
 const DesignPicker = memo(function DesignPicker({ carpet, onPick }: { carpet: CarpetKey; onPick: (k: CarpetKey) => void }) {
+  const track = useRef<HTMLDivElement>(null)
+  const keys = Object.keys(CARPETS) as CarpetKey[]
+  const scroll = (dir: 1 | -1) => track.current?.scrollBy({ left: dir * (track.current.clientWidth * 0.8), behavior: "smooth" })
   return (
-    <div className="grid grid-cols-4 gap-2">
-      {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
-        <button key={k} type="button" onClick={() => onPick(k)} aria-pressed={carpet === k} className="group space-y-1.5 text-center outline-none">
-          <span className={cn("block overflow-hidden rounded-md ring-2 ring-transparent ring-offset-2 ring-offset-background transition", carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={designImage(k, 240)} width={240} height={320} alt="" className="block aspect-[3/4] w-full" draggable={false} />
-          </span>
-          <span className={cn("block text-xs", carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
-        </button>
-      ))}
+    <div className="relative">
+      <div ref={track} className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="طرح‌های فرش">
+        {keys.map((k) => (
+          <button key={k} type="button" onClick={() => onPick(k)} aria-pressed={carpet === k} aria-label={CARPETS[k]} className="group w-[38%] shrink-0 snap-center space-y-1.5 text-center outline-none sm:w-[30%]">
+            <span className={cn("block overflow-hidden rounded-lg ring-2 ring-transparent ring-offset-2 ring-offset-background transition", carpet === k ? "ring-gold" : "opacity-75 group-hover:opacity-100")}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={designImage(k, 240)} width={240} height={320} alt="" className="block aspect-[3/4] w-full" draggable={false} />
+            </span>
+            <span className={cn("block text-xs", carpet === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={() => scroll(1)} aria-label="طرح‌های قبلی" className="absolute top-[38%] -right-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-foreground/10 bg-background/90 shadow backdrop-blur transition hover:bg-muted"><ChevronRightIcon className="size-5" /></button>
+      <button type="button" onClick={() => scroll(-1)} aria-label="طرح‌های بعدی" className="absolute top-[38%] -left-2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full border border-foreground/10 bg-background/90 shadow backdrop-blur transition hover:bg-muted"><ChevronLeftIcon className="size-5" /></button>
+      <div className="mt-1 flex justify-center gap-1.5" aria-hidden>
+        {keys.map((k) => <span key={k} className={cn("size-1.5 rounded-full transition", carpet === k ? "bg-gold" : "bg-foreground/25")} />)}
+      </div>
     </div>
   )
 })
@@ -504,10 +514,10 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً تارا" className="h-11 text-base" autoComplete="given-name" />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={id("username")}>یوزرنیم</Label>
+        <Label htmlFor={id("username")}>نام کاربری</Label>
         <Input id={id("username")} name="username" required dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} value={f.username} onChange={(e) => f.setUsername(e.target.value)} placeholder="tara_2026" className="h-11 text-left text-base" aria-invalid={f.usernameState === "taken" || f.usernameState === "invalid"} />
         <p className={"text-xs leading-6 " + (f.usernameState === "available" ? "text-green-600" : f.usernameState === "taken" || f.usernameState === "invalid" ? "text-destructive" : "text-muted-foreground")}>
-          {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این یوزرنیم آزاده ✓" : f.usernameState === "taken" ? "این یوزرنیم گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین یوزرنیم و رمزت وارد سفره‌ت می‌شی."}
+          {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد سفره‌ت می‌شی."}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
