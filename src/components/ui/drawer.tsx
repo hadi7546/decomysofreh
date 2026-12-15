@@ -231,7 +231,8 @@ function DrawerViewport({
         // just be a normal flex item pinned to an edge, a grid "auto" row
         // sizes itself from the popup's un-padded content instead, which
         // left snap points with nothing to shrink against.
-        position === "bottom" && "flex items-end justify-center pt-12",
+        position === "bottom" &&
+          "flex items-end justify-center pt-12 sm:items-center sm:py-6",
         position === "top" && "flex items-start justify-center pb-12",
         // justify-start/justify-end (flex-start/flex-end) are direction-
         // sensitive and reverse once `dir="rtl"` is set below, undoing the
@@ -357,6 +358,10 @@ function DrawerPopup({
                 "origin-right data-nested-drawer-open:transform-[translateX(calc(var(--drawer-swipe-movement-x)+var(--stack-peek-offset)))_scale(var(--scale))]",
               position === "right" &&
                 "origin-left data-nested-drawer-open:transform-[translateX(calc(var(--drawer-swipe-movement-x)-var(--stack-peek-offset)))_scale(var(--scale))]",
+              // Desktop: bottom sheets open as a centered dialog, not a
+              // bottom sheet. Mobile keeps the sheet + drag bar.
+              position === "bottom" &&
+                "sm:rounded-2xl sm:border sm:border-border sm:pb-0 sm:transition-[transform,opacity] sm:after:bg-transparent sm:before:rounded-[calc(var(--radius-2xl)-1px)] sm:data-[ending-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[ending-style]:opacity-0 sm:data-[starting-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[starting-style]:opacity-0",
               className
             )}
             {...props}
@@ -573,7 +578,7 @@ function DrawerBar({
         ? "inset-y-0 before:h-12 before:w-1"
         : "inset-x-0 before:h-1 before:w-12",
       position === "top" && "bottom-0",
-      position === "bottom" && "top-0",
+      position === "bottom" && "top-0 sm:hidden",
       position === "left" && "right-0",
       position === "right" && "left-0",
       className
