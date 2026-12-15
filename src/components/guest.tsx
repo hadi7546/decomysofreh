@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, LockIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, LoaderCircleIcon, LockIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -46,6 +46,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
   const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string } | null>(null)
   const [payBusy, setPayBusy] = useState(false)
+  const [paySheetOpen, setPaySheetOpen] = useState(false)
+  // Live payment status, shown on the sofreh page itself the moment
+  // the guest presses «پرداخت کردم» (not only inside the sheet/toast).
+  const [payStatus, setPayStatus] = useState<"idle" | "checking" | "verified" | "pending" | "mismatch" | "error">("idle")
+  const [payChecks, setPayChecks] = useState(0)
+  const claimRun = useRef(0)
   const [unlocked, setUnlocked] = useState<Partial<Record<ItemKind, { id: string; token: string }>>>({})
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
@@ -112,6 +118,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   async function pickItem(k: ItemKind) {
     if (PAID_ITEMS[k] && !unlocked[k]) {
       setPayKind(k)
+      setPaySheetOpen(true)
+      setPayStatus("idle")
       setPayOrder(null)
       setPayBusy(true)
       const res = await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
@@ -123,6 +131,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       setPayBusy(false)
       if (!res?.ok || !data?.order) {
         setPayKind(null)
+        setPaySheetOpen(false)
         return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
       }
       setPayOrder({ id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl })
@@ -133,30 +142,51 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }
 
   async function claimPaid() {
-    if (!payKind || !payOrder) return
+    if (!payKind || !payOrder || payBusy) return
+    const kind = payKind
+    const order = payOrder
+    const run = ++claimRun.current
+    // Status on the sofreh page itself, immediately; close the sheet
+    // so the guest sees it above the board.
+    setPaySheetOpen(false)
     setPayBusy(true)
-    // With Daramet auto-verification the server answers 202 until the
-    // donation shows up in Daramet search; retry for ~2 minutes.
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const res = await fetch("/api/paid-order/" + payOrder.id + "/claim", {
+    setPayStatus("checking")
+    setPayChecks(0)
+    let lastReason = ""
+    // Instant first check, then fast retries (~1.2s) for ~90s while
+    // Daramet search catches up with the donation.
+    for (let attempt = 0; attempt < 60; attempt++) {
+      if (claimRun.current !== run) return
+      setPayChecks(attempt + 1)
+      const res = await fetch("/api/paid-order/" + order.id + "/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: payOrder.token }),
+        body: JSON.stringify({ token: order.token }),
       }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (claimRun.current !== run) return
       if (res?.ok) {
         setPayBusy(false)
-        setUnlocked((u) => ({ ...u, [payKind]: { id: payOrder.id, token: payOrder.token } }))
-        setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-        setPayKind(null)
-        setPayOrder(null)
+        setPayStatus("verified")
+        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
+        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
         setStep("place")
+        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
         return
       }
-      if (res?.status !== 202) break
-      await new Promise((r) => setTimeout(r, 5000))
+      if (res?.status !== 202) {
+        lastReason = data?.error ?? ""
+        break
+      }
+      lastReason = data?.reason ?? ""
+      if (lastReason === "amount_mismatch") setPayStatus("mismatch")
+      else if (lastReason === "daramet_error") setPayStatus("error")
+      else setPayStatus("checking")
+      await new Promise((r) => setTimeout(r, typeof data?.retryAfterMs === "number" ? data.retryAfterMs : 1200))
     }
+    if (claimRun.current !== run) return
     setPayBusy(false)
-    toastManager.add({ title: "پرداختت هنوز تو دارمت دیده نشد؛ کد رو تو پیام دونیت نوشتی؟ چند دقیقه دیگه دوباره بزن.", type: "error" })
+    setPayStatus(lastReason === "amount_mismatch" ? "mismatch" : lastReason === "daramet_error" ? "error" : "pending")
   }
 
   function posFrom(e: React.PointerEvent, el: HTMLDivElement) {
@@ -312,6 +342,57 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <div className="mx-auto mt-4 max-w-[380px] lg:hidden">
         <DonateButton />
       </div>
+      {payStatus !== "idle" && payKind && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={
+            "mx-auto mt-4 flex max-w-[380px] items-start gap-3 rounded-2xl border p-4 text-[15px] leading-7 lg:max-w-none " +
+            (payStatus === "verified"
+              ? "border-emerald-500/40 bg-emerald-500/10"
+              : payStatus === "checking"
+                ? "border-gold/40 bg-gold/10"
+                : "border-amber-500/40 bg-amber-500/10")
+          }
+        >
+          {payStatus === "verified" ? (
+            <CheckCircle2Icon className="mt-1 size-5 shrink-0 text-emerald-400" />
+          ) : payStatus === "checking" ? (
+            <LoaderCircleIcon className="mt-1 size-5 shrink-0 animate-spin text-gold" />
+          ) : (
+            <AlertTriangleIcon className="mt-1 size-5 shrink-0 text-amber-400" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-bold">
+              {payStatus === "verified"
+                ? "پرداختت تأیید شد"
+                : payStatus === "checking"
+                  ? "دارم پرداختت رو همین الان چک می‌کنم…"
+                  : payStatus === "mismatch"
+                    ? "کدت رو پیدا کردم، ولی مبلغش درست نیست"
+                    : payStatus === "error"
+                      ? "دارمت الان جواب نمی‌ده"
+                      : "پرداختت هنوز تو دارمت دیده نشد"}
+            </p>
+            <p className="text-muted-foreground">
+              {payStatus === "verified"
+                ? ITEMS[payKind] + " باز شد؛ جاش رو رو سفره انتخاب کن."
+                : payStatus === "checking"
+                  ? "چند ثانیه صبر کن، خودم دوباره چک می‌کنم." + (payChecks > 1 ? " (چک " + fa(payChecks) + ")" : "")
+                  : payStatus === "mismatch"
+                    ? "مبلغ دقیقاً " + fa(PAID_ITEMS[payKind] ?? 0) + " تومان و کد " + (payOrder?.code ?? "") + " تو پیام دونیت باید باشه."
+                    : "کد " + (payOrder?.code ?? "") + " رو تو پیام دونیت نوشتی؟ دوباره چک کن."}
+            </p>
+            {payStatus !== "verified" && !payBusy && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" onClick={claimPaid}>دوباره چک کن</Button>
+                <Button size="sm" variant="outline" onClick={() => setPaySheetOpen(true)}>کد و لینک پرداخت</Button>
+                <Button size="sm" variant="ghost" onClick={() => { claimRun.current++; setPayStatus("idle"); setPayKind(null); setPayOrder(null) }}>بیخیال</Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       <div ref={stack} className="mt-6 space-y-10">
         {[...pages].reverse().map((p, i) => {
           const newest = p.sofreh.id === newestId
@@ -386,7 +467,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
 
 
-      <Drawer open={!!payKind} onOpenChange={(o) => !o && (setPayKind(null), setPayOrder(null))}>
+      <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}

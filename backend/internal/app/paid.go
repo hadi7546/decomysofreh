@@ -19,7 +19,7 @@ import (
 // Hadi can match them against Daramet and mark verified/rejected.
 // When DARAMET_API_TOKEN is set on the server, verification is
 // automatic via the Daramet Public API (daramet.go): claim checks
-// Daramet live and a poller re-checks every 20s. Without the token
+// Daramet live and a poller re-checks claimed orders every 5s. Without the token
 // the claim step stays manual-honest and admin verifies by hand.
 var paidItems = map[string]int64{
 	"chocolate": 10000,
@@ -159,13 +159,16 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if darametTokenSet() {
-		if verifyPaidOrderWithDaramet(r.Context(), r.PathValue("id")) {
-			writeJSON(w, 200, map[string]any{"ok": true, "status": "verified"})
+		// Instant check the moment the guest says they paid; the
+		// reason lets the sofreh page show live status and retry fast.
+		if ok, reason := verifyPaidOrderWithDarametDetailed(r.Context(), r.PathValue("id")); ok {
+			writeJSON(w, 200, map[string]any{"ok": true, "status": "verified", "reason": reason, "checkedAt": nowMs()})
+			return
+		} else {
+			_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
+			writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": reason, "retryAfterMs": 1200, "checkedAt": nowMs()})
 			return
 		}
-		_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
-		writeJSON(w, 202, map[string]any{"ok": false, "status": "pending"})
-		return
 	}
 	_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
 		nowMs(), r.PathValue("id"), hashToken(token))

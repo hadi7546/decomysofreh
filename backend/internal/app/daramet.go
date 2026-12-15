@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -26,7 +27,7 @@ func darametBase() string {
 	return strings.TrimRight(envOr("DARAMET_API_BASE_URL", "https://daramet.com"), "/")
 }
 
-var darametHTTP = &http.Client{Timeout: 10 * time.Second}
+var darametHTTP = &http.Client{Timeout: 6 * time.Second}
 
 // darametSearchDonations returns raw donation objects matching term.
 func darametSearchDonations(ctx context.Context, term string) ([]map[string]any, error) {
@@ -53,7 +54,7 @@ func darametSearchDonations(ctx context.Context, term string) ([]map[string]any,
 	}
 	if res.StatusCode != 200 {
 		log.Printf("daramet search: status %d", res.StatusCode)
-		return nil, nil
+		return nil, fmt.Errorf("daramet search status %d", res.StatusCode)
 	}
 	var v any
 	if err := json.Unmarshal(raw, &v); err != nil {
@@ -124,37 +125,53 @@ func donationMatches(m map[string]any, code string, amountToman int64) bool {
 // verifyPaidOrderWithDaramet checks one order against Daramet and
 // marks it verified on a match. Returns true when verified.
 func verifyPaidOrderWithDaramet(ctx context.Context, orderID string) bool {
+	ok, _ := verifyPaidOrderWithDarametDetailed(ctx, orderID)
+	return ok
+}
+
+// Detailed variant for the claim endpoint, so the guest page can show
+// exactly what happened the moment they press «پرداخت کردم»:
+// verified, not_found (not in Daramet search yet), amount_mismatch
+// (code found, wrong amount) or daramet_error.
+func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bool, string) {
 	if !darametTokenSet() {
-		return false
+		return false, "no_token"
 	}
 	var code string
 	var amount int64
 	var status string
 	err := sqldbRead.QueryRow("SELECT code, amount, status FROM paid_order WHERE id=?", orderID).Scan(&code, &amount, &status)
 	if err != nil {
-		return false
+		return false, "not_found"
 	}
 	if status == "verified" {
-		return true
+		return true, "verified"
 	}
 	if status != "pending" && status != "claimed" {
-		return false
+		return false, status
 	}
 	donations, err := darametSearchDonations(ctx, code)
 	if err != nil {
 		log.Printf("daramet verify %s: %v", code, err)
-		return false
+		return false, "daramet_error"
 	}
+	codeSeen := false
 	for _, d := range donations {
 		if donationMatches(d, code, amount) {
 			_, _ = sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), orderID)
-			return true
+			return true, "verified"
+		}
+		if strings.Contains(strings.ToUpper(donationText(d)), strings.ToUpper(code)) {
+			codeSeen = true
 		}
 	}
-	return false
+	if codeSeen {
+		return false, "amount_mismatch"
+	}
+	return false, "not_found"
 }
 
-// startDarametPoller verifies pending/claimed orders every 20s so a
+// startDarametPoller verifies claimed orders every 5s so a
 // payment unlocks even if the guest closed the sheet. No-op without
 // the token; admin manual verify/reject stays as fallback either way.
 func startDarametPoller() {
@@ -163,7 +180,7 @@ func startDarametPoller() {
 	}
 	go func() {
 		for {
-			rows, err := sqldbRead.Query("SELECT id FROM paid_order WHERE status IN ('pending','claimed') AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs()-7*24*60*60*1000)
+			rows, err := sqldbRead.Query("SELECT id FROM paid_order WHERE status='claimed' AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs()-24*60*60*1000)
 			if err == nil {
 				var ids []string
 				for rows.Next() {
@@ -177,7 +194,7 @@ func startDarametPoller() {
 					verifyPaidOrderWithDaramet(context.Background(), id)
 				}
 			}
-			time.Sleep(20 * time.Second)
+			time.Sleep(5 * time.Second)
 		}
 	}()
 }
