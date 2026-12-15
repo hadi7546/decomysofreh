@@ -158,6 +158,52 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const needsKey = unlocked && key === null && items.some((it) => it.enc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
+  // No username yet: the sofreh itself stays hidden behind a blocking
+  // bottom sheet until the owner picks one. Nothing of the board, the
+  // items or the share link renders before that; the only way out
+  // besides picking a username is logging out.
+  if (!username)
+    return (
+      <ThemeVarsProvider vars={themeVars}>
+        <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
+          {themeVars && <ThemeBackdrop />}
+          <header className="flex h-10 items-center">
+            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
+              <Logo className="size-6" />
+              سفره‌مو بچین
+            </span>
+          </header>
+          <Drawer
+            open
+            disablePointerDismissal
+            onOpenChange={(_open, details) => details.cancel()}
+          >
+            <DrawerPopup className="mx-auto max-w-md">
+              <DrawerHeader>
+                <DrawerTitle className="text-xl">یه نام کاربری برای خودت انتخاب کن</DrawerTitle>
+                <DrawerDescription className="text-[15px] leading-7">
+                  هنوز نام کاربری نداری. تا ثبتش نکنی سفره‌ت باز نمی‌شه؛ بعداً با همین نام کاربری و رمزت وارد می‌شی.
+                </DrawerDescription>
+              </DrawerHeader>
+              <DrawerPanel className="space-y-3 pb-6">
+                <UsernameClaim id={id} initial={null} prompt bare />
+                <Button
+                  variant="ghost"
+                  size="lg"
+                  className="w-full text-muted-foreground"
+                  loading={logoutBusy}
+                  onClick={() => logout([id, ...data.pages.map((p) => p.sofreh.id)])}
+                >
+                  <LogOutIcon />
+                  خروج از سفره
+                </Button>
+              </DrawerPanel>
+            </DrawerPopup>
+          </Drawer>
+        </main>
+      </ThemeVarsProvider>
+    )
+
   return (
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
@@ -199,11 +245,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
-      {!username && (
-        <div className="order-1 mt-4 lg:max-w-[380px]">
-          <UsernameClaim id={id} initial={null} prompt />
-        </div>
-      )}
       <div className="order-3 mt-6 space-y-10">
         {[...pages].reverse().map((p, i) => {
           const newest = i === 0
@@ -407,7 +448,7 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
   )
 }
 
-function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: string | null; prompt?: boolean }) {
+function UsernameClaim({ id, initial, prompt = false, bare = false }: { id: string; initial: string | null; prompt?: boolean; bare?: boolean }) {
   const [username, setUsername] = useState(initial ?? "")
   const [state, setState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
   const [busy, setBusy] = useState(false)
@@ -433,13 +474,13 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
     setUsername(d.username); toastManager.add({ title: "نام کاربری‌ات ثبت شد.", type: "success" }); location.reload()
   }
   return (
-    <form onSubmit={submit} className={"flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
+    <form onSubmit={submit} className={bare ? "space-y-3" : "flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه نام کاربری برای خودت انتخاب کن" : "نام کاربری"}</Label>
-        <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} minLength={5} maxLength={30} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
-        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "هنوز نام کاربری نداری؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری و رمزت وارد می‌شی."}</p>
+        <Label htmlFor="owner-username" className="text-sm font-bold">{bare ? "نام کاربری" : prompt ? "یه نام کاربری برای خودت انتخاب کن" : "نام کاربری"}</Label>
+        <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} autoFocus={bare} minLength={5} maxLength={30} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className={(bare ? "h-11" : "h-10") + " text-left text-base"} />
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : bare ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "هنوز نام کاربری نداری؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری و رمزت وارد می‌شی."}</p>
       </div>
-      {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
+      {!initial && <Button type="submit" size={bare ? "xl" : "lg"} className={bare ? "w-full" : undefined} loading={busy} disabled={state !== "available"}>ثبت نام کاربری</Button>}
     </form>
   )
 }
