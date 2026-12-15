@@ -95,19 +95,19 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
 		return
 	}
-	var username *string
-	if raw := form.get("username"); raw != "" {
-		u, valid := normalizeUsername(raw)
-		if !valid {
-			bad(w, "یوزرنیم باید ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
-			return
-		}
-		if !usernameAvailable(u) {
-			bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
-			return
-		}
-		username = &u
+	// Username is mandatory for new sofrehs and chosen by the owner;
+	// sofrehs created before usernames keep working without one and
+	// can claim one from the owner page.
+	u, valid := normalizeUsername(form.get("username"))
+	if !valid {
+		bad(w, "یه یوزرنیم انتخاب کن؛ ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین.", 400)
+		return
 	}
+	if !usernameAvailable(u) {
+		bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
+		return
+	}
+	username := &u
 	keys := Keys{
 		KdfSalt: form.get("kdfSalt"), AuthKey: form.get("authKey"),
 		PubKey: form.get("pubKey"), WrappedKey: form.get("wrappedKey"),

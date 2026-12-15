@@ -5,6 +5,7 @@ import Link from "next/link"
 import { memo, useCallback, useEffect, useState } from "react"
 import { flushSync } from "react-dom"
 
+import { UsernameLogin } from "@/components/find-sofreh"
 import { Logo } from "@/components/logo"
 import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
@@ -144,10 +145,11 @@ function useCreateForm() {
     e.preventDefault()
     if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
-    if (username.trim() && usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن." : "یوزرنیم معتبر انتخاب کن یا خالی بذارش.", type: "error" })
+    if (!username.trim()) return toastManager.add({ title: "یه یوزرنیم برای سفره‌ت انتخاب کن.", type: "error" })
+    if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم یوزرنیم رو چک می‌کنم…" : "یوزرنیم معتبر انتخاب کن.", type: "error" })
     const form = new FormData(e.currentTarget)
     form.set("design", tab === "upload" ? "upload" : carpet)
-    if (username.trim()) form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
+    form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
     if (tab === "upload") {
       if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
       if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
@@ -339,7 +341,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     }
   }, [retryAt, statusUrl, applyStatus])
   const [open, setOpen] = useState(false)
-  const [mine, setMine] = useState<Mine | null>(null)
+  const [loginOpen, setLoginOpen] = useState(false)
+  const [mine, setMine] = useState<Mine | null | undefined>(undefined)
   const [showForm, setShowForm] = useState(false)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -361,9 +364,13 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               دونیت
             </a>
           )}
-          {mine && (
+          {mine === undefined ? null : mine ? (
             <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
               سفره‌ی من
+            </Button>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
+              ورود به سفره
             </Button>
           )}
         </div>
@@ -451,6 +458,17 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           )}
         </div>
       <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
+      <Drawer open={loginOpen} onOpenChange={setLoginOpen}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader>
+            <DrawerTitle className="text-xl">ورود به سفره</DrawerTitle>
+            <DrawerDescription>با یوزرنیم و رمزی که موقع ساختن سفره انتخاب کردی وارد شو.</DrawerDescription>
+          </DrawerHeader>
+          <DrawerPanel>
+            <UsernameLogin idPrefix="home-" bare />
+          </DrawerPanel>
+        </DrawerPopup>
+      </Drawer>
     </main>
   )
 }
@@ -484,8 +502,8 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً تارا" className="h-11 text-base" autoComplete="given-name" />
       </div>
       <div className="space-y-2">
-        <Label htmlFor={id("username")}>یوزرنیم (اختیاری)</Label>
-        <Input id={id("username")} name="username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} value={f.username} onChange={(e) => f.setUsername(e.target.value)} placeholder="tara_2026" className="h-11 text-left text-base" aria-invalid={f.usernameState === "taken" || f.usernameState === "invalid"} />
+        <Label htmlFor={id("username")}>یوزرنیم</Label>
+        <Input id={id("username")} name="username" required dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} value={f.username} onChange={(e) => f.setUsername(e.target.value)} placeholder="tara_2026" className="h-11 text-left text-base" aria-invalid={f.usernameState === "taken" || f.usernameState === "invalid"} />
         <p className={"text-xs leading-6 " + (f.usernameState === "available" ? "text-green-600" : f.usernameState === "taken" || f.usernameState === "invalid" ? "text-destructive" : "text-muted-foreground")}>
           {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این یوزرنیم آزاده ✓" : f.usernameState === "taken" ? "این یوزرنیم گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین یوزرنیم و رمزت وارد سفره‌ت می‌شی."}
         </p>

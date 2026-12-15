@@ -195,6 +195,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
+      {!sofreh.username && (
+        <div className="order-1 mt-4 lg:max-w-[380px]">
+          <UsernameClaim id={id} initial={null} prompt />
+        </div>
+      )}
       <div className="order-3 mt-6 space-y-10">
         {[...pages].reverse().map((p, i) => {
           const newest = i === 0
@@ -229,7 +234,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
           saveMySofrehRecord({ ...sofreh, name })
         }} />
-        <UsernameClaim id={id} initial={sofreh.username ?? null} />
+        {!!sofreh.username && <UsernameClaim id={id} initial={sofreh.username} />}
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
         <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
           <Trash2Icon />
@@ -383,7 +388,7 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
   )
 }
 
-function UsernameClaim({ id, initial }: { id: string; initial: string | null }) {
+function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: string | null; prompt?: boolean }) {
   const [username, setUsername] = useState(initial ?? "")
   const [state, setState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
   const [busy, setBusy] = useState(false)
@@ -409,11 +414,11 @@ function UsernameClaim({ id, initial }: { id: string; initial: string | null }) 
     setUsername(d.username); toastManager.add({ title: "یوزرنیمت ثبت شد.", type: "success" }); location.reload()
   }
   return (
-    <form onSubmit={submit} className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+    <form onSubmit={submit} className={"flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <Label htmlFor="owner-username" className="text-sm font-bold">یوزرنیم</Label>
+        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه یوزرنیم برای سفره‌ت انتخاب کن" : "یوزرنیم"}</Label>
         <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
-        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین یوزرنیم و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این یوزرنیم آزاده ✓" : state==="taken" ? "این یوزرنیم گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با یوزرنیم وارد سفره‌ت می‌شی."}</p>
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین یوزرنیم و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این یوزرنیم آزاده ✓" : state==="taken" ? "این یوزرنیم گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "سفره‌ت هنوز یوزرنیم نداره؛ خودت انتخابش کن تا بعداً با یوزرنیم و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با یوزرنیم وارد سفره‌ت می‌شی."}</p>
       </div>
       {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
     </form>

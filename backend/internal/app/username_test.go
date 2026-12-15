@@ -1,6 +1,16 @@
 package app
 
-import "testing"
+import (
+	"bytes"
+	"crypto/ecdh"
+	crand "crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"mime/multipart"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestNormalizeUsername(t *testing.T) {
 	if u, ok := normalizeUsername(" @Tara_2026 "); !ok || u != "tara_2026" {
@@ -10,5 +20,67 @@ func TestNormalizeUsername(t *testing.T) {
 		if _, ok := normalizeUsername(bad); ok {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+}
+
+func TestCreateSofrehRequiresUsername(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+
+	priv, err := ecdh.P256().GenerateKey(crand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := priv.PublicKey().Bytes()
+	pubKey, _ := json.Marshal(map[string]string{
+		"kty": "EC", "crv": "P-256",
+		"x": base64.RawURLEncoding.EncodeToString(pub[1:33]),
+		"y": base64.RawURLEncoding.EncodeToString(pub[33:65]),
+	})
+	create := func(username string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		fields := map[string]string{
+			"name": "تارا", "design": "toranj",
+			"kdfSalt": strings.Repeat("A", 22), "authKey": strings.Repeat("A", 43),
+			"pubKey":     string(pubKey),
+			"wrappedKey": `{"iv":"` + strings.Repeat("A", 16) + `","ct":"` + strings.Repeat("A", 120) + `"}`,
+		}
+		if username != "" {
+			fields["username"] = username
+		}
+		for k, v := range fields {
+			_ = mw.WriteField(k, v)
+		}
+		_ = mw.Close()
+		req := httptest.NewRequest("POST", "/api/sofreh", &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		rec := httptest.NewRecorder()
+		handleCreateSofreh(rec, req)
+		return rec
+	}
+
+	if rec := create(""); rec.Code != 400 || !strings.Contains(rec.Body.String(), "یوزرنیم") {
+		t.Fatalf("no username: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := create("tara_2026"); rec.Code != 200 {
+		t.Fatalf("with username: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := create("tara_2026"); rec.Code != 409 {
+		t.Fatalf("duplicate username: %d %s", rec.Code, rec.Body.String())
+	}
+	// Existing sofrehs without a username stay untouched and can claim one.
+	if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key) VALUES ('old1','s','h','قدیمی','toranj',1,'old1',0,'pk')"); err != nil {
+		t.Fatal(err)
+	}
+	var got *string
+	if err := sqldb.QueryRow("SELECT username FROM sofreh WHERE id='old1'").Scan(&got); err != nil || got != nil {
+		t.Fatalf("legacy username: %v %v", got, err)
 	}
 }

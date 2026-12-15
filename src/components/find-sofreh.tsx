@@ -9,9 +9,7 @@ import { Label } from "@/components/ui/label"
 import { parseSofrehId } from "@/lib/find"
 import { ownerLogin } from "@/lib/owner-key"
 
-export function FindSofreh() {
-  const [value, setValue] = useState("")
-  const [error, setError] = useState(false)
+export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?: string; bare?: boolean }) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
@@ -27,19 +25,26 @@ export function FindSofreh() {
     if (r.error) return setLoginError(r.error)
     location.href = "/s/" + d.id + "/owner"
   }
+  return (
+    <form onSubmit={login} className={bare ? "space-y-3" : "mt-8 space-y-3 rounded-2xl border bg-card p-4"}>
+      {!bare && <p className="text-[15px] font-bold">ورود با یوزرنیم</p>}
+      <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>یوزرنیم</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
+      <div className="space-y-2"><Label htmlFor={idPrefix + "password"}>رمز</Label><Input id={idPrefix + "password"} type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
+      {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
+      <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>
+    </form>
+  )
+}
 
+export function FindSofreh() {
+  const [value, setValue] = useState("")
+  const [error, setError] = useState(false)
   const id = parseSofrehId(value)
   const ownerUrl = id ? window.location.origin + "/s/" + id + "/owner" : null
 
   return (
     <>
-    <form onSubmit={login} className="mt-8 space-y-3 rounded-2xl border bg-card p-4">
-      <p className="text-[15px] font-bold">ورود با یوزرنیم</p>
-      <div className="space-y-2"><Label htmlFor="find-username">یوزرنیم</Label><Input id="find-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
-      <div className="space-y-2"><Label htmlFor="find-password">رمز</Label><Input id="find-password" type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
-      {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
-      <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>
-    </form>
+    <UsernameLogin />
     <form
       className="mt-8"
       onSubmit={(e) => {
