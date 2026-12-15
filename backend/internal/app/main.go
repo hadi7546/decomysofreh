@@ -160,17 +160,31 @@ func Run() {
 		if retryAt > 0 {
 			out["retryAt"] = retryAt
 		}
-		// A visitor from a blocked site sees the capacity-full home page.
-		// That answer is per-visitor, so it must never enter a shared cache.
-		if ref := r.URL.Query().Get("refHost"); ref != "" {
+		// Per-visitor answers (blocked referrer, referral link) must
+		// never enter a shared cache.
+		refHost := r.URL.Query().Get("refHost")
+		ref := r.URL.Query().Get("ref")
+		if refHost != "" || ref != "" {
 			w.Header().Set("Cache-Control", "private, no-store")
-			if referrerBlocked(ref) {
-				out["full"] = true
+		} else {
+			w.Header().Set("Cache-Control", "public, max-age=5, stale-while-revalidate=25")
+		}
+		// An admin referral link with slots left opens creation even
+		// while the total or hourly cap is full.
+		if ref != "" {
+			remaining := referralRemaining(ref)
+			out["referral"] = map[string]any{"valid": remaining > 0, "remaining": remaining}
+			if remaining > 0 {
+				out["full"] = false
 				out["hourlyFull"] = false
 				delete(out, "retryAt")
 			}
-		} else {
-			w.Header().Set("Cache-Control", "public, max-age=5, stale-while-revalidate=25")
+		}
+		// A visitor from a blocked site sees the capacity-full home page.
+		if refHost != "" && referrerBlocked(refHost) {
+			out["full"] = true
+			out["hourlyFull"] = false
+			delete(out, "retryAt")
 		}
 		writeJSON(w, 200, out)
 	})
@@ -210,6 +224,10 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/hour", handleAdminHour)
 	mux.HandleFunc("GET /api/admin/hourly", handleAdminHourly)
 	mux.HandleFunc("GET /api/admin/referral-graph", handleAdminReferralGraph)
+	mux.HandleFunc("GET /api/admin/referral-codes", handleAdminReferralCodes)
+	mux.HandleFunc("POST /api/admin/referral-codes", handleAdminReferralCodeCreate)
+	mux.HandleFunc("PATCH /api/admin/referral-codes/{id}", handleAdminReferralCodeUpdate)
+	mux.HandleFunc("DELETE /api/admin/referral-codes/{id}", handleAdminReferralCodeDelete)
 	mux.HandleFunc("GET /api/admin/umami", handleAdminUmami)
 	mux.HandleFunc("GET /api/admin/data", handleAdminData)
 	// page-data for the Next frontend (pagedata.go / pagedata_admin.go)

@@ -117,6 +117,17 @@ func openDB() error {
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS referral_code (
+			id TEXT PRIMARY KEY,
+			code TEXT NOT NULL UNIQUE,
+			label TEXT NOT NULL DEFAULT '',
+			capacity INTEGER NOT NULL,
+			used INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			last_used_at INTEGER
+		);
 	`)
 	if err != nil {
 		return err
@@ -148,6 +159,7 @@ func openDB() error {
 		"contact ADD COLUMN sofreh_id TEXT",
 		"sofreh ADD COLUMN deleted_at INTEGER",
 		"item ADD COLUMN move_started_at INTEGER",
+		"sofreh ADD COLUMN referral_code_id TEXT",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}
@@ -180,6 +192,7 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS item_audio ON item (sofreh_id) WHERE audio_enc IS NOT NULL",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
+		"CREATE INDEX IF NOT EXISTS sofreh_referral_code ON sofreh (referral_code_id)",
 	} {
 		if _, err := db.Exec(idx); err != nil {
 			return err
@@ -475,9 +488,13 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash string) (string, error) {
-	if gate, _ := checkCreationGate(); gate == gateTotalFull {
-		return "", errCapReached
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, referralCode string) (string, error) {
+	// An admin referral link with slots left bypasses both caps; the
+	// slot itself is claimed atomically in the transaction below.
+	if referralRemaining(referralCode) == 0 {
+		if gate, _ := checkCreationGate(); gate == gateTotalFull {
+			return "", errCapReached
+		}
 	}
 	id := newID()
 	salt := newHex(16)
@@ -495,22 +512,30 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 		return "", err
 	}
 	defer tx.Rollback()
-	if cap := maxSofrehs(); cap > 0 {
-		var n int
-		err = tx.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
-		if err != nil {
-			return "", err
-		}
-		if n >= cap {
-			return "", errCapReached
-		}
+	now := nowMs()
+	referralCodeID, claimed := claimReferralCode(tx, referralCode, now)
+	var referralCodeArg any
+	if claimed {
+		referralCodeArg = referralCodeID
 	}
-	if hourlyGateIn(tx, hourlyCap(), nowMs(), hourlyWindowMs) > 0 {
-		return "", errHourlyFull
+	if !claimed {
+		if cap := maxSofrehs(); cap > 0 {
+			var n int
+			err = tx.QueryRow("SELECT (SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE group_id IS NOT NULL) + (SELECT COUNT(*) FROM sofreh WHERE group_id IS NULL)").Scan(&n)
+			if err != nil {
+				return "", err
+			}
+			if n >= cap {
+				return "", errCapReached
+			}
+		}
+		if hourlyGateIn(tx, hourlyCap(), now, hourlyWindowMs) > 0 {
+			return "", errHourlyFull
+		}
 	}
 	_, err = tx.Exec(
-		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
-		id, salt, hex.EncodeToString(hash), name, design, image, nowMs(), k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash)
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash, referral_code_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+		id, salt, hex.EncodeToString(hash), name, design, image, now, k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash, referralCodeArg)
 	if err == nil {
 		err = tx.Commit()
 	}

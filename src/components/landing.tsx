@@ -108,8 +108,13 @@ function useCreateForm() {
   // sofreh arrives with ?from=<that sofreh>; kept here through the form
   // steps and forwarded on submit (the server validates it)
   const [from, setFrom] = useState<string | null>(null)
+  // admin referral link (?ref=<code>): carries its own creation
+  // capacity, forwarded on submit and to /api/status
+  const [ref, setRef] = useState<string | null>(null)
   useEffect(() => {
-    setFrom(new URLSearchParams(location.search).get("from"))
+    const params = new URLSearchParams(location.search)
+    setFrom(params.get("from"))
+    setRef(params.get("ref"))
   }, [])
 
   useEffect(() => {
@@ -142,8 +147,9 @@ function useCreateForm() {
     form.set("pubKey", pubKey)
     form.set("wrappedKey", wrappedKey)
     if (from) form.set("from", from)
-    const ref = captureRefHost()
-    if (ref) form.set("refHost", ref)
+    if (ref) form.set("referralCode", ref)
+    const refHost = captureRefHost()
+    if (refHost) form.set("refHost", refHost)
     const res = await fetch("/api/sofreh", { method: "POST", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
@@ -154,7 +160,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit }
+  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -233,6 +239,21 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
   )
 }
 
+function ReferralNotice({ remaining, className }: { remaining: number | null; className?: string }) {
+  if (remaining === null) return null
+  return (
+    <p className={cn("rounded-xl border border-gold/40 bg-gold/8 px-4 py-2.5 text-center text-sm leading-6 text-gold", className)}>
+      {remaining > 0 ? (
+        <>
+          با لینک رفرال اومدی؛ <span className="font-bold tabular-nums">{fa(remaining)}</span> جای ساخت سفره برات مونده.
+        </>
+      ) : (
+        "ظرفیت این لینک رفرال تموم شده."
+      )}
+    </p>
+  )
+}
+
 export function Landing({ unlockAt }: { unlockAt: number }) {
   // The home page is a cached static shell, so capacity comes from the
   // browser: ask /api/status on mount and every 30s. null = not known yet,
@@ -240,28 +261,37 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [full, setFull] = useState<boolean | null>(null)
   const [hourlyFull, setHourlyFull] = useState(false)
   const [retryAt, setRetryAt] = useState<number | null>(null)
+  // admin referral link state from /api/status: slots left on the code
+  const [referralRemaining, setReferralRemaining] = useState<number | null>(null)
   const f = useCreateForm()
+  const applyStatus = useCallback((d: { full?: boolean; hourlyFull?: boolean; retryAt?: number; referral?: { valid?: boolean; remaining?: number } }) => {
+    setFull(!!d.full)
+    setHourlyFull(!!d.hourlyFull)
+    setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
+    setReferralRemaining(d.referral && typeof d.referral.remaining === "number" ? d.referral.remaining : null)
+  }, [])
+  const statusUrl = useCallback(() => {
+    const params = new URLSearchParams()
+    const refHost = captureRefHost()
+    if (refHost) params.set("refHost", refHost)
+    if (f.ref) params.set("ref", f.ref)
+    const q = params.toString()
+    return q ? "/api/status?" + q : "/api/status"
+  }, [f.ref])
   useEffect(() => {
     let live = true
-    const check = () => {
-      const ref = captureRefHost()
-      return fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status", { cache: "no-store" })
+    const check = () =>
+      fetch(statusUrl(), { cache: "no-store" })
         .then((r) => r.json())
-        .then((d) => {
-          if (!live) return
-          setFull(!!d.full)
-          setHourlyFull(!!d.hourlyFull)
-          setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
-        })
+        .then((d) => live && applyStatus(d))
         .catch(() => live && setFull((v) => v ?? false))
-    }
     check()
     const t = setInterval(check, 30_000)
     return () => {
       live = false
       clearInterval(t)
     }
-  }, [])
+  }, [statusUrl, applyStatus])
   // When the hourly countdown runs out, recheck right away instead of
   // leaving the full box up until the next 30s poll.
   useEffect(() => {
@@ -269,14 +299,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     let cancelled = false
     let t: ReturnType<typeof setTimeout>
     const check = () => {
-      const ref = captureRefHost()
-      fetch(ref ? "/api/status?refHost=" + encodeURIComponent(ref) : "/api/status", { cache: "no-store" })
+      fetch(statusUrl(), { cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (cancelled) return
-          setFull(!!d.full)
-          setHourlyFull(!!d.hourlyFull)
-          setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
+          applyStatus(d)
           // Still full but the server time is already past (clock skew or
           // the freed slot was taken): keep rechecking instead of leaving
           // a stuck zero countdown until the 30s poll.
@@ -294,7 +321,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       cancelled = true
       clearTimeout(t)
     }
-  }, [retryAt])
+  }, [retryAt, statusUrl, applyStatus])
   const [open, setOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -360,7 +387,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               </p>
               <Countdown unlockAt={unlockAt} />
               <NowruzTimer />
-              <div className="mt-8">
+              <div className="mt-8 space-y-3">
+                <ReferralNotice remaining={referralRemaining} className="max-w-xs" />
                 {full ? (
                   hourlyFull ? (
                     <HourlyFull retryAt={retryAt} className="max-w-xs" />
@@ -389,6 +417,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           </p>
           <Countdown unlockAt={unlockAt} />
           <NowruzTimer />
+          <ReferralNotice remaining={referralRemaining} className="mt-4" />
       </div>
       </div>
       </div>

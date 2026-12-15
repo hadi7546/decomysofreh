@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { CARPETS, type CarpetKey } from "@/lib/catalog"
 import type { ReferralNode } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { ReferralCodes } from "@/components/admin/referral-codes"
 
 const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Tehran" }).format(t)
@@ -638,16 +639,23 @@ export function ReferralsPage() {
     return { total: nodes.length, referred, pct: nodes.length ? Math.round((referred / nodes.length) * 100) : 0, deepest, hub, hubKids }
   }, [nodes])
 
-  if (error) return <p className="text-sm text-muted-foreground">مرجع‌ها بارگذاری نشدن. صفحه رو تازه کن.</p>
-  if (!nodes || !stats)
+  if (error || !nodes || !stats)
     return (
-      <div className="grid min-h-64 place-items-center">
-        <Spinner className="size-6 text-muted-foreground" />
+      <div className="space-y-4">
+        <ReferralCodes />
+        {error ? (
+          <p className="text-sm text-muted-foreground">مرجع‌ها بارگذاری نشدن. صفحه رو تازه کن.</p>
+        ) : (
+          <div className="grid min-h-64 place-items-center">
+            <Spinner className="size-6 text-muted-foreground" />
+          </div>
+        )}
       </div>
     )
 
   return (
     <div className="space-y-4">
+      <ReferralCodes />
       <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:grid-cols-4">
         {[
           { label: "همهٔ سفره‌ها", value: fa(stats.total) },

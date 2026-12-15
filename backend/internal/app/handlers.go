@@ -52,18 +52,10 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	// Cap check before any body parsing or image work; createSofreh
-	// re-checks atomically at insert, so this early exit is a shortcut.
-	if gate, _ := checkCreationGate(); gate != gateOK {
-		if gate == gateHourlyFull {
-			bad(w, "ظرفیت این ساعت تکمیله، یکم دیگه دوباره امتحان کن.", 409)
-		} else {
-			bad(w, sofrehFull, 409)
-		}
-		return
-	}
 	// Streaming cap before parsing: a lying or absent Content-Length
-	// cannot buffer an unbounded body.
+	// cannot buffer an unbounded body. The cap check runs right after
+	// parsing (it needs the referral code from the form) and before
+	// any image work; createSofreh re-checks atomically at insert.
 	form, tooLarge, ok := readFormCapped(r, maxUpload+100_000)
 	if !ok {
 		if tooLarge {
@@ -85,6 +77,17 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	if referrerBlocked(form.get("refHost")) {
 		bad(w, "ظرفیت پر شده", 409)
 		return
+	}
+	// An admin referral link with slots left bypasses the full caps.
+	if referralRemaining(form.get("referralCode")) == 0 {
+		if gate, _ := checkCreationGate(); gate != gateOK {
+			if gate == gateHourlyFull {
+				bad(w, "ظرفیت این ساعت تکمیله، یکم دیگه دوباره امتحان کن.", 409)
+			} else {
+				bad(w, sofrehFull, 409)
+			}
+			return
+		}
 	}
 	name, ok := cleanName(form.get("name"))
 	if !ok {
@@ -136,7 +139,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// as creator_hash so admin can tie a later support message from
 	// this browser to this sofreh. Minted here if absent.
 	creatorID, mintedContact := contactID(r)
-	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID))
+	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"))
 	if err != nil {
 		if errors.Is(err, errCapReached) {
 			// Node does not clean up the uploaded image here either.
