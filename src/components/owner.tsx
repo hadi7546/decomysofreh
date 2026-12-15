@@ -152,6 +152,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const { sofreh, unlocked, unlockAt } = data
   const pages = data.pages.map((p) => ({ sofreh: p.sofreh, items: p.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it)) }))
   const items = pages.flatMap((p) => p.items)
+  // Username is the user's, stored on the first page; a continuation page
+  // opening must not prompt for it again.
+  const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
   const needsKey = unlocked && key === null && items.some((it) => it.enc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
@@ -196,7 +199,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
-      {!sofreh.username && (
+      {!username && (
         <div className="order-1 mt-4 lg:max-w-[380px]">
           <UsernameClaim id={id} initial={null} prompt />
         </div>
@@ -432,9 +435,9 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
   return (
     <form onSubmit={submit} className={"flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
       <div className="min-w-0 flex-1 space-y-1.5">
-        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه نام کاربری برای سفره‌ت انتخاب کن" : "نام کاربری"}</Label>
+        <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه نام کاربری برای خودت انتخاب کن" : "نام کاربری"}</Label>
         <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
-        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "سفره‌ت هنوز نام کاربری نداره؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری وارد سفره‌ت می‌شی."}</p>
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "هنوز نام کاربری نداری؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری و رمزت وارد می‌شی."}</p>
       </div>
       {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
     </form>

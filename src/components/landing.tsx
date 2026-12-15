@@ -145,7 +145,7 @@ function useCreateForm() {
     e.preventDefault()
     if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
-    if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای سفره‌ت انتخاب کن.", type: "error" })
+    if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای خودت انتخاب کن.", type: "error" })
     if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
     const form = new FormData(e.currentTarget)
     form.set("design", tab === "upload" ? "upload" : carpet)
@@ -514,7 +514,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
         <Label htmlFor={id("username")}>نام کاربری</Label>
         <Input id={id("username")} name="username" required dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} value={f.username} onChange={(e) => f.setUsername(e.target.value)} placeholder="tara_2026" className="h-11 text-left text-base" aria-invalid={f.usernameState === "taken" || f.usernameState === "invalid"} />
         <p className={"text-xs leading-6 " + (f.usernameState === "available" ? "text-green-600" : f.usernameState === "taken" || f.usernameState === "invalid" ? "text-destructive" : "text-muted-foreground")}>
-          {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد سفره‌ت می‌شی."}
+          {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد می‌شی."}
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">

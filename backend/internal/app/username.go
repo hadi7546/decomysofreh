@@ -100,7 +100,7 @@ func handleOwnerSetUsername(w http.ResponseWriter, r *http.Request) {
 		var cur sql.NullString
 		_ = sqldbRead.QueryRow("SELECT username FROM sofreh WHERE id=? AND page=0", groupID).Scan(&cur)
 		if !cur.Valid || cur.String != u {
-			bad(w, "برای این سفره قبلاً نام کاربری ثبت شده.", 409)
+			bad(w, "قبلاً نام کاربری ثبت کردی.", 409)
 			return
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -82,5 +83,29 @@ func TestCreateSofrehRequiresUsername(t *testing.T) {
 	var got *string
 	if err := sqldb.QueryRow("SELECT username FROM sofreh WHERE id='old1'").Scan(&got); err != nil || got != nil {
 		t.Fatalf("legacy username: %v %v", got, err)
+	}
+}
+
+// Username lives on page 0; opening the owner page via a continuation
+// page must still report it, or the claim prompt reappears forever.
+func TestOwnerViewUsernameFromFirstPage(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username) VALUES ('p0','s','h','هادی','toranj',1,'p0',0,'pk','hadi_2026'),('p1','s','h','هادی','toranj',2,'p0',1,'pk',NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/api/sofreh/p1/owner", nil)
+	req.SetPathValue("id", "p1")
+	req.AddCookie(&http.Cookie{Name: ownerCookie, Value: newSession("p1")})
+	rec := httptest.NewRecorder()
+	handleOwnerView(rec, req)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"username":"hadi_2026"`) {
+		t.Fatalf("owner view via continuation: %d %s", rec.Code, rec.Body.String())
 	}
 }

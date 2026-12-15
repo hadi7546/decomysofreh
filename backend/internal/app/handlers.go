@@ -734,8 +734,21 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 		Items  []map[string]any `json:"items"`
 	}
 	pages := sofrehPages(id)
+	// The username lives on page 0 only; opening the owner page through a
+	// continuation page must not look like the user has no username yet.
+	if sofreh.Username == nil {
+		for _, p := range pages {
+			if p.Username != nil {
+				sofreh.Username = p.Username
+				break
+			}
+		}
+	}
 	out := make([]pageOut, 0, len(pages))
 	for _, p := range pages {
+		if p.Username == nil {
+			p.Username = sofreh.Username
+		}
 		raw := ownerItemsRaw(p.ID)
 		items := make([]map[string]any, 0, len(raw))
 		for _, it := range raw {
