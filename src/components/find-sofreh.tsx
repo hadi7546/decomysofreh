@@ -34,7 +34,12 @@ export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?:
       {!bare && <p className="text-[15px] font-bold">ورود با نام کاربری یا لینک سفره</p>}
       <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>نام کاربری یا لینک سفره</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
       <div className="space-y-2"><Label htmlFor={idPrefix + "password"}>رمز</Label><Input id={idPrefix + "password"} type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
-      {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
+      {loginError && (
+        <div role="alert" className="space-y-1">
+          <p className="text-sm text-destructive">{loginError}</p>
+          <p className="text-xs leading-6 text-muted-foreground">مطمئنی رمز همین سفره‌ست؟ اگه چند سفره داری، نام کاربری یا لینک همون یکی رو بزن؛ فارسی و انگلیسی کیبورد رو هم چک کن.</p>
+        </div>
+      )}
       <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>
     </form>
   )

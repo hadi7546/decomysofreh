@@ -366,14 +366,17 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               دونیت
             </a>
           )}
-          {mine === undefined ? null : mine ? (
-            <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
-              سفره‌ی من
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
-              ورود به سفره
-            </Button>
+          {mine === undefined ? null : (
+            <>
+              {mine && (
+                <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
+                  سفره‌ی من
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
+                ورود به سفره
+              </Button>
+            </>
           )}
         </div>
       </header>

@@ -182,7 +182,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               <DrawerHeader>
                 <DrawerTitle className="text-xl">یه نام کاربری برای خودت انتخاب کن</DrawerTitle>
                 <DrawerDescription className="text-[15px] leading-7">
-                  هنوز نام کاربری نداری. تا ثبتش نکنی سفره‌ت باز نمی‌شه؛ بعداً با همین نام کاربری و رمزت وارد می‌شی.
+                  سفره‌ت سر جاشه و پیام‌هات پاک نشدن. برای ادامه یه نام کاربری انتخاب کن؛ بعداً با همین نام کاربری و رمزت وارد می‌شی.
                 </DrawerDescription>
               </DrawerHeader>
               <DrawerPanel className="space-y-3 pb-6">
