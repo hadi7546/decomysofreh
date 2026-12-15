@@ -2,7 +2,7 @@
 import Link from "next/link"
 import type { ComponentType } from "react"
 import { useAdminApp, type AdminPageKey } from "@/components/admin/app"
-import { Activity, ChartColumn, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
+import { Activity, Images, Layers, LayoutDashboard, Mail, Network, Settings } from "lucide-react"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
@@ -10,16 +10,15 @@ import { SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarMenu, Side
 export type NavItem = { key: AdminPageKey; href: string; label: string; icon: ComponentType<{ className?: string }>; badge?: number }
 export function useGroups(slug: string, unread: number): { title: string; items: NavItem[] }[] {
   return [
-    { title: "نمای کلی", items: [
+    { title: "اصلی", items: [
       { key: "summary", href: `/${slug}`, label: "خلاصه", icon: LayoutDashboard },
       { key: "activity", href: `/${slug}/activity`, label: "فعالیت", icon: Activity },
-      { key: "traffic", href: `/${slug}/traffic`, label: "بازدید", icon: ChartColumn } ] },
-    { title: "محتوا", items: [
       { key: "sofrehs", href: `/${slug}/sofrehs`, label: "سفره‌ها", icon: Layers },
-      { key: "gallery", href: `/${slug}/gallery`, label: "گالری", icon: Images },
+      { key: "gallery", href: `/${slug}/gallery`, label: "گالری", icon: Images } ] },
+    { title: "مدیریت", items: [
       { key: "referrals", href: `/${slug}/referrals`, label: "مرجع‌ها", icon: Network },
-      { key: "contacts", href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread } ] },
-    { title: "سیستم", items: [{ key: "settings", href: `/${slug}/settings`, label: "تنظیمات", icon: Settings }] },
+      { key: "contacts", href: `/${slug}/contacts`, label: "پیام‌ها", icon: Mail, badge: unread },
+      { key: "settings", href: `/${slug}/settings`, label: "تنظیمات", icon: Settings } ] },
   ]
 }
 
@@ -31,7 +30,7 @@ export function AdminNav({ slug, unread, variant }: { slug: string; unread: numb
 
   if (variant === "bottom") {
     return (
-      <nav aria-label="مدیریت" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-8 rounded-2xl border bg-popover p-1.5 shadow-lg lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
+      <nav aria-label="مدیریت" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-7 rounded-2xl border bg-popover p-1.5 shadow-lg lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {items.map((it) => {
           const active = (pending ?? route) === it.key; const Icon = it.icon
           return (

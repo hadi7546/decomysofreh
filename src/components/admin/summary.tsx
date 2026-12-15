@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { AudioLines, ChartColumn, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, Mail, MemoryStick, Share2, Timer, Trophy, Users, Zap } from "lucide-react"
+import { AudioLines, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, Mail, MemoryStick, Share2, Timer, Trophy, Users, Zap } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
@@ -228,17 +228,6 @@ export function SummaryPage({
           </div>
         </div>
       </SectionCard>
-
-      <Link
-        href={`/${slug}/traffic`}
-        prefetch={false}
-        className="flex items-center gap-2.5 rounded-2xl border bg-card px-4 py-3.5 text-sm font-bold transition-all duration-150 hover:border-gold/35 hover:text-gold active:scale-[0.99]"
-      >
-        <ChartColumn className="size-5 text-gold" />
-        آمار بازدید سایت
-        <span className="text-xs font-normal text-muted-foreground">بازدیدکننده، صفحات برتر و ارجاع‌دهنده‌ها</span>
-        <ChevronLeft className="ms-auto size-4 text-muted-foreground" />
-      </Link>
 
       <section className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5 xl:grid-cols-3">
         <SectionCard title="طرح سفره‌ها" description="محبوبیت طرح‌های فرش و عکس دلخواه">
