@@ -69,6 +69,8 @@ function Button({
   loading = false,
   disabled,
   children,
+  type,
+  onClick,
   ...props
 }: ButtonPrimitive.Props &
   VariantProps<typeof buttonVariants> & {
@@ -83,6 +85,13 @@ function Button({
       disabled={disabled || loading}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      // Base UI's useButton always renders type="button", overriding a
+      // passed type="submit", so a submit button never submitted its
+      // form on click (rename, login, contact...). Submit explicitly.
+      onClick={(e) => {
+        onClick?.(e)
+        if (type === "submit" && !e.defaultPrevented) e.currentTarget.form?.requestSubmit()
+      }}
     >
       {loading && (
         <Spinner

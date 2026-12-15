@@ -670,7 +670,7 @@ func handleManifest(w http.ResponseWriter, r *http.Request) {
 
 func handleHideNames(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if getSofreh(id) == nil || !hasSession(id, readCookie(r, ownerCookie)) {
+	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
 		return
@@ -705,7 +705,7 @@ func handleHideNames(w http.ResponseWriter, r *http.Request) {
 
 func handleOwnerRename(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if getSofreh(id) == nil || !hasSession(id, readCookie(r, ownerCookie)) {
+	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
 		w.Header().Set("Cache-Control", "no-store")
 		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
 		return

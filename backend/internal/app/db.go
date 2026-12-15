@@ -1057,6 +1057,29 @@ func hasSession(sofrehID, token string) bool {
 	return err == nil
 }
 
+// hasGroupSession: owner session for any page of the same logical
+// sofreh. The session is minted for the page the owner logged in on,
+// but rename/hide-names act on the whole chain and the owner link may
+// point at a different page (e.g. a continuation page), so an exact
+// page match wrongly rejects the real owner.
+func hasGroupSession(sofrehID, token string) bool {
+	if hasSession(sofrehID, token) {
+		return true
+	}
+	sid := sessionSofreh(token)
+	if sid == nil {
+		return false
+	}
+	g1, g2 := groupIDOf(sofrehID), groupIDOf(*sid)
+	if g1 == "" {
+		g1 = sofrehID
+	}
+	if g2 == "" {
+		g2 = *sid
+	}
+	return g1 == g2
+}
+
 // sessionSofreh resolves a valid owner session cookie to its sofreh, so
 // a support message sent while logged in as owner can link to it.
 func sessionSofreh(token string) *string {
