@@ -19,7 +19,10 @@ export const dynamic = "force-dynamic"
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const s = await getGuestMeta((await params).id)
-  if (!s) notFound()
+  // No notFound() here: thrown from generateMetadata it streams past
+  // the not-found boundary and Next shows its default error page.
+  // The page component below decides the 404 instead.
+  if (!s) return { title: "این سفره پیدا نشد", robots: { index: false, follow: false } }
   const title = "سفره‌ی یلدای " + s.name
   const description = "سفره‌ی یلدای " + s.name + " رو بچین و براش پیام بنویس."
   // og:image is rendered by the Go backend (nginx routes it there in
@@ -36,5 +39,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function SharePage({ params }: Props) {
-  return <Guest id={(await params).id} />
+  const { id } = await params
+  // Cached per request, so this is the same lookup generateMetadata
+  // already did. Deciding here, before any shell streams, keeps the
+  // status a real 404 with our Persian not-found page.
+  if (!(await getGuestMeta(id))) notFound()
+  return <Guest id={id} />
 }

@@ -324,10 +324,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       <header className="flex h-10 items-center justify-between">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
+        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
           سفره‌مو بچین
-        </Link>
+        </a>
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
       <section className="min-w-0 lg:order-2">

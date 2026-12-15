@@ -5,6 +5,7 @@ import { useEffect, useState, type ComponentType } from "react"
 
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { Logo } from "@/components/logo"
+import { SofrehNotFound } from "@/components/sofreh-not-found"
 import type { PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
 
 type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }[] }
@@ -101,19 +102,11 @@ export function Guest({ id }: { id: string }) {
     }
   }, [id, retry])
 
-  if (state.kind === "notfound")
-    return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-xl font-bold">این سفره پیدا نشد</h1>
-        <p className="text-muted-foreground">شاید لینک ناقص کپی شده یا سفره برداشته شده.</p>
-        <Link href="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
-          سفره خودتو بنداز
-        </Link>
-      </main>
-    )
+  if (state.kind === "notfound") return <SofrehNotFound />
   if (state.kind === "error")
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
+        <Logo className="size-24" />
         <h1 className="text-xl font-bold">سفره بار نشد</h1>
         <p className="text-muted-foreground">اینترنت قطع شد، دوباره امتحان کن.</p>
         <button type="button" onClick={() => setRetry((n) => n + 1)} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
@@ -154,10 +147,10 @@ function GuestSkeleton() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" aria-busy="true">
       <header className="flex h-10 items-center justify-between">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
+        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
           سفره‌مو بچین
-        </Link>
+        </a>
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
         <section className="min-w-0 lg:order-2">

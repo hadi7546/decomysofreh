@@ -1,6 +1,6 @@
 "use client"
 
-import { EyeOffIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, Trash2Icon } from "lucide-react"
+import { EyeOffIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -42,6 +42,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [audioBusy, setAudioBusy] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
@@ -159,10 +160,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       <header className="flex h-10 items-center justify-between">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
+        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
           سفره‌مو بچین
-        </Link>
+        </a>
         <Button variant="ghost" size="sm" onClick={() => setLogoutOpen(true)}>
           <LogOutIcon />
           خروج از سفره
@@ -230,16 +231,31 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
         <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
         <InstallSofreh />
-        <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
-          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
-          saveMySofrehRecord({ ...sofreh, name })
-        }} />
-        <HideNamesToggle id={id} initial={sofreh.hideNames} />
-        <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
-          <Trash2Icon />
-          حذف سفره
+        <Button variant="outline" size="xl" className="w-full" onClick={() => setSettingsOpen(true)}>
+          <SettingsIcon />
+          تنظیمات سفره
         </Button>
       </div>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogPopup className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>تنظیمات سفره</DialogTitle>
+          </DialogHeader>
+          <DialogPanel className="space-y-2 overflow-y-auto">
+            <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
+              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
+              saveMySofrehRecord({ ...sofreh, name })
+            }} />
+            <HideNamesToggle id={id} initial={sofreh.hideNames} onChanged={(hideNames) => {
+              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, hideNames } } : d))
+            }} />
+            <Button variant="destructive" size="xl" className="w-full" onClick={() => { setSettingsOpen(false); setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
+              <Trash2Icon />
+              حذف سفره
+            </Button>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
@@ -424,7 +440,7 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
   )
 }
 
-function HideNamesToggle({ id, initial }: { id: string; initial: boolean }) {
+function HideNamesToggle({ id, initial, onChanged }: { id: string; initial: boolean; onChanged?: (hideNames: boolean) => void }) {
   const [hideNames, setHideNames] = useState(initial)
   const [busy, setBusy] = useState(false)
 
@@ -444,6 +460,7 @@ function HideNamesToggle({ id, initial }: { id: string; initial: boolean }) {
       return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
     }
     setHideNames(data.hideNames)
+    onChanged?.(data.hideNames)
   }
 
   return (
@@ -540,10 +557,10 @@ function Restore({ id, name, restoreUntil, themeVars }: { id: string; name: stri
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
+      <a href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
         <Logo className="size-6" />
         سفره‌مو بچین
-      </Link>
+      </a>
       <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name} حذف شده</h1>
       <p className="mt-1 text-[15px] leading-7 text-muted-foreground">
         هنوز حدود {fa(leftHours)} ساعت فرصت داری برش گردونی. بعد از اون برای همیشه پاک می‌شه. برای برگردوندنش رمزت رو بزن.
@@ -595,10 +612,10 @@ function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDo
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      <Link href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
+      <a href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
         <Logo className="size-6" />
         سفره‌مو بچین
-      </Link>
+      </a>
       <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name}</h1>
       <p className="mt-1 text-[15px] text-muted-foreground">این صفحه مخصوص خودته. رمزی رو که موقع ساختن سفره گذاشتی وارد کن.</p>
       <form onSubmit={submit} className="mt-6 space-y-4">

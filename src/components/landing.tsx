@@ -354,7 +354,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   return (
     <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-[27rem]" : "pb-28")}>
       <header className="flex h-10 items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
+        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
         <div className="flex items-center gap-1">
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
