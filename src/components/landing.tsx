@@ -196,7 +196,6 @@ function FullCapacity({ className }: { className?: string }) {
         <p className="text-[15px] leading-7 font-medium">{FULL_MESSAGE}</p>
         <p className="mt-1 text-sm leading-7">{FULL_MESSAGE_2}</p>
       </div>
-      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">مهمون‌ها همچنان می‌تونن روی سفره‌ها بچینن؛ فقط ساختن سفره‌ی تازه یکم صبر می‌خواد.</p>
       <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_DONATE_TEXT}</p>
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         دونیت
@@ -230,7 +229,6 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
           </p>
         )}
       </div>
-      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">مهمون‌ها همچنان می‌تونن روی سفره‌ها بچینن؛ فقط ساختن سفره‌ی تازه یکم صبر می‌خواد.</p>
       <Button size="xl" className="mt-3 flex w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         دونیت
       </Button>
