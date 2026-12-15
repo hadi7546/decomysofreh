@@ -255,19 +255,16 @@ function Shirini() {
 
 function Chocolate() {
   return (
-    <g transform="rotate(-10 32 32)">
-      <path d="M14 18 L50 18 L54 52 L10 52 Z" fill="#8f1b25" {...s} />
-      <path d="M14 18 L50 18 L51 28 L13 28 Z" fill="#d49a3a" {...s} strokeWidth="1.4" />
-      <rect x="17" y="7" width="30" height="24" rx="3" fill="#5a2d18" {...s} />
-      {[0, 1, 2].map((i) => [0, 1].map((j) => (
-        <rect key={i + "-" + j} x={19 + i * 9.3} y={9 + j * 10} width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" strokeWidth="1.1" />
-      )))}
-      <path d="M20 38 q4 -4 8 0 q4 4 8 0 q4 -4 8 0" stroke="#f6d58a" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-      <circle cx="32" cy="45" r="2.4" fill="#f6d58a" />
-      <path d="M32 30 L27 37 L37 37 Z" fill="#f6d58a" />
-      {[[18, 34], [46, 34], [24, 48], [40, 48]].map(([x, y], i) => (
-        <path key={i} d={"M" + x + " " + (y - 2.2) + " L" + (x + 1) + " " + (y - 1) + " L" + (x + 2.2) + " " + y + " L" + (x + 1) + " " + (y + 1) + " L" + x + " " + (y + 2.2) + " L" + (x - 1) + " " + (y + 1) + " L" + (x - 2.2) + " " + y + " L" + (x - 1) + " " + (y - 1) + " Z"} fill="#ffe9a8" />
-      ))}
+    <g>
+      <path d="M18 28 L7 20 C5.5 24 5.5 29 7.5 32 C5.5 35 5.5 40 7 44 L18 36 Z" fill="#b8232f" {...s} />
+      <path d="M16 30 L9 26 M16 34 L9 38" fill="none" {...s} />
+      <path d="M46 28 L57 20 C58.5 24 58.5 29 56.5 32 C58.5 35 58.5 40 57 44 L46 36 Z" fill="#b8232f" {...s} />
+      <path d="M48 30 L55 26 M48 34 L55 38" fill="none" {...s} />
+      <rect x="17" y="19" width="30" height="26" rx="6" fill="#b8232f" {...s} />
+      <path d="M19 25 C21 29 21 35 19 39" fill="none" {...s} />
+      <path d="M45 25 C43 29 43 35 45 39" fill="none" {...s} />
+      <rect x="24" y="19" width="16" height="26" rx="1.5" fill="#efe2c6" {...s} />
+      <rect x="29.5" y="19" width="5" height="26" fill="#d49a3a" />
     </g>
   )
 }

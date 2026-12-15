@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g transform="rotate(-10 32 32)"><path d="M14 18 L50 18 L54 52 L10 52 Z" fill="#8f1b25" stroke="#2a1611" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><path d="M14 18 L50 18 L51 28 L13 28 Z" fill="#d49a3a" stroke="#2a1611" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/><rect x="17" y="7" width="30" height="24" rx="3" fill="#5a2d18" stroke="#2a1611" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><rect x="19" y="9" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><rect x="19" y="19" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><rect x="28.3" y="9" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><rect x="28.3" y="19" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><rect x="37.6" y="9" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><rect x="37.6" y="19" width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" stroke-width="1.1"/><path d="M20 38 q4 -4 8 0 q4 4 8 0 q4 -4 8 0" stroke="#f6d58a" stroke-width="1.6" fill="none" stroke-linecap="round"/><circle cx="32" cy="45" r="2.4" fill="#f6d58a"/><path d="M32 30 L27 37 L37 37 Z" fill="#f6d58a"/><path d="M18 31.8 L19 33 L20.2 34 L19 35 L18 36.2 L17 35 L15.8 34 L17 33 Z" fill="#ffe9a8"/><path d="M46 31.8 L47 33 L48.2 34 L47 35 L46 36.2 L45 35 L43.8 34 L45 33 Z" fill="#ffe9a8"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <g stroke="#2a1611" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <!-- سر پیچ‌خورده سمت چپ (پشت بدنه) -->
+    <path d="M18 28 L7 20 C5.5 24 5.5 29 7.5 32 C5.5 35 5.5 40 7 44 L18 36 Z" fill="#b8232f"/>
+    <path d="M16 30 L9 26 M16 34 L9 38" fill="none"/>
+    <!-- سر پیچ‌خورده سمت راست (پشت بدنه) -->
+    <path d="M46 28 L57 20 C58.5 24 58.5 29 56.5 32 C58.5 35 58.5 40 57 44 L46 36 Z" fill="#b8232f"/>
+    <path d="M48 30 L55 26 M48 34 L55 38" fill="none"/>
+    <!-- بدنه بالشتی شکلات قرمز -->
+    <rect x="17" y="19" width="30" height="26" rx="6" fill="#b8232f"/>
+    <!-- گره و چین‌های دو طرف بدنه -->
+    <path d="M19 25 C21 29 21 35 19 39" fill="none"/>
+    <path d="M45 25 C43 29 43 35 45 39" fill="none"/>
+    <!-- لیبل / نوار کرم-سفید وسط -->
+    <rect x="24" y="19" width="16" height="26" rx="1.5" fill="#efe2c6"/>
+    <!-- نوار طلایی عمودی ساده روی لیبل کرم (بدون متن) -->
+    <rect x="29.5" y="19" width="5" height="26" fill="#d49a3a"/>
+  </g>
+</svg>
