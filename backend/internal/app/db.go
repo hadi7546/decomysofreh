@@ -117,6 +117,20 @@ func openDB() error {
 			key TEXT PRIMARY KEY,
 			value TEXT NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS paid_order (
+			id TEXT PRIMARY KEY,
+			code TEXT NOT NULL UNIQUE,
+			token_hash TEXT NOT NULL,
+			sofreh_id TEXT NOT NULL,
+			group_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			amount INTEGER NOT NULL,
+			guest_hash TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'pending',
+			created_at INTEGER NOT NULL,
+			claimed_at INTEGER,
+			item_id TEXT
+		);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,

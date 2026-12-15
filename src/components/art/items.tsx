@@ -253,6 +253,57 @@ function Shirini() {
   )
 }
 
+function Chocolate() {
+  return (
+    <g transform="rotate(-10 32 32)">
+      <path d="M14 18 L50 18 L54 52 L10 52 Z" fill="#8f1b25" {...s} />
+      <path d="M14 18 L50 18 L51 28 L13 28 Z" fill="#d49a3a" {...s} strokeWidth="1.4" />
+      <rect x="17" y="7" width="30" height="24" rx="3" fill="#5a2d18" {...s} />
+      {[0, 1, 2].map((i) => [0, 1].map((j) => (
+        <rect key={i + "-" + j} x={19 + i * 9.3} y={9 + j * 10} width="7.6" height="8.2" rx="1.6" fill="#7a3f22" stroke="#3d1c0e" strokeWidth="1.1" />
+      )))}
+      <path d="M20 38 q4 -4 8 0 q4 4 8 0 q4 -4 8 0" stroke="#f6d58a" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <circle cx="32" cy="45" r="2.4" fill="#f6d58a" />
+    </g>
+  )
+}
+
+function Pinecone() {
+  const rows = [[32, 14, 7], [25, 23, 8], [39, 23, 8], [32, 25, 8], [21, 34, 8.5], [32, 36, 8.5], [43, 34, 8.5], [26, 46, 8], [38, 46, 8], [32, 54, 6.5]]
+  return (
+    <g>
+      <path d="M32 12 C30 7 33 4 37 3" stroke="#4f7a3f" strokeWidth="3" fill="none" strokeLinecap="round" />
+      <path d="M32 8 C18 14 13 30 18 44 C22 55 27 59 32 59 C37 59 42 55 46 44 C51 30 46 14 32 8 Z" fill="#6b3f25" {...s} />
+      {rows.map(([x, y, r], i) => (
+        <path key={i} d={"M" + (x - r) + " " + y + " Q" + x + " " + (y + r * 1.15) + " " + (x + r) + " " + y + " Q" + x + " " + (y + r * 0.35) + " " + (x - r) + " " + y + " Z"} fill={i % 2 ? "#8a5a33" : "#a0612f"} stroke="#3d2412" strokeWidth="1.2" strokeLinejoin="round" />
+      ))}
+    </g>
+  )
+}
+
+function Flowerpot() {
+  return (
+    <g>
+      <path d="M32 34 C32 26 30 20 26 15 M32 34 C33 25 36 19 41 14 M32 34 V16" stroke="#4f7a3f" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M29 27 C22 28 18 24 18 18 C24 18 28 21 29 27 Z" fill="#5d8a45" {...s} strokeWidth="1.3" />
+      <path d="M35 25 C42 26 46 22 46 16 C40 16 36 19 35 25 Z" fill="#6f9a4e" {...s} strokeWidth="1.3" />
+      {[[26, 12, "#d8343f"], [41, 11, "#e5782a"], [32, 7, "#c43a6b"]].map(([x, y, c], i) => (
+        <g key={i}>
+          {Array.from({ length: 6 }, (_, j) => {
+            const a = (j / 6) * Math.PI * 2
+            return <circle key={j} cx={Number(x) + Math.cos(a) * 4.4} cy={Number(y) + Math.sin(a) * 4.4} r="3.6" fill={String(c)} {...s} strokeWidth="1.1" />
+          })}
+          <circle cx={Number(x)} cy={Number(y)} r="2.6" fill="#f2b84b" {...s} strokeWidth="1.1" />
+        </g>
+      ))}
+      <path d="M17 36 H47 L43 58 H21 Z" fill="#b85c38" {...s} />
+      <rect x="14" y="32" width="36" height="7" rx="2" fill="#cf744a" {...s} />
+      <path d="M22 46 H42" stroke="#8f3f24" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M27 51 l3 3 l3 -3 l3 3 l3 -3" stroke="#f6d58a" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  )
+}
+
 const ART: Record<ItemKind, () => React.ReactNode> = {
   basloogh: Basloogh,
   masghati: Masghati,
@@ -266,6 +317,9 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
   tea: Tea,
   divan: Divan,
   shirini: Shirini,
+  chocolate: Chocolate,
+  pinecone: Pinecone,
+  flowerpot: Flowerpot,
 }
 
 // Served as a cached image (src/app/api/item-art/[kind]/route.ts), like the

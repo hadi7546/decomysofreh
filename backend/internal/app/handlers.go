@@ -24,6 +24,7 @@ var itemsKinds = map[string]bool{
 	"watermelon": true, "pomegranate": true, "ajil": true, "persimmon": true,
 	"candle": true, "tea": true, "divan": true, "shirini": true,
 	"basloogh": true, "masghati": true, "pumpkin": true, "termeh": true,
+	"chocolate": true, "pinecone": true, "flowerpot": true,
 }
 
 const (
@@ -270,13 +271,15 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			return jsNumber(v)
 		}
 		b = map[string]any{
-			"kind":    formFieldOrNil(form, "kind"),
-			"x":       num("x"),
-			"y":       num("y"),
-			"guest":   formFieldOrNil(form, "guest"),
-			"enc":     parseJSONField("enc"),
-			"message": formFieldOrNil(form, "message"),
-			"website": formFieldOrNil(form, "website"),
+			"kind":        formFieldOrNil(form, "kind"),
+			"x":           num("x"),
+			"y":           num("y"),
+			"guest":       formFieldOrNil(form, "guest"),
+			"enc":         parseJSONField("enc"),
+			"message":     formFieldOrNil(form, "message"),
+			"website":     formFieldOrNil(form, "website"),
+			"paidOrderId": formFieldOrNil(form, "paidOrderId"),
+			"paidToken":   formFieldOrNil(form, "paidToken"),
 		}
 		if falRaw, present := form.fields["falId"]; present && falRaw != "" {
 			b["falId"] = jsNumber(falRaw)
@@ -349,6 +352,14 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	if !isAdmin && guestItemInChain(groupID, guestHash) {
 		bad(w, duplicateGuest, 409)
 		return
+	}
+	paidOrderID, _ := b["paidOrderId"].(string)
+	paidToken, _ := b["paidToken"].(string)
+	if _, isPaid := paidItems[kind]; isPaid && !isAdmin {
+		if !paidOrderUsable(paidOrderID, paidToken, groupID, kind, guestHash) {
+			bad(w, "این چیدنی پولیه؛ اول پرداختش کن.", 402)
+			return
+		}
 	}
 	var falID *int64
 	if fv, present := b["falId"]; present && fv != nil {
@@ -507,6 +518,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
 		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin,
 	})
+	if err == nil {
+		if _, isPaid := paidItems[kind]; isPaid && !isAdmin {
+			consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID)
+		}
+	}
 	placementMu.Unlock()
 	if err != nil {
 		cleanup()

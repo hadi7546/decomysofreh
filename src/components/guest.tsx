@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { BookOpenIcon, LockIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
@@ -43,6 +43,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
   const mineKnown = true
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
+  const [payKind, setPayKind] = useState<ItemKind | null>(null)
+  const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string } | null>(null)
+  const [payBusy, setPayBusy] = useState(false)
+  const [unlocked, setUnlocked] = useState<Partial<Record<ItemKind, { id: string; token: string }>>>({})
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
   const [nudging, setNudging] = useState(false)
@@ -103,6 +107,47 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
+
+
+  async function pickItem(k: ItemKind) {
+    if (PAID_ITEMS[k] && !unlocked[k]) {
+      setPayKind(k)
+      setPayOrder(null)
+      setPayBusy(true)
+      const res = await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: k }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      setPayBusy(false)
+      if (!res?.ok || !data?.order) {
+        setPayKind(null)
+        return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+      }
+      setPayOrder({ id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token })
+      return
+    }
+    setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+    setStep("place")
+  }
+
+  async function claimPaid() {
+    if (!payKind || !payOrder) return
+    setPayBusy(true)
+    const res = await fetch("/api/paid-order/" + payOrder.id + "/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: payOrder.token }),
+    }).catch(() => null)
+    setPayBusy(false)
+    if (!res?.ok) return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    setUnlocked((u) => ({ ...u, [payKind]: { id: payOrder.id, token: payOrder.token } }))
+    setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+    setPayKind(null)
+    setPayOrder(null)
+    setStep("place")
+  }
 
   function posFrom(e: React.PointerEvent, el: HTMLDivElement) {
     const r = el.getBoundingClientRect()
@@ -324,16 +369,38 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
             <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
-            <ItemGrid
-              onPick={(k) => {
-                setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-                setStep("place")
-              }}
-            />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
 
+
+
+      <Drawer open={!!payKind} onOpenChange={(o) => !o && (setPayKind(null), setPayOrder(null))}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader className="items-center text-center">
+            {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
+            <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
+            <DrawerDescription className="text-[15px] leading-7">
+              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. تو دارمت دقیقاً همین مبلغ رو پرداخت کن و کد زیر رو تو پیام دونیت بنویس، بعد برگرد و «پرداخت کردم» رو بزن.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerPanel className="pb-2">
+            <div className="rounded-xl border bg-muted p-4 text-center">
+              <p className="text-xs text-muted-foreground">کد پرداخت</p>
+              <p dir="ltr" className="mt-1 text-2xl font-black tracking-widest">{payOrder?.code ?? "…"}</p>
+            </div>
+          </DrawerPanel>
+          <DrawerFooter className="gap-2">
+            <Button size="xl" className="w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
+              پرداخت تو دارمت
+            </Button>
+            <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder} onClick={claimPaid}>
+              پرداخت کردم، بچینمش
+            </Button>
+          </DrawerFooter>
+        </DrawerPopup>
+      </Drawer>
 
       <Drawer open={step === "done" && !desktop} onOpenChange={(o) => !o && (setDraft(null), setDoneDelete(false), setStep("view"))}>
         <DrawerPopup showBar className="mx-auto max-w-md">
@@ -398,10 +465,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
       <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
-            <ItemGrid onPick={(k) => {
-              setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-              setStep("place")
-            }} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
@@ -438,6 +502,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
           inline={desktop}
           allowFile={allowFile}
           allowAudio={allowAudio}
+          paidOrder={PAID_ITEMS[draft.kind] ? unlocked[draft.kind] : undefined}
           onDone={(id, guest, sofrehId, x, y) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
@@ -576,6 +641,7 @@ function WriteDrawer({
   inline,
   allowFile,
   allowAudio,
+  paidOrder,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -585,6 +651,7 @@ function WriteDrawer({
   inline?: boolean
   allowFile?: boolean
   allowAudio?: boolean
+  paidOrder?: { id: string; token: string }
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
@@ -762,6 +829,10 @@ function WriteDrawer({
       else form.append("message", message)
       if (fal) form.append("falId", String(fal.id))
       form.append("website", honey.current?.value ?? "")
+      if (paidOrder) {
+        form.append("paidOrderId", paidOrder.id)
+        form.append("paidToken", paidOrder.token)
+      }
       if (file) form.append("file", file)
       if (hasAudio && recBlob && sofreh.pubKey) {
         const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
@@ -773,7 +844,7 @@ function WriteDrawer({
       res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, guest, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
+        body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
       }).catch(() => null)
     }
     const data = await res?.json().catch(() => null)
@@ -987,18 +1058,24 @@ function SidePanel({ title, children }: { title?: string; children: React.ReactN
   )
 }
 
-function ItemGrid({ onPick }: { onPick: (k: ItemKind) => void }) {
+function ItemGrid({ onPick, unlocked }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>> }) {
   return (
     <div className="grid grid-cols-3 gap-x-2 gap-y-4">
       {(Object.keys(ITEMS) as ItemKind[]).map((k) => (
         <button
           key={k}
           type="button"
-          className="space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+          className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => onPick(k)}
         >
           <ItemArt kind={k} className="item-shadow mx-auto block w-14" />
           <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
+          {PAID_ITEMS[k] && (
+            <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+              {!unlocked?.[k] && <LockIcon className="size-3" />}
+              {fa(PAID_ITEMS[k] ?? 0)} تومان
+            </span>
+          )}
         </button>
       ))}
     </div>

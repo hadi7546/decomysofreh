@@ -579,7 +579,8 @@ var itemKinds = map[string]bool{
 	"watermelon": true, "pomegranate": true, "ajil": true,
 	"persimmon": true, "candle": true, "tea": true, "divan": true,
 	"shirini": true, "basloogh": true, "masghati": true,
-	"pumpkin": true, "termeh": true,
+	"pumpkin": true, "termeh": true, "chocolate": true,
+	"pinecone": true, "flowerpot": true,
 }
 
 func handleItemArt(w http.ResponseWriter, r *http.Request) {

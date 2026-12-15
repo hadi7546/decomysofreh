@@ -22,6 +22,9 @@ export const ITEMS = {
   masghati: "مسقطی",
   pumpkin: "کدو حلوایی پخته",
   termeh: "پارچه ترمه",
+  chocolate: "شکلات",
+  pinecone: "میوه کاج",
+  flowerpot: "گلدون گل",
 } as const
 
 export type CarpetKey = keyof typeof CARPETS
@@ -38,6 +41,13 @@ export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomy
 // Widths: 240 picker thumbnail, 540 board, 1080 board at full phone width.
 export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w
 export type ItemKind = keyof typeof ITEMS
+
+// Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts in Toman.
+export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
+  chocolate: 10000,
+  pinecone: 20000,
+  flowerpot: 30000,
+}
 
 export const LIMITS = { name: 40, message: 500 }
 
