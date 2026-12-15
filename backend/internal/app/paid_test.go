@@ -85,3 +85,11 @@ func TestPaidAdminTestMode(t *testing.T) {
 		t.Fatal("public toggle on must show paid items to everyone")
 	}
 }
+
+func TestDarametPayURL(t *testing.T) {
+	got := darametPayURL(20000, "YL-ABC123")
+	want := "https://daramet.com/decomysofreh?amount=20000&message=YL-ABC123"
+	if got != want {
+		t.Fatalf("got %s want %s", got, want)
+	}
+}

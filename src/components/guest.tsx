@@ -44,7 +44,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
-  const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string } | null>(null)
+  const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string } | null>(null)
   const [payBusy, setPayBusy] = useState(false)
   const [unlocked, setUnlocked] = useState<Partial<Record<ItemKind, { id: string; token: string }>>>({})
   const [movePos, setMovePos] = useState<{ x: number; y: number } | null>(null)
@@ -125,7 +125,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         setPayKind(null)
         return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
       }
-      setPayOrder({ id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token })
+      setPayOrder({ id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl })
       return
     }
     setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -392,7 +392,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. تو دارمت دقیقاً همین مبلغ رو پرداخت کن و کد زیر رو تو پیام دونیت بنویس، بعد برگرد و «پرداخت کردم» رو بزن.
+              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت کردم» رو بزن.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
@@ -402,7 +402,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </div>
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) navigator.clipboard?.writeText(payOrder.code).catch(() => {}) }} />}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder} onClick={claimPaid}>

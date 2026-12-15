@@ -3,7 +3,9 @@ package app
 import (
 	"database/sql"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -38,6 +40,14 @@ func paidVisibleFor(r *http.Request) bool {
 // of the usual admin bypass, so the whole payment flow is exercised.
 func paidTestModeFor(r *http.Request) bool {
 	return !paidItemsEnabled() && paidAdminTestEnabled() && adminSignedIn(r)
+}
+
+// darametPayURL carries the exact amount and order code as query
+// params. Daramet does not document prefill params; if its page
+// ignores them the guest still pastes the copied code by hand.
+func darametPayURL(amount int64, code string) string {
+	q := url.Values{"amount": {strconv.FormatInt(amount, 10)}, "message": {code}}
+	return "https://daramet.com/decomysofreh?" + q.Encode()
 }
 
 func boolInt(b bool) int {
@@ -121,7 +131,7 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"order": order, "token": token,
-		"darametUrl": "https://daramet.com/decomysofreh",
+		"darametUrl": darametPayURL(amount, order.Code),
 	})
 }
 
