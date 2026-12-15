@@ -48,11 +48,11 @@ func TestReferralCodeBypassesCaps(t *testing.T) {
 	insertReferralCode(t, "rc1", "yalda-test", 2, 1)
 
 	keys := Keys{KdfSalt: "salt", AuthKey: "auth", PubKey: "pub", WrappedKey: "wrapped"}
-	if _, err := createSofreh("بدون کد", "toranj", nil, keys, nil, "creator", ""); !errors.Is(err, errCapReached) {
+	if _, err := createSofreh("بدون کد", "toranj", nil, keys, nil, "creator", "", nil); !errors.Is(err, errCapReached) {
 		t.Fatalf("without code err = %v, want cap reached", err)
 	}
 	for i := 0; i < 2; i++ {
-		id, err := createSofreh("با کد", "toranj", nil, keys, nil, "creator", "YALDA-TEST")
+		id, err := createSofreh("با کد", "toranj", nil, keys, nil, "creator", "YALDA-TEST", nil)
 		if err != nil {
 			t.Fatalf("create %d with code: %v", i, err)
 		}
@@ -64,7 +64,7 @@ func TestReferralCodeBypassesCaps(t *testing.T) {
 	if got := referralRemaining("yalda-test"); got != 0 {
 		t.Fatalf("remaining = %d, want 0", got)
 	}
-	if _, err := createSofreh("سوم", "toranj", nil, keys, nil, "creator", "yalda-test"); !errors.Is(err, errCapReached) {
+	if _, err := createSofreh("سوم", "toranj", nil, keys, nil, "creator", "yalda-test", nil); !errors.Is(err, errCapReached) {
 		t.Fatalf("exhausted code err = %v, want cap reached", err)
 	}
 	codes := listReferralCodes()
@@ -96,7 +96,7 @@ func TestReferralCodeConcurrentClaim(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := createSofreh("هم‌زمان", "toranj", nil, keys, nil, "creator", "one-slot")
+			_, err := createSofreh("هم‌زمان", "toranj", nil, keys, nil, "creator", "one-slot", nil)
 			results <- err
 		}()
 	}

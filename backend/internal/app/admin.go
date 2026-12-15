@@ -58,6 +58,13 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		bad(w, locked, 429)
 		return
 	}
+	usernameRaw, _ := jsField(b, "username").(string)
+	username, usernameValid := normalizeUsername(usernameRaw)
+	if usernameRaw != "" && !usernameValid {
+		noteLoginFail(r, "admin")
+		bad(w, "رمز درست نیست.", 401)
+		return
+	}
 	password, pwOK := jsField(b, "password").(string)
 	if !pwOK || utf16Len(password) > 200 {
 		noteLoginFail(r, "admin")
@@ -69,13 +76,19 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		bad(w, locked, 429)
 		return
 	}
-	if !checkAdminPassword(password) {
+	authed := false
+	if usernameRaw != "" {
+		authed = checkAdminUser(username, password)
+	} else {
+		authed = checkAdminPassword(password)
+	}
+	if !authed {
 		bad(w, "رمز درست نیست.", 401)
 		return
 	}
 	clearLoginAttempt(r, "admin", stamp)
 	w.Header().Set("Cache-Control", "no-store")
-	setCookie(w, adminCookie, newAdminSession(), adminMaxAge)
+	setCookie(w, adminCookie, newAdminSessionFor(username), adminMaxAge)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 

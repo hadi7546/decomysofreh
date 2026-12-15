@@ -96,6 +96,8 @@ function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
 
 function useCreateForm() {
   const [name, setName] = useState("")
+  const [username, setUsername] = useState("")
+  const [usernameState, setUsernameState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
   const [tab, setTab] = useState<"carpet" | "upload">("carpet")
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
@@ -118,6 +120,20 @@ function useCreateForm() {
   }, [])
 
   useEffect(() => {
+    const u = username.trim().toLowerCase().replace(/^@/, "")
+    if (!u) { setUsernameState("idle"); return }
+    if (!/^[a-z0-9][a-z0-9_.-]{2,29}$/.test(u)) { setUsernameState("invalid"); return }
+    setUsernameState("checking")
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
+      const d = await res?.json().catch(() => null)
+      if (username.trim().toLowerCase().replace(/^@/, "") !== u) return
+      setUsernameState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
+    }, 350)
+    return () => clearTimeout(t)
+  }, [username])
+
+  useEffect(() => {
     if (!file) return setPreview(null)
     const url = URL.createObjectURL(file)
     setPreview(url)
@@ -128,8 +144,10 @@ function useCreateForm() {
     e.preventDefault()
     if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
+    if (username.trim() && usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن." : "یوزرنیم معتبر انتخاب کن یا خالی بذارش.", type: "error" })
     const form = new FormData(e.currentTarget)
     form.set("design", tab === "upload" ? "upload" : carpet)
+    if (username.trim()) form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
     if (tab === "upload") {
       if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
       if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
@@ -160,7 +178,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { name, setName, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, ref }
+  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -464,6 +482,13 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
       <div className="space-y-2">
         <Label htmlFor={id("name")}>اسمت</Label>
         <Input id={id("name")} name="name" required maxLength={LIMITS.name} value={f.name} onChange={(e) => f.setName(e.target.value)} placeholder="مثلاً تارا" className="h-11 text-base" autoComplete="given-name" />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor={id("username")}>یوزرنیم (اختیاری)</Label>
+        <Input id={id("username")} name="username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={30} value={f.username} onChange={(e) => f.setUsername(e.target.value)} placeholder="tara_2026" className="h-11 text-left text-base" aria-invalid={f.usernameState === "taken" || f.usernameState === "invalid"} />
+        <p className={"text-xs leading-6 " + (f.usernameState === "available" ? "text-green-600" : f.usernameState === "taken" || f.usernameState === "invalid" ? "text-destructive" : "text-muted-foreground")}>
+          {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این یوزرنیم آزاده ✓" : f.usernameState === "taken" ? "این یوزرنیم گرفته شده." : f.usernameState === "invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین یوزرنیم و رمزت وارد سفره‌ت می‌شی."}
+        </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">

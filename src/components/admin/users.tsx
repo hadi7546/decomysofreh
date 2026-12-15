@@ -8,8 +8,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { fa } from "@/lib/format"
 import { SectionCard } from "@/components/admin/primitives"
 
-type User = { id: string; names: string[]; sofrehs: number; items: number; voice: number; support: number; firstAt: number; lastAt: number; deleted: number }
-type Detail = { sofrehs: { id: string; name: string; createdAt: number; deleted: boolean; items: number; voice: number }[]; support: { message: string; createdAt: number; read: boolean }[] }
+type User = { id: string; names: string[]; usernames?: string[]; sofrehs: number; items: number; voice: number; support: number; firstAt: number; lastAt: number; deleted: number }
+type Detail = { sofrehs: { id: string; name: string; username?: string | null; createdAt: number; deleted: boolean; items: number; voice: number }[]; support: { message: string; createdAt: number; read: boolean }[] }
 
 export function UsersPage() {
   const [q, setQ] = useState("")
@@ -40,7 +40,7 @@ export function UsersPage() {
       <SectionCard title="کاربرها" description="هر کاربر یعنی یه مرورگر؛ سفره‌هاش، چیدنی‌های دریافتی و پیام‌های پشتیبانی‌ش کنار همن.">
         <div className="relative mb-4">
           <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی اسم سفره…" className="ps-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی اسم یا یوزرنیم…" className="ps-9" />
         </div>
         <p className="mb-3 text-xs text-muted-foreground">{fa(total)} کاربر{q.trim() ? " با این اسم" : ""}</p>
         {users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (
@@ -50,7 +50,7 @@ export function UsersPage() {
                 <button type="button" onClick={() => toggle(u)} className="flex w-full flex-wrap items-center gap-2 text-start text-sm">
                   <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-muted/40"><Users className="size-4" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">{u.names.join("، ")}</span>
+                    <span className="block truncate font-bold">{u.names.join("، ")}{!!u.usernames?.length && <span dir="ltr" className="ms-2 text-xs font-normal text-muted-foreground">@{u.usernames.join(", @")}</span>}</span>
                     <span className="block text-xs text-muted-foreground">آخرین سفره: {new Date(u.lastAt).toLocaleDateString("fa-IR")}</span>
                   </span>
                   <Badge variant="outline">{fa(u.sofrehs)} سفره</Badge>
@@ -66,7 +66,7 @@ export function UsersPage() {
                       <div className="space-y-1.5">
                         {detail.sofrehs.map((s) => (
                           <div key={s.id} className="flex flex-wrap items-center gap-2">
-                            <a href={"/s/" + s.id} target="_blank" rel="noreferrer" className="font-bold underline-offset-4 hover:underline">{s.name}</a>
+                            <a href={"/s/" + s.id} target="_blank" rel="noreferrer" className="font-bold underline-offset-4 hover:underline">{s.name}</a>{s.username && <span dir="ltr" className="text-xs text-muted-foreground">@{s.username}</span>}
                             <span className="text-xs text-muted-foreground">{new Date(s.createdAt).toLocaleDateString("fa-IR")} · {fa(s.items)} چیدنی{!!s.voice && ` · ${fa(s.voice)} ویس`}</span>
                             {s.deleted && <Badge variant="destructive">حذف‌شده</Badge>}
                           </div>

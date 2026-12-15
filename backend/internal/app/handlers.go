@@ -95,6 +95,19 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
 		return
 	}
+	var username *string
+	if raw := form.get("username"); raw != "" {
+		u, valid := normalizeUsername(raw)
+		if !valid {
+			bad(w, "یوزرنیم باید ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
+			return
+		}
+		if !usernameAvailable(u) {
+			bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
+			return
+		}
+		username = &u
+	}
 	keys := Keys{
 		KdfSalt: form.get("kdfSalt"), AuthKey: form.get("authKey"),
 		PubKey: form.get("pubKey"), WrappedKey: form.get("wrappedKey"),
@@ -140,8 +153,12 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// as creator_hash so admin can tie a later support message from
 	// this browser to this sofreh. Minted here if absent.
 	creatorID, mintedContact := contactID(r)
-	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"))
+	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"), username)
 	if err != nil {
+		if errors.Is(err, errUsernameTaken) {
+			bad(w, "این یوزرنیم گرفته شده، یه دونه دیگه انتخاب کن.", 409)
+			return
+		}
 		if errors.Is(err, errCapReached) {
 			// Node does not clean up the uploaded image here either.
 			bad(w, sofrehFull, 409)
@@ -157,7 +174,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	if mintedContact {
 		setCookie(w, contactCookie, creatorID, contactMaxAge)
 	}
-	writeJSON(w, 200, map[string]string{"id": id})
+	writeJSON(w, 200, map[string]any{"id": id, "username": username})
 }
 
 // GET /api/sofreh/{id}: guest view data. Node renders this server-side in

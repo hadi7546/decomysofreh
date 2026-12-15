@@ -7,15 +7,39 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { parseSofrehId } from "@/lib/find"
+import { ownerLogin } from "@/lib/owner-key"
 
 export function FindSofreh() {
   const [value, setValue] = useState("")
   const [error, setError] = useState(false)
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [loginError, setLoginError] = useState("")
+  async function login(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setLoginError("")
+    const u = username.trim().toLowerCase().replace(/^@/, "")
+    const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(u)).catch(() => null)
+    const d = await res?.json().catch(() => null)
+    if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این یوزرنیم پیدا نشد.") }
+    const r = await ownerLogin(d.id, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
+    setBusy(false)
+    if (r.error) return setLoginError(r.error)
+    location.href = "/s/" + d.id + "/owner"
+  }
 
   const id = parseSofrehId(value)
   const ownerUrl = id ? window.location.origin + "/s/" + id + "/owner" : null
 
   return (
+    <>
+    <form onSubmit={login} className="mt-8 space-y-3 rounded-2xl border bg-card p-4">
+      <p className="text-[15px] font-bold">ورود با یوزرنیم</p>
+      <div className="space-y-2"><Label htmlFor="find-username">یوزرنیم</Label><Input id="find-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
+      <div className="space-y-2"><Label htmlFor="find-password">رمز</Label><Input id="find-password" type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
+      {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
+      <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>
+    </form>
     <form
       className="mt-8"
       onSubmit={(e) => {
@@ -68,5 +92,6 @@ export function FindSofreh() {
         </div>
       )}
     </form>
+    </>
   )
 }

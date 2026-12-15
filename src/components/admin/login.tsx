@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 export function AdminLogin({ slug }: { slug: string }) {
+  const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -29,7 +30,7 @@ export function AdminLogin({ slug }: { slug: string }) {
     const res = await fetch("/api/admin/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, password }),
+      body: JSON.stringify({ slug, username: username.trim().toLowerCase().replace(/^@/, ""), password }),
     }).catch(() => null)
     if (!res?.ok) {
       const data = await res?.json().catch(() => null)
@@ -47,6 +48,10 @@ export function AdminLogin({ slug }: { slug: string }) {
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5">
       <form onSubmit={submit} className="space-y-4 rounded-2xl border bg-card p-5">
         <h1 className="text-xl font-bold">ورود مدیر</h1>
+        <div className="space-y-2">
+          <Label htmlFor="admin-username">یوزرنیم (ادمین اصلی خالی بذاره)</Label>
+          <Input id="admin-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} className="h-11 text-left text-base" />
+        </div>
         <div className="space-y-2">
           <Label htmlFor="admin-password">رمز</Label>
           <Input id="admin-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />

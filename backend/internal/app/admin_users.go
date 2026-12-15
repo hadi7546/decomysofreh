@@ -10,15 +10,16 @@ import (
 // received and support messages hang off that one identity.
 
 type adminUser struct {
-	ID      string   `json:"id"`
-	Names   []string `json:"names"`
-	Sofrehs int64    `json:"sofrehs"`
-	Items   int64    `json:"items"`
-	Voice   int64    `json:"voice"`
-	Support int64    `json:"support"`
-	FirstAt int64    `json:"firstAt"`
-	LastAt  int64    `json:"lastAt"`
-	Deleted int64    `json:"deleted"`
+	ID        string   `json:"id"`
+	Names     []string `json:"names"`
+	Usernames []string `json:"usernames"`
+	Sofrehs   int64    `json:"sofrehs"`
+	Items     int64    `json:"items"`
+	Voice     int64    `json:"voice"`
+	Support   int64    `json:"support"`
+	FirstAt   int64    `json:"firstAt"`
+	LastAt    int64    `json:"lastAt"`
+	Deleted   int64    `json:"deleted"`
 }
 
 // GET /api/admin/users?q=&limit=&offset=  |  ?id=<short hash> detail
@@ -41,14 +42,14 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	where := "s.page = 0 AND s.creator_hash IS NOT NULL"
 	args := []any{}
 	if q != "" {
-		where += " AND s.name LIKE ?"
-		args = append(args, "%"+q+"%")
+		where += " AND (s.name LIKE ? OR s.username LIKE ?)"
+		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
 	var total int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT s.creator_hash) FROM sofreh s WHERE "+where, args...).Scan(&total)
 	rows, err := sqldbRead.Query(`
 		SELECT substr(s.creator_hash,1,8),
-		  group_concat(DISTINCT s.name),
+		  group_concat(DISTINCT s.name), group_concat(DISTINCT s.username),
 		  COUNT(DISTINCT s.group_id),
 		  (SELECT COUNT(*) FROM item i JOIN sofreh p ON p.id=i.sofreh_id WHERE p.creator_hash=s.creator_hash),
 		  (SELECT COUNT(*) FROM item i JOIN sofreh p ON p.id=i.sofreh_id WHERE p.creator_hash=s.creator_hash AND i.audio_enc IS NOT NULL),
@@ -67,10 +68,16 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var u adminUser
 		var names string
-		if err := rows.Scan(&u.ID, &names, &u.Sofrehs, &u.Items, &u.Voice, &u.Support, &u.FirstAt, &u.LastAt, &u.Deleted); err != nil {
+		var usernames *string
+		if err := rows.Scan(&u.ID, &names, &usernames, &u.Sofrehs, &u.Items, &u.Voice, &u.Support, &u.FirstAt, &u.LastAt, &u.Deleted); err != nil {
 			continue
 		}
 		u.Names = strings.Split(names, ",")
+		if usernames != nil && *usernames != "" {
+			u.Usernames = strings.Split(*usernames, ",")
+		} else {
+			u.Usernames = []string{}
+		}
 		users = append(users, u)
 	}
 	noStoreJSON(w, map[string]any{"total": total, "users": users})
@@ -84,16 +91,17 @@ func adminUserDetail(w http.ResponseWriter, short string) {
 		return
 	}
 	type sof struct {
-		ID        string `json:"id"`
-		Name      string `json:"name"`
-		CreatedAt int64  `json:"createdAt"`
-		Deleted   bool   `json:"deleted"`
-		Items     int64  `json:"items"`
-		Voice     int64  `json:"voice"`
+		ID        string  `json:"id"`
+		Name      string  `json:"name"`
+		Username  *string `json:"username"`
+		CreatedAt int64   `json:"createdAt"`
+		Deleted   bool    `json:"deleted"`
+		Items     int64   `json:"items"`
+		Voice     int64   `json:"voice"`
 	}
 	sofrehs := []sof{}
 	rows, _ := sqldbRead.Query(`
-		SELECT s.id, s.name, s.created_at, s.deleted_at IS NOT NULL,
+		SELECT s.id, s.name, s.username, s.created_at, s.deleted_at IS NOT NULL,
 		  (SELECT COUNT(*) FROM item i JOIN sofreh p ON p.group_id=s.group_id WHERE i.sofreh_id=p.id),
 		  (SELECT COUNT(*) FROM item i JOIN sofreh p ON p.group_id=s.group_id WHERE i.sofreh_id=p.id AND i.audio_enc IS NOT NULL)
 		FROM sofreh s WHERE s.page=0 AND s.creator_hash=? ORDER BY s.created_at DESC`, hash)
@@ -101,7 +109,7 @@ func adminUserDetail(w http.ResponseWriter, short string) {
 		for rows.Next() {
 			var s sof
 			var del int64
-			if rows.Scan(&s.ID, &s.Name, &s.CreatedAt, &del, &s.Items, &s.Voice) == nil {
+			if rows.Scan(&s.ID, &s.Name, &s.Username, &s.CreatedAt, &del, &s.Items, &s.Voice) == nil {
 				s.Deleted = del != 0
 				sofrehs = append(sofrehs, s)
 			}

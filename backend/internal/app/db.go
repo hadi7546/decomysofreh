@@ -131,6 +131,12 @@ func openDB() error {
 			claimed_at INTEGER,
 			item_id TEXT
 		);
+		CREATE TABLE IF NOT EXISTS admin_user (
+			username TEXT PRIMARY KEY,
+			password_hash TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			enabled INTEGER NOT NULL DEFAULT 1
+		);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,
@@ -174,6 +180,8 @@ func openDB() error {
 		"sofreh ADD COLUMN deleted_at INTEGER",
 		"item ADD COLUMN move_started_at INTEGER",
 		"sofreh ADD COLUMN referral_code_id TEXT",
+		"sofreh ADD COLUMN username TEXT",
+		"admin_session ADD COLUMN username TEXT",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}
@@ -207,6 +215,7 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referral_code ON sofreh (referral_code_id)",
+		"CREATE UNIQUE INDEX IF NOT EXISTS sofreh_username ON sofreh (username) WHERE username IS NOT NULL AND page = 0",
 	} {
 		if _, err := db.Exec(idx); err != nil {
 			return err
@@ -283,6 +292,7 @@ type Keys struct {
 
 type Sofreh struct {
 	ID        string  `json:"id"`
+	Username  *string `json:"username"`
 	Name      string  `json:"name"`
 	Design    string  `json:"design"`
 	Image     *string `json:"image"`
@@ -517,7 +527,7 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, referralCode string) (string, error) {
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, referralCode string, username *string) (string, error) {
 	// An admin referral link with slots left bypasses both caps; the
 	// slot itself is claimed atomically in the transaction below.
 	if referralRemaining(referralCode) == 0 {
@@ -563,12 +573,15 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 		}
 	}
 	_, err = tx.Exec(
-		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash, referral_code_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
-		id, salt, hex.EncodeToString(hash), name, design, image, now, k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash, referralCodeArg)
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash, referral_code_id, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
+		id, salt, hex.EncodeToString(hash), name, design, image, now, k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash, referralCodeArg, username)
 	if err == nil {
 		err = tx.Commit()
 	}
 	if err != nil {
+		if username != nil && strings.Contains(err.Error(), "UNIQUE") {
+			return "", errUsernameTaken
+		}
 		return "", err
 	}
 	return id, nil
@@ -709,18 +722,19 @@ func migrateSofreh(id string, k Keys) error {
 
 func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var s Sofreh
-	var image, pub sql.NullString
+	var image, pub, username sql.NullString
 	var hide int
-	if err := scan(&s.ID, &s.Name, &s.Design, &image, &pub, &hide); err != nil {
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide); err != nil {
 		return nil, err
 	}
+	s.Username = nullStr(username)
 	s.Image = nullStr(image)
 	s.PubKey = nullStr(pub)
 	s.HideNames = hide != 0
 	return &s, nil
 }
 
-const sofrehCols = "id, name, design, image, pub_key, hide_names"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -1100,12 +1114,21 @@ func endSession(token string) {
 	}
 }
 
-func newAdminSession() string {
+func newAdminSession() string { return newAdminSessionFor("") }
+func newAdminSessionFor(username string) string {
 	token := newToken()
 	_, _ = sqldb.Exec("DELETE FROM admin_session WHERE expires_at < ?", nowMs())
-	// rotate: a fresh admin login invalidates every earlier admin session
-	_, _ = sqldb.Exec("DELETE FROM admin_session")
-	_, _ = sqldb.Exec("INSERT INTO admin_session (token_hash, expires_at) VALUES (?, ?)", hashToken(token), nowMs()+adminSessionMs)
+	// rotate only this admin's earlier sessions; other admins stay signed in
+	if username != "" {
+		_, _ = sqldb.Exec("DELETE FROM admin_session WHERE username = ?", username)
+	} else {
+		_, _ = sqldb.Exec("DELETE FROM admin_session WHERE username IS NULL OR username = ''")
+	}
+	var u any
+	if username != "" {
+		u = username
+	}
+	_, _ = sqldb.Exec("INSERT INTO admin_session (token_hash, expires_at, username) VALUES (?, ?, ?)", hashToken(token), nowMs()+adminSessionMs, u)
 	return token
 }
 

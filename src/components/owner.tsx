@@ -229,6 +229,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
           saveMySofrehRecord({ ...sofreh, name })
         }} />
+        <UsernameClaim id={id} initial={sofreh.username ?? null} />
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
         <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
           <Trash2Icon />
@@ -378,6 +379,43 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
       <Button type="submit" size="lg" loading={busy} disabled={!name.trim() || name.trim() === initial}>
         ثبت
       </Button>
+    </form>
+  )
+}
+
+function UsernameClaim({ id, initial }: { id: string; initial: string | null }) {
+  const [username, setUsername] = useState(initial ?? "")
+  const [state, setState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (initial) return
+    const u = username.trim().toLowerCase().replace(/^@/, "")
+    if (!u) { setState("idle"); return }
+    if (!/^[a-z0-9][a-z0-9_.-]{2,29}$/.test(u)) { setState("invalid"); return }
+    setState("checking")
+    const t = setTimeout(async () => {
+      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
+      const d = await res?.json().catch(() => null)
+      setState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
+    }, 350)
+    return () => clearTimeout(t)
+  }, [username, initial])
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); if (initial || state !== "available") return
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: username.trim().toLowerCase().replace(/^@/, "") }) }).catch(() => null)
+    const d = await res?.json().catch(() => null); setBusy(false)
+    if (!res?.ok) return toastManager.add({ title: d?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    setUsername(d.username); toastManager.add({ title: "یوزرنیمت ثبت شد.", type: "success" }); location.reload()
+  }
+  return (
+    <form onSubmit={submit} className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <Label htmlFor="owner-username" className="text-sm font-bold">یوزرنیم</Label>
+        <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین یوزرنیم و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این یوزرنیم آزاده ✓" : state==="taken" ? "این یوزرنیم گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با یوزرنیم وارد سفره‌ت می‌شی."}</p>
+      </div>
+      {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
     </form>
   )
 }

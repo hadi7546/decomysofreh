@@ -52,7 +52,7 @@ export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
 export const LIMITS = { name: 40, message: 500 }
 
 export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; guest: string; fileName?: string; fileSize?: number; admin?: boolean }
-export type Sofreh = { id: string; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean }
+export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean }
 
 // CSS variable overrides that theme a sofreh page after its design
 // (computed by the Go backend, applied to the page container)
