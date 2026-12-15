@@ -473,7 +473,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت کردم» رو بزن.
+              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
@@ -487,7 +487,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder} onClick={claimPaid}>
-              پرداخت کردم، بچینمش
+              برگشتم، پرداخت رو چک کن
             </Button>
           </DrawerFooter>
         </DrawerPopup>
