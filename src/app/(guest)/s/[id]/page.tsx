@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
@@ -11,16 +12,10 @@ type Props = { params: Promise<{ id: string }> }
 // never renders a board. Profiling showed the old per-sofreh ISR-miss
 // render cost ~31ms CPU and about a third of Next's CPU in the
 // production mix. Only the title/OG tags are per-sofreh; they need
-// just the name; the owner can rename the sofreh, so an hour of ISR
-// keeps the title/OG tags fresh enough.
-export const revalidate = 3600
-
-// No sofreh is known at build time; an empty list plus dynamicParams
-// (the default) makes each shell render on first visit and then serve
-// from the ISR cache until revalidation.
-export function generateStaticParams() {
-  return []
-}
+// just the name. The owner can rename the sofreh and the preview must
+// follow immediately, so this shell is dynamic: title/OG tags are
+// rendered fresh on every request instead of ISR-cached for an hour.
+export const dynamic = "force-dynamic"
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const s = await getGuestMeta((await params).id)
@@ -30,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // og:image is rendered by the Go backend (nginx routes it there in
   // production, the next.config rewrite does locally); name it explicitly
   // now that there is no opengraph-image route next to this page.
-  const image = { url: "/s/" + s.id + "/opengraph-image", width: 1200, height: 630, alt: "سفره‌ی یلدا", type: "image/png" }
+  const image = { url: "/s/" + s.id + "/opengraph-image?v=" + createHash("sha256").update(s.name).digest("hex").slice(0, 12), width: 1200, height: 630, alt: "سفره‌ی یلدا", type: "image/png" }
   return {
     title,
     description,

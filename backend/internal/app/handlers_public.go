@@ -326,9 +326,8 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 //
 // The guest page is a static shell; only its <title>/OG tags are
 // per-sofreh, and those need just the name. The owner can rename the
-// sofreh, so this answer is cached for an hour: a rename reaches the
-// title/OG tags within the hour, while the visible page name comes
-// fresh from /mine on every visit.
+// sofreh, so this answer is never cached: a rename reaches the
+// title/OG tags on the very next request.
 
 func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
 	sofreh := getSofreh(r.PathValue("id"))
@@ -336,7 +335,7 @@ func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"id": sofreh.ID, "name": sofreh.Name})
 }
 
@@ -660,6 +659,7 @@ func handleManifest(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(200)
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)

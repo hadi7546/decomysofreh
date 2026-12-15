@@ -63,13 +63,13 @@ async function fetchPage<T>(path: string, extraHeaders?: Record<string, string>)
 export type GuestMeta = { id: string; name: string }
 
 // The guest page is a static shell; only its title/OG tags are
-// per-sofreh and they need just the name, which never changes. This
-// fetch is cached for a day and must NOT forward the visitor's
-// cookies: nothing per-guest may enter the shared HTML. The board
+// per-sofreh and they need just the name. A rename must reach the
+// title/OG preview immediately, so this fetch is never cached. It
+// It must NOT forward the visitor's cookies: nothing per-guest may enter the shared HTML. The board
 // itself is loaded client-side from /api/sofreh/{id}/items + /mine.
 export const getGuestMeta = cache(async (id: string): Promise<GuestMeta | null> => {
   const res = await fetch(backendUrl() + "/api/sofreh/" + encodeURIComponent(id) + "/meta", {
-    next: { revalidate: 3600 },
+    cache: "no-store",
     headers: { accept: "application/json" },
   })
   if (res.status === 404) return null

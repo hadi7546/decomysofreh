@@ -4,8 +4,9 @@ package app
 // src/app/(site)/s/[id]/opengraph-image.tsx (satori+sharp there):
 // 1200x630 PNG, the sofreh's board (uploaded photo or carpet design)
 // with the first page's gifts at their real positions beside
-// «سفره‌ی یلدای {name}» and the gift count, Cache-Control public
-// max-age=600, unknown/hidden ids an empty 404.
+// «سفره‌ی یلدای {name}» and the gift count. Revalidated on every
+// request (ETag over the card signature, which includes the name)
+// so a rename reaches link previews immediately.
 //
 // Go has no satori, so the card is drawn directly: pre-rendered
 // design WebPs (designs/, same files /api/design serves), item-art
@@ -22,7 +23,9 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/color"
@@ -767,6 +770,14 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 		}
 		fmt.Fprintf(&sig, "%s:%.3f:%.3f", p.kind, p.x, p.y)
 	}
+	sum := sha256.Sum256([]byte(sig.String()))
+	etag := `"` + hex.EncodeToString(sum[:])[:16] + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=0, must-revalidate")
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(304)
+		return
+	}
 	png := ogCard(sig.String(), func() []byte {
 		return renderOGCard(sofreh, total, placed)
 	})
@@ -775,7 +786,6 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	w.Header().Set("Cache-Control", "public, max-age=600")
 	w.WriteHeader(200)
 	_, _ = w.Write(png)
 }

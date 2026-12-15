@@ -30,7 +30,7 @@ export function ShareButton({ name, url, card, className }: { name: string; url:
   const fileRef = useRef<File | null>(null)
   const fetchRef = useRef<Promise<File | null> | null>(null)
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
-  const cardKey = card ? [card.design, card.imageSrc ?? "", card.count, card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
+  const cardKey = card ? [name, card.design, card.imageSrc ?? "", card.count, card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
 
   function fetchImage() {
     if (!fetchRef.current) {
