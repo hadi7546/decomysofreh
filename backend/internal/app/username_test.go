@@ -17,10 +17,17 @@ func TestNormalizeUsername(t *testing.T) {
 	if u, ok := normalizeUsername(" @Tara_2026 "); !ok || u != "tara_2026" {
 		t.Fatalf("got %q %v", u, ok)
 	}
-	for _, bad := range []string{"ab", "admin", "تارا", "a b", "-abc"} {
+	for _, bad := range []string{"ab", "abc", "abcd", "admin", "تارا", "a b", "-abc"} {
 		if _, ok := normalizeUsername(bad); ok {
 			t.Fatalf("accepted %q", bad)
 		}
+	}
+	if _, ok := normalizeUsername("abcde"); !ok {
+		t.Fatal("rejected 5-character username")
+	}
+	// Usernames registered before the 5-character minimum still sign in.
+	if _, ok := normalizeExistingUsername("abcd"); !ok {
+		t.Fatal("rejected legacy 4-character username for sign-in")
 	}
 }
 

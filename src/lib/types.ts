@@ -85,6 +85,8 @@ export type AdminExtraStats = {
   sofrehsYesterday: number
   itemsYesterday: number
   sofrehsWithFiles: number
+  usersTotal: number
+  usersWithUsername: number
 }
 
 export type AdminCounts = { sofrehs: number; items: number; unread: number; contacts: number }

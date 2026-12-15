@@ -11,13 +11,22 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
-var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,29}$`)
+// New usernames are 5 to 30 characters. Usernames registered before
+// the minimum was raised (3 or 4 characters) must keep working for
+// sign-in, so login lookups use the wider legacy pattern.
+var usernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{4,29}$`)
+var legacyUsernameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,29}$`)
 var reservedUsernames = map[string]bool{"admin": true, "owner": true, "api": true, "about": true, "find": true, "decomysofreh": true, "support": true}
 var errUsernameTaken = errors.New("username taken")
 
 func normalizeUsername(s string) (string, bool) {
 	u := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "@")))
 	return u, usernameRe.MatchString(u) && !reservedUsernames[u]
+}
+
+func normalizeExistingUsername(s string) (string, bool) {
+	u := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "@")))
+	return u, legacyUsernameRe.MatchString(u) && !reservedUsernames[u]
 }
 
 func usernameAvailable(u string) bool {
@@ -52,7 +61,7 @@ func handleOwnerByUsername(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	u, ok := normalizeUsername(r.URL.Query().Get("username"))
+	u, ok := normalizeExistingUsername(r.URL.Query().Get("username"))
 	if !ok {
 		bad(w, "این نام کاربری پیدا نشد.", 404)
 		return
@@ -83,7 +92,7 @@ func handleOwnerSetUsername(w http.ResponseWriter, r *http.Request) {
 	raw, _ := b["username"].(string)
 	u, valid := normalizeUsername(raw)
 	if !valid {
-		bad(w, "نام کاربری باید ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
+		bad(w, "نام کاربری باید ۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین باشه.", 400)
 		return
 	}
 	groupID := groupIDOf(id)
@@ -180,6 +189,7 @@ func handleAdminAccounts(w http.ResponseWriter, r *http.Request) {
 	raw, _ := b["username"].(string)
 	u, valid := normalizeUsername(raw)
 	if r.Method == http.MethodDelete {
+		u, valid = normalizeExistingUsername(raw)
 		if !valid {
 			bad(w, "نام کاربری نامعتبره.", 400)
 			return

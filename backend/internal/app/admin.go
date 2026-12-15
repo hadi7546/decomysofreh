@@ -59,7 +59,7 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	usernameRaw, _ := jsField(b, "username").(string)
-	username, usernameValid := normalizeUsername(usernameRaw)
+	username, usernameValid := normalizeExistingUsername(usernameRaw)
 	if usernameRaw != "" && !usernameValid {
 		noteLoginFail(r, "admin")
 		bad(w, "رمز درست نیست.", 401)

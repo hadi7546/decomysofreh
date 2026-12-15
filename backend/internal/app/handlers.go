@@ -100,7 +100,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// can claim one from the owner page.
 	u, valid := normalizeUsername(form.get("username"))
 	if !valid {
-		bad(w, "یه نام کاربری انتخاب کن؛ ۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین.", 400)
+		bad(w, "یه نام کاربری انتخاب کن؛ ۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین.", 400)
 		return
 	}
 	if !usernameAvailable(u) {

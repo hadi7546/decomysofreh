@@ -56,13 +56,15 @@ func adminCounts() AdminCounts {
 }
 
 type AdminExtraStats struct {
-	EmptySofrehs     int `json:"emptySofrehs"`
-	LegacySofrehs    int `json:"legacySofrehs"`
-	E2ESofrehs       int `json:"e2eSofrehs"`
-	GuestsToday      int `json:"guestsToday"`
-	SofrehsYesterday int `json:"sofrehsYesterday"`
-	ItemsYesterday   int `json:"itemsYesterday"`
-	SofrehsWithFiles int `json:"sofrehsWithFiles"`
+	EmptySofrehs      int `json:"emptySofrehs"`
+	LegacySofrehs     int `json:"legacySofrehs"`
+	E2ESofrehs        int `json:"e2eSofrehs"`
+	GuestsToday       int `json:"guestsToday"`
+	SofrehsYesterday  int `json:"sofrehsYesterday"`
+	ItemsYesterday    int `json:"itemsYesterday"`
+	SofrehsWithFiles  int `json:"sofrehsWithFiles"`
+	UsersTotal        int `json:"usersTotal"`
+	UsersWithUsername int `json:"usersWithUsername"`
 }
 
 // adminExtraStats: page-0 rows stand for one logical sofreh each, so
@@ -84,10 +86,13 @@ func adminExtraStats() AdminExtraStats {
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND created_at < ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ? AND created_at < ?),
-			(SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL)`,
+			(SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL),
+			(SELECT COUNT(DISTINCT creator_hash) FROM sofreh WHERE page = 0 AND deleted_at IS NULL AND creator_hash IS NOT NULL),
+			(SELECT COUNT(DISTINCT creator_hash) FROM sofreh WHERE page = 0 AND deleted_at IS NULL AND creator_hash IS NOT NULL AND username IS NOT NULL AND username != '')`,
 		today, yesterday, today, yesterday, today).Scan(
 		&s.EmptySofrehs, &s.LegacySofrehs, &s.E2ESofrehs, &s.GuestsToday,
-		&s.SofrehsYesterday, &s.ItemsYesterday, &s.SofrehsWithFiles)
+		&s.SofrehsYesterday, &s.ItemsYesterday, &s.SofrehsWithFiles,
+		&s.UsersTotal, &s.UsersWithUsername)
 	return s
 }
 

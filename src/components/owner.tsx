@@ -415,7 +415,7 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
     if (initial) return
     const u = username.trim().toLowerCase().replace(/^@/, "")
     if (!u) { setState("idle"); return }
-    if (!/^[a-z0-9][a-z0-9_.-]{2,29}$/.test(u)) { setState("invalid"); return }
+    if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setState("invalid"); return }
     setState("checking")
     const t = setTimeout(async () => {
       const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
@@ -436,8 +436,8 @@ function UsernameClaim({ id, initial, prompt = false }: { id: string; initial: s
     <form onSubmit={submit} className={"flex items-center gap-3.5 rounded-2xl border bg-card p-4" + (prompt ? " border-gold/60 shadow-[0_0_35px_-14px_var(--gold)]" : "")}>
       <div className="min-w-0 flex-1 space-y-1.5">
         <Label htmlFor="owner-username" className="text-sm font-bold">{prompt ? "یه نام کاربری برای خودت انتخاب کن" : "نام کاربری"}</Label>
-        <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
-        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۳ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "هنوز نام کاربری نداری؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری و رمزت وارد می‌شی."}</p>
+        <Input id="owner-username" dir="ltr" autoCapitalize="none" spellCheck={false} minLength={5} maxLength={30} disabled={!!initial} value={username} onChange={(e)=>setUsername(e.target.value)} placeholder="tara_2026" className="h-10 text-left text-base" />
+        <p className={"text-xs " + (state==="available" ? "text-green-600" : state==="taken"||state==="invalid" ? "text-destructive" : "text-muted-foreground")}>{initial ? "با همین نام کاربری و رمزت وارد می‌شی." : state==="checking" ? "دارم چک می‌کنم…" : state==="available" ? "این نام کاربری آزاده ✓" : state==="taken" ? "این نام کاربری گرفته شده." : state==="invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : prompt ? "هنوز نام کاربری نداری؛ خودت انتخابش کن تا بعداً با نام کاربری و رمزت وارد بشی." : "خودت انتخابش کن؛ بعداً با نام کاربری و رمزت وارد می‌شی."}</p>
       </div>
       {!initial && <Button type="submit" size="lg" loading={busy} disabled={state !== "available"}>ثبت</Button>}
     </form>

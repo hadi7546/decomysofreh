@@ -83,6 +83,7 @@ export function SummaryPage({
   const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes
   const voiceShare = liveItems > 0 ? Math.round((liveAudio / liveItems) * 100) : 0
   const referredShare = referrals.total > 0 ? Math.round((referrals.referred / referrals.total) * 100) : 0
+  const usernameShare = extra.usersTotal > 0 ? Math.round((extra.usersWithUsername / extra.usersTotal) * 1000) / 10 : 0
 
   const facts: [string, string][] = [
     ["۷ روز اخیر", fa(stats.sofrehsWeek) + " سفره · " + fa(stats.itemsWeek) + " چیدنی"],
@@ -92,6 +93,7 @@ export function SummaryPage({
     ["سفره‌های فایل‌دار", fa(extra.sofrehsWithFiles)],
     ["سفره‌های رمزدار", fa(extra.e2eSofrehs)],
     ["سفره‌های قدیمی", fa(extra.legacySofrehs)],
+    ["کاربرهای دارای نام کاربری", fa(usernameShare) + "٪ · " + fa(extra.usersWithUsername) + " از " + fa(extra.usersTotal)],
     ["میانگین چیدنی در هر سفره", fa(stats.avgItems)],
     ["پیام‌های ارتباط", fa(stats.contacts) + " پیام · " + fa(stats.unread) + " نخونده"],
   ]
