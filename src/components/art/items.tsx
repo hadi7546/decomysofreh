@@ -264,6 +264,10 @@ function Chocolate() {
       )))}
       <path d="M20 38 q4 -4 8 0 q4 4 8 0 q4 -4 8 0" stroke="#f6d58a" strokeWidth="1.6" fill="none" strokeLinecap="round" />
       <circle cx="32" cy="45" r="2.4" fill="#f6d58a" />
+      <path d="M32 30 L27 37 L37 37 Z" fill="#f6d58a" />
+      {[[18, 34], [46, 34], [24, 48], [40, 48]].map(([x, y], i) => (
+        <path key={i} d={"M" + x + " " + (y - 2.2) + " L" + (x + 1) + " " + (y - 1) + " L" + (x + 2.2) + " " + y + " L" + (x + 1) + " " + (y + 1) + " L" + x + " " + (y + 2.2) + " L" + (x - 1) + " " + (y + 1) + " L" + (x - 2.2) + " " + y + " L" + (x - 1) + " " + (y - 1) + " Z"} fill="#ffe9a8" />
+      ))}
     </g>
   )
 }
@@ -275,7 +279,10 @@ function Pinecone() {
       <path d="M32 12 C30 7 33 4 37 3" stroke="#4f7a3f" strokeWidth="3" fill="none" strokeLinecap="round" />
       <path d="M32 8 C18 14 13 30 18 44 C22 55 27 59 32 59 C37 59 42 55 46 44 C51 30 46 14 32 8 Z" fill="#6b3f25" {...s} />
       {rows.map(([x, y, r], i) => (
+        <g key={i}>
         <path key={i} d={"M" + (x - r) + " " + y + " Q" + x + " " + (y + r * 1.15) + " " + (x + r) + " " + y + " Q" + x + " " + (y + r * 0.35) + " " + (x - r) + " " + y + " Z"} fill={i % 2 ? "#8a5a33" : "#a0612f"} stroke="#3d2412" strokeWidth="1.2" strokeLinejoin="round" />
+        <circle cx={x} cy={y + r * 0.55} r="1.3" fill="#e8b45a" opacity=".85" />
+        </g>
       ))}
     </g>
   )
@@ -298,6 +305,7 @@ function Flowerpot() {
       ))}
       <path d="M17 36 H47 L43 58 H21 Z" fill="#b85c38" {...s} />
       <rect x="14" y="32" width="36" height="7" rx="2" fill="#cf744a" {...s} />
+      <path d="M19.5 41 H44.5" stroke="#f6d58a" strokeWidth="2" strokeLinecap="round" />
       <path d="M22 46 H42" stroke="#8f3f24" strokeWidth="1.6" strokeLinecap="round" />
       <path d="M27 51 l3 3 l3 -3 l3 3 l3 -3" stroke="#f6d58a" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </g>

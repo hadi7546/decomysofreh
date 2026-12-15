@@ -26,7 +26,7 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -135,18 +135,28 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
   async function claimPaid() {
     if (!payKind || !payOrder) return
     setPayBusy(true)
-    const res = await fetch("/api/paid-order/" + payOrder.id + "/claim", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: payOrder.token }),
-    }).catch(() => null)
+    // With Daramet auto-verification the server answers 202 until the
+    // donation shows up in Daramet search; retry for ~2 minutes.
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const res = await fetch("/api/paid-order/" + payOrder.id + "/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: payOrder.token }),
+      }).catch(() => null)
+      if (res?.ok) {
+        setPayBusy(false)
+        setUnlocked((u) => ({ ...u, [payKind]: { id: payOrder.id, token: payOrder.token } }))
+        setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+        setPayKind(null)
+        setPayOrder(null)
+        setStep("place")
+        return
+      }
+      if (res?.status !== 202) break
+      await new Promise((r) => setTimeout(r, 5000))
+    }
     setPayBusy(false)
-    if (!res?.ok) return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
-    setUnlocked((u) => ({ ...u, [payKind]: { id: payOrder.id, token: payOrder.token } }))
-    setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-    setPayKind(null)
-    setPayOrder(null)
-    setStep("place")
+    toastManager.add({ title: "پرداختت هنوز تو دارمت دیده نشد؛ کد رو تو پیام دونیت نوشتی؟ چند دقیقه دیگه دوباره بزن.", type: "error" })
   }
 
   function posFrom(e: React.PointerEvent, el: HTMLDivElement) {
@@ -369,7 +379,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
             <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -388,11 +398,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
           <DrawerPanel className="pb-2">
             <div className="rounded-xl border bg-muted p-4 text-center">
               <p className="text-xs text-muted-foreground">کد پرداخت</p>
-              <p dir="ltr" className="mt-1 text-2xl font-black tracking-widest">{payOrder?.code ?? "…"}</p>
+              <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
           </DrawerPanel>
-          <DrawerFooter className="gap-2">
-            <Button size="xl" className="w-full" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
+          <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} />}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder} onClick={claimPaid}>
@@ -415,7 +425,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
                   چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.
                 </DrawerDescription>
               </DrawerHeader>
-              <DrawerFooter className="gap-2">
+              <DrawerFooter className="flex-col gap-2 sm:flex-col">
                 <DeleteMineConfirm mineId={mineId} onDeleted={onMineDeleted} onCancel={() => setDoneDelete(false)} />
               </DrawerFooter>
             </>
@@ -428,7 +438,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
                   پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
                 </DrawerDescription>
               </DrawerHeader>
-              <DrawerFooter className="gap-2">
+              <DrawerFooter className="flex-col gap-2 sm:flex-col">
                 <Button size="xl" className="w-full" render={<Link href={createHref} />}>
                   سفره خودتو بنداز
                 </Button>
@@ -465,7 +475,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, themeVa
       <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
@@ -1058,10 +1068,10 @@ function SidePanel({ title, children }: { title?: string; children: React.ReactN
   )
 }
 
-function ItemGrid({ onPick, unlocked }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>> }) {
+function ItemGrid({ onPick, unlocked, allowPaid }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean }) {
   return (
     <div className="grid grid-cols-3 gap-x-2 gap-y-4">
-      {(Object.keys(ITEMS) as ItemKind[]).map((k) => (
+      {(Object.keys(ITEMS) as ItemKind[]).filter((k) => allowPaid || !PAID_ITEMS[k]).map((k) => (
         <button
           key={k}
           type="button"

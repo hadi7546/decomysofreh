@@ -17,12 +17,14 @@ type MinePayload = {
   pubKey: string | null
   allowFile: boolean
   allowAudio: boolean
+  allowPaid?: boolean
   themeVars: ThemeVars | null
 }
 type GuestData = {
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile: boolean
   allowAudio: boolean
+  allowPaid: boolean
   themeVars?: ThemeVars
   mineId: string | null
   mineMoveStartedAt: number | null
@@ -32,6 +34,7 @@ type BoardProps = {
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile?: boolean
   allowAudio?: boolean
+  allowPaid?: boolean
   themeVars?: ThemeVars
   initialMineId: string | null
   initialMineMoveStartedAt: number | null
@@ -80,6 +83,7 @@ export function Guest({ id }: { id: string }) {
             })),
             allowFile: mine.allowFile,
             allowAudio: mine.allowAudio,
+            allowPaid: !!mine.allowPaid,
             themeVars: mine.themeVars ?? undefined,
             mineId: mine.mineId,
             mineMoveStartedAt: mine.mineMoveStartedAt ?? null,
@@ -117,7 +121,7 @@ export function Guest({ id }: { id: string }) {
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} canPlaceMore={d.canPlaceMore} />
       <AdminSofrehPanel id={id} />
     </>
   )

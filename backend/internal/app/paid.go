@@ -15,9 +15,10 @@ import (
 // in the donation message, then presses «پرداخت کردم» which claims the
 // order and unlocks placement. Claimed orders are listed in admin so
 // Hadi can match them against Daramet and mark verified/rejected.
-// When DARAMET_API_TOKEN is set on the server, verification can move
-// to the Daramet web service; until its docs/token are available the
-// claim step stays manual-honest and auditable, never silent.
+// When DARAMET_API_TOKEN is set on the server, verification is
+// automatic via the Daramet Public API (daramet.go): claim checks
+// Daramet live and a poller re-checks every 20s. Without the token
+// the claim step stays manual-honest and admin verifies by hand.
 var paidItems = map[string]int64{
 	"chocolate": 10000,
 	"pinecone":  20000,
@@ -25,6 +26,13 @@ var paidItems = map[string]int64{
 }
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
 
 type paidOrder struct {
 	ID        string `json:"id"`
@@ -70,6 +78,10 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
 	amount, paid := paidItems[kind]
+	if !paidItemsEnabled() && !adminSignedIn(r) {
+		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
+		return
+	}
 	if !ok || !paid {
 		bad(w, "این چیدنی پولی نیست.", 400)
 		return
@@ -100,37 +112,48 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// POST /api/paid-order/{id}/claim {token}: the guest says they paid on
-// Daramet (exact amount, code in the message). Unlocks placement; the
-// order stays visible in admin for verification against Daramet.
+// POST /api/paid-order/{id}/claim {token}: the guest says they paid.
+// With a Daramet token this verifies against Daramet live and only a
+// verified order unlocks (202 pending while not found yet, the
+// frontend retries and the poller keeps checking). Without a token
+// the order is claimed and admin verifies manually.
 func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	token, _ := body["token"].(string)
-	res, err := sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
-		nowMs(), r.PathValue("id"), hashToken(token))
+	var status string
+	err := sqldbRead.QueryRow("SELECT status FROM paid_order WHERE id=? AND token_hash=?",
+		r.PathValue("id"), hashToken(token)).Scan(&status)
 	if err != nil {
-		w.WriteHeader(500)
+		bad(w, "سفارش پیدا نشد.", 404)
 		return
 	}
-	n, _ := res.RowsAffected()
-	if n == 0 {
-		// already claimed is fine (double tap / retry)
-		var status string
-		err := sqldbRead.QueryRow("SELECT status FROM paid_order WHERE id=? AND token_hash=?",
-			r.PathValue("id"), hashToken(token)).Scan(&status)
-		if err != nil || (status != "claimed" && status != "verified") {
-			bad(w, "سفارش پیدا نشد.", 404)
+	if status == "verified" || status == "used" {
+		writeJSON(w, 200, map[string]any{"ok": true, "status": status})
+		return
+	}
+	if status == "rejected" {
+		bad(w, "پرداخت تأیید نشد.", 402)
+		return
+	}
+	if darametTokenSet() {
+		if verifyPaidOrderWithDaramet(r.Context(), r.PathValue("id")) {
+			writeJSON(w, 200, map[string]any{"ok": true, "status": "verified"})
 			return
 		}
+		_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
+		writeJSON(w, 202, map[string]any{"ok": false, "status": "pending"})
+		return
 	}
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
+		nowMs(), r.PathValue("id"), hashToken(token))
+	writeJSON(w, 200, map[string]any{"ok": true, "status": "claimed"})
 }
 
 // consumePaidOrder validates and spends a claimed/verified order for a
 // placement. Called inside placementMu after the item insert.
 func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) bool {
-	res, err := sqldb.Exec("UPDATE paid_order SET status='used', item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified')",
-		itemID, orderID, hashToken(token), groupID, kind, guestHash)
+	res, err := sqldb.Exec("UPDATE paid_order SET status='used', item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified') AND (? = 0 OR status='verified')",
+		itemID, orderID, hashToken(token), groupID, kind, guestHash, boolInt(darametTokenSet()))
 	if err != nil {
 		return false
 	}
@@ -140,8 +163,8 @@ func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) b
 
 func paidOrderUsable(orderID, token, groupID, kind, guestHash string) bool {
 	var n int
-	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM paid_order WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified')",
-		orderID, hashToken(token), groupID, kind, guestHash).Scan(&n)
+	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM paid_order WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status IN ('claimed','verified') AND (? = 0 OR status='verified')",
+		orderID, hashToken(token), groupID, kind, guestHash, boolInt(darametTokenSet())).Scan(&n)
 	return n == 1
 }
 

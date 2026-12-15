@@ -557,6 +557,7 @@ func handlePageAdminSettings(w http.ResponseWriter, r *http.Request) {
 			"fileUploadEnabled":  fileUploadEnabled(),
 			"audioEnabled":       audioEnabled(),
 			"carpetThemeEnabled": carpetThemeEnabled(),
+			"paidItemsEnabled":   paidItemsEnabled(),
 			"maxSofrehs":         maxSofrehs(),
 			"sofrehCount":        logicalSofrehCount(),
 			"capacity":           capacityStats(),

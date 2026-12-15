@@ -383,6 +383,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"pubKey":       sofreh.PubKey,
 		"allowFile":    fileUploadGroups[groupID] && fileUploadEnabled(),
 		"allowAudio":   audioEnabled(),
+		"allowPaid":    paidItemsEnabled(),
 		"themeVars":    pageThemeVars(sofreh),
 	})
 }

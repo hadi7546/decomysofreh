@@ -135,6 +135,7 @@ func Run() {
 		go func() { _ = sofrehsProps() }()
 		go func() { _ = activityProps() }()
 		go func() { _ = referralGraphCache.get(300_000, referralGraph) }()
+		startDarametPoller()
 	}
 	mux := http.NewServeMux()
 	// public
@@ -214,6 +215,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/file-upload", handleAdminFileUpload)
 	mux.HandleFunc("POST /api/admin/audio", handleAdminAudio)
 	mux.HandleFunc("POST /api/admin/carpet-theme", handleAdminCarpetTheme)
+	mux.HandleFunc("POST /api/admin/paid-items", handleAdminPaidItems)
 	mux.HandleFunc("POST /api/admin/max-sofrehs", handleAdminMaxSofrehs)
 	mux.HandleFunc("POST /api/admin/capacity", handleAdminCapacity)
 	mux.HandleFunc("POST /api/admin/capacity/reset", handleAdminCapacityReset)

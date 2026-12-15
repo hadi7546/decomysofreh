@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ComponentType } from "react"
-import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
+import { AudioLines, Ban, Gem, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
 
 import type { CapacityStats } from "@/lib/backend"
 
@@ -316,7 +316,17 @@ const PAID_STATUS: Record<string, string> = {
   used: "چیده شده",
 }
 
-function PaidOrdersCard() {
+function PaidItemsCard({ initialEnabled }: { initialEnabled: boolean }) {
+  const [enabled, setEnabled] = useState(initialEnabled)
+  const [busyToggle, setBusyToggle] = useState(false)
+  async function toggle() {
+    const next = !enabled
+    setEnabled(next); setBusyToggle(true)
+    const res = await fetch("/api/admin/paid-items", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusyToggle(false)
+    if (!res?.ok || !data?.ok) setEnabled(!next); else setEnabled(data.enabled)
+  }
   const [orders, setOrders] = useState<PaidOrder[] | null>(null)
   const [tokenSet, setTokenSet] = useState(false)
 
@@ -343,7 +353,10 @@ function PaidOrdersCard() {
   }
 
   return (
-    <SectionCard title="چیدنی‌های پولی (دارمت)" description="کد هر سفارش رو با پیام دونیت تو دارمت تطبیق بده.">
+    <SectionCard title="چیدنی‌های پولی" description="شکلات ۱۰ هزار، میوه کاج ۲۰ هزار، گلدون گل ۳۰ هزار تومان؛ پرداخت با دارمت. پیش‌فرض خاموشه.">
+      <div className="mb-2 border-b pb-2">
+        <SettingRow icon={Gem} title="چیدنی‌های خاص پولی" description="روشنش کنی مهمون‌ها تو انتخاب‌گر می‌بیننشون و با کد پرداخت دارمت می‌چینن. خاموش باشه اصلاً نشون داده نمی‌شن." enabled={enabled} busy={busyToggle} onToggle={toggle} />
+      </div>
       {!tokenSet && (
         <p className="mb-3 rounded-xl border bg-muted/40 p-3 text-xs leading-5 text-muted-foreground">
           توکن API دارمت هنوز روی سرور نیست؛ مهمون بعد پرداخت خودش «پرداخت کردم» می‌زنه و سفارش اینجا برای تطبیق میاد. توکن رو بدی، تأیید خودکار می‌شه.
@@ -373,7 +386,7 @@ function PaidOrdersCard() {
   )
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, paidItemsEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; paidItemsEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
   const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
   const [busyFile, setBusyFile] = useState(false)
   const [audio, setAudio] = useState(audioEnabled)
@@ -457,7 +470,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
           />
         </div>
       </SectionCard>
-      <PaidOrdersCard />
+      <PaidItemsCard initialEnabled={paidItemsEnabled} />
       <p className="px-1 text-xs leading-5 text-muted-foreground">
         خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
       </p>

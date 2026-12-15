@@ -323,6 +323,12 @@ func carpetThemeEnabled() bool {
 	return v != nil && *v == "1"
 }
 
+// Paid gifts are off unless the admin turned them on.
+func paidItemsEnabled() bool {
+	v := getSetting("paid_items_enabled")
+	return v != nil && *v == "1"
+}
+
 // normalizeHost reduces a pasted URL or hostname to a bare host:
 // lowercase, no scheme, path, port, leading www. or trailing dot.
 func normalizeHost(s string) string {

@@ -204,6 +204,10 @@ func handleAdminCarpetTheme(w http.ResponseWriter, r *http.Request) {
 	adminToggle(w, r, "carpet_theme_enabled", carpetThemeEnabled)
 }
 
+func handleAdminPaidItems(w http.ResponseWriter, r *http.Request) {
+	adminToggle(w, r, "paid_items_enabled", paidItemsEnabled)
+}
+
 // ── POST /api/admin/max-sofrehs ─────────────────────────────────────
 
 func handleAdminMaxSofrehs(w http.ResponseWriter, r *http.Request) {

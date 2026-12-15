@@ -135,6 +135,7 @@ export type AdminSettingsProps = {
   fileUploadEnabled: boolean
   audioEnabled: boolean
   carpetThemeEnabled: boolean
+  paidItemsEnabled: boolean
   maxSofrehs: number
   sofrehCount: number
   capacity: CapacityStats

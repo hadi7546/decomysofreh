@@ -356,6 +356,10 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	paidOrderID, _ := b["paidOrderId"].(string)
 	paidToken, _ := b["paidToken"].(string)
 	if _, isPaid := paidItems[kind]; isPaid && !isAdmin {
+		if !paidItemsEnabled() {
+			bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
+			return
+		}
 		if !paidOrderUsable(paidOrderID, paidToken, groupID, kind, guestHash) {
 			bad(w, "این چیدنی پولیه؛ اول پرداختش کن.", 402)
 			return
