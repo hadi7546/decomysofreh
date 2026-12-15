@@ -39,7 +39,12 @@ export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomy
 // Pre-rendered carpet image (served by the Go backend at /api/design/<key>):
 // the art is drawn once on the server instead of as inline SVG on every phone.
 // Widths: 240 picker thumbnail, 540 board, 1080 board at full phone width.
-export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w
+// The CDN vhost serves design/item art as immutable for a year, so the
+// URL itself carries the art version: bump this whenever the carpet or
+// gift art changes, or returning visitors keep the old drawing.
+export const ART_VERSION = 2
+export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w + "&v=" + ART_VERSION
+export const itemArtImage = (kind: ItemKind) => CDN_BASE + "/api/item-art/" + kind + "?v=" + ART_VERSION
 export type ItemKind = keyof typeof ITEMS
 
 // Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts in Toman.

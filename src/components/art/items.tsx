@@ -1,6 +1,6 @@
 import { memo } from "react"
 
-import { CDN_BASE, type ItemKind } from "@/lib/catalog"
+import { itemArtImage, type ItemKind } from "@/lib/catalog"
 
 import { serializeSvg } from "./serialize"
 
@@ -337,7 +337,7 @@ export const ItemArt = memo(function ItemArt({ kind, className }: { kind: ItemKi
   const k = ART[kind] ? kind : "pomegranate"
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={CDN_BASE + "/api/item-art/" + k} alt="" aria-hidden draggable={false} className={className} />
+    <img src={itemArtImage(k)} alt="" aria-hidden draggable={false} className={className} />
   )
 })
 

@@ -7,6 +7,7 @@ import { ToastProvider } from "@/components/ui/toast"
 import { NowruzMode } from "@/components/nowruz-mode"
 import { RefCapture } from "@/components/ref-capture"
 import { Umami } from "@/components/umami"
+import { VersionCheck } from "@/components/version-check"
 import { SITE_URL } from "@/lib/config"
 
 const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
@@ -42,6 +43,7 @@ export function RootShell({ children, nonce, canvas }: Readonly<{ children: Reac
           </ToastProvider>
         </CSPProvider>
         <RefCapture />
+        <VersionCheck />
         <NowruzMode />
         <Umami websiteId={umamiId} />
       </body>

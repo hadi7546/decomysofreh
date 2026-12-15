@@ -50,6 +50,15 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", csp)
   const res = NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)
+  if (path === "/") {
+    // The home shell is ISR (revalidate=30), which Next labels
+    // s-maxage=30 with a year of stale-while-revalidate and no browser
+    // max-age at all, so a phone can keep serving the shell (and the
+    // bundle it points at) from its own cache long after a deploy.
+    // Browsers must revalidate on every visit; the ETag keeps that a
+    // cheap 304, and shared caches keep the 30s window.
+    res.headers.set("Cache-Control", "public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=60")
+  }
   return res
 }
 

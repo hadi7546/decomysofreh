@@ -161,6 +161,9 @@ func Run() {
 		out := map[string]any{
 			"full":       gate != gateOK,
 			"hourlyFull": gate == gateHourlyFull,
+			// The open page compares this with the sha baked into its
+			// bundle and reloads itself after a deploy (version-check).
+			"commitSha": commitSHA(),
 		}
 		if retryAt > 0 {
 			out["retryAt"] = retryAt
