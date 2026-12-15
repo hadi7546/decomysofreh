@@ -272,18 +272,20 @@ function Chocolate() {
   )
 }
 
-function Pinecone() {
-  const rows = [[32, 14, 7], [25, 23, 8], [39, 23, 8], [32, 25, 8], [21, 34, 8.5], [32, 36, 8.5], [43, 34, 8.5], [26, 46, 8], [38, 46, 8], [32, 54, 6.5]]
+// The paid slot kept its original kind id ("pinecone") so items and
+// orders already stored under it keep rendering; the gift itself is now
+// the golden pomegranate Hadi picked, without loose seeds.
+function GoldenPomegranate() {
   return (
     <g>
-      <path d="M32 12 C30 7 33 4 37 3" stroke="#4f7a3f" strokeWidth="3" fill="none" strokeLinecap="round" />
-      <path d="M32 8 C18 14 13 30 18 44 C22 55 27 59 32 59 C37 59 42 55 46 44 C51 30 46 14 32 8 Z" fill="#6b3f25" {...s} />
-      {rows.map(([x, y, r], i) => (
-        <g key={i}>
-        <path key={i} d={"M" + (x - r) + " " + y + " Q" + x + " " + (y + r * 1.15) + " " + (x + r) + " " + y + " Q" + x + " " + (y + r * 0.35) + " " + (x - r) + " " + y + " Z"} fill={i % 2 ? "#8a5a33" : "#a0612f"} stroke="#3d2412" strokeWidth="1.2" strokeLinejoin="round" />
-        <circle cx={x} cy={y + r * 0.55} r="1.3" fill="#e8b45a" opacity=".85" />
-        </g>
-      ))}
+      <path d="M25 17 L26 9 L29.5 14 L32 8 L34.5 14 L38 9 L39 17 Z" fill="#b97a1e" {...s} />
+      <circle cx="31" cy="35" r="19" fill="#d49a3a" {...s} />
+      <path d="M14 42 A19 19 0 0 0 48 42 A23 23 0 0 1 14 42 Z" fill="#b97a1e" opacity=".55" />
+      <ellipse cx="23.5" cy="29" rx="4" ry="6.5" transform="rotate(25 23.5 29)" fill="#f2cf7e" opacity=".85" />
+      <path d="M40 22 Q44 30 42 40" stroke="#96600f" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <path d="M20 47 Q31 53 43 46" stroke="#96600f" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity=".7" />
+      <path d="M50 14 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z" fill="#fff3c4" />
+      <path d="M11 20 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2 Z" fill="#fff3c4" />
     </g>
   )
 }
@@ -326,7 +328,7 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
   divan: Divan,
   shirini: Shirini,
   chocolate: Chocolate,
-  pinecone: Pinecone,
+  pinecone: GoldenPomegranate,
   flowerpot: Flowerpot,
 }
 

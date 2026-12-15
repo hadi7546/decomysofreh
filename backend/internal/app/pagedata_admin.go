@@ -112,7 +112,7 @@ var itemLabels = map[string]string{
 	"pumpkin":     "کدو حلوایی پخته",
 	"termeh":      "پارچه ترمه",
 	"chocolate":   "شکلات",
-	"pinecone":    "میوه کاج",
+	"pinecone":    "انار طلایی",
 	"flowerpot":   "گلدون گل",
 }
 
