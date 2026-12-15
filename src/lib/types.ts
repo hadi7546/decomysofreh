@@ -47,7 +47,7 @@ export type AdminStats = {
 
 export type AdminDay = { day: number; sofrehs: number; items: number }
 
-export type AdminSofreh = { id: string; name: string; design: string; created_at: number; items: number; pages: number; last: number; hideNames: boolean }
+export type AdminSofreh = { id: string; name: string; design: string; created_at: number; items: number; pages: number; last: number; hideNames: boolean; deleted?: boolean }
 
 export type AdminTopSofreh = { id: string; name: string; design: string; items: number; pages: number }
 

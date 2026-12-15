@@ -494,9 +494,17 @@ func sofrehsProps() map[string]any {
 	return sofrehsCache.get(30_000, func() map[string]any {
 		return map[string]any{
 			"recent":       orEmpty(recentSofrehs(30)),
-			"totalSofrehs": adminCounts().Sofrehs,
+			"totalSofrehs": liveSofrehCount(),
 		}
 	})
+}
+
+// liveSofrehCount: logical sofrehs that are not owner-deleted; the
+// sofrehs list hides deleted ones by default, so its total matches.
+func liveSofrehCount() int {
+	var n int
+	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM sofreh WHERE page = 0 AND deleted_at IS NULL").Scan(&n)
+	return n
 }
 
 func handlePageAdminSofrehs(w http.ResponseWriter, r *http.Request) {

@@ -379,7 +379,7 @@ func handleAdminGuests(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"total": total, "rows": rows})
 }
 
-// ── GET /api/admin/search?q=&filter=&limit=&offset= ────────────────
+// ── GET /api/admin/search?q=&filter=&deleted=&limit=&offset= ─────
 
 type searchResult struct {
 	total int
@@ -406,6 +406,7 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	if !present {
 		filter = "all"
 	}
+	showDeleted, _ := queryParam(r, "deleted")
 	limit := adminLimit(r, 30)
 	offset := adminOffset(r)
 	switch filter {
@@ -418,7 +419,7 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	// retyping the same name) answer from a stale-while-revalidate
 	// cache keyed by the params; named searches only aggregate the
 	// matching chains (see searchSofrehs).
-	key := q + "\x00" + filter + "\x00" + strconv.FormatFloat(limit, 'f', -1, 64) + "\x00" + strconv.FormatFloat(offset, 'f', -1, 64)
+	key := q + "\x00" + filter + "\x00" + showDeleted + "\x00" + strconv.FormatFloat(limit, 'f', -1, 64) + "\x00" + strconv.FormatFloat(offset, 'f', -1, 64)
 	searchCachesMu.Lock()
 	cache, ok := searchCaches[key]
 	if !ok {
@@ -430,7 +431,7 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	searchCachesMu.Unlock()
 	res := cache.get(60_000, func() searchResult {
-		total, rows, err := searchSofrehs(q, filter, limit, offset)
+		total, rows, err := searchSofrehs(q, filter, showDeleted == "1", limit, offset)
 		return searchResult{total: total, rows: rows, err: err}
 	})
 	if res.err != nil {

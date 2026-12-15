@@ -1674,6 +1674,7 @@ type AdminSofreh struct {
 	Pages     int    `json:"pages"`
 	Last      int64  `json:"last"`
 	HideNames bool   `json:"hideNames"`
+	Deleted   bool   `json:"deleted,omitempty"`
 }
 
 // chainAgg: one aggregate row per logical sofreh (chain). Items are
@@ -1691,10 +1692,11 @@ const chainAgg = `per AS MATERIALIZED (
     SELECT c.k, c.pages, c.first_at, c.last_page_at,
       l.id AS latest_id, l.name AS latest_name, l.design AS latest_design, l.hide_names AS latest_hide_names,
       l.created_at AS latest_created_at, l.rid AS latest_rid,
-      c.items, c.last_item, c.files, c.voices, COALESCE(li.items, 0) AS latestItems
+      c.items, c.last_item, c.files, c.voices, c.deleted, COALESCE(li.items, 0) AS latestItems
     FROM (SELECT COALESCE(s.group_id, s.id) AS k, COUNT(*) AS pages, MIN(s.created_at) AS first_at, MAX(s.created_at) AS last_page_at,
         COALESCE(SUM(g.items), 0) AS items, MAX(g.last_item) AS last_item,
-        COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices
+        COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices,
+        MAX(s.deleted_at IS NOT NULL) AS deleted
       FROM sofreh s LEFT JOIN per g ON g.sofreh_id = s.id
       GROUP BY k) c
     JOIN (SELECT id, name, design, hide_names, created_at, k, rid FROM (
@@ -1706,9 +1708,10 @@ const chainAgg = `per AS MATERIALIZED (
 
 func scanAdminSofreh(scan func(...any) error) (AdminSofreh, error) {
 	var r AdminSofreh
-	var hide int
-	err := scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide)
+	var hide, deleted int
+	err := scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide, &deleted)
 	r.HideNames = hide != 0
+	r.Deleted = deleted != 0
 	return r, err
 }
 
@@ -1718,8 +1721,9 @@ func recentSofrehs(limit int) []AdminSofreh {
 	rows, err := sqldbRead.Query(`
 		WITH `+chainAgg+`
 		SELECT latest_id AS id, latest_name AS name, latest_design AS design, first_at AS created_at, items, pages,
-			MAX(COALESCE(last_item, 0), latest_created_at) AS last, latest_hide_names AS hideNames
+			MAX(COALESCE(last_item, 0), latest_created_at) AS last, latest_hide_names AS hideNames, deleted
 		FROM agg
+		WHERE deleted = 0
 		ORDER BY last DESC, latest_rid ASC
 		LIMIT ?`, limit)
 	if err != nil {
@@ -1752,6 +1756,7 @@ func topSofrehs(limit int) []AdminTopSofreh {
 		WITH `+chainAgg+`
 		SELECT latest_id AS id, latest_name AS name, latest_design AS design, items, pages, last_page_at AS last
 		FROM agg
+		WHERE deleted = 0
 		ORDER BY items DESC, last DESC, latest_rid ASC
 		LIMIT ?`, limit)
 	if err != nil {
@@ -1819,7 +1824,7 @@ func recentItems(limit int) []AdminItem {
 // page. q matches page-0 name LIKE %q% with % _ \ escaped. Filters over
 // chain aggregates; item counts include reported. Unknown filter behaves
 // as "all" here — the handler 400s before calling.
-func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh, error) {
+func searchSofrehs(q, filter string, showDeleted bool, limit, offset float64) (int, []AdminSofreh, error) {
 	filterSQL := map[string]string{
 		"all":    "1 = 1",
 		"empty":  "g.items = 0",
@@ -1850,7 +1855,7 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
       ),
       pages AS MATERIALIZED (
         SELECT s.id, COALESCE(s.group_id, s.id) AS k, s.page, s.created_at,
-          s.name, s.design, s.hide_names, s.rowid AS rid
+          s.name, s.design, s.hide_names, s.deleted_at, s.rowid AS rid
         FROM sofreh s WHERE COALESCE(s.group_id, s.id) IN (SELECT k FROM cand)
       ),
       per AS MATERIALIZED (
@@ -1861,10 +1866,11 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
       agg AS MATERIALIZED (
         SELECT c.k, c.pages, c.first_at,
           l.id AS latest_id, l.hide_names AS latest_hide_names,
-          c.items, c.last_item, c.files, c.voices, COALESCE(li.items, 0) AS latestItems
+          c.items, c.last_item, c.files, c.voices, c.deleted, COALESCE(li.items, 0) AS latestItems
         FROM (SELECT p.k, COUNT(*) AS pages, MIN(p.created_at) AS first_at,
             COALESCE(SUM(g.items), 0) AS items, MAX(g.last_item) AS last_item,
-            COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices
+            COALESCE(SUM(g.files), 0) AS files, COALESCE(SUM(g.voices), 0) AS voices,
+            MAX(p.deleted_at IS NOT NULL) AS deleted
           FROM pages p LEFT JOIN per g ON g.sofreh_id = p.id
           GROUP BY p.k) c
         JOIN (SELECT id, hide_names, k FROM (
@@ -1874,22 +1880,27 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
         LEFT JOIN per li ON li.sofreh_id = l.id
       )
       SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
-        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rid AS rid, a.latest_hide_names AS hideNames
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rid AS rid, a.latest_hide_names AS hideNames, a.deleted
       FROM cand s
       JOIN agg a ON a.k = s.k`
 		innerParams = []any{pattern}
 	} else {
 		inner = `WITH ` + chainAgg + `
       SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
-        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid, a.latest_hide_names AS hideNames
+        MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid, a.latest_hide_names AS hideNames, a.deleted
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)
       WHERE s.page = 0 AND s.name LIKE ? ESCAPE '\'`
 		innerParams = []any{pattern}
 	}
 	where := `WHERE ` + filterSQL
+	if !showDeleted {
+		// Owner soft-deleted (restorable for a day, then purged):
+		// hidden from the panel list unless explicitly shown.
+		where += ` AND g.deleted = 0`
+	}
 	rows, err := sqldbRead.Query(`
-		SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, g.hideNames, COUNT(*) OVER () AS total
+		SELECT g.id, g.name, g.design, g.created_at, g.items, g.pages, g.last, g.hideNames, g.deleted, COUNT(*) OVER () AS total
 		FROM (`+inner+`) g
 		`+where+`
 		ORDER BY g.last DESC, g.rid ASC
@@ -1902,11 +1913,12 @@ func searchSofrehs(q, filter string, limit, offset float64) (int, []AdminSofreh,
 		total := 0
 		for rows.Next() {
 			var r AdminSofreh
-			var hide int
-			if err := rows.Scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide, &total); err != nil {
+			var hide, deleted int
+			if err := rows.Scan(&r.ID, &r.Name, &r.Design, &r.CreatedAt, &r.Items, &r.Pages, &r.Last, &hide, &deleted, &total); err != nil {
 				continue
 			}
 			r.HideNames = hide != 0
+			r.Deleted = deleted != 0
 			out = append(out, r)
 		}
 		rows.Close()

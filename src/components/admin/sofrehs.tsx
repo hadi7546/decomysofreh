@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { Fragment, memo, useEffect, useRef, useState } from "react"
-import { ChevronDown, ChevronLeft, EyeOff, Layers, Mic, Paperclip, Search, Users } from "lucide-react"
+import { ChevronDown, ChevronLeft, EyeOff, Layers, Mic, Paperclip, Search, Trash2, Users } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
@@ -43,6 +43,8 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   const isDesktop = useIsDesktop()
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<SofrehFilter>("all")
+  // Owner-deleted sofrehs stay hidden unless explicitly shown.
+  const [showDeleted, setShowDeleted] = useState(false)
   const [results, setResults] = useState<AdminSofreh[] | null>(null)
   const [searchTotal, setSearchTotal] = useState(0)
   const [searching, setSearching] = useState(false)
@@ -74,12 +76,12 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   // initial recent list as before; anything else searches all sofrehs.
   useEffect(() => {
     const qq = query.trim()
-    if (qq === "" && filter === "all") {
+    if (qq === "" && filter === "all" && !showDeleted) {
       setResults(null)
       setSearchTotal(0)
       return
     }
-    const key = `${qq}\x00${filter}\x000`
+    const key = `${qq}\x00${filter}\x00${showDeleted ? 1 : 0}\x000`
     const hit = cachedSearch(key)
     if (hit) {
       setResults(hit.rows)
@@ -95,7 +97,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       searchAbort.current?.abort()
       const ctl = new AbortController()
       searchAbort.current = ctl
-      const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&limit=30&offset=0`, { signal: ctl.signal }).catch(() => null)
+      const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&deleted=${showDeleted ? 1 : 0}&limit=30&offset=0`, { signal: ctl.signal }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (cancelled) return
       setSearching(false)
@@ -108,11 +110,11 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       cancelled = true
       clearTimeout(t)
     }
-  }, [query, filter])
+  }, [query, filter, showDeleted])
 
   async function loadMoreSofrehs() {
     const shown = results ?? recent
-    const key = `${query.trim()}\x00${filter}\x00${shown.length}`
+    const key = `${query.trim()}\x00${filter}\x00${showDeleted ? 1 : 0}\x00${shown.length}`
     const hit = cachedSearch(key)
     if (hit) {
       setResults([...shown, ...hit.rows])
@@ -123,7 +125,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
     searchAbort.current?.abort()
     const ctl = new AbortController()
     searchAbort.current = ctl
-    const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&limit=30&offset=${shown.length}`, { signal: ctl.signal }).catch(() => null)
+    const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&deleted=${showDeleted ? 1 : 0}&limit=30&offset=${shown.length}`, { signal: ctl.signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setSearching(false)
     if (!res?.ok || !data) return
@@ -155,6 +157,16 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
               </Button>
             ))}
           </div>
+          <Button
+            variant={showDeleted ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={showDeleted}
+            onClick={() => setShowDeleted((v) => !v)}
+            className={cn("gap-1.5 border", showDeleted ? "border-destructive/40 bg-destructive/10 font-bold text-destructive hover:bg-destructive/15 hover:text-destructive" : "text-muted-foreground")}
+          >
+            <Trash2 className="size-4" />
+            نمایش حذف‌شده‌ها
+          </Button>
           <span className="ms-auto inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
             <Layers className="size-4" />
             {searching
@@ -207,6 +219,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                           {designName(s.design)}
                         </Badge>
                         {s.hideNames && <HiddenNamesBadge />}
+                        {s.deleted && <DeletedBadge />}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -270,6 +283,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                           {designName(s.design)}
                         </Badge>
                         {s.hideNames && <HiddenNamesBadge />}
+                        {s.deleted && <DeletedBadge />}
                       </span>
                       <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={when(s.last)}>
                         {fa(s.items)} چیدنی
@@ -310,6 +324,16 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
         </Card>
       )}
     </div>
+  )
+}
+
+// Owner soft-deleted this sofreh; it is restorable for a day, then purged.
+function DeletedBadge() {
+  return (
+    <Badge variant="outline" className="shrink-0 border-destructive/40 bg-destructive/10 text-destructive" title="صاحب سفره حذفش کرده؛ تا یک روز قابل برگردوندنه">
+      <Trash2 className="size-3" />
+      حذف‌شده
+    </Badge>
   )
 }
 
