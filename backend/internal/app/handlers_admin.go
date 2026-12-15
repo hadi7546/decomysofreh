@@ -208,6 +208,10 @@ func handleAdminPaidItems(w http.ResponseWriter, r *http.Request) {
 	adminToggle(w, r, "paid_items_enabled", paidItemsEnabled)
 }
 
+func handleAdminPaidItemsTest(w http.ResponseWriter, r *http.Request) {
+	adminToggle(w, r, "paid_items_admin_test_enabled", paidAdminTestEnabled)
+}
+
 // ── POST /api/admin/max-sofrehs ─────────────────────────────────────
 
 func handleAdminMaxSofrehs(w http.ResponseWriter, r *http.Request) {

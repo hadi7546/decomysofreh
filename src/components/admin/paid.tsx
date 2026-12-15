@@ -14,14 +14,16 @@ const STATUS: Record<string, string> = { pending: "در انتظار پرداخ�
 
 export function PaidPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
+  const [testEnabled, setTestEnabled] = useState<boolean | null>(null)
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [tokenSet, setTokenSet] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [busyTest, setBusyTest] = useState(false)
   async function load() {
     const res = await fetch("/api/admin/paid-orders").catch(() => null)
     const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet) }
+    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet) }
     else setOrders([])
   }
   useEffect(() => { load() }, [])
@@ -31,6 +33,13 @@ export function PaidPage() {
     const res = await fetch("/api/admin/paid-items", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
     const d = await res?.json().catch(() => null); setBusy(false)
     if (!res?.ok || !d?.ok) setEnabled(!next); else setEnabled(d.enabled)
+  }
+  async function toggleTest() {
+    if (testEnabled == null) return
+    const next = !testEnabled; setTestEnabled(next); setBusyTest(true)
+    const res = await fetch("/api/admin/paid-items-test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
+    const d = await res?.json().catch(() => null); setBusyTest(false)
+    if (!res?.ok || !d?.ok) setTestEnabled(!next); else setTestEnabled(d.enabled)
   }
   async function setStatus(id: string, status: string) {
     await fetch("/api/admin/paid-orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) }).catch(() => null)
@@ -59,6 +68,15 @@ export function PaidPage() {
           </div>
           <Badge variant={enabled ? "success" : "outline"}>{enabled == null ? "…" : enabled ? "فعال" : "غیرفعال"}</Badge>
           <Button size="sm" disabled={busy || enabled == null} onClick={toggle}>{enabled ? "خاموش کن" : "روشن کن"}</Button>
+        </div>
+        <div className="mt-4 flex items-center gap-3 border-t pt-4">
+          <span className="grid size-11 place-items-center rounded-xl border bg-muted/40"><Gem className="size-5" /></span>
+          <div className="flex-1">
+            <p className="text-sm font-bold">حالت تست فقط برای خودم</p>
+            <p className="text-xs text-muted-foreground">وقتی روشنه و با نشست ادمین واردی، آیتم‌های پولی رو روی سفره می‌بینی و پرداخت واقعی دارمت رو تست می‌کنی؛ برای بقیه خاموشه، مگر کلید اصلی بالا روشن باشه.</p>
+          </div>
+          <Badge variant={testEnabled ? "success" : "outline"}>{testEnabled == null ? "…" : testEnabled ? "فعال" : "غیرفعال"}</Badge>
+          <Button size="sm" variant="outline" disabled={busyTest || testEnabled == null} onClick={toggleTest}>{testEnabled ? "خاموش کن" : "روشن کن"}</Button>
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           {(Object.entries(PAID_ITEMS) as [ItemKind, number][]).map(([kind, price]) => (

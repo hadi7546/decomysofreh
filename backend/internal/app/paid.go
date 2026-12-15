@@ -27,6 +27,19 @@ var paidItems = map[string]int64{
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 
+// paidVisibleFor: paid items show when the public toggle is on, or in
+// admin test mode for the admin's own session only.
+func paidVisibleFor(r *http.Request) bool {
+	return paidItemsEnabled() || (paidAdminTestEnabled() && adminSignedIn(r))
+}
+
+// paidTestModeFor: the admin is testing while the public toggle is
+// off. Placement then needs a real paid order like a guest's, instead
+// of the usual admin bypass, so the whole payment flow is exercised.
+func paidTestModeFor(r *http.Request) bool {
+	return !paidItemsEnabled() && paidAdminTestEnabled() && adminSignedIn(r)
+}
+
 func boolInt(b bool) int {
 	if b {
 		return 1
@@ -78,7 +91,7 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
 	amount, paid := paidItems[kind]
-	if !paidItemsEnabled() && !adminSignedIn(r) {
+	if !paidVisibleFor(r) {
 		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 		return
 	}
@@ -192,7 +205,7 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "prices": paidItems, "stats": stats})
+	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats})
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}

@@ -355,8 +355,12 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	paidOrderID, _ := b["paidOrderId"].(string)
 	paidToken, _ := b["paidToken"].(string)
-	if _, isPaid := paidItems[kind]; isPaid && !isAdmin {
-		if !paidItemsEnabled() {
+	_, isPaidKind := paidItems[kind]
+	// In admin test mode the admin pays like a guest; outside it the
+	// admin bypass stays.
+	paidNeedsOrder := isPaidKind && (!isAdmin || paidTestModeFor(r))
+	if paidNeedsOrder {
+		if !paidVisibleFor(r) {
 			bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 			return
 		}
@@ -522,10 +526,8 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
 		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin,
 	})
-	if err == nil {
-		if _, isPaid := paidItems[kind]; isPaid && !isAdmin {
-			consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID)
-		}
+	if err == nil && paidNeedsOrder {
+		consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID)
 	}
 	placementMu.Unlock()
 	if err != nil {

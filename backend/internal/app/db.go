@@ -329,6 +329,15 @@ func paidItemsEnabled() bool {
 	return v != nil && *v == "1"
 }
 
+// Admin-only test mode for paid gifts: on unless the admin turned it
+// off, so Hadi can test the real Daramet flow on his own sofreh while
+// the public toggle above stays off. Only a valid admin session ever
+// sees the items through this path.
+func paidAdminTestEnabled() bool {
+	v := getSetting("paid_items_admin_test_enabled")
+	return v == nil || *v != "0"
+}
+
 // normalizeHost reduces a pasted URL or hostname to a bare host:
 // lowercase, no scheme, path, port, leading www. or trailing dot.
 func normalizeHost(s string) string {
