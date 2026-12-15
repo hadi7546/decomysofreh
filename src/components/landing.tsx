@@ -462,7 +462,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader>
             <DrawerTitle className="text-xl">ورود به سفره</DrawerTitle>
-            <DrawerDescription>با یوزرنیم و رمزی که موقع ساختن سفره انتخاب کردی وارد شو.</DrawerDescription>
+            <DrawerDescription>با یوزرنیم و رمزت وارد شو؛ یوزرنیم نداری؟ لینک سفره‌ت رو بچسبون.</DrawerDescription>
           </DrawerHeader>
           <DrawerPanel>
             <UsernameLogin idPrefix="home-" bare />

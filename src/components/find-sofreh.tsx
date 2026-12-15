@@ -16,19 +16,23 @@ export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?:
   const [loginError, setLoginError] = useState("")
   async function login(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setLoginError("")
-    const u = username.trim().toLowerCase().replace(/^@/, "")
-    const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(u)).catch(() => null)
-    const d = await res?.json().catch(() => null)
-    if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این یوزرنیم پیدا نشد.") }
-    const r = await ownerLogin(d.id, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
+    const linkId = /\/s\//.test(username) ? parseSofrehId(username) : null
+    let d: { id?: string; error?: string } | null = linkId ? { id: linkId } : null
+    if (!d) {
+      const u = username.trim().toLowerCase().replace(/^@/, "")
+      const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(u)).catch(() => null)
+      d = await res?.json().catch(() => null)
+      if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این یوزرنیم پیدا نشد. اگه یوزرنیم نداری، لینک سفره‌ت رو بچسبون.") }
+    }
+    const r = await ownerLogin(d!.id!, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
     setBusy(false)
     if (r.error) return setLoginError(r.error)
-    location.href = "/s/" + d.id + "/owner"
+    location.href = "/s/" + d!.id + "/owner"
   }
   return (
     <form onSubmit={login} className={bare ? "space-y-3" : "mt-8 space-y-3 rounded-2xl border bg-card p-4"}>
-      {!bare && <p className="text-[15px] font-bold">ورود با یوزرنیم</p>}
-      <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>یوزرنیم</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
+      {!bare && <p className="text-[15px] font-bold">ورود با یوزرنیم یا لینک سفره</p>}
+      <div className="space-y-2"><Label htmlFor={idPrefix + "username"}>یوزرنیم یا لینک سفره</Label><Input id={idPrefix + "username"} dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e)=>setUsername(e.target.value)} className="h-12 text-left" /></div>
       <div className="space-y-2"><Label htmlFor={idPrefix + "password"}>رمز</Label><Input id={idPrefix + "password"} type="password" autoComplete="current-password" value={password} onChange={(e)=>setPassword(e.target.value)} className="h-12" /></div>
       {loginError && <p role="alert" className="text-sm text-destructive">{loginError}</p>}
       <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!username.trim() || !password}>وارد شو</Button>
