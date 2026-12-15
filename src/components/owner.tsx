@@ -236,12 +236,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           تنظیمات سفره
         </Button>
       </div>
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>تنظیمات سفره</DialogTitle>
-          </DialogHeader>
-          <DialogPanel className="space-y-2 overflow-y-auto">
+      {/* mobile: bottom sheet with drag bar; desktop: centered dialog (DrawerPopup handles both) */}
+      <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader>
+            <DrawerTitle>تنظیمات سفره</DrawerTitle>
+          </DrawerHeader>
+          <DrawerPanel className="space-y-2 overflow-y-auto pb-6">
             <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
               setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
               saveMySofrehRecord({ ...sofreh, name })
@@ -253,9 +254,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               <Trash2Icon />
               حذف سفره
             </Button>
-          </DialogPanel>
-        </DialogPopup>
-      </Dialog>
+          </DrawerPanel>
+        </DrawerPopup>
+      </Drawer>
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
