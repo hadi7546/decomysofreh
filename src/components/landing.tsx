@@ -240,7 +240,7 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
   return (
     <div className={className}>
       <div className="rounded-xl border border-gold/40 bg-gold/8 px-4 py-3 text-center text-gold">
-        <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله. یه کم دیگه باز می‌شه.</p>
+        <p className="text-[15px] leading-7 font-medium">ظرفیت این ساعت تکمیله.</p>
         {remain !== null && remain > 0 && (
           <p className="mt-1 text-sm leading-7">
             حدود{" "}
