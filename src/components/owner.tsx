@@ -234,7 +234,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
           saveMySofrehRecord({ ...sofreh, name })
         }} />
-        {!!sofreh.username && <UsernameClaim id={id} initial={sofreh.username} />}
         <HideNamesToggle id={id} initial={sofreh.hideNames} />
         <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
           <Trash2Icon />
