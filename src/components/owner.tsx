@@ -689,7 +689,7 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
       <p className="text-[15px] text-muted-foreground">
         {count ? fa(count) + " پیام منتظرته." : "هنوز پیامی نیومده."} پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شن.
       </p>
-      <div dir="ltr" className="mt-4 grid grid-cols-4 gap-2">
+      <div className="mt-4 grid grid-cols-4 gap-2">
         {parts.map(([n, label]) => (
           <div key={label} className="rounded-xl bg-muted py-2">
             <div className="text-2xl font-bold text-gold tabular-nums">{fa(n)}</div>

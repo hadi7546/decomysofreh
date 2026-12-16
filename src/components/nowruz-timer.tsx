@@ -28,10 +28,10 @@ function Row({ label, at, now }: { label: string; at: number; now: number }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span className="text-sm text-muted-foreground">{label}</span>
-      <span dir="ltr" className="inline-flex items-baseline gap-1.5 text-sm">
+      <span className="text-sm">
         {parts(diff).map(([v, unit], i) => (
           <span key={unit}>
-            {i > 0 && "و "}
+            {i > 0 && " و "}
             <span className="inline-block min-w-[2ch] text-center font-bold text-foreground" suppressHydrationWarning>
               {fa(v)}
             </span>{" "}
