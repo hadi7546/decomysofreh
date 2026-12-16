@@ -3,7 +3,7 @@ import { memo } from "react"
 import { ItemArt } from "@/components/art/items"
 import { HaftSinStrip } from "@/components/haft-sin"
 import { CopyButton } from "@/components/ui/copy-button"
-import { CDN_BASE, designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
+import { CDN_BASE, PAID_ITEMS, designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
 
 export { fa } from "@/lib/format"
@@ -73,7 +73,7 @@ export const Placed = memo(function Placed({
       style={{ left: item.x * 100 + "%", top: item.y * 100 + "%" }}
       {...props}
     >
-      {item.admin && <span aria-hidden className="item-halo" />}
+      {(item.admin || PAID_ITEMS[item.kind]) && <span aria-hidden className="item-halo" />}
       <ItemArt kind={item.kind} className="item-shadow relative block w-full" />
       {label && (
         <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-0.5 max-w-[88px] -translate-x-1/2 truncate rounded-full bg-background/90 px-1.5 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap text-foreground shadow">

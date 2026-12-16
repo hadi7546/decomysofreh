@@ -372,11 +372,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      <header className="flex h-10 items-center justify-between">
+      <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
           سفره‌مو بچین
         </a>
+        <DonateButton compact />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
       <section className="min-w-0 lg:order-2">
@@ -388,9 +389,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (pages[0].sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
             : "هنوز کسی چیزی نچیده. اولی تو باش."}
       </p>
-      <div className="mx-auto mt-4 max-w-[380px] lg:hidden">
-        <DonateButton />
-      </div>
       {payStatus !== "idle" && payKind && !paySheetOpen && (
         <div
           role="status"
@@ -722,7 +720,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             )}
           </SidePanel>
         )}
-        <DonateButton />
       </aside>
       </div>
 
@@ -1297,12 +1294,12 @@ function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: ()
   )
 }
 
-function DonateButton() {
+function DonateButton({ compact = false }: { compact?: boolean }) {
   return (
     <Button
-      size="xl"
+      size={compact ? "sm" : "xl"}
       variant="outline"
-      className="flex h-11 w-full border-gold/50 bg-gold/10 text-gold hover:bg-gold/20 hover:text-gold"
+      className={compact ? "flex h-9 shrink-0 border-gold/50 bg-gold/10 px-3 text-sm text-gold hover:bg-gold/20 hover:text-gold" : "flex h-11 w-full border-gold/50 bg-gold/10 text-gold hover:bg-gold/20 hover:text-gold"}
       render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}
     >
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">

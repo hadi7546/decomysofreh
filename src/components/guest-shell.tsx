@@ -124,13 +124,13 @@ export function Guest({ id }: { id: string }) {
   )
 }
 
-function DonateLink() {
+function DonateLink({ compact = false }: { compact?: boolean }) {
   return (
     <a
       href="https://daramet.com/decomysofreh"
       target="_blank"
       rel="noopener noreferrer"
-      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-gold/50 bg-gold/10 text-sm font-medium text-gold hover:bg-gold/20"
+      className={compact ? "inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gold/50 bg-gold/10 px-3 text-sm font-medium text-gold hover:bg-gold/20" : "flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-gold/50 bg-gold/10 text-sm font-medium text-gold hover:bg-gold/20"}
     >
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">
         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
@@ -146,26 +146,23 @@ function DonateLink() {
 function GuestSkeleton() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" aria-busy="true">
-      <header className="flex h-10 items-center justify-between">
+      <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
           سفره‌مو بچین
         </a>
+        <DonateLink compact />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
         <section className="min-w-0 lg:order-2">
           <div className="mt-4 h-9 w-56 animate-pulse rounded-lg bg-foreground/10 lg:mt-0" />
           <div className="mt-2 h-5 w-72 max-w-full animate-pulse rounded-lg bg-foreground/10" />
-          <div className="mx-auto mt-4 max-w-[380px] lg:hidden">
-            <DonateLink />
-          </div>
           <div className="mt-6">
             <div className="relative mx-auto aspect-[3/4] w-full max-w-[380px] animate-pulse overflow-hidden rounded-[3px] border-2 border-gold/40 bg-gradient-to-b from-[#7e1620]/70 via-[#a61e2a]/40 to-[#7e1620]/70 shadow-[0_28px_50px_-18px_rgb(0_0_0/85%)] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none" />
           </div>
         </section>
         <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
           <div className="h-36 animate-pulse rounded-2xl border bg-card" />
-          <DonateLink />
         </aside>
       </div>
       <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
