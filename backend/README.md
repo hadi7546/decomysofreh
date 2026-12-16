@@ -54,9 +54,9 @@ Test script: `test-local.mjs` (Node, real WebCrypto keys + real sealing).
   36 items; spilled item decrypts with the same key.
 - Legacy migration: plaintext sealed, plaintext wiped, hash switched to
   scrypt(new authKey), keys set, migrated message decrypts "نامه قدیمی".
-- File attach on Hadi's group: 200, exact-bytes download with session,
-  401 without, 400 on non-file sofreh, 413 oversize; admin toggle OFF ->
-  file 400, ON -> works; toggle/login 404/401 rules as Node.
+- Picture attach on any sofreh: 200, exact-bytes download with session
+  (image/png), 401 without, non-picture 400, oversize 413; admin toggle
+  OFF -> 400, ON -> works; toggle/login 404/401 rules as Node.
 - Admin data 200 with stats; fal valid 200 + couplets, invalid 404,
   random 200; divan falId valid 200 / invalid 400 / non-divan 400.
 - Contact valid 200, honeypot adds no row, too-long 400.

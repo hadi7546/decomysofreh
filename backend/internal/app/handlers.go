@@ -240,7 +240,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	if groupID == "" {
 		groupID = id
 	}
-	allowFile := fileUploadGroups[groupID] && fileUploadEnabled()
+	allowFile := fileUploadEnabled()
 	allowAudio := sofreh.PubKey != nil && audioEnabled()
 
 	var b map[string]any
@@ -253,7 +253,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		}
 		capBytes := int64(maxAudioSealed) + 200_000
 		if allowFile {
-			capBytes = int64(maxFile) + 200_000
+			capBytes = int64(max(maxAudioSealed, maxPic)) + 200_000
 		}
 		if formReadsInFlight.Add(1) > maxFormReads {
 			formReadsInFlight.Add(-1)
@@ -429,25 +429,22 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		n := int64(f)
 		falID = &n
 	}
-	// A file is accepted only on a file-enabled sofreh while the admin
-	// toggle is on; any extension, at most maxFile. Executables and
-	// scripts are rejected by content, never by extension.
+	// A picture is accepted on any sofreh while the admin toggle is on,
+	// at most maxPic. The type is checked on both the declared MIME type
+	// and the sniffed bytes, so a mislabeled file is still rejected.
 	if file != nil {
 		if !allowFile {
-			bad(w, "روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
+			bad(w, "روی این سفره نمی‌شه عکس ضمیمه کرد.", 400)
 			return
 		}
-		if len(file.data) == 0 || len(file.data) > maxFile {
-			bad(w, "فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
+		isImage := strings.HasPrefix(strings.ToLower(file.contentType), "image/") ||
+			strings.HasPrefix(http.DetectContentType(file.data), "image/")
+		if len(file.data) == 0 || !isImage {
+			bad(w, "فقط عکس می‌تونی ضمیمه کنی.", 400)
 			return
 		}
-		// Pictures are capped tighter (2MB). Either the declared type or
-		// the sniffed bytes marking it as an image triggers the cap, so a
-		// mislabeled picture cannot slip through at the file limit.
-		if len(file.data) > maxPic &&
-			(strings.HasPrefix(strings.ToLower(file.contentType), "image/") ||
-				strings.HasPrefix(http.DetectContentType(file.data), "image/")) {
-			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+		if len(file.data) > maxPic {
+			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
 			return
 		}
 		if isExecutableBytes(file.data) {

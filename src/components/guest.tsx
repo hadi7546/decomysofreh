@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, MicIcon, Minimize2Icon, PaperclipIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -953,7 +953,6 @@ function WriteDrawer({
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileUrl, setFileUrl] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
   const imgRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
@@ -990,8 +989,12 @@ function WriteDrawer({
   }, [file])
 
   function pickFile(f: File | null) {
-    if (f && f.type.startsWith("image/") && f.size > MAX_PIC) {
-      toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
+    if (f && !f.type.startsWith("image/")) {
+      toastManager.add({ title: "فقط عکس می‌تونی ضمیمه کنی.", type: "error" })
+      return
+    }
+    if (f && f.size > MAX_PIC) {
+      toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
       return
     }
     setFile(f)
@@ -1127,8 +1130,7 @@ function WriteDrawer({
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (file && file.size > 10 * 1024 * 1024) return toastManager.add({ title: "فایل باید کمتر از ۱۰ مگابایت باشه.", type: "error" })
-    if (file && file.type.startsWith("image/") && file.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
+    if (file && file.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
     setBusy("send")
     let res: Response | null
@@ -1169,13 +1171,12 @@ function WriteDrawer({
     onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y)
   }
 
-  // optional picture/file attach, only on the file-enabled sofreh; the
+  // optional picture attach while the admin toggle is on; the
   // attachment is owner-only, like the letter
   const filePicker = !allowFile ? null : (
     <div className="space-y-2">
-      <Label>یه عکس یا فایل ضمیمه کن (اختیاری)</Label>
+      <Label>یه عکس ضمیمه کن (اختیاری)</Label>
       <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
-      <input ref={fileRef} type="file" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
       {file ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           {fileUrl && (
@@ -1188,10 +1189,9 @@ function WriteDrawer({
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="برداشتن فایل"
+              aria-label="برداشتن عکس"
               onClick={() => {
                 setFile(null)
-                if (fileRef.current) fileRef.current.value = ""
                 if (imgRef.current) imgRef.current.value = ""
               }}
             >
@@ -1200,18 +1200,12 @@ function WriteDrawer({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" size="xl" onClick={() => imgRef.current?.click()}>
-            <ImageIcon />
-            عکس
-          </Button>
-          <Button type="button" variant="outline" size="xl" onClick={() => fileRef.current?.click()}>
-            <PaperclipIcon />
-            فایل
-          </Button>
-        </div>
+        <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => imgRef.current?.click()}>
+          <ImageIcon />
+          انتخاب عکس
+        </Button>
       )}
-      <p className="text-xs text-muted-foreground">عکس حداکثر ۲ مگابایت، فایل حداکثر ۱۰ مگابایت.</p>
+      <p className="text-xs text-muted-foreground">فقط عکس، حداکثر ۱ مگابایت.</p>
     </div>
   )
 

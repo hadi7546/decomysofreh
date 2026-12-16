@@ -48,8 +48,7 @@ var (
 
 const (
 	maxItems       = 35 // per physical page
-	maxFile        = 10 * 1024 * 1024
-	maxPic         = 2 * 1024 * 1024
+	maxPic         = 1024 * 1024
 	maxAudioRaw    = 1024 * 1024
 	maxAudioSealed = maxAudioRaw + 1024
 	moveWindowMs   = 60_000
@@ -61,8 +60,6 @@ const (
 	guestMaxAge    = 365 * 24 * 60 * 60
 	contactMaxAge  = 180 * 24 * 60 * 60
 )
-
-var fileUploadGroups = map[string]bool{"1ZLq6SgjyZi1mFWH": true}
 
 func envOr(k, d string) string {
 	if v := os.Getenv(k); v != "" {

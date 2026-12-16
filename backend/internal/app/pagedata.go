@@ -307,7 +307,7 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 	// file attach only on FILE_UPLOAD_GROUPS while the toggle is on;
 	// voice notes while the audio toggle is on (page.tsx verbatim —
 	// the pubKey requirement is enforced by the placement route).
-	allowFile := fileUploadGroups[groupID] && fileUploadEnabled()
+	allowFile := fileUploadEnabled()
 	allowAudio := audioEnabled()
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{

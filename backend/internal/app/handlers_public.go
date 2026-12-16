@@ -381,7 +381,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"canPlaceMore": adminSignedIn(r),
 		"name":         sofreh.Name,
 		"pubKey":       sofreh.PubKey,
-		"allowFile":    fileUploadGroups[groupID] && fileUploadEnabled(),
+		"allowFile":    fileUploadEnabled(),
 		"allowAudio":   audioEnabled(),
 		"allowPaid":    paidVisibleFor(r),
 		"paidFree":     adminSignedIn(r),

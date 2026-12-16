@@ -9,6 +9,6 @@ export const MOVE_WINDOW_MS = 60_000
 // so the time stop (which keeps the take) fires just before the size cap
 // (which discards it).
 export const MAX_AUDIO_RAW = 1024 * 1024
-// Picture attachments: a 2MB cap keeps letter uploads light; other file
+// Picture attachments: a 1MB cap keeps letter uploads light; other file
 // types keep the server's 10MB limit.
-export const MAX_PIC = 2 * 1024 * 1024
+export const MAX_PIC = 1024 * 1024
