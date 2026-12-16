@@ -29,6 +29,9 @@ import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from
 import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
+
+// An attached picture is previewed inline; anything else stays a download.
+const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }) {
@@ -898,11 +901,16 @@ function ItemDrawer({
                   <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
                 )}
                 {item.fileName && item.fileSize != null && (
-                  <a href={"/api/item/" + item.id + "/file"} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
-                    <PaperclipIcon className="size-5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
-                    <span className="shrink-0 font-normal text-muted-foreground">{humanSize(item.fileSize)}</span>
-                  </a>
+                  <>
+                    {unlocked && isImageName(item.fileName) && (
+                      <img src={"/api/item/" + item.id + "/file"} alt={item.fileName} className="max-h-80 w-full rounded-xl border object-contain" />
+                    )}
+                    <a href={"/api/item/" + item.id + "/file"} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
+                      <PaperclipIcon className="size-5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
+                      <span className="shrink-0 font-normal text-muted-foreground">{humanSize(item.fileSize)}</span>
+                    </a>
+                  </>
                 )}
                 {unlocked && item.audioEnc && priv && (
                   audioUrl ? (

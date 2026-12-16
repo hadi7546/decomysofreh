@@ -123,7 +123,7 @@ const isB64u = (v: unknown, min: number, max: number): v is string => typeof v =
 
 export function isSealed(v: unknown): v is Sealed {
   const s = v as Sealed
-  return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && isB64u(s.ct, 22, 3000)
+  return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && isB64u(s.ct, 22, 110000)
 }
 
 // Metadata stored next to a sealed voice note: the ephemeral key, the IV, and the recorded mime type

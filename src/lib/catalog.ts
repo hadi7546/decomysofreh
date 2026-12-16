@@ -54,7 +54,7 @@ export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
   flowerpot: 20000,
 }
 
-export const LIMITS = { name: 40, message: 500 }
+export const LIMITS = { name: 40, message: 20000 }
 
 export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; guest: string; fileName?: string; fileSize?: number; admin?: boolean }
 export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean }

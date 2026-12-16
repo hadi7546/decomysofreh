@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, LoaderCircleIcon, LockIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, MicIcon, Minimize2Icon, PaperclipIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
-import { MAX_AUDIO_RAW, MOVE_WINDOW_MS } from "@/lib/config"
+import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
 import { validateAudioBlob } from "@/lib/filecheck"
@@ -938,9 +938,12 @@ function WriteDrawer({
   const [message, setMessage] = useState("")
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [fileUrl, setFileUrl] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const imgRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
   // voice note recorder; shown only on E2E sofrehs, sealed in this browser
@@ -963,6 +966,25 @@ function WriteDrawer({
     setRecUrl(url)
     return () => URL.revokeObjectURL(url)
   }, [recBlob])
+
+  // thumbnail preview for an attached picture
+  useEffect(() => {
+    if (!file || !file.type.startsWith("image/")) {
+      setFileUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setFileUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
+  function pickFile(f: File | null) {
+    if (f && f.type.startsWith("image/") && f.size > MAX_PIC) {
+      toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
+      return
+    }
+    setFile(f)
+  }
 
   function stopRec(tooBig: boolean) {
     if (tooBig) {
@@ -1095,6 +1117,7 @@ function WriteDrawer({
   async function send(e: React.FormEvent) {
     e.preventDefault()
     if (file && file.size > 10 * 1024 * 1024) return toastManager.add({ title: "فایل باید کمتر از ۱۰ مگابایت باشه.", type: "error" })
+    if (file && file.type.startsWith("image/") && file.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
     setBusy("send")
     let res: Response | null
@@ -1135,34 +1158,49 @@ function WriteDrawer({
     onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y)
   }
 
-  // optional file attach, only on the file-enabled sofreh; the file is owner-only, like the letter
+  // optional picture/file attach, only on the file-enabled sofreh; the
+  // attachment is owner-only, like the letter
   const filePicker = !allowFile ? null : (
     <div className="space-y-2">
-      <Label>یه فایل ضمیمه کن (اختیاری)</Label>
-      <input ref={fileRef} type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      <Label>یه عکس یا فایل ضمیمه کن (اختیاری)</Label>
+      <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
+      <input ref={fileRef} type="file" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
       {file ? (
-        <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
-          <span className="min-w-0 flex-1 truncate text-sm font-bold">{file.name}</span>
-          <span className="shrink-0 text-sm text-muted-foreground">{humanSize(file.size)}</span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="برداشتن فایل"
-            onClick={() => {
-              setFile(null)
-              if (fileRef.current) fileRef.current.value = ""
-            }}
-          >
-            <XIcon />
-          </Button>
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          {fileUrl && (
+            <img src={fileUrl} alt={file.name} className="mx-auto max-h-56 w-full rounded-lg border object-contain" />
+          )}
+          <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 truncate text-sm font-bold">{file.name}</span>
+            <span className="shrink-0 text-sm text-muted-foreground">{humanSize(file.size)}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="برداشتن فایل"
+              onClick={() => {
+                setFile(null)
+                if (fileRef.current) fileRef.current.value = ""
+                if (imgRef.current) imgRef.current.value = ""
+              }}
+            >
+              <XIcon />
+            </Button>
+          </div>
         </div>
       ) : (
-        <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => fileRef.current?.click()}>
-          انتخاب فایل
-        </Button>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" size="xl" onClick={() => imgRef.current?.click()}>
+            <ImageIcon />
+            عکس
+          </Button>
+          <Button type="button" variant="outline" size="xl" onClick={() => fileRef.current?.click()}>
+            <PaperclipIcon />
+            فایل
+          </Button>
+        </div>
       )}
-      <p className="text-xs text-muted-foreground">هر پسوندی، حداکثر ۱۰ مگابایت.</p>
+      <p className="text-xs text-muted-foreground">عکس حداکثر ۲ مگابایت، فایل حداکثر ۱۰ مگابایت.</p>
     </div>
   )
 
@@ -1202,15 +1240,32 @@ function WriteDrawer({
   )
 
   const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={"این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />
+  const expandButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="shrink-0"
+      aria-label={expanded ? "کوچک کردن فرم" : "بزرگ کردن فرم"}
+      aria-pressed={expanded}
+      onClick={() => setExpanded((v) => !v)}
+    >
+      {expanded ? <Minimize2Icon /> : <Maximize2Icon />}
+    </Button>
+  )
+  const messageBox = expanded ? "min-h-[45dvh] text-base leading-7" : "min-h-28 text-base leading-7"
   if (inline)
     return (
       <>
         {open && (
-          <SidePanel>
+          <SidePanel className={expanded ? "fixed inset-x-4 top-6 bottom-6 z-50 overflow-y-auto shadow-2xl lg:inset-x-16" : undefined}>
           <form onSubmit={send} >
-            <div className="mb-4 space-y-1">
-              <h2 className="text-xl font-bold">یه پیام برای {sofreh.name}</h2>
-              <p className="text-sm text-muted-foreground">پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</p>
+            <div className="mb-4 flex items-start justify-between gap-2">
+              <div className="space-y-1">
+                <h2 className="text-xl font-bold">یه پیام برای {sofreh.name}</h2>
+                <p className="text-sm text-muted-foreground">پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</p>
+              </div>
+              {expandButton}
             </div>
             <div className="space-y-4">
               <div className="space-y-2">
@@ -1224,7 +1279,7 @@ function WriteDrawer({
                     {fa([...message].length)} / {fa(LIMITS.message)}
                   </span>
                 </div>
-                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-28 text-base leading-7" />
+                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {filePicker}
@@ -1260,11 +1315,16 @@ function WriteDrawer({
   return (
     <>
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar className={"mx-auto " + (expanded ? "h-[92dvh] max-w-4xl" : "max-w-md")}>
           <form onSubmit={send} className="contents">
             <DrawerHeader>
-              <DrawerTitle className="text-xl">یه پیام برای {sofreh.name}</DrawerTitle>
-              <DrawerDescription>پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</DrawerDescription>
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-2">
+                  <DrawerTitle className="text-xl">یه پیام برای {sofreh.name}</DrawerTitle>
+                  <DrawerDescription>پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</DrawerDescription>
+                </div>
+                {expandButton}
+              </div>
             </DrawerHeader>
             <DrawerPanel className="space-y-4">
               <div className="space-y-2">
@@ -1278,7 +1338,7 @@ function WriteDrawer({
                     {fa([...message].length)} / {fa(LIMITS.message)}
                   </span>
                 </div>
-                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-28 text-base leading-7" />
+                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {filePicker}
@@ -1331,9 +1391,9 @@ export function FalDrawer({ ghazal, open, onOpenChange, note, animate }: { ghaza
   )
 }
 
-function SidePanel({ title, children }: { title?: string; children: React.ReactNode }) {
+function SidePanel({ title, children, className }: { title?: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className="rounded-2xl border bg-card p-5">
+    <div className={(className ? className + " " : "") + "rounded-2xl border bg-card p-5"}>
       {title && <h2 className="mb-4 text-xl font-bold">{title}</h2>}
       {children}
     </div>

@@ -1,20 +1,22 @@
 package app
 
-// S3 read-mirror (src/lib/s3.ts parity, PARITY-SPEC §2/§8).
+// S3 read-mirror + write-through (src/lib/s3.ts parity, PARITY-SPEC §2/§8).
 //
 // Reads of sofreh photos, attached files and sealed voice notes can come
-// from the S3 bucket instead of local disk. Writes always stay on local
-// disk; an external mirror cron copies them to S3. S3 is read first and
-// local disk is the fallback when S3 fails or has not mirrored the file
-// yet. Disabled unless S3_ENDPOINT (http/https), S3_BUCKET,
-// S3_ACCESS_KEY and S3_SECRET_KEY are all set, in which case reads behave
-// exactly as local-disk-only.
+// from the S3 bucket instead of local disk. Letter attachments are also
+// uploaded to S3 at write time (putS3Object); everything else keeps the
+// original design: writes stay on local disk and an external mirror cron
+// copies them to S3. S3 is read first and local disk is the fallback when
+// S3 fails or has not mirrored the file yet. Disabled unless S3_ENDPOINT
+// (http/https), S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY are all set, in
+// which case reads and writes behave exactly as local-disk-only.
 //
 // The endpoint is path-style (ENDPOINT/<bucket>/<prefix>/<key…>), each
 // segment URI-encoded; no bucket-existence check is made. S3_REGION is
 // only used for SigV4 signing. Credentials never appear in a log line.
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -31,6 +33,9 @@ import (
 
 const (
 	s3ObjectTimeout = 5 * time.Second
+	// An attachment PUT can carry a 10MB letter file, so it needs far
+	// more than the 5s read budget.
+	s3PutTimeout = 60 * time.Second
 	// Listing feeds admin stats from a background refresh, never from
 	// the request path, so it can afford to be slow: Parspack takes
 	// roughly 8ms per object, so a 1000-object page needs ~8s. The old
@@ -89,12 +94,18 @@ func s3SignedGet(path string, query [][2]string, timeout time.Duration) ([]byte,
 	return s3SignedRequest("GET", path, query, timeout)
 }
 
-// s3SignedRequest performs one SigV4-signed request. path is already
-// URI-encoded; query pairs are encoded and sorted here, and the exact
-// same string goes on the wire. Signed headers are
-// host;x-amz-content-sha256;x-amz-date with the empty-payload hash.
-// Never returns an error; failures come back as an outcome.
+// s3SignedRequest performs one SigV4-signed request with an empty body.
 func s3SignedRequest(method, path string, query [][2]string, timeout time.Duration) ([]byte, s3Outcome) {
+	return s3SignedRequestBody(method, path, query, nil, "", timeout)
+}
+
+// s3SignedRequestBody performs one SigV4-signed request, optionally with a
+// body (PUT). path is already URI-encoded; query pairs are encoded and
+// sorted here, and the exact same string goes on the wire. Signed headers
+// are host;x-amz-content-sha256;x-amz-date, where x-amz-content-sha256 is
+// the SHA-256 of body (the empty-payload hash when body is nil). Never
+// returns an error; failures come back as an outcome.
+func s3SignedRequestBody(method, path string, query [][2]string, body []byte, contentType string, timeout time.Duration) ([]byte, s3Outcome) {
 	if !s3Enabled() {
 		return nil, s3NetworkError
 	}
@@ -127,8 +138,8 @@ func s3SignedRequest(method, path string, query [][2]string, timeout time.Durati
 
 	amzDate := time.Now().UTC().Format("20060102T150405Z")
 	dateStamp := amzDate[:8]
-	emptyHash := sha256.Sum256(nil)
-	payloadHash := hex.EncodeToString(emptyHash[:])
+	payloadSum := sha256.Sum256(body)
+	payloadHash := hex.EncodeToString(payloadSum[:])
 	scope := dateStamp + "/" + s3Region + "/s3/aws4_request"
 	signedHeaders := "host;x-amz-content-sha256;x-amz-date"
 	canonicalRequest := strings.Join([]string{
@@ -156,7 +167,11 @@ func s3SignedRequest(method, path string, query [][2]string, timeout time.Durati
 	if canonicalQuery != "" {
 		wireURL += "?" + canonicalQuery
 	}
-	req, err := http.NewRequest(method, wireURL, nil)
+	var reqBody io.Reader
+	if body != nil {
+		reqBody = bytes.NewReader(body)
+	}
+	req, err := http.NewRequest(method, wireURL, reqBody)
 	if err != nil {
 		return nil, s3NetworkError
 	}
@@ -171,6 +186,9 @@ func s3SignedRequest(method, path string, query [][2]string, timeout time.Durati
 		", Signature="+signature)
 	req.Header.Set("X-Amz-Content-Sha256", payloadHash)
 	req.Header.Set("X-Amz-Date", amzDate)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 
 	// Client.Timeout covers the whole exchange including the body
 	// read, like AbortSignal.timeout in Node. A fresh Client with a
@@ -184,14 +202,14 @@ func s3SignedRequest(method, path string, query [][2]string, timeout time.Durati
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, s3HTTPError
 	}
-	body, err := io.ReadAll(res.Body)
+	respBody, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, s3NetworkError
 	}
-	if body == nil {
-		body = []byte{}
+	if respBody == nil {
+		respBody = []byte{}
 	}
-	return body, s3OK
+	return respBody, s3OK
 }
 
 // getS3Object is the SigV4-signed GET for one object key (e.g.
@@ -214,7 +232,22 @@ func getS3Object(key string) ([]byte, bool) {
 	return body, true
 }
 
-// s3XMLUnescape mirrors the replacement chain in s3.ts (&amp; last).
+// putS3Object uploads one object (e.g. "files/<32hex>") to the bucket with
+// a SigV4-signed PUT. Used for letter attachments so a picture lands in S3
+// at write time; the local copy stays as the fallback. ok=false on any
+// failure/disabled, and the caller keeps serving from local disk.
+func putS3Object(key string, data []byte, contentType string) bool {
+	if !s3Enabled() {
+		return false
+	}
+	segments := append([]string{s3Bucket, s3Prefix}, strings.Split(key, "/")...)
+	for i, s := range segments {
+		segments[i] = encodeURIComponent(s)
+	}
+	_, outcome := s3SignedRequestBody("PUT", "/"+strings.Join(segments, "/"), nil, data, contentType, s3PutTimeout)
+	return outcome == s3OK
+}
+
 func s3XMLUnescape(s string) string {
 	s = strings.ReplaceAll(s, "&lt;", "<")
 	s = strings.ReplaceAll(s, "&gt;", ">")

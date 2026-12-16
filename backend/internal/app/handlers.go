@@ -4,6 +4,7 @@ import (
 	crand "crypto/rand"
 	"encoding/json"
 	"errors"
+	"log"
 	"math"
 	"net/http"
 	"os"
@@ -358,9 +359,9 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		es := string(s)
 		encStr = &es
 	} else {
-		text, ok := cleanText(b["message"], 500, true)
+		text, ok := cleanText(b["message"], 20000, true)
 		if !ok {
-			bad(w, "یه پیام بنویس، حداکثر ۵۰۰ حرف.", 400)
+			bad(w, "یه پیام بنویس، حداکثر ۲۰٬۰۰۰ حرف.", 400)
 			return
 		}
 		message = text
@@ -440,6 +441,15 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			bad(w, "فایل باید کمتر از ۱۰ مگابایت باشه.", 413)
 			return
 		}
+		// Pictures are capped tighter (2MB). Either the declared type or
+		// the sniffed bytes marking it as an image triggers the cap, so a
+		// mislabeled picture cannot slip through at the file limit.
+		if len(file.data) > maxPic &&
+			(strings.HasPrefix(strings.ToLower(file.contentType), "image/") ||
+				strings.HasPrefix(http.DetectContentType(file.data), "image/")) {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+			return
+		}
 		if isExecutableBytes(file.data) {
 			bad(w, "فایل اجرایی قابل قبول نیست.", 400)
 			return
@@ -475,6 +485,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// throws in Node (500, no cleanup of an already-written first file).
 	var fName, fStored, fType *string
 	var fSize *int64
+	var fS3Key string
 	if file != nil {
 		stored := newHex(16)
 		fn := truncateUTF16(file.filename, 200)
@@ -491,6 +502,19 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
 			w.WriteHeader(500)
 			return
+		}
+		// Upload the attachment to S3 now instead of waiting for the mirror
+		// cron; the local copy above stays the fallback on failure.
+		if s3Enabled() {
+			ct := ""
+			if fType != nil {
+				ct = *fType
+			}
+			if putS3Object("files/"+stored, file.data, ct) {
+				fS3Key = "files/" + stored
+			} else {
+				log.Printf("[s3] attachment upload failed, keeping local copy")
+			}
 		}
 	}
 	var aStored, aEnc *string
@@ -511,6 +535,9 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	cleanup := func() {
 		if fStored != nil {
 			_ = os.Remove(filepath.Join(fileDir(), *fStored))
+		}
+		if fS3Key != "" {
+			_ = deleteS3Object(fS3Key)
 		}
 		if aStored != nil {
 			_ = os.Remove(filepath.Join(audioDir(), *aStored))
@@ -889,10 +916,19 @@ func handleItemFile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
+	// Pictures are served inline with their sniffed type so the owner can
+	// view them; every other file stays a forced octet-stream download.
+	ct := http.DetectContentType(body)
+	disposition := "attachment"
+	if strings.HasPrefix(ct, "image/") {
+		disposition = "inline"
+	} else {
+		ct = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ct)
 	// encodeURIComponent leaves ' unescaped, so percent-encode it too.
 	w.Header().Set("Content-Disposition",
-		"attachment; filename*=UTF-8''"+strings.ReplaceAll(encodeURIComponent(*item.FileName), "'", "%27"))
+		disposition+"; filename*=UTF-8''"+strings.ReplaceAll(encodeURIComponent(*item.FileName), "'", "%27"))
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(200)
 	_, _ = w.Write(body)

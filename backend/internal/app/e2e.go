@@ -45,7 +45,7 @@ func isSealed(v any) (Sealed, bool) {
 		Iv:  strVal(m["iv"]),
 		Ct:  strVal(m["ct"]),
 	}
-	if !isB64u(s.Epk, 87, 87) || !isB64u(s.Iv, 16, 16) || !isB64u(s.Ct, 22, 3000) {
+	if !isB64u(s.Epk, 87, 87) || !isB64u(s.Iv, 16, 16) || !isB64u(s.Ct, 22, 110000) {
 		return Sealed{}, false
 	}
 	return s, true

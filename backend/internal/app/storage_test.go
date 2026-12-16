@@ -1,8 +1,12 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,4 +141,39 @@ func newTestServer(t *testing.T, body func(token string) string) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
+}
+
+// putS3Object signs and sends a PUT carrying the object bytes.
+func TestPutS3Object(t *testing.T) {
+	oldEndpoint, oldBucket, oldAccess, oldSecret, oldPrefix := s3Endpoint, s3Bucket, s3AccessKey, s3SecretKey, s3Prefix
+	defer func() {
+		s3Endpoint, s3Bucket, s3AccessKey, s3SecretKey, s3Prefix = oldEndpoint, oldBucket, oldAccess, oldSecret, oldPrefix
+	}()
+	var gotMethod, gotPath, gotBody, gotType, gotAuth, gotPayloadHash string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gotMethod, gotPath, gotBody = r.Method, r.URL.Path, string(b)
+		gotType, gotAuth = r.Header.Get("Content-Type"), r.Header.Get("Authorization")
+		gotPayloadHash = r.Header.Get("X-Amz-Content-Sha256")
+		w.WriteHeader(200)
+	}))
+	defer srv.Close()
+	s3Endpoint, s3Bucket, s3AccessKey, s3SecretKey, s3Prefix = srv.URL, "bucket", "ak", "sk", "yalda-uploads"
+
+	if !putS3Object("files/abc123", []byte("hello"), "image/png") {
+		t.Fatal("putS3Object failed")
+	}
+	if gotMethod != "PUT" || gotPath != "/bucket/yalda-uploads/files/abc123" {
+		t.Fatalf("request = %s %s, want PUT /bucket/yalda-uploads/files/abc123", gotMethod, gotPath)
+	}
+	if gotBody != "hello" || gotType != "image/png" {
+		t.Fatalf("body/type = %q/%q, want hello/image/png", gotBody, gotType)
+	}
+	wantHash := sha256.Sum256([]byte("hello"))
+	if gotPayloadHash != hex.EncodeToString(wantHash[:]) {
+		t.Fatalf("payload hash = %q, want the SHA-256 of the body", gotPayloadHash)
+	}
+	if !strings.HasPrefix(gotAuth, "AWS4-HMAC-SHA256 Credential=ak/") {
+		t.Fatalf("authorization = %q, want a SigV4 header for ak", gotAuth)
+	}
 }

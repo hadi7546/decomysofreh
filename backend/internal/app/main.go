@@ -49,6 +49,7 @@ var (
 const (
 	maxItems       = 35 // per physical page
 	maxFile        = 10 * 1024 * 1024
+	maxPic         = 2 * 1024 * 1024
 	maxAudioRaw    = 1024 * 1024
 	maxAudioSealed = maxAudioRaw + 1024
 	moveWindowMs   = 60_000
