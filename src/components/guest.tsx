@@ -591,7 +591,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <p className="text-xs text-muted-foreground">کد پرداخت</p>
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
-            <p className="mt-3 text-center text-sm font-black leading-6 text-foreground">هزینه‌ای که می‌دید برای سایته. کد رو عوض نکنید.</p>
+            <p className="mt-3 text-center text-sm font-black leading-6 text-foreground">هزینه‌ای که می‌دید برای سایته. لطفا به هیچ عنوان کد رو عوض نکنید.</p>
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) navigator.clipboard?.writeText(payOrder.code).catch(() => {}) }} />}>
