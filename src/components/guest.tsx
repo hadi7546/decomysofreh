@@ -656,7 +656,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <div className="grid grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        جابه‌جاش کن
+                        {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
                       </Button>
                     )}
                     {mineId && (
@@ -666,11 +666,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                       </Button>
                     )}
                   </div>
-                )}
-                {canMove && (
-                  <p className="text-center text-xs text-muted-foreground">
-                    {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
-                  </p>
                 )}
               </DrawerFooter>
             </>
@@ -698,7 +693,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         {step === "move" && (
           <SidePanel>
             <div className="flex flex-col gap-2">
-              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec ?? 60)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} ثانیه</Button>
               <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
                 همین‌جا خوبه
               </Button>
@@ -764,7 +759,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <div className="grid w-full grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        جابه‌جاش کن
+                        {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
                       </Button>
                     )}
                     {mineId && (
@@ -774,11 +769,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                       </Button>
                     )}
                   </div>
-                )}
-                {canMove && (
-                  <p className="text-xs text-muted-foreground">
-                    {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
-                  </p>
                 )}
               </div>
             )}
@@ -800,7 +790,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
-              <p className="py-1 text-center text-[15px] text-muted-foreground">{fa(remainSec ?? 60)} ثانیه فرصت داری جابه‌جاش کنی</p>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} ثانیه</Button>
               <div className="flex gap-2">
                 <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
                   همین‌جا خوبه
@@ -1347,14 +1337,9 @@ function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: ()
 // before the first press and counts down after it.
 function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: () => void }) {
   return (
-    <div className="flex w-full flex-col items-center gap-1">
-      <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
-        جابه‌جاش کن
-      </Button>
-      <p className="text-xs text-muted-foreground">
-        {remainSec == null ? "جابه‌جا رو که بزنی، ۶۰ ثانیه فرصت داری." : fa(remainSec) + " ثانیه فرصت داری جابه‌جاش کنی"}
-      </p>
-    </div>
+    <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
+      {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
+    </Button>
   )
 }
 
