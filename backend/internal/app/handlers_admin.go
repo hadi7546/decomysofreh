@@ -360,6 +360,54 @@ func handleAdminContactReply(w http.ResponseWriter, r *http.Request) {
 	noStoreJSON(w, map[string]any{"ok": true, "reply": reply})
 }
 
+// ── POST /api/admin/contact-moderate ───────────────────────────────
+//
+// Close/reopen one ticket conversation, or block/unblock its sender
+// from opening new tickets.
+func handleAdminContactModerate(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	if rateLimited(r, "admin-contact-moderate", 120, 10*60*1000) {
+		bad(w, "زیادی درخواست فرستادی. کمی بعد دوباره امتحان کن.", 429)
+		return
+	}
+	b, ok := cappedJSONBody(w, r, 16000, "درخواست خیلی بلنده.")
+	if !ok {
+		return
+	}
+	if !isJSObject(b) {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	id, idOK := jsField(b, "id").(string)
+	action, actionOK := jsField(b, "action").(string)
+	if !idOK || utf16Len(id) > 40 || !actionOK {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	done := false
+	switch action {
+	case "close":
+		done = setTicketClosed(id, true)
+	case "reopen":
+		done = setTicketClosed(id, false)
+	case "block":
+		done = setSenderBlocked(id, true)
+	case "unblock":
+		done = setSenderBlocked(id, false)
+	default:
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if !done {
+		w.WriteHeader(404)
+		return
+	}
+	noStoreJSON(w, map[string]any{"ok": true, "action": action})
+}
+
 // ── GET /api/admin/guests?id= ───────────────────────────────────────
 
 func handleAdminGuests(w http.ResponseWriter, r *http.Request) {

@@ -30,11 +30,15 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
   const [website, setWebsite] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [blocked, setBlocked] = useState(false)
 
   const load = useCallback(async () => {
     const res = await fetch("/api/tickets", { cache: "no-store" }).catch(() => null)
     const data = await res?.json().catch(() => null)
-    if (res?.ok && Array.isArray(data?.tickets)) setTickets(data.tickets)
+    if (res?.ok && Array.isArray(data?.tickets)) {
+      setTickets(data.tickets)
+      setBlocked(data.blocked === true)
+    }
   }, [])
 
   useEffect(() => {
@@ -69,9 +73,15 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
       <h1 className="text-2xl font-extrabold">ارتباط</h1>
       <p className="mt-1 text-sm text-muted-foreground">اگه حرفی، پیشنهادی یا مشکلی داری، یه تیکت باز کن و همین‌جا جوابش رو بگیر.</p>
 
+      {blocked && !open && (
+        <p className="mt-5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">
+          دسترسی باز کردن تیکت برای تو بسته شده. تیکت‌های قبلی‌ت رو می‌تونی همین‌جا ببینی.
+        </p>
+      )}
+
       {open ? (
         <TicketChat ticket={open} onBack={() => setOpenId(null)} onSent={load} />
-      ) : composing || tickets.length === 0 ? (
+      ) : !blocked && (composing || tickets.length === 0) ? (
         <form onSubmit={submitNew} className="stagger mt-5 space-y-4">
           <div className="space-y-2">
             <Label htmlFor="contact-way">نام شما</Label>
@@ -109,7 +119,7 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
         <div className="mt-7 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-base font-bold">تیکت‌های تو</h3>
-            {!composing && (
+            {!composing && !blocked && (
               <Button type="button" size="sm" variant="outline" onClick={() => setComposing(true)}>
                 <PlusIcon />
                 تیکت تازه
@@ -134,7 +144,7 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
                       answered ? "border-gold/40 bg-gold/10 text-gold" : "border-border bg-muted/60 text-muted-foreground",
                     )}
                   >
-                    {answered ? "جواب اومده" : "منتظر جواب"}
+                    {t.closed ? "بسته شده" : answered ? "جواب اومده" : "منتظر جواب"}
                   </span>
                 </span>
                 {last && <span className="mt-1.5 line-clamp-1 block text-sm text-muted-foreground">{last.sender === "admin" ? "هادی: " : "تو: "}{last.message}</span>}
@@ -152,6 +162,7 @@ function TicketChat({ ticket, onBack, onSent }: { ticket: SenderContactMessage; 
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [blocked, setBlocked] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
   const thread = ticket.thread ?? []
 
@@ -201,9 +212,12 @@ function TicketChat({ ticket, onBack, onSent }: { ticket: SenderContactMessage; 
             </div>
           </div>
         ))}
-        {thread[thread.length - 1]?.sender === "user" && <p className="pt-1 text-center text-xs text-muted-foreground">هنوز جوابی نیومده.</p>}
+        {!ticket.closed && thread[thread.length - 1]?.sender === "user" && <p className="pt-1 text-center text-xs text-muted-foreground">هنوز جوابی نیومده.</p>}
         <div ref={endRef} />
       </div>
+      {ticket.closed ? (
+        <p className="border-t border-border/60 px-3.5 py-3 text-center text-sm text-muted-foreground">این مکالمه بسته شده و نمی‌شه توش پیام فرستاد.</p>
+      ) : (
       <form onSubmit={send} className="flex items-end gap-2 border-t border-border/60 p-3">
         <Textarea
           value={draft}
@@ -224,6 +238,7 @@ function TicketChat({ ticket, onBack, onSent }: { ticket: SenderContactMessage; 
           <SendIcon className="-scale-x-100" />
         </Button>
       </form>
+      )}
       {error && <p className="px-3.5 pb-3 text-sm text-destructive">{error}</p>}
     </div>
   )

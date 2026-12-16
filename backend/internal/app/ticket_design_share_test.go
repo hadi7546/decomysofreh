@@ -25,10 +25,10 @@ func TestTicketThreadAndOwnership(t *testing.T) {
 	// Pre-thread ticket, backfilled on next openDB is covered by schema
 	// insert here simulating the migrated shape instead:
 	id := addContact("", nil, "سلام، وارد نمی‌شم", "hash-a", nil)
-	if !addTicketMessage(id, "hash-a", "هنوز هم نمی‌شه") {
+	if addTicketMessage(id, "hash-a", "هنوز هم نمی‌شه") != ticketMsgOK {
 		t.Fatal("own follow-up rejected")
 	}
-	if addTicketMessage(id, "hash-b", "مال من نیست") {
+	if addTicketMessage(id, "hash-b", "مال من نیست") != ticketMsgNotFound {
 		t.Fatal("foreign follow-up accepted")
 	}
 	reply := "رمز رو چک کن"
@@ -50,7 +50,7 @@ func TestTicketThreadAndOwnership(t *testing.T) {
 	if unread != 1 {
 		t.Fatal("admin reply must mark read")
 	}
-	if !addTicketMessage(id, "hash-a", "ممنون، شد") {
+	if addTicketMessage(id, "hash-a", "ممنون، شد") != ticketMsgOK {
 		t.Fatal("follow-up after reply rejected")
 	}
 	_ = sqldb.QueryRow("SELECT read FROM contact WHERE id = ?", id).Scan(&unread)
@@ -107,5 +107,59 @@ func TestDesignEditAndUsernameShare(t *testing.T) {
 	}
 	if !setUsernameShare("p1", true) || sofrehIDByUsername("hadi_2026") != "p0" {
 		t.Fatal("share on does not resolve")
+	}
+}
+
+func TestTicketCloseAndSenderBlock(t *testing.T) {
+	setupTicketTest(t)
+	// Sender with a linked username (same-browser creator hash).
+	if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username, creator_hash) VALUES ('s0','s','h','سارا','toranj',1,'s0',0,'pk','sara_2026','hash-a')"); err != nil {
+		t.Fatal(err)
+	}
+	id := addContact("سارا", nil, "سلام", "hash-a", nil)
+	// Close: follow-up rejected as closed, user list shows closed.
+	if !setTicketClosed(id, true) {
+		t.Fatal("close failed")
+	}
+	if got := addTicketMessage(id, "hash-a", "هنوز اینجام"); got != ticketMsgClosed {
+		t.Fatalf("closed follow-up = %d", got)
+	}
+	if tickets := contactMessagesForSender("hash-a", 50); len(tickets) != 1 || !tickets[0].Closed {
+		t.Fatalf("user tickets after close = %+v", tickets)
+	}
+	if admin := listContacts(10); len(admin) != 1 || !admin[0].Closed || admin[0].Blocked {
+		t.Fatalf("admin after close = %+v", admin)
+	}
+	// Reopen: follow-up works again.
+	if !setTicketClosed(id, false) || addTicketMessage(id, "hash-a", "دوباره سلام") != ticketMsgOK {
+		t.Fatal("reopen follow-up failed")
+	}
+	// Block: by hash and by linked username; other senders unaffected.
+	if !setSenderBlocked(id, true) {
+		t.Fatal("block failed")
+	}
+	if !ticketSenderBlocked("hash-a", nil) {
+		t.Fatal("blocked sender not detected by hash")
+	}
+	sofrehID := "s0"
+	if !ticketSenderBlocked("some-other-browser", &sofrehID) {
+		t.Fatal("blocked sender not detected by username")
+	}
+	if ticketSenderBlocked("hash-b", nil) {
+		t.Fatal("unrelated sender blocked")
+	}
+	if admin := listContacts(10); len(admin) != 1 || !admin[0].Blocked {
+		t.Fatalf("admin after block = %+v", admin)
+	}
+	// Existing tickets stay visible to the blocked sender.
+	if tickets := contactMessagesForSender("hash-a", 50); len(tickets) != 1 {
+		t.Fatalf("blocked sender tickets = %+v", tickets)
+	}
+	// Unblock clears both.
+	if !setSenderBlocked(id, false) || ticketSenderBlocked("hash-a", nil) || ticketSenderBlocked("some-other-browser", &sofrehID) {
+		t.Fatal("unblock failed")
+	}
+	if setTicketClosed("no-such-id", true) || setSenderBlocked("no-such-id", true) {
+		t.Fatal("moderating missing ticket succeeded")
 	}
 }

@@ -21,6 +21,8 @@ export type ContactMessage = {
   username: string | null
   sofrehs: { id: string; name: string; username: string | null; created_at: number }[]
   thread: TicketMessage[]
+  closed: boolean
+  blocked: boolean
 }
 
 export type TicketMessage = { id: string; sender: "user" | "admin"; message: string; created_at: number }
@@ -32,6 +34,7 @@ export type SenderContactMessage = {
   reply_at: number | null
   created_at: number
   thread: TicketMessage[]
+  closed: boolean
 }
 
 export type AdminStats = {

@@ -236,6 +236,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/capacity/reset", handleAdminCapacityReset)
 	mux.HandleFunc("POST /api/admin/blocked-referrers", handleAdminBlockedReferrers)
 	mux.HandleFunc("POST /api/admin/contact-reply", handleAdminContactReply)
+	mux.HandleFunc("POST /api/admin/contact-moderate", handleAdminContactModerate)
 	mux.HandleFunc("GET /api/admin/guests", handleAdminGuests)
 	mux.HandleFunc("GET /api/admin/sofreh-data", handleAdminSofrehData)
 	mux.HandleFunc("GET /api/admin/search", handleAdminSearch)

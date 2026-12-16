@@ -964,6 +964,10 @@ func handleContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	senderID, minted := contactID(r)
+	if ticketSenderBlocked(hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie))) {
+		bad(w, "دسترسی باز کردن تیکت برای تو بسته شده.", 403)
+		return
+	}
 	contact := ""
 	if telegram == nil && cleanedOK {
 		contact = cleaned
@@ -987,14 +991,15 @@ func handleMyTickets(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	token := readCookie(r, contactCookie)
 	if len(token) != 32 || !isB64u(token, 32, 32) {
-		writeJSON(w, 200, map[string]any{"tickets": []SenderContactMessage{}})
+		writeJSON(w, 200, map[string]any{"tickets": []SenderContactMessage{}, "blocked": false})
 		return
 	}
 	tickets := contactMessagesForSender(hashToken(token), 50)
 	if tickets == nil {
 		tickets = []SenderContactMessage{}
 	}
-	writeJSON(w, 200, map[string]any{"tickets": tickets})
+	blocked := ticketSenderBlocked(hashToken(token), sessionSofreh(readCookie(r, ownerCookie)))
+	writeJSON(w, 200, map[string]any{"tickets": tickets, "blocked": blocked})
 }
 
 // POST /api/tickets/{id}/messages — follow-up inside one own ticket.
@@ -1023,7 +1028,11 @@ func handleTicketFollowUp(w http.ResponseWriter, r *http.Request) {
 		bad(w, "پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.", 400)
 		return
 	}
-	if !addTicketMessage(r.PathValue("id"), hashToken(token), message) {
+	switch addTicketMessage(r.PathValue("id"), hashToken(token), message) {
+	case ticketMsgClosed:
+		bad(w, "این مکالمه بسته شده و نمی‌شه توش پیام فرستاد.", 403)
+		return
+	case ticketMsgNotFound:
 		bad(w, "این تیکت پیدا نشد.", 404)
 		return
 	}

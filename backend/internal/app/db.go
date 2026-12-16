@@ -116,6 +116,11 @@ func openDB() error {
 			message TEXT NOT NULL,
 			created_at INTEGER NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS contact_block (
+			sender_hash TEXT,
+			username TEXT,
+			created_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS admin_session (
 			token_hash TEXT PRIMARY KEY,
 			expires_at INTEGER NOT NULL
@@ -184,6 +189,7 @@ func openDB() error {
 		"item ADD COLUMN admin_item INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN creator_hash TEXT",
 		"contact ADD COLUMN sofreh_id TEXT",
+		"contact ADD COLUMN closed_at INTEGER",
 		"sofreh ADD COLUMN deleted_at INTEGER",
 		"item ADD COLUMN move_started_at INTEGER",
 		"sofreh ADD COLUMN referral_code_id TEXT",
@@ -1519,6 +1525,8 @@ type ContactMessage struct {
 	Username   *string         `json:"username"`
 	Sofrehs    []LinkedSofreh  `json:"sofrehs"`
 	Thread     []TicketMessage `json:"thread"`
+	Closed     bool            `json:"closed"`
+	Blocked    bool            `json:"blocked"`
 	senderHash string
 	linkedID   *string
 }
@@ -1533,13 +1541,16 @@ type LinkedSofreh struct {
 	CreatedAt int64   `json:"created_at"`
 }
 
-const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id"
+const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id, closed_at IS NOT NULL AS closed, EXISTS (SELECT 1 FROM contact_block b WHERE (b.sender_hash IS NOT NULL AND b.sender_hash = contact.sender_hash) OR (b.username IS NOT NULL AND b.username IN (SELECT username FROM sofreh WHERE page = 0 AND username IS NOT NULL AND (creator_hash = contact.sender_hash OR id = contact.sofreh_id)))) AS blocked"
 
 func scanContact(scan func(...any) error) (ContactMessage, error) {
 	var c ContactMessage
 	var tg, reply, senderID, senderHash, linkedID sql.NullString
 	var replyAt sql.NullInt64
-	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID, &senderHash, &linkedID)
+	var closed, blocked int
+	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID, &senderHash, &linkedID, &closed, &blocked)
+	c.Closed = closed != 0
+	c.Blocked = blocked != 0
 	c.senderHash = senderHash.String
 	c.linkedID = nullStr(linkedID)
 	c.Sofrehs = []LinkedSofreh{}
@@ -1593,23 +1604,97 @@ func threadFor(contactID string) []TicketMessage {
 	return out
 }
 
+const (
+	ticketMsgOK = iota
+	ticketMsgNotFound
+	ticketMsgClosed
+)
+
 // addTicketMessage appends a user follow-up to their own ticket only
 // (sender_hash must match) and marks the ticket unread for admin.
-func addTicketMessage(contactID, senderHash, message string) bool {
+// Closed tickets reject follow-ups until an admin reopens them.
+func addTicketMessage(contactID, senderHash, message string) int {
 	var owner sql.NullString
-	if err := sqldbRead.QueryRow("SELECT sender_hash FROM contact WHERE id = ?", contactID).Scan(&owner); err != nil {
-		return false
+	var closedAt sql.NullInt64
+	if err := sqldbRead.QueryRow("SELECT sender_hash, closed_at FROM contact WHERE id = ?", contactID).Scan(&owner, &closedAt); err != nil {
+		return ticketMsgNotFound
 	}
 	if !owner.Valid || owner.String != senderHash {
-		return false
+		return ticketMsgNotFound
+	}
+	if closedAt.Valid {
+		return ticketMsgClosed
 	}
 	now := nowMs()
 	if _, err := sqldb.Exec("INSERT INTO contact_message (id, contact_id, sender, message, created_at) VALUES (?, ?, 'user', ?, ?)",
 		newID(), contactID, message, now); err != nil {
-		return false
+		return ticketMsgNotFound
 	}
 	_, _ = sqldb.Exec("UPDATE contact SET read = 0 WHERE id = ?", contactID)
-	return true
+	return ticketMsgOK
+}
+
+// setTicketClosed closes or reopens one ticket conversation.
+func setTicketClosed(id string, closed bool) bool {
+	var res sql.Result
+	var err error
+	if closed {
+		res, err = sqldb.Exec("UPDATE contact SET closed_at = ?, read = 1 WHERE id = ?", nowMs(), id)
+	} else {
+		res, err = sqldb.Exec("UPDATE contact SET closed_at = NULL WHERE id = ?", id)
+	}
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
+// linkedUsername resolves the username tied to a ticket sender: a sofreh
+// created from the same browser, or the sofreh whose owner session was
+// active when the ticket was sent.
+func linkedUsername(senderHash string, sofrehID *string) *string {
+	var username sql.NullString
+	err := sqldbRead.QueryRow(
+		"SELECT username FROM sofreh WHERE page = 0 AND username IS NOT NULL AND (creator_hash = ? OR id = ?) ORDER BY created_at DESC LIMIT 1",
+		senderHash, sofrehID).Scan(&username)
+	if err != nil || !username.Valid {
+		return nil
+	}
+	return &username.String
+}
+
+// setSenderBlocked blocks or unblocks a ticket's sender from opening new
+// tickets, by sender hash and by linked username when there is one.
+func setSenderBlocked(id string, blocked bool) bool {
+	var senderHash sql.NullString
+	var sofrehID sql.NullString
+	if err := sqldbRead.QueryRow("SELECT sender_hash, sofreh_id FROM contact WHERE id = ?", id).Scan(&senderHash, &sofrehID); err != nil {
+		return false
+	}
+	username := linkedUsername(senderHash.String, nullStr(sofrehID))
+	if !senderHash.Valid && username == nil {
+		return false
+	}
+	if blocked {
+		_, _ = sqldb.Exec("DELETE FROM contact_block WHERE (sender_hash IS NOT NULL AND sender_hash = ?) OR (username IS NOT NULL AND username = ?)", senderHash, username)
+		_, err := sqldb.Exec("INSERT INTO contact_block (sender_hash, username, created_at) VALUES (?, ?, ?)", senderHash, username, nowMs())
+		return err == nil
+	}
+	_, err := sqldb.Exec("DELETE FROM contact_block WHERE (sender_hash IS NOT NULL AND sender_hash = ?) OR (username IS NOT NULL AND username = ?)", senderHash, username)
+	return err == nil
+}
+
+// ticketSenderBlocked reports whether this browser (or its linked
+// username) is blocked from opening new tickets.
+func ticketSenderBlocked(senderHash string, sofrehID *string) bool {
+	var n int
+	err := sqldbRead.QueryRow(`SELECT COUNT(*) FROM contact_block b
+		WHERE (b.sender_hash IS NOT NULL AND b.sender_hash = ?)
+		   OR (b.username IS NOT NULL AND b.username IN (
+			SELECT username FROM sofreh WHERE page = 0 AND username IS NOT NULL AND (creator_hash = ? OR id = ?)))`,
+		senderHash, senderHash, sofrehID).Scan(&n)
+	return err == nil && n > 0
 }
 
 // linkContactSofrehs fills each message's sofrehs from the same-browser
@@ -1679,13 +1764,14 @@ type SenderContactMessage struct {
 	ReplyAt   *int64          `json:"reply_at"`
 	CreatedAt int64           `json:"created_at"`
 	Thread    []TicketMessage `json:"thread"`
+	Closed    bool            `json:"closed"`
 }
 
 // contactMessagesForSender: the sender's own messages + admin replies,
 // read back on the /about page. Old rows with NULL sender_hash can never
 // be answered in-app.
 func contactMessagesForSender(senderHash string, limit int) []SenderContactMessage {
-	rows, err := sqldbRead.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ?", senderHash, limit)
+	rows, err := sqldbRead.Query("SELECT id, message, reply, reply_at, created_at, closed_at IS NOT NULL FROM contact WHERE sender_hash = ? ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ?", senderHash, limit)
 	if err != nil {
 		return nil
 	}
@@ -1695,11 +1781,13 @@ func contactMessagesForSender(senderHash string, limit int) []SenderContactMessa
 		var c SenderContactMessage
 		var reply sql.NullString
 		var replyAt sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.Message, &reply, &replyAt, &c.CreatedAt); err != nil {
+		var closed int
+		if err := rows.Scan(&c.ID, &c.Message, &reply, &replyAt, &c.CreatedAt, &closed); err != nil {
 			continue
 		}
 		c.Reply = nullStr(reply)
 		c.ReplyAt = nullInt(replyAt)
+		c.Closed = closed != 0
 		out = append(out, c)
 	}
 	rows.Close()
