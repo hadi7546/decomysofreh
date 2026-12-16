@@ -53,8 +53,13 @@ const ContactCard = memo(function ContactCard({
 
   return (
     <li className="[content-visibility:auto] [contain-intrinsic-size:auto_240px]">
-      <Card className={cn("p-4 sm:p-5", !c.read && "border-gold/40", c.read && "opacity-80")}>
-        <div className="flex items-start gap-3">
+      <Card
+        className={cn(
+          "overflow-hidden rounded-2xl border-2 border-border bg-card p-0 shadow-[0_10px_30px_rgb(0_0_0/0.14)]",
+          !c.read && "border-gold/70 ring-2 ring-gold/25",
+        )}
+      >
+        <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-4 py-4 sm:px-5">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
             {[...name.trim()][0] ?? "؟"}
           </span>
@@ -121,7 +126,7 @@ const ContactCard = memo(function ContactCard({
             {c.read ? "نخونده" : "خونده شد"}
           </Button>
         </div>
-        <div className="mt-3 space-y-2">
+        <div className="space-y-2 px-4 py-4 sm:px-5">
           {(c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]).map((m) => (
             <div key={m.id} className={cn("flex", m.sender === "admin" ? "justify-start" : "justify-end")}>
               <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5", m.sender === "admin" ? "rounded-br-md border border-gold/40 bg-gold/10" : "rounded-bl-md bg-muted")}>
@@ -134,9 +139,9 @@ const ContactCard = memo(function ContactCard({
         </div>
 
         {c.can_reply ? (
-          <div className="mt-4 border-t border-border/60 pt-4">
+          <div className="border-t border-border bg-muted/20 px-4 py-4 sm:px-5">
             <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
-              "جواب توی همین تیکت"
+              جواب توی همین تیکت
             </label>
             <Textarea
               id={"contact-reply-" + c.id}
@@ -158,7 +163,7 @@ const ContactCard = memo(function ContactCard({
             {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
           </div>
         ) : (
-          <p className="mt-4 border-t border-border/60 pt-3 text-sm text-muted-foreground">
+          <p className="border-t border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground sm:px-5">
             این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.
           </p>
         )}
@@ -278,7 +283,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
           />
         </Card>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-6 sm:space-y-8">
           {shownContacts.map((c) => (
             <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={false} senderCount={c.sender_id ? (senderCounts.get(c.sender_id) ?? 1) : 0} onMarkRead={markRead} onReplySaved={replySaved} onSenderFilter={setContactQuery} />
           ))}
