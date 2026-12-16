@@ -1415,25 +1415,41 @@ function SidePanel({ title, children, className }: { title?: string; children: R
 }
 
 function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices }) {
+  const kinds = Object.keys(ITEMS) as ItemKind[]
+  // Paid gifts first (when they are allowed), cheapest first: the RTL
+  // grid lays them out right to left, so the lowest price sits rightmost.
+  const paid = kinds.filter((k) => prices[k]).sort((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0))
+  const shownPaid = allowPaid ? paid : []
+  const free = kinds.filter((k) => !prices[k])
+  const tile = (k: ItemKind) => (
+    <button
+      key={k}
+      type="button"
+      className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => onPick(k)}
+    >
+      <ItemArt kind={k} className="item-shadow mx-auto block w-14" />
+      <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
+      {prices[k] && (
+        <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+          {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}
+          {paidFree ? "رایگان برای تو" : `${fa(prices[k] ?? 0)} تومان`}
+        </span>
+      )}
+    </button>
+  )
   return (
-    <div className="grid grid-cols-3 gap-x-2 gap-y-4">
-      {(Object.keys(ITEMS) as ItemKind[]).filter((k) => allowPaid || !prices[k]).map((k) => (
-        <button
-          key={k}
-          type="button"
-          className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => onPick(k)}
-        >
-          <ItemArt kind={k} className="item-shadow mx-auto block w-14" />
-          <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
-          {prices[k] && (
-            <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
-              {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}
-              {paidFree ? "رایگان برای تو" : `${fa(prices[k] ?? 0)} تومان`}
-            </span>
-          )}
-        </button>
-      ))}
+    <div className="space-y-4">
+      {shownPaid.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-xs font-bold text-amber-600 dark:text-amber-400">چیدنی‌های خاص</h3>
+          <div className="grid grid-cols-3 gap-x-2 gap-y-4">{shownPaid.map(tile)}</div>
+        </section>
+      )}
+      <section>
+        {shownPaid.length > 0 && <h3 className="mb-2 text-xs font-bold text-muted-foreground">چیدنی‌های معمولی</h3>}
+        <div className="grid grid-cols-3 gap-x-2 gap-y-4">{free.map(tile)}</div>
+      </section>
     </div>
   )
 }
