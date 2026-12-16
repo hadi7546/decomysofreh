@@ -171,8 +171,8 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 	return false, "not_found"
 }
 
-// startDarametPoller verifies claimed orders every 5s so a
-// payment unlocks even if the guest closed the sheet. No-op without
+// startDarametPoller verifies claimed and still-pending orders every 5s so a
+// payment unlocks even if the guest never pressed the check button. No-op without
 // the token; admin manual verify/reject stays as fallback either way.
 func startDarametPoller() {
 	if !darametTokenSet() {
@@ -180,8 +180,18 @@ func startDarametPoller() {
 	}
 	go func() {
 		for {
-			rows, err := sqldbRead.Query("SELECT id FROM paid_order WHERE status='claimed' AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs()-24*60*60*1000)
-			if err == nil {
+			queries := []struct {
+				q     string
+				since int64
+			}{
+				{"SELECT id FROM paid_order WHERE status='claimed' AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs() - 24*60*60*1000},
+				{"SELECT id FROM paid_order WHERE status='pending' AND created_at > ? ORDER BY created_at DESC LIMIT 40", nowMs() - 6*60*60*1000},
+			}
+			for _, item := range queries {
+				rows, err := sqldbRead.Query(item.q, item.since)
+				if err != nil {
+					continue
+				}
 				var ids []string
 				for rows.Next() {
 					var id string

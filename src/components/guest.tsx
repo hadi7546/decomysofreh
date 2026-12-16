@@ -190,6 +190,53 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     setStep("place")
   }
 
+  // While a paid order is waiting, check Daramet every 5s in the
+  // background. If the donation is there, unlock and go to placing
+  // even when the guest never pressed the check button.
+  useEffect(() => {
+    if (!payOrder || !payKind || paidFree || unlocked[payKind]) return
+    const kind = payKind
+    const order = payOrder
+    let stop = false
+    const check = async () => {
+      if (stop) return
+      const res = await fetch("/api/paid-order/" + order.id + "/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: order.token }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (stop || !res?.ok) return
+      if (data?.status === "used") {
+        stop = true
+        clearSavedPayOrder(sofreh.id)
+        setPaySheetOpen(false)
+        setPayOrder(null)
+        return
+      }
+      if (data?.status !== "verified") return
+      stop = true
+      claimRun.current++
+      setPayBusy(false)
+      setPaySheetOpen(false)
+      clearSavedPayOrder(sofreh.id)
+      setPayStatus("verified")
+      setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
+      setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+      setStep("place")
+      setPayOrder(null)
+      toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+    }
+    const t = setInterval(check, 5000)
+    const first = setTimeout(check, 1500)
+    return () => {
+      stop = true
+      clearInterval(t)
+      clearTimeout(first)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payOrder?.id, payKind, paidFree])
+
   async function claimPaid() {
     if (!payKind || !payOrder || payBusy) return
     const kind = payKind
