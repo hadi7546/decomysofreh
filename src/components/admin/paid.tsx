@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
 import { Gem, RefreshCw } from "lucide-react"
+import { ItemArt } from "@/components/art/items"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -10,7 +11,83 @@ import { SectionCard } from "@/components/admin/primitives"
 
 type Order = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number }
 type Stats = { total: number; claimed: number; verified: number; used: number; rejected: number; revenue: number }
+type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده" }
+
+function kindsText(kinds: Record<string, number>) {
+  return Object.entries(kinds).map(([k, n]) => `${ITEMS[k as ItemKind] ?? k}${n > 1 ? ` ×${fa(n)}` : ""}`).join("، ")
+}
+function KindIcons({ kinds }: { kinds: Record<string, number> }) {
+  return <span className="flex shrink-0 -space-x-1 space-x-reverse">{Object.keys(kinds).map((k) => <ItemArt key={k} kind={k as ItemKind} className="size-8" />)}</span>
+}
+
+function PaidSofrehs({ list }: { list: Placement[] | null }) {
+  const groups = new Map<string, { id: string; name: string; username?: string | null; deleted: boolean; count: number; kinds: Record<string, number>; guests: string[]; lastAt: number }>()
+  for (const p of list ?? []) {
+    const g = groups.get(p.sofrehId) ?? { id: p.sofrehId, name: p.sofrehName, username: p.username, deleted: p.deleted, count: 0, kinds: {}, guests: [], lastAt: 0 }
+    g.count++; g.kinds[p.kind] = (g.kinds[p.kind] ?? 0) + 1
+    const who = p.guest || "بی‌نام"
+    if (!g.guests.includes(who)) g.guests.push(who)
+    g.lastAt = Math.max(g.lastAt, p.createdAt)
+    groups.set(p.sofrehId, g)
+  }
+  const rows = [...groups.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
+  return (
+    <SectionCard title="سفره‌هایی که چیدنی پولی روشون گذاشته شده" description={list ? `${fa(rows.length)} سفره، ${fa(list.length)} چیدنی پولی` : "سفره‌هایی که روشون قندون، گل یا انار طلایی چیده شده."}>
+      {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">هنوز روی هیچ سفره‌ای چیدنی پولی گذاشته نشده.</p> : (
+        <div className="divide-y">
+          {rows.map((g) => (
+            <div key={g.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+              <KindIcons kinds={g.kinds} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-bold"><a href={"/s/" + g.id} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.name}</a>{g.username && <span dir="ltr" className="ms-2 text-xs font-normal text-muted-foreground">@{g.username}</span>}</span>
+                <span className="block text-xs text-muted-foreground">{kindsText(g.kinds)} · گذاشتن: {g.guests.join("، ")}</span>
+                <span className="block text-xs text-muted-foreground">آخرین: {new Date(g.lastAt).toLocaleString("fa-IR")}</span>
+              </span>
+              {g.deleted && <Badge variant="destructive">حذف‌شده</Badge>}
+              <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionCard>
+  )
+}
+
+function PaidGuests({ list }: { list: Placement[] | null }) {
+  const groups = new Map<string, { key: string; names: string[]; admin: boolean; count: number; paid: number; kinds: Record<string, number>; sofrehs: { id: string; name: string }[]; lastAt: number }>()
+  for (const p of list ?? []) {
+    const key = p.adminItem ? "admin:" + (p.guest || "") : p.guestKey || "name:" + p.guest
+    const g = groups.get(key) ?? { key, names: [], admin: p.adminItem, count: 0, paid: 0, kinds: {}, sofrehs: [], lastAt: 0 }
+    const who = p.guest || "بی‌نام"
+    if (!g.names.includes(who)) g.names.push(who)
+    g.count++; g.paid += p.amount ?? 0; g.kinds[p.kind] = (g.kinds[p.kind] ?? 0) + 1
+    if (!g.sofrehs.some((s) => s.id === p.sofrehId)) g.sofrehs.push({ id: p.sofrehId, name: p.sofrehName })
+    g.lastAt = Math.max(g.lastAt, p.createdAt)
+    groups.set(key, g)
+  }
+  const rows = [...groups.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
+  return (
+    <SectionCard title="کسایی که چیدنی پولی گذاشتن" description={list ? `${fa(rows.length)} نفر` : "هر مهمون با اسمی که موقع چیدن نوشته."}>
+      {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">هنوز کسی چیدنی پولی نذاشته.</p> : (
+        <div className="divide-y">
+          {rows.map((g) => (
+            <div key={g.key} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+              <KindIcons kinds={g.kinds} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-bold">{g.names.join("، ")}</span>
+                <span className="block text-xs text-muted-foreground">{kindsText(g.kinds)} · روی: {g.sofrehs.map((s, i) => <span key={s.id}>{i > 0 && "، "}<a href={"/s/" + s.id} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{s.name}</a></span>)}</span>
+                <span className="block text-xs text-muted-foreground">آخرین: {new Date(g.lastAt).toLocaleString("fa-IR")}{g.paid > 0 && ` · ${fa(g.paid)} تومان`}</span>
+              </span>
+              {g.admin && <Badge>ادمین (رایگان)</Badge>}
+              <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionCard>
+  )
+}
 
 export function PaidPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
@@ -18,13 +95,14 @@ export function PaidPage() {
   const [orders, setOrders] = useState<Order[] | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [tokenSet, setTokenSet] = useState(false)
+  const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   async function load() {
     const res = await fetch("/api/admin/paid-orders").catch(() => null)
     const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet) }
-    else setOrders([])
+    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []) }
+    else { setOrders([]); setPlacements([]) }
   }
   useEffect(() => { load() }, [])
   async function toggle() {
@@ -87,6 +165,8 @@ export function PaidPage() {
           ))}
         </div>
       </SectionCard>
+      <PaidSofrehs list={placements} />
+      <PaidGuests list={placements} />
       <SectionCard title="سفارش‌ها" description="کد سفارش باید تو پیام دونیت دارمت نوشته شده باشه و مبلغ دقیق باشه."
         action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="size-4" /> تازه کن</Button>}>
         {orders == null ? <Spinner /> : orders.length === 0 ? <p className="text-sm text-muted-foreground">هنوز سفارشی نیست.</p> : (

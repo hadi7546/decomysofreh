@@ -212,7 +212,7 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats})
+	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats, "placements": listPaidPlacements()})
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}
@@ -234,4 +234,66 @@ func handleAdminPaidOrderUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// paidPlacement is one paid gift currently on a sofreh, for the admin
+// paid page's sofreh and guest lists. Sofreh name/username come from the
+// root sofreh of the chain (pages share it).
+type paidPlacement struct {
+	ItemID     string  `json:"itemId"`
+	Kind       string  `json:"kind"`
+	Guest      string  `json:"guest"`
+	GuestKey   string  `json:"guestKey"`
+	AdminItem  bool    `json:"adminItem"`
+	Reported   bool    `json:"reported"`
+	CreatedAt  int64   `json:"createdAt"`
+	SofrehID   string  `json:"sofrehId"`
+	SofrehName string  `json:"sofrehName"`
+	Username   *string `json:"username"`
+	Deleted    bool    `json:"deleted"`
+	OrderCode  string  `json:"orderCode,omitempty"`
+	Amount     *int64  `json:"amount,omitempty"`
+}
+
+func listPaidPlacements() []paidPlacement {
+	out := []paidPlacement{}
+	rows, err := sqldbRead.Query(`SELECT i.id, i.kind, i.guest, COALESCE(i.guest_hash, ''), i.admin_item, i.reported, i.created_at,
+		COALESCE(r.id, s.id), COALESCE(r.name, s.name), COALESCE(r.username, s.username), COALESCE(r.deleted_at, s.deleted_at),
+		(SELECT o.code FROM paid_order o WHERE o.item_id = i.id LIMIT 1),
+		(SELECT o.amount FROM paid_order o WHERE o.item_id = i.id LIMIT 1)
+		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+		LEFT JOIN sofreh r ON r.id = s.group_id
+		WHERE i.kind IN ('chocolate', 'flowerpot', 'pinecone')
+		ORDER BY i.created_at DESC LIMIT 1000`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p paidPlacement
+		var admin, reported int
+		var username, code sql.NullString
+		var deleted, amount sql.NullInt64
+		if rows.Scan(&p.ItemID, &p.Kind, &p.Guest, &p.GuestKey, &admin, &reported, &p.CreatedAt, &p.SofrehID, &p.SofrehName, &username, &deleted, &code, &amount) != nil {
+			continue
+		}
+		p.AdminItem, p.Reported = admin != 0, reported != 0
+		if username.Valid && username.String != "" {
+			u := username.String
+			p.Username = &u
+		}
+		p.Deleted = deleted.Valid
+		p.OrderCode = code.String
+		if amount.Valid {
+			a := amount.Int64
+			p.Amount = &a
+		}
+		// Short opaque key so the UI can group one guest's placements
+		// without exposing the stored guest hash.
+		if p.GuestKey != "" {
+			p.GuestKey = p.GuestKey[:min(12, len(p.GuestKey))]
+		}
+		out = append(out, p)
+	}
+	return out
 }
