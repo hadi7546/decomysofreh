@@ -59,7 +59,7 @@ function Countdown({ unlockAt }: { unlockAt: number }) {
       {/* desktop: four calm boxes */}
       <div className="mt-6 hidden md:block">
         <p className="text-sm text-muted-foreground">تا باز شدن پیام‌ها</p>
-        <div className="mt-2 flex gap-2">
+        <div dir="ltr" className="mt-2 flex gap-2">
           {parts.map(([v, label]) => (
             <div key={label} className="min-w-16 rounded-xl border border-foreground/10 bg-foreground/[0.03] px-3 py-2 text-center">
               <div className="text-xl font-extrabold" suppressHydrationWarning>{fa(v)}</div>
@@ -71,13 +71,15 @@ function Countdown({ unlockAt }: { unlockAt: number }) {
       {/* mobile: one slim line, so it stays above the fixed call to action */}
       <p className="mt-4 text-sm text-muted-foreground md:hidden">
         تا باز شدن پیام‌ها:{" "}
-        {parts.map(([v, label], i) => (
-          <span key={label}>
-            {i > 0 && " و "}
-            <span className="inline-block min-w-[2ch] text-center font-bold text-foreground" suppressHydrationWarning>{fa(v)}</span>{" "}
-            {label}
-          </span>
-        ))}
+        <span dir="ltr" className="inline-flex items-baseline gap-1.5">
+          {parts.map(([v, label], i) => (
+            <span key={label}>
+              {i > 0 && "و "}
+              <span className="inline-block min-w-[2ch] text-center font-bold text-foreground" suppressHydrationWarning>{fa(v)}</span>{" "}
+              {label}
+            </span>
+          ))}
+        </span>
       </p>
     </>
   )
