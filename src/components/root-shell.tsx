@@ -12,19 +12,21 @@ import { SITE_URL } from "@/lib/config"
 
 const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
 
-const TITLE = "سفره‌مو بچین"
-const DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
+const TITLE = "سفره‌مو بچین | سفره شب یلدا"
+const DESCRIPTION = "سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }
 
 export const rootMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: TITLE,
   description: DESCRIPTION,
+  keywords: ["سفره شب یلدا", "سفره‌مو بچین", "سفره یلدا", "چیدن سفره یلدا"],
+  robots: { index: true, follow: true },
   alternates: { canonical: "/" },
   openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: TITLE, statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "سفره‌مو بچین", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
 }
 
