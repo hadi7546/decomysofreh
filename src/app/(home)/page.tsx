@@ -5,11 +5,11 @@ const site = SITE_URL.replace(/\/+$/, "")
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "سفره‌مو بچین",
-  alternateName: "سفره شب یلدا",
+  name: "سایت سفره شب یلدا",
+  alternateName: ["سفره شب یلدا", "سفره یلدا", "سایت سفره یلدا", "سفره‌مو بچین"],
   url: site + "/",
   inLanguage: "fa-IR",
-  description: "سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش.",
+  description: "سایت سفره شب یلدا برای چیدن سفره شب یلدا. سفرهٔ یلداتو بنداز، بقیه برات بچیننش.",
 }
 
 // Static shell, regenerated at most every 30s. The capacity state is NOT
