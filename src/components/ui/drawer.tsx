@@ -269,6 +269,7 @@ function DrawerPopup({
   showCloseButton = false,
   showBar = false,
   portalProps,
+  backdropClassName,
   ...props
 }: DrawerPrimitive.Popup.Props & {
   position?: DrawerPosition
@@ -276,6 +277,7 @@ function DrawerPopup({
   showCloseButton?: boolean
   showBar?: boolean
   portalProps?: DrawerPrimitive.Portal.Props
+  backdropClassName?: string
 }) {
   const position = useResolvedDrawerPosition(positionProp)
   // themed sofreh pages: the popup portals out of the themed container, so
@@ -284,7 +286,7 @@ function DrawerPopup({
 
   return (
     <DrawerPortal {...portalProps}>
-      <DrawerBackdrop />
+      <DrawerBackdrop className={backdropClassName} />
       <DrawerViewport position={position} variant={variant}>
         <DrawerPopupVariantContext.Provider value={variant}>
           <DrawerPrimitive.Popup
@@ -361,7 +363,7 @@ function DrawerPopup({
               // Desktop: bottom sheets open as a centered dialog, not a
               // bottom sheet. Mobile keeps the sheet + drag bar.
               position === "bottom" &&
-                "sm:rounded-2xl sm:border sm:border-border sm:pb-0 sm:transition-[transform,opacity] sm:after:bg-transparent sm:before:rounded-[calc(var(--radius-2xl)-1px)] sm:data-[ending-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[ending-style]:opacity-0 sm:data-[starting-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[starting-style]:opacity-0",
+                "sm:rounded-2xl sm:border sm:border-border sm:pb-0 sm:transition-[transform,opacity] sm:after:bg-transparent sm:**:data-[slot=drawer-footer]:after:bg-transparent sm:before:rounded-[calc(var(--radius-2xl)-1px)] sm:data-[ending-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[ending-style]:opacity-0 sm:data-[starting-style]:transform-[translateY(12px)_scale(0.98)] sm:data-[starting-style]:opacity-0",
               className
             )}
             {...props}

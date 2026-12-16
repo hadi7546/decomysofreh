@@ -146,9 +146,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     const kind = payKind
     const order = payOrder
     const run = ++claimRun.current
-    // Status on the sofreh page itself, immediately; close the sheet
-    // so the guest sees it above the board.
-    setPaySheetOpen(false)
+    // Keep the sheet open so this same button can turn into the checking state.
     setPayBusy(true)
     setPayStatus("checking")
     setPayChecks(0)
@@ -167,6 +165,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (claimRun.current !== run) return
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
+        setPaySheetOpen(false)
         setPayStatus("verified")
         setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
         setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -342,7 +341,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <div className="mx-auto mt-4 max-w-[380px] lg:hidden">
         <DonateButton />
       </div>
-      {payStatus !== "idle" && payKind && (
+      {payStatus !== "idle" && payKind && !paySheetOpen && (
         <div
           role="status"
           aria-live="polite"
@@ -468,7 +467,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
 
       <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar className="mx-auto max-w-md" backdropClassName="bg-[#0c0908] backdrop-blur-none">
           <DrawerHeader className="items-center text-center">
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
@@ -486,9 +485,22 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) navigator.clipboard?.writeText(payOrder.code).catch(() => {}) }} />}>
               پرداخت تو دارمت
             </Button>
-            <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder} onClick={claimPaid}>
-              برگشتم، پرداخت رو چک کن
+            <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
+              {payBusy
+                ? "دارم چک می‌کنم…"
+                : payStatus === "pending" || payStatus === "mismatch" || payStatus === "error"
+                  ? "دوباره چک کن"
+                  : "برگشتم، پرداخت رو چک کن"}
             </Button>
+            {paySheetOpen && !payBusy && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
+              <p className="text-center text-sm leading-6 text-muted-foreground">
+                {payStatus === "mismatch"
+                  ? "کد پیدا شد، ولی مبلغ درست نیست."
+                  : payStatus === "error"
+                    ? "دارمت الان جواب نمی‌ده."
+                    : "پرداخت هنوز تو دارمت دیده نشد."}
+              </p>
+            )}
           </DrawerFooter>
         </DrawerPopup>
       </Drawer>
