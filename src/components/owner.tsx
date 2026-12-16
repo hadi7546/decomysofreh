@@ -1,6 +1,6 @@
 "use client"
 
-import { EyeOffIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
+import { AtSignIcon, EyeOffIcon, ImageUpIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { ITEMS, humanSize, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -273,6 +273,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       <div className="order-2 mt-6 space-y-2 lg:mt-0">
         <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
         <LinkBox url={shareUrl} label="کپی لینک سفره" />
+        {username && (sofreh.usernameShare ?? true) && (
+          <>
+            <p className="pt-1 text-sm text-muted-foreground">لینک با نام کاربری:</p>
+            <LinkBox url={location.origin + "/@" + username} label="کپی لینک نام کاربری" />
+          </>
+        )}
         <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
         <InstallSofreh />
         <Button variant="outline" size="xl" className="w-full" onClick={() => setSettingsOpen(true)}>
@@ -294,6 +300,14 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             <HideNamesToggle id={id} initial={sofreh.hideNames} onChanged={(hideNames) => {
               setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, hideNames } } : d))
             }} />
+            <DesignEditor id={id} initial={sofreh.design} onChanged={(design, image) => {
+              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, design, image }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, design, image } })) } : d))
+            }} />
+            {username && (
+              <UsernameShareToggle id={id} username={username} initial={sofreh.usernameShare ?? true} onChanged={(usernameShare) => {
+                setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
+              }} />
+            )}
             <Button variant="destructive" size="xl" className="w-full" onClick={() => { setSettingsOpen(false); setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
               <Trash2Icon />
               حذف سفره
@@ -537,6 +551,119 @@ function HideNamesToggle({ id, initial, onChanged }: { id: string; initial: bool
   )
 }
 
+function DesignEditor({ id, initial, onChanged }: { id: string; initial: Sofreh["design"]; onChanged: (design: Sofreh["design"], image: string | null) => void }) {
+  const [design, setDesign] = useState<Sofreh["design"]>(initial)
+  const [busy, setBusy] = useState(false)
+
+  async function apply(form: FormData, next: Sofreh["design"]) {
+    if (busy) return
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/design", { method: "POST", body: form }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) return toastManager.add({ title: data?.error ?? "طرح عوض نشد، دوباره امتحان کن.", type: "error" })
+    setDesign(data.design)
+    onChanged(data.design, data.image ?? null)
+    toastManager.add({ title: "طرح سفره عوض شد.", type: "success" })
+  }
+
+  function pick(key: CarpetKey) {
+    if (key === design) return
+    const form = new FormData()
+    form.set("design", key)
+    void apply(form, key)
+  }
+
+  function pickPhoto(file: File | undefined) {
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
+    const form = new FormData()
+    form.set("design", "upload")
+    form.set("image", file)
+    void apply(form, "upload")
+  }
+
+  return (
+    <div className="rounded-2xl border bg-card p-4">
+      <p className="text-sm font-bold">ویرایش طرح سفره</p>
+      <p className="mt-0.5 text-xs leading-5 text-muted-foreground">یه طرح فرش دیگه انتخاب کن یا عکس خودت رو بذار.</p>
+      <div className="mt-3 grid grid-cols-4 gap-2">
+        {(Object.keys(CARPETS) as CarpetKey[]).map((k) => (
+          <button key={k} type="button" disabled={busy} onClick={() => pick(k)} aria-pressed={design === k} aria-label={CARPETS[k]} className="space-y-1 text-center outline-none disabled:opacity-60">
+            <span className={cn("block aspect-[3/4] overflow-hidden rounded-lg border-2 bg-muted/40 transition", design === k ? "border-gold" : "border-transparent")}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={designImage(k, 240)} width={240} height={320} alt="" className="block size-full object-cover" draggable={false} />
+            </span>
+            <span className={cn("block text-[11px]", design === k ? "font-bold text-foreground" : "text-muted-foreground")}>{CARPETS[k]}</span>
+          </button>
+        ))}
+        <label className="space-y-1 text-center">
+          <span className={cn("grid aspect-[3/4] w-full cursor-pointer place-items-center rounded-lg border-2 border-dashed transition", design === "upload" ? "border-gold text-gold" : "border-border text-muted-foreground")}>
+            <ImageUpIcon className="size-6" />
+          </span>
+          <span className={cn("block text-[11px]", design === "upload" ? "font-bold text-foreground" : "text-muted-foreground")}>عکس خودم</span>
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" disabled={busy} onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = "" }} />
+        </label>
+      </div>
+      {busy && <p className="mt-2 text-xs text-muted-foreground">دارم ثبت می‌کنم…</p>}
+    </div>
+  )
+}
+
+function UsernameShareToggle({ id, username, initial, onChanged }: { id: string; username: string; initial: boolean; onChanged: (on: boolean) => void }) {
+  const [on, setOn] = useState(initial)
+  const [busy, setBusy] = useState(false)
+
+  async function toggle() {
+    const next = !on
+    setOn(next)
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/username-share", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usernameShare: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) {
+      setOn(!next)
+      return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setOn(data.usernameShare)
+    onChanged(data.usernameShare)
+  }
+
+  return (
+    <div className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", on ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
+        <AtSignIcon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">اشتراک با نام کاربری</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {on ? <>هرکی لینک <span dir="ltr" className="font-mono">decomysofreh.ir/@{username}</span> رو باز کنه به سفره‌ت می‌رسه.</> : "لینک نام کاربری خاموشه و به سفره‌ت نمی‌رسه."}
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="اشتراک با نام کاربری"
+        disabled={busy}
+        onClick={toggle}
+        className={cn(
+          "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+          on ? "border-gold/50 bg-gold" : "border-input bg-muted",
+        )}
+      >
+        <span className={cn("absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200", on ? "start-[calc(100%-1.375rem)]" : "start-0.5")}>
+          {busy && <Spinner className="size-3 text-neutral-700" />}
+        </span>
+      </button>
+    </div>
+  )
+}
+
 function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -562,7 +689,7 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
       <p className="text-[15px] text-muted-foreground">
         {count ? fa(count) + " پیام منتظرته." : "هنوز پیامی نیومده."} پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شن.
       </p>
-      <div className="mt-4 grid grid-cols-4 gap-2">
+      <div dir="ltr" className="mt-4 grid grid-cols-4 gap-2">
         {parts.map(([n, label]) => (
           <div key={label} className="rounded-xl bg-muted py-2">
             <div className="text-2xl font-bold text-gold tabular-nums">{fa(n)}</div>

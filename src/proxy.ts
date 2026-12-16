@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development"
   const path = request.nextUrl.pathname
   // The home page and the guest sofreh page are cached shells (see
@@ -18,7 +18,19 @@ export function proxy(request: NextRequest) {
   // policy first. 'strict-dynamic' must go too, as it would make
   // browsers ignore 'unsafe-inline'. The owner page (/s/<id>/owner)
   // and every other page keep the nonce policy.
-  const cached = path === "/" || /^\/s\/[^/]+$/.test(path)
+  // @username share link: resolve through the backend (only while the
+  // owner keeps username sharing on) and rewrite to the guest page,
+  // keeping the pretty @username in the address bar. Unknown or
+  // switched-off usernames fall through to the plain 404.
+  const at = /^\/@([A-Za-z0-9][A-Za-z0-9_.-]{2,29})$/.exec(path)
+  let rewriteTo: string | null = null
+  if (at) {
+    const backend = (process.env.BACKEND_URL ?? "http://127.0.0.1:3748").replace(/\/+$/, "")
+    const res = await fetch(backend + "/api/username/resolve?username=" + encodeURIComponent(at[1].toLowerCase()), { cache: "no-store" }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (res?.ok && typeof data?.id === "string") rewriteTo = "/s/" + data.id
+  }
+  const cached = path === "/" || /^\/s\/[^/]+$/.test(path) || rewriteTo !== null
   const nonce = cached ? null : btoa(crypto.randomUUID())
   const csp = [
     "default-src 'self'",
@@ -48,7 +60,9 @@ export function proxy(request: NextRequest) {
   if (nonce) headers.set("x-nonce", nonce)
   headers.set("x-pathname", path)
   headers.set("Content-Security-Policy", csp)
-  const res = NextResponse.next({ request: { headers } })
+  const res = rewriteTo
+    ? NextResponse.rewrite(new URL(rewriteTo, request.url), { request: { headers } })
+    : NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)
   if (path === "/") {
     // The home shell is ISR (revalidate=30), which Next labels

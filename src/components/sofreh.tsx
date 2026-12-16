@@ -56,7 +56,8 @@ export function Board({
   )
 }
 
-export const imageSrc = (s: Sofreh) => (s.image ? CDN_BASE + "/api/sofreh/" + s.id + "/image" : null)
+// ?v= carries the stored file name so a changed photo busts the day-long cache
+export const imageSrc = (s: Sofreh) => (s.image ? CDN_BASE + "/api/sofreh/" + s.id + "/image?v=" + s.image.replace(/\.webp$/, "") : null)
 
 // Memoized: a full board is 35 of these, and parent state changes (drawer
 // open, form typing) should not re-render every gift on the board.
