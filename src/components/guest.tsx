@@ -74,6 +74,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string } | null>(null)
   const [payBusy, setPayBusy] = useState(false)
   const [paySheetOpen, setPaySheetOpen] = useState(false)
+  const [payConfirmOpen, setPayConfirmOpen] = useState(false)
   // Live payment status, shown on the sofreh page itself the moment
   // the guest presses «پرداخت کردم» (not only inside the sheet/toast).
   const [payStatus, setPayStatus] = useState<"idle" | "checking" | "verified" | "pending" | "mismatch" | "error">("idle")
@@ -635,10 +636,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <p className="text-xs text-muted-foreground">کد پرداخت</p>
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
-            <p className="mt-3 text-center text-sm font-black leading-6 text-foreground">هزینه‌ای که می‌دید برای سایته. لطفا به هیچ عنوان کد رو عوض نکنید.</p>
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
+            <Button size="xl" className="w-full" disabled={!payOrder} onClick={() => setPayConfirmOpen(true)}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
@@ -657,6 +657,25 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                     : "پرداخت هنوز تو دارمت دیده نشد."}
               </p>
             )}
+          </DrawerFooter>
+        </DrawerPopup>
+      </Drawer>
+
+      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader className="items-center text-center">
+            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
+            <DrawerDescription className="text-[15px] leading-7">
+              هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای سایته و فقط برای قشنگ‌تر کردن نامه شماست. لطفاً تو دارمت چیزی ننویسید؛ اونجا جای نامه شما نیست. نامه شما فقط اینجاست، دارمت فقط برای پرداخته. فقط کد پرداخت رو همون‌طور که هست بذارید.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
+              ادامه و پرداخت تو دارمت
+            </Button>
+            <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
+              بیخیال
+            </Button>
           </DrawerFooter>
         </DrawerPopup>
       </Drawer>
