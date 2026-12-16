@@ -14,6 +14,7 @@ const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir
 
 const TITLE = "سفره‌مو بچین | سفره شب یلدا"
 const DESCRIPTION = "سایت سفره شب یلدا. سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
+const OG_DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره شب یلدا", type: "image/jpeg" }
 
 export const rootMetadata: Metadata = {
@@ -35,7 +36,7 @@ export const rootMetadata: Metadata = {
   ],
   robots: { index: true, follow: true },
   alternates: { canonical: "/" },
-  openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
+  openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: OG_DESCRIPTION, images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "سفره‌مو بچین", statusBarStyle: "black-translucent" },
