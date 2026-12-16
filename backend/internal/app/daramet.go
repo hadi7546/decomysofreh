@@ -9,9 +9,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 )
 
 // Daramet Public API (Postman collection Hadi supplied 2026-12-15):
@@ -87,15 +90,77 @@ func collectDonations(v any) []map[string]any {
 	return out
 }
 
+// normalizeDigits folds Persian (۰-۹) and Arabic-Indic (٠-٩) digits to
+// ASCII so a code or amount typed with a Persian keyboard still matches.
+func normalizeDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= '۰' && r <= '۹':
+			b.WriteRune('0' + r - '۰')
+		case r >= '٠' && r <= '٩':
+			b.WriteRune('0' + r - '٠')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// normalizeCodeText reduces text to the letters and digits that carry the
+// order code: uppercased, Persian/Arabic digits folded, and every space,
+// ZWNJ, hyphen or other punctuation dropped. "سلام yl - abc۱۲۳ ممنون" and
+// "YL-ABC123" then compare equal on the code part, wherever it sits.
+func normalizeCodeText(s string) string {
+	var b strings.Builder
+	for _, r := range normalizeDigits(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToUpper(r))
+		}
+	}
+	return b.String()
+}
+
+// donationCodeInText reports whether the order code appears anywhere in
+// the donation text, in any casing or spacing, with other text around it.
+func donationCodeInText(text, code string) bool {
+	c := normalizeCodeText(code)
+	return c != "" && strings.Contains(normalizeCodeText(text), c)
+}
+
+var normalizedOrderCodeRe = regexp.MustCompile(`YL[0-9A-F]{6}`)
+
+// extractOrderCode pulls a YL-XXXXXX code out of a donation message even
+// when it was typed lowercase, spaced out or with Persian digits.
+func extractOrderCode(message string) string {
+	if m := normalizedOrderCodeRe.FindString(normalizeCodeText(message)); m != "" {
+		return "YL-" + m[2:]
+	}
+	return ""
+}
+
 func donationAmount(m map[string]any) (int64, bool) {
 	for _, k := range []string{"amount", "Amount", "price", "Price", "value", "Value", "donateAmount", "DonateAmount"} {
 		switch n := m[k].(type) {
 		case float64:
 			return int64(n), true
+		case int:
+			return int64(n), true
+		case int64:
+			return n, true
 		case string:
-			s := strings.NewReplacer(",", "", "٬", "", " ", "").Replace(n)
-			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
-				return i, true
+			// Keep digits only: drops thousand separators, spaces, ZWNJ
+			// and a trailing «تومان»/«ریال» if Daramet ever sends one.
+			var digits strings.Builder
+			for _, r := range normalizeDigits(n) {
+				if r >= '0' && r <= '9' {
+					digits.WriteRune(r)
+				}
+			}
+			if digits.Len() > 0 {
+				if i, err := strconv.ParseInt(digits.String(), 10, 64); err == nil {
+					return i, true
+				}
 			}
 		}
 	}
@@ -112,14 +177,55 @@ func donationText(m map[string]any) string {
 	return strings.Join(parts, " ")
 }
 
-// donationMatches: code in message and amount exact. Daramet amounts
-// may be Toman or Rial depending on endpoint version, accept both.
+// amountExact: Daramet amounts may be Toman or Rial depending on
+// endpoint version, accept both, but never a different amount.
+func amountExact(amt, amountToman int64) bool {
+	return amt == amountToman || amt == amountToman*10
+}
+
+// donationMatches: code anywhere in the message (any casing, spacing or
+// surrounding text, see donationCodeInText) and amount exact.
 func donationMatches(m map[string]any, code string, amountToman int64) bool {
-	if !strings.Contains(strings.ToUpper(donationText(m)), strings.ToUpper(code)) {
+	if !donationCodeInText(donationText(m), code) {
 		return false
 	}
 	amt, ok := donationAmount(m)
-	return ok && (amt == amountToman || amt == amountToman*10)
+	return ok && amountExact(amt, amountToman)
+}
+
+// Recent donations fallback: Daramet Search may not return a donation
+// whose message is the code plus other text, or typed lowercase, spaced
+// or with Persian digits, so a search miss also scans the newest
+// donations (Donates/All, 10 per page) and matches locally. The scan is
+// cached briefly and shared, so the 5s poller does not hammer Daramet
+// once per pending order.
+var (
+	recentDonationsMu    sync.Mutex
+	recentDonationsCache []donationRow
+	recentDonationsBase  string
+	recentDonationsAt    time.Time
+)
+
+func darametRecentDonations(ctx context.Context) ([]donationRow, error) {
+	recentDonationsMu.Lock()
+	defer recentDonationsMu.Unlock()
+	if recentDonationsCache != nil && recentDonationsBase == darametBase() &&
+		time.Since(recentDonationsAt) < 10*time.Second {
+		return recentDonationsCache, nil
+	}
+	var rows []donationRow
+	for page := 1; page <= 5; page++ {
+		batch, err := darametAllDonations(ctx, page)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, batch...)
+		if len(batch) < 10 {
+			break
+		}
+	}
+	recentDonationsCache, recentDonationsBase, recentDonationsAt = rows, darametBase(), time.Now()
+	return rows, nil
 }
 
 // verifyPaidOrderWithDaramet checks one order against Daramet and
@@ -155,15 +261,35 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 		log.Printf("daramet verify %s: %v", code, err)
 		return false, "daramet_error"
 	}
+	markVerified := func() (bool, string) {
+		_, _ = sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), orderID)
+		return true, "verified"
+	}
 	codeSeen := false
 	for _, d := range donations {
 		if donationMatches(d, code, amount) {
-			_, _ = sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), orderID)
-			return true, "verified"
+			return markVerified()
 		}
-		if strings.Contains(strings.ToUpper(donationText(d)), strings.ToUpper(code)) {
+		if donationCodeInText(donationText(d), code) {
 			codeSeen = true
 		}
+	}
+	// Search came up empty or amount-only: the code may sit inside a
+	// longer message, or be typed in a form search does not match.
+	// Scan recent donations and match the code locally, any way it was
+	// written. A scan error does not undo the search result.
+	if rows, err := darametRecentDonations(ctx); err == nil {
+		for _, row := range rows {
+			if !donationCodeInText(row.Message, code) {
+				continue
+			}
+			if amountExact(row.Amount, amount) {
+				return markVerified()
+			}
+			codeSeen = true
+		}
+	} else {
+		log.Printf("daramet recent scan %s: %v", code, err)
 	}
 	if codeSeen {
 		return false, "amount_mismatch"

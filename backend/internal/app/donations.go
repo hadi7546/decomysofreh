@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -32,8 +31,6 @@ type donationRow struct {
 	OrderKind string `json:"orderKind,omitempty"`
 	OrderStat string `json:"orderStatus,omitempty"`
 }
-
-var orderCodeRe = regexp.MustCompile(`(?i)YL-[0-9A-F]{6}`)
 
 func darametAllDonations(ctx context.Context, page int) ([]donationRow, error) {
 	token := os.Getenv("DARAMET_API_TOKEN")
@@ -74,7 +71,8 @@ func numField(m map[string]any, keys ...string) (int64, bool) {
 		case float64:
 			return int64(n), true
 		case string:
-			if i, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64); err == nil {
+			s := strings.NewReplacer(",", "", "٬", "", " ", "", "\u200c", "").Replace(normalizeDigits(strings.TrimSpace(n)))
+			if i, err := strconv.ParseInt(s, 10, 64); err == nil {
 				return i, true
 			}
 		}
@@ -140,9 +138,7 @@ func parseDonationList(v any) []donationRow {
 		} else {
 			d.ID = strField(inner, "id")
 		}
-		if code := orderCodeRe.FindString(d.Message); code != "" {
-			d.OrderCode = strings.ToUpper(code)
-		}
+		d.OrderCode = extractOrderCode(d.Message)
 		out = append(out, d)
 	}
 	return out
