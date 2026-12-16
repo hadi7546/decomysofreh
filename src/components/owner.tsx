@@ -26,6 +26,7 @@ import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { useDesktop } from "@/lib/desktop"
 import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
@@ -50,6 +51,8 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  // Settings open as a real dialog on desktop and a bottom sheet on phones.
+  const desktop = useDesktop()
 
   // Leave this sofreh on this device: end the session on the server, drop
   // the wrapped key and the saved-sofreh entry, clear any cache storage,
@@ -207,6 +210,36 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       </ThemeVarsProvider>
     )
 
+  const settingsFields = (
+    <>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
+          saveMySofrehRecord({ ...sofreh, name })
+        }} />
+        <HideNamesToggle id={id} initial={sofreh.hideNames} onChanged={(hideNames) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, hideNames } } : d))
+        }} />
+        {username && (
+          <UsernameShareToggle id={id} username={username} initial={sofreh.usernameShare ?? true} onChanged={(usernameShare) => {
+            setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
+          }} />
+        )}
+        <div className="lg:col-span-2">
+          <DesignEditor id={id} initial={sofreh.design} onChanged={(design, image) => {
+            setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, design, image }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, design, image } })) } : d))
+          }} />
+        </div>
+      </div>
+      <div className="mt-5 border-t pt-4">
+        <Button variant="destructive" size="xl" className="w-full" onClick={() => { setSettingsOpen(false); setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
+          <Trash2Icon />
+          حذف سفره
+        </Button>
+      </div>
+    </>
+  )
+
   return (
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
@@ -289,35 +322,27 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           تنظیمات سفره
         </Button>
       </div>
-      {/* mobile: bottom sheet with drag bar; desktop: centered dialog (DrawerPopup handles both) */}
-      <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
-          <DrawerHeader>
-            <DrawerTitle>تنظیمات سفره</DrawerTitle>
-          </DrawerHeader>
-          <DrawerPanel className="space-y-2 overflow-y-auto pb-6">
-            <RenameSofreh id={id} initial={sofreh.name} onRenamed={(name) => {
-              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, name }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, name } })) } : d))
-              saveMySofrehRecord({ ...sofreh, name })
-            }} />
-            <HideNamesToggle id={id} initial={sofreh.hideNames} onChanged={(hideNames) => {
-              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, hideNames } } : d))
-            }} />
-            <DesignEditor id={id} initial={sofreh.design} onChanged={(design, image) => {
-              setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, design, image }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, design, image } })) } : d))
-            }} />
-            {username && (
-              <UsernameShareToggle id={id} username={username} initial={sofreh.usernameShare ?? true} onChanged={(usernameShare) => {
-                setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
-              }} />
-            )}
-            <Button variant="destructive" size="xl" className="w-full" onClick={() => { setSettingsOpen(false); setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
-              <Trash2Icon />
-              حذف سفره
-            </Button>
-          </DrawerPanel>
-        </DrawerPopup>
-      </Drawer>
+      {/* desktop: a real dialog; phones: the bottom sheet */}
+      {desktop ? (
+        <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <DialogPopup className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle className="text-xl">تنظیمات سفره</DialogTitle>
+              <DialogDescription>اسم سفره، طرح، اسم مهمون‌ها و نام کاربری‌ش رو همین‌جا عوض کن.</DialogDescription>
+            </DialogHeader>
+            <DialogPanel>{settingsFields}</DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      ) : (
+        <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <DrawerPopup showBar className="mx-auto max-w-md">
+            <DrawerHeader>
+              <DrawerTitle>تنظیمات سفره</DrawerTitle>
+            </DrawerHeader>
+            <DrawerPanel className="space-y-2 overflow-y-auto pb-6">{settingsFields}</DrawerPanel>
+          </DrawerPopup>
+        </Drawer>
+      )}
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
