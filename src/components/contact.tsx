@@ -65,8 +65,8 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
   const open = tickets.find((t) => t.id === openId) ?? null
 
   return (
-    <section className="mt-12 border-t border-border/60 pt-8 text-right">
-      <h2 className="text-xl font-bold">ارتباط</h2>
+    <section className="text-right">
+      <h1 className="text-2xl font-extrabold">ارتباط</h1>
       <p className="mt-1 text-sm text-muted-foreground">اگه حرفی، پیشنهادی یا مشکلی داری، یه تیکت باز کن و همین‌جا جوابش رو بگیر.</p>
 
       {open ? (

@@ -2,7 +2,6 @@ import type { Metadata } from "next"
 import Link from "next/link"
 
 import { Logo } from "@/components/logo"
-import { ContactForm } from "@/components/contact"
 import { Faq } from "@/components/faq"
 import { getAboutPage } from "@/lib/backend"
 
@@ -24,7 +23,6 @@ export default async function AboutPage() {
   // (FAQ, disclaimer, empty form) instead of 500ing; the version line then
   // falls back to the sha baked into this frontend build.
   const data = await getAboutPage().catch(() => null)
-  const contactMessages = data?.messages ?? []
   const COMMIT_SHA = data?.commitSha || process.env.NEXT_PUBLIC_COMMIT_SHA || ""
   const isSha = /^[0-9a-f]{7,40}$/.test(COMMIT_SHA)
   const SHORT_SHA = COMMIT_SHA.slice(0, 7)
@@ -92,7 +90,12 @@ export default async function AboutPage() {
             </a>
           </p>
         )}
-        <ContactForm messages={contactMessages} />
+        <Link
+          href="/contact"
+          className="mt-10 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-foreground/15 px-6 py-3 text-base font-bold transition hover:bg-foreground/[0.04]"
+        >
+          ارتباط و تیکت‌ها
+        </Link>
         <Faq />
         <section className="mt-10" aria-labelledby="disclaimer-title">
           <h2 id="disclaimer-title" className="text-xl font-extrabold">سلب مسئولیت</h2>
