@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"math"
@@ -967,10 +968,177 @@ func handleContact(w http.ResponseWriter, r *http.Request) {
 	if telegram == nil && cleanedOK {
 		contact = cleaned
 	}
-	addContact(contact, telegram, message, hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie)))
+	ticketID := addContact(contact, telegram, message, hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie)))
 	w.Header().Set("Cache-Control", "no-store")
 	if minted {
 		setCookie(w, contactCookie, senderID, contactMaxAge)
 	}
+	writeJSON(w, 200, map[string]any{"ok": true, "id": ticketID})
+}
+
+// ── Support tickets (chat threads) ─────────────────────────────────
+//
+// A ticket is a contact row; its chat bubbles live in contact_message.
+// Identity is the contact cookie (same as before): a browser only ever
+// sees and replies into its own tickets.
+
+// GET /api/tickets — the caller's own tickets with their threads.
+func handleMyTickets(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	token := readCookie(r, contactCookie)
+	if len(token) != 32 || !isB64u(token, 32, 32) {
+		writeJSON(w, 200, map[string]any{"tickets": []SenderContactMessage{}})
+		return
+	}
+	tickets := contactMessagesForSender(hashToken(token), 50)
+	if tickets == nil {
+		tickets = []SenderContactMessage{}
+	}
+	writeJSON(w, 200, map[string]any{"tickets": tickets})
+}
+
+// POST /api/tickets/{id}/messages — follow-up inside one own ticket.
+func handleTicketFollowUp(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "ticket-followup", 30, 60*60*1000) {
+		bad(w, "چند بار پیام فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
+		return
+	}
+	token := readCookie(r, contactCookie)
+	if len(token) != 32 || !isB64u(token, 32, 32) {
+		bad(w, "این تیکت پیدا نشد.", 404)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	message, msgOK := cleanText(b["message"], 1000, true)
+	if !isObj || !msgOK {
+		bad(w, "پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.", 400)
+		return
+	}
+	if !addTicketMessage(r.PathValue("id"), hashToken(token), message) {
+		bad(w, "این تیکت پیدا نشد.", 404)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// ── POST /api/sofreh/{id}/owner/design ─────────────────────────────
+//
+// Owner changes the carpet design or uploads a new photo; every page
+// of the group takes it. Same session gate as rename.
+func handleOwnerDesign(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	form, tooLarge, ok := readFormCapped(r, maxUpload+100_000)
+	if !ok {
+		if tooLarge {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	design := form.get("design")
+	var image *string
+	if design == "upload" {
+		file := form.files["image"]
+		if file == nil || len(file.data) == 0 {
+			bad(w, "یه عکس انتخاب کن.", 400)
+			return
+		}
+		if len(file.data) > maxUpload {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+			return
+		}
+		imgName, err := processUpload(file.data)
+		if err != nil {
+			if errors.Is(err, errTooManyPixels) {
+				bad(w, "عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.", 400)
+			} else {
+				bad(w, "فقط عکس (JPG، PNG یا WebP) قبوله.", 400)
+			}
+			return
+		}
+		image = &imgName
+	} else if !carpets[design] {
+		bad(w, "یه طرح انتخاب کن.", 400)
+		return
+	}
+	if !setSofrehDesign(id, design, image) {
+		bad(w, "طرح عوض نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "design": design, "image": image})
+}
+
+// ── POST /api/sofreh/{id}/owner/username-share ─────────────────────
+//
+// Toggle for the @username share link. Default on for everyone.
+func handleOwnerUsernameShare(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, _, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	b, isObj := jsonObject(v)
+	on, isBool := b["usernameShare"].(bool)
+	if !isObj || !isBool {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if !setUsernameShare(id, on) {
+		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "usernameShare": on})
+}
+
+// GET /api/username/resolve?username= — @username link target. Only
+// resolves while the owner keeps username sharing on; no listing.
+func handleUsernameResolve(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "username-resolve", 120, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	u, ok := normalizeExistingUsername(r.URL.Query().Get("username"))
+	w.Header().Set("Cache-Control", "no-store")
+	if !ok {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	id := sofrehIDByUsername(u)
+	if id == "" {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	writeJSON(w, 200, map[string]string{"id": id})
 }

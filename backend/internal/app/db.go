@@ -109,6 +109,13 @@ func openDB() error {
 			read INTEGER NOT NULL DEFAULT 0,
 			created_at INTEGER NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS contact_message (
+			id TEXT PRIMARY KEY,
+			contact_id TEXT NOT NULL REFERENCES contact(id),
+			sender TEXT NOT NULL,
+			message TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS admin_session (
 			token_hash TEXT PRIMARY KEY,
 			expires_at INTEGER NOT NULL
@@ -181,6 +188,7 @@ func openDB() error {
 		"item ADD COLUMN move_started_at INTEGER",
 		"sofreh ADD COLUMN referral_code_id TEXT",
 		"sofreh ADD COLUMN username TEXT",
+		"sofreh ADD COLUMN username_share INTEGER NOT NULL DEFAULT 1",
 		"admin_session ADD COLUMN username TEXT",
 		"paid_order ADD COLUMN pay_clicked_at INTEGER",
 	} {
@@ -198,6 +206,7 @@ func openDB() error {
 	}
 	for _, idx := range []string{
 		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
+		"CREATE INDEX IF NOT EXISTS contact_message_ticket ON contact_message (contact_id, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)",
 		"CREATE INDEX IF NOT EXISTS item_created ON item (created_at)",
@@ -221,6 +230,19 @@ func openDB() error {
 		if _, err := db.Exec(idx); err != nil {
 			return err
 		}
+	}
+	// Ticket threads: every contact row is a ticket; its messages live in
+	// contact_message. Backfill pre-thread tickets once (deterministic ids
+	// make this idempotent): the opening message, plus the admin reply
+	// when one was already sent.
+	if _, err = db.Exec(`INSERT OR IGNORE INTO contact_message (id, contact_id, sender, message, created_at)
+		SELECT id || ':u', id, 'user', message, created_at FROM contact`); err != nil {
+		return err
+	}
+	if _, err = db.Exec(`INSERT OR IGNORE INTO contact_message (id, contact_id, sender, message, created_at)
+		SELECT id || ':a', id, 'admin', reply, COALESCE(reply_at, created_at) FROM contact
+		WHERE reply IS NOT NULL AND reply != ''`); err != nil {
+		return err
 	}
 	// existing sofrehs are single-page groups of their own
 	if _, err = db.Exec("UPDATE sofreh SET group_id = id, page = 0 WHERE group_id IS NULL"); err != nil {
@@ -292,13 +314,14 @@ type Keys struct {
 }
 
 type Sofreh struct {
-	ID        string  `json:"id"`
-	Username  *string `json:"username"`
-	Name      string  `json:"name"`
-	Design    string  `json:"design"`
-	Image     *string `json:"image"`
-	PubKey    *string `json:"pubKey"`
-	HideNames bool    `json:"hideNames"`
+	ID            string  `json:"id"`
+	Username      *string `json:"username"`
+	Name          string  `json:"name"`
+	Design        string  `json:"design"`
+	Image         *string `json:"image"`
+	PubKey        *string `json:"pubKey"`
+	HideNames     bool    `json:"hideNames"`
+	UsernameShare bool    `json:"usernameShare"`
 }
 
 // ── Settings + sofreh cap ──────────────────────────────────────────
@@ -724,18 +747,19 @@ func migrateSofreh(id string, k Keys) error {
 func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var s Sofreh
 	var image, pub, username sql.NullString
-	var hide int
-	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide); err != nil {
+	var hide, share int
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share); err != nil {
 		return nil, err
 	}
 	s.Username = nullStr(username)
 	s.Image = nullStr(image)
 	s.PubKey = nullStr(pub)
 	s.HideNames = hide != 0
+	s.UsernameShare = share != 0
 	return &s, nil
 }
 
-const sofrehCols = "id, username, name, design, image, pub_key, hide_names"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -828,6 +852,46 @@ func setHideNames(id string, hide bool) bool {
 
 // renameSofreh: owner rename, chain-wide so every page reads the new
 // name. A soft-deleted sofreh cannot be renamed.
+// setSofrehDesign changes the carpet design (or uploaded photo) of every
+// page of the logical sofreh. image is nil for carpet designs.
+func setSofrehDesign(id, design string, image *string) bool {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET design = ?, image = ? WHERE (group_id = ? OR id = ?) AND deleted_at IS NULL", design, image, groupID, groupID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
+// sofrehIDByUsername resolves a shared @username link to the first page
+// of the sofreh carrying that username, only while the owner keeps
+// username sharing on (default on).
+func sofrehIDByUsername(username string) string {
+	var id string
+	err := sqldbRead.QueryRow("SELECT id FROM sofreh WHERE username = ? AND page = 0 AND username_share = 1 AND deleted_at IS NULL", username).Scan(&id)
+	if err != nil || hidden[id] {
+		return ""
+	}
+	return id
+}
+
+func setUsernameShare(id string, on bool) bool {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	v := 0
+	if on {
+		v = 1
+	}
+	_, err := sqldb.Exec("UPDATE sofreh SET username_share = ? WHERE group_id = ? OR id = ?", v, groupID, groupID)
+	return err == nil
+}
+
 func renameSofreh(id, name string) bool {
 	groupID := groupIDOf(id)
 	if groupID == "" {
@@ -1442,18 +1506,19 @@ func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 // ── Contact / support replies ──────────────────────────────────────
 
 type ContactMessage struct {
-	ID         string         `json:"id"`
-	Contact    string         `json:"contact"`
-	Telegram   *string        `json:"telegram"`
-	Message    string         `json:"message"`
-	Read       int            `json:"read"`
-	CreatedAt  int64          `json:"created_at"`
-	Reply      *string        `json:"reply"`
-	ReplyAt    *int64         `json:"reply_at"`
-	CanReply   int            `json:"can_reply"`
-	SenderID   *string        `json:"sender_id"`
-	Username   *string        `json:"username"`
-	Sofrehs    []LinkedSofreh `json:"sofrehs"`
+	ID         string          `json:"id"`
+	Contact    string          `json:"contact"`
+	Telegram   *string         `json:"telegram"`
+	Message    string          `json:"message"`
+	Read       int             `json:"read"`
+	CreatedAt  int64           `json:"created_at"`
+	Reply      *string         `json:"reply"`
+	ReplyAt    *int64          `json:"reply_at"`
+	CanReply   int             `json:"can_reply"`
+	SenderID   *string         `json:"sender_id"`
+	Username   *string         `json:"username"`
+	Sofrehs    []LinkedSofreh  `json:"sofrehs"`
+	Thread     []TicketMessage `json:"thread"`
 	senderHash string
 	linkedID   *string
 }
@@ -1491,9 +1556,60 @@ func scanContact(scan func(...any) error) (ContactMessage, error) {
 }
 
 // addContact: only the sender cookie hash is stored, never the token.
-func addContact(contact string, telegram *string, message, senderHash string, sofrehID *string) {
+func addContact(contact string, telegram *string, message, senderHash string, sofrehID *string) string {
+	id := newID()
+	now := nowMs()
 	_, _ = sqldb.Exec("INSERT INTO contact (id, contact, telegram, message, created_at, sender_hash, sofreh_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		newID(), contact, telegram, message, nowMs(), senderHash, sofrehID)
+		id, contact, telegram, message, now, senderHash, sofrehID)
+	_, _ = sqldb.Exec("INSERT INTO contact_message (id, contact_id, sender, message, created_at) VALUES (?, ?, 'user', ?, ?)",
+		newID(), id, message, now)
+	return id
+}
+
+// TicketMessage is one chat bubble inside a support ticket.
+type TicketMessage struct {
+	ID        string `json:"id"`
+	Sender    string `json:"sender"`
+	Message   string `json:"message"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+// threadFor returns a ticket's chat messages, oldest first. Tickets from
+// before threads existed were backfilled at startup, so this is the whole
+// conversation.
+func threadFor(contactID string) []TicketMessage {
+	rows, err := sqldbRead.Query("SELECT id, sender, message, created_at FROM contact_message WHERE contact_id = ? ORDER BY created_at, rowid LIMIT 500", contactID)
+	if err != nil {
+		return []TicketMessage{}
+	}
+	defer rows.Close()
+	out := []TicketMessage{}
+	for rows.Next() {
+		var m TicketMessage
+		if rows.Scan(&m.ID, &m.Sender, &m.Message, &m.CreatedAt) == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// addTicketMessage appends a user follow-up to their own ticket only
+// (sender_hash must match) and marks the ticket unread for admin.
+func addTicketMessage(contactID, senderHash, message string) bool {
+	var owner sql.NullString
+	if err := sqldbRead.QueryRow("SELECT sender_hash FROM contact WHERE id = ?", contactID).Scan(&owner); err != nil {
+		return false
+	}
+	if !owner.Valid || owner.String != senderHash {
+		return false
+	}
+	now := nowMs()
+	if _, err := sqldb.Exec("INSERT INTO contact_message (id, contact_id, sender, message, created_at) VALUES (?, ?, 'user', ?, ?)",
+		newID(), contactID, message, now); err != nil {
+		return false
+	}
+	_, _ = sqldb.Exec("UPDATE contact SET read = 0 WHERE id = ?", contactID)
+	return true
 }
 
 // linkContactSofrehs fills each message's sofrehs from the same-browser
@@ -1531,7 +1647,7 @@ func linkContactSofrehs(list []ContactMessage) {
 // §13) — a fractional value makes SQLite raise "datatype mismatch",
 // which Node surfaces as a 500; the error is returned for the same reason.
 func moreContacts(limit, offset float64) ([]ContactMessage, error) {
-	rows, err := sqldbRead.Query("SELECT "+contactCols+" FROM contact ORDER BY created_at DESC LIMIT ? OFFSET ?", limit, offset)
+	rows, err := sqldbRead.Query("SELECT "+contactCols+" FROM contact ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -1545,6 +1661,9 @@ func moreContacts(limit, offset float64) ([]ContactMessage, error) {
 		out = append(out, c)
 	}
 	linkContactSofrehs(out)
+	for i := range out {
+		out[i].Thread = threadFor(out[i].ID)
+	}
 	return out, rows.Err()
 }
 
@@ -1554,18 +1673,19 @@ func listContacts(limit int) []ContactMessage {
 }
 
 type SenderContactMessage struct {
-	ID        string  `json:"id"`
-	Message   string  `json:"message"`
-	Reply     *string `json:"reply"`
-	ReplyAt   *int64  `json:"reply_at"`
-	CreatedAt int64   `json:"created_at"`
+	ID        string          `json:"id"`
+	Message   string          `json:"message"`
+	Reply     *string         `json:"reply"`
+	ReplyAt   *int64          `json:"reply_at"`
+	CreatedAt int64           `json:"created_at"`
+	Thread    []TicketMessage `json:"thread"`
 }
 
 // contactMessagesForSender: the sender's own messages + admin replies,
 // read back on the /about page. Old rows with NULL sender_hash can never
 // be answered in-app.
 func contactMessagesForSender(senderHash string, limit int) []SenderContactMessage {
-	rows, err := sqldbRead.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY created_at DESC LIMIT ?", senderHash, limit)
+	rows, err := sqldbRead.Query("SELECT id, message, reply, reply_at, created_at FROM contact WHERE sender_hash = ? ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ?", senderHash, limit)
 	if err != nil {
 		return nil
 	}
@@ -1581,6 +1701,10 @@ func contactMessagesForSender(senderHash string, limit int) []SenderContactMessa
 		c.Reply = nullStr(reply)
 		c.ReplyAt = nullInt(replyAt)
 		out = append(out, c)
+	}
+	rows.Close()
+	for i := range out {
+		out[i].Thread = threadFor(out[i].ID)
 	}
 	return out
 }
@@ -1599,6 +1723,10 @@ func replyContact(id string, reply *string) bool {
 		return false
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 && reply != nil {
+		_, _ = sqldb.Exec("INSERT INTO contact_message (id, contact_id, sender, message, created_at) VALUES (?, ?, 'admin', ?, ?)",
+			newID(), id, *reply, *replyAt)
+	}
 	return n > 0
 }
 

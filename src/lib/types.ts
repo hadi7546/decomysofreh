@@ -20,7 +20,10 @@ export type ContactMessage = {
   sender_id: string | null
   username: string | null
   sofrehs: { id: string; name: string; username: string | null; created_at: number }[]
+  thread: TicketMessage[]
 }
+
+export type TicketMessage = { id: string; sender: "user" | "admin"; message: string; created_at: number }
 
 export type SenderContactMessage = {
   id: string
@@ -28,6 +31,7 @@ export type SenderContactMessage = {
   reply: string | null
   reply_at: number | null
   created_at: number
+  thread: TicketMessage[]
 }
 
 export type AdminStats = {

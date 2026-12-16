@@ -29,10 +29,10 @@ const ContactCard = memo(function ContactCard({
   onReplySaved: (id: string, reply: string | null) => void
   onSenderFilter: (senderId: string) => void
 }) {
-  const [draft, setDraft] = useState(c.reply ?? "")
+  const [draft, setDraft] = useState("")
   const [busyReply, setBusyReply] = useState(false)
   const [error, setError] = useState("")
-  const unchanged = draft.trim() === (c.reply ?? "")
+  const unchanged = !draft.trim()
   const name = c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
   const usernameSofreh = (c.sofrehs ?? []).find((s) => s.username && s.username === c.username) ?? (c.sofrehs ?? []).find((s) => s.username)
 
@@ -47,6 +47,7 @@ const ContactCard = memo(function ContactCard({
     const data = await res?.json().catch(() => null)
     setBusyReply(false)
     if (!res?.ok) return setError(data?.error ?? "جواب ثبت نشد. دوباره امتحان کن.")
+    setDraft("")
     onReplySaved(c.id, data?.reply ?? null)
   }
 
@@ -120,21 +121,22 @@ const ContactCard = memo(function ContactCard({
             {c.read ? "نخونده" : "خونده شد"}
           </Button>
         </div>
-        <p className="mt-3 text-[15px] leading-7 whitespace-pre-wrap">{c.message}</p>
+        <div className="mt-3 space-y-2">
+          {(c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]).map((m) => (
+            <div key={m.id} className={cn("flex", m.sender === "admin" ? "justify-start" : "justify-end")}>
+              <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5", m.sender === "admin" ? "rounded-br-md border border-gold/40 bg-gold/10" : "rounded-bl-md bg-muted")}>
+                {m.sender === "admin" && <p className="mb-1 text-xs font-bold text-gold">جواب تو</p>}
+                <p className="text-[15px] leading-7 whitespace-pre-wrap">{m.message}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground">{when(m.created_at)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
 
         {c.can_reply ? (
           <div className="mt-4 border-t border-border/60 pt-4">
-            {c.reply && (
-              <div className="mb-3 rounded-xl border border-gold/40 bg-gold/5 p-3.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-bold text-gold">جواب تو</p>
-                  {c.reply_at && <p className="text-xs text-muted-foreground">{when(c.reply_at)}</p>}
-                </div>
-                <p className="mt-2 text-[15px] leading-7 whitespace-pre-wrap">{c.reply}</p>
-              </div>
-            )}
             <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
-              {c.reply ? "ویرایش جواب" : "جواب داخل اپ"}
+              "جواب توی همین تیکت"
             </label>
             <Textarea
               id={"contact-reply-" + c.id}
@@ -146,14 +148,9 @@ const ContactCard = memo(function ContactCard({
               placeholder="جوابت رو اینجا بنویس"
             />
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Button size="sm" loading={busyReply} disabled={unchanged || !draft.trim()} onClick={() => saveReply(draft)}>
-                {c.reply ? "ثبت تغییر" : "فرستادن جواب"}
+              <Button size="sm" loading={busyReply} disabled={unchanged} onClick={() => saveReply(draft)}>
+                فرستادن جواب
               </Button>
-              {c.reply && (
-                <Button variant="ghost" size="sm" disabled={busyReply} onClick={() => saveReply("")}>
-                  پاک کردن جواب
-                </Button>
-              )}
               <span className="ms-auto text-xs text-muted-foreground tabular-nums">
                 {fa([...draft].length)} از {fa(2000)} حرف
               </span>
@@ -173,6 +170,7 @@ const ContactCard = memo(function ContactCard({
 export function ContactsPage({ contacts, totalContacts, unread }: { contacts: ContactMessage[]; totalContacts: number; unread: number }) {
   const [readOverrides, setReadOverrides] = useState<Record<string, boolean>>({})
   const [replyOverrides, setReplyOverrides] = useState<Record<string, { reply: string | null; reply_at: number | null }>>({})
+  const [threadAppends, setThreadAppends] = useState<Record<string, ContactMessage["thread"]>>({})
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
@@ -211,21 +209,23 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
 
   const replySaved = useCallback((id: string, reply: string | null) => {
     setReplyOverrides((o) => ({ ...o, [id]: { reply, reply_at: reply ? Date.now() : null } }))
+    if (reply) setThreadAppends((o) => ({ ...o, [id]: [...(o[id] ?? []), { id: id + ":" + Date.now(), sender: "admin" as const, message: reply, created_at: Date.now() }] }))
     setReadOverrides((o) => ({ ...o, [id]: true }))
   }, [])
 
   const allContacts = [...contacts, ...moreContacts].map((c) => {
     const ro = replyOverrides[c.id]
     const read = readOverrides[c.id]
-    if (!ro && read === undefined) return c
-    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0 }
+    const appends = threadAppends[c.id]
+    if (!ro && read === undefined && !appends) return c
+    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0, thread: appends ? [...(c.thread ?? []), ...appends] : c.thread }
   })
   const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
   const senderCounts = new Map<string, number>()
   for (const c of allContacts) if (c.sender_id) senderCounts.set(c.sender_id, (senderCounts.get(c.sender_id) ?? 0) + 1)
   const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.sender_id ?? "").includes(cq) || (c.username ?? "").includes(cq.replace(/^@/, "")) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
+    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.thread ?? []).some((m) => m.message.includes(cq)) || (c.sender_id ?? "").includes(cq) || (c.username ?? "").includes(cq.replace(/^@/, "")) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
   )
 
   return (

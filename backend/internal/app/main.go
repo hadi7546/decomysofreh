@@ -200,6 +200,9 @@ func Run() {
 		writeJSON(w, 200, out)
 	})
 	mux.HandleFunc("POST /api/contact", handleContact)
+	mux.HandleFunc("GET /api/tickets", handleMyTickets)
+	mux.HandleFunc("POST /api/tickets/{id}/messages", handleTicketFollowUp)
+	mux.HandleFunc("GET /api/username/resolve", handleUsernameResolve)
 	mux.HandleFunc("GET /manifest.webmanifest", handleRootManifest)
 	mux.HandleFunc("GET /s/{id}/manifest.webmanifest", handleManifest)
 	mux.HandleFunc("GET /o/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +215,8 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/logout", handleOwnerLogout)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/hide-names", handleHideNames)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/rename", handleOwnerRename)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/design", handleOwnerDesign)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/username-share", handleOwnerUsernameShare)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/username", handleOwnerSetUsername)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/delete", handleOwnerDelete)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/restore", handleOwnerRestore)
