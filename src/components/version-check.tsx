@@ -6,8 +6,8 @@ import { useEffect } from "react"
 // running the bundle it loaded with, however many deploys happen
 // meanwhile; that is how a visitor can still see a creation form
 // without the username field long after it shipped. The build bakes
-// its commit sha in (NEXT_PUBLIC_COMMIT_SHA) and /api/status reports
-// the sha the server is on; when they differ, reload once so the
+// its commit sha in (NEXT_PUBLIC_COMMIT_SHA) and /frontend-version reports
+// the sha of the deployed frontend; when they differ, reload once so the
 // visitor lands on the current version. Guards: never while typing
 // or with anything typed into a form (a letter or the creation form
 // must not be lost), never in a hidden tab, and at most once per
@@ -37,7 +37,7 @@ export function VersionCheck() {
     const check = async () => {
       if (stopped || document.visibilityState !== "visible") return
       try {
-        const res = await fetch("/api/status", { cache: "no-store" })
+        const res = await fetch("/frontend-version", { cache: "no-store" })
         if (!res.ok) return
         const data = (await res.json()) as { commitSha?: string | null }
         if (!data.commitSha || data.commitSha === BAKED_SHA) return
