@@ -68,11 +68,10 @@ function AdminShellInner({ slug, counts, initialTheme = "dark", children }: { sl
         </Sidebar>
         <SidebarInset className="min-w-0 overflow-x-clip">
           <AdminHeader slug={slug} theme={theme} onToggleTheme={toggleTheme} unread={counts.unread} />
-          <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 py-5 pb-28 sm:px-6 lg:px-7 lg:py-6 lg:pb-10">{children}</main>
+          <main className="mx-auto w-full min-w-0 max-w-[1400px] px-3 py-5 sm:px-6 lg:px-7 lg:py-6">{children}</main>
         </SidebarInset>
       </SidebarProvider>
       </TooltipProvider>
-      <AdminNav slug={slug} unread={counts.unread} variant="bottom" />
     </div>
   )
 }

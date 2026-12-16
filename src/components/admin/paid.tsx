@@ -24,7 +24,22 @@ function KindIcons({ kinds }: { kinds: Record<string, number> }) {
   return <span className="flex shrink-0 -space-x-1 space-x-reverse">{Object.keys(kinds).map((k) => <ItemArt key={k} kind={k as ItemKind} className="size-8" />)}</span>
 }
 
+function ListPager({ page, count, pageSize, onPage }: { page: number; count: number; pageSize: number; onPage: (p: number) => void }) {
+  if (count <= pageSize) return null
+  const pages = Math.ceil(count / pageSize)
+  const cur = Math.min(page, pages - 1)
+  return (
+    <div className="flex items-center justify-center gap-2 pt-3">
+      <Button size="sm" variant="outline" disabled={cur === 0} onClick={() => onPage(cur - 1)}>قبلی</Button>
+      <span className="text-xs text-muted-foreground">{fa(cur + 1)} از {fa(pages)}</span>
+      <Button size="sm" variant="outline" disabled={cur >= pages - 1} onClick={() => onPage(cur + 1)}>بعدی</Button>
+    </div>
+  )
+}
+
 function PaidSofrehs({ list }: { list: Placement[] | null }) {
+  const [page, setPage] = useState(0)
+  const pageSize = 8
   const groups = new Map<string, { id: string; name: string; username?: string | null; deleted: boolean; count: number; gifts: number; kinds: Record<string, number>; guests: string[]; lastAt: number }>()
   for (const p of list ?? []) {
     const g = groups.get(p.sofrehId) ?? { id: p.sofrehId, name: p.sofrehName, username: p.username, deleted: p.deleted, count: 0, gifts: 0, kinds: {}, guests: [], lastAt: 0 }
@@ -40,7 +55,7 @@ function PaidSofrehs({ list }: { list: Placement[] | null }) {
     <SectionCard title="سفره‌هایی که چیدنی پولی روشون گذاشته شده" description={list ? `${fa(rows.length)} سفره، ${fa(list.length)} چیدنی پولی` : "سفره‌هایی که روشون قندون، گل یا انار طلایی چیده شده."}>
       {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">هنوز روی هیچ سفره‌ای چیدنی پولی گذاشته نشده.</p> : (
         <div className="divide-y">
-          {rows.map((g) => (
+          {rows.slice(Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1)) * pageSize, Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1)) * pageSize + pageSize).map((g) => (
             <div key={g.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
               <KindIcons kinds={g.kinds} />
               <span className="min-w-0 flex-1">
@@ -53,6 +68,7 @@ function PaidSofrehs({ list }: { list: Placement[] | null }) {
               <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
             </div>
           ))}
+          <ListPager page={page} count={rows.length} pageSize={pageSize} onPage={setPage} />
         </div>
       )}
     </SectionCard>
@@ -60,6 +76,8 @@ function PaidSofrehs({ list }: { list: Placement[] | null }) {
 }
 
 function PaidGuests({ list }: { list: Placement[] | null }) {
+  const [page, setPage] = useState(0)
+  const pageSize = 8
   const groups = new Map<string, { key: string; names: string[]; admin: boolean; gift: boolean; count: number; paid: number; kinds: Record<string, number>; sofrehs: { id: string; name: string }[]; lastAt: number }>()
   for (const p of list ?? []) {
     const key = p.gift ? "gift:" + p.itemId : p.adminItem ? "admin:" + (p.guest || "") : p.guestKey || "name:" + p.guest
@@ -76,7 +94,7 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
     <SectionCard title="کسایی که چیدنی پولی گذاشتن" description={list ? `${fa(rows.length)} نفر` : "هر مهمون با اسمی که موقع چیدن نوشته."}>
       {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">هنوز کسی چیدنی پولی نذاشته.</p> : (
         <div className="divide-y">
-          {rows.map((g) => (
+          {rows.slice(Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1)) * pageSize, Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1)) * pageSize + pageSize).map((g) => (
             <div key={g.key} className="flex flex-wrap items-center gap-2 py-3 text-sm">
               <KindIcons kinds={g.kinds} />
               <span className="min-w-0 flex-1">
@@ -89,6 +107,7 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
               <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
             </div>
           ))}
+          <ListPager page={page} count={rows.length} pageSize={pageSize} onPage={setPage} />
         </div>
       )}
     </SectionCard>
@@ -253,6 +272,9 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
   )
 }
 
+type PaidTab = "sofrehs" | "guests" | "payments"
+const PAID_TABS: [PaidTab, string][] = [["sofrehs", "سفره‌هایی که چیدنی پولی روشون گذاشته شده"], ["guests", "کسایی که چیدنی پولی گذاشتن"], ["payments", "پرداخت‌ها"]]
+
 export function PaidPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
   const [testEnabled, setTestEnabled] = useState<boolean | null>(null)
@@ -264,6 +286,7 @@ export function PaidPage() {
   const [gifts, setGifts] = useState<GiftLink[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
+  const [tab, setTab] = useState<PaidTab>("payments")
   async function load() {
     const res = await fetch("/api/admin/paid-orders").catch(() => null)
     const d = await res?.json().catch(() => null)
@@ -331,10 +354,22 @@ export function PaidPage() {
           ))}
         </div>
       </SectionCard>
-      <PaidActivity list={activity} onStatus={setStatus} />
+      <div className="flex flex-wrap gap-1 rounded-2xl border bg-card p-1" role="tablist" aria-label="بخش‌های پولی‌ها">
+        {PAID_TABS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" id={"paid-tab-" + k} aria-selected={tab === k} aria-controls={"paid-panel-" + k} onClick={() => setTab(k)}
+            className={"rounded-xl px-3 py-2 text-sm transition " + (tab === k ? "bg-primary font-bold text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "payments" && (
+        <div role="tabpanel" id="paid-panel-payments" aria-labelledby="paid-tab-payments">
+          <PaidActivity list={activity} onStatus={setStatus} />
+        </div>
+      )}
+      {tab === "sofrehs" && <div role="tabpanel" id="paid-panel-sofrehs" aria-labelledby="paid-tab-sofrehs"><PaidSofrehs list={placements} /></div>}
+      {tab === "guests" && <div role="tabpanel" id="paid-panel-guests" aria-labelledby="paid-tab-guests"><PaidGuests list={placements} /></div>}
       <GiftLinks list={gifts} onChange={setGifts} />
-      <PaidSofrehs list={placements} />
-      <PaidGuests list={placements} />
       <OrdersList orders={orders} onStatus={setStatus} onReload={load} />
     </div>
   )
