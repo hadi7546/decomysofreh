@@ -251,6 +251,7 @@ function HourlyFull({ retryAt, className }: { retryAt: number | null; className?
           </p>
         )}
       </div>
+      <p className="mt-3 text-center text-sm leading-7 text-muted-foreground">{FULL_DONATE_TEXT}</p>
       <Button size="xl" className="mt-2.5 flex h-10 w-full text-sm sm:mt-3 sm:h-12 sm:text-base" render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}>
         دونیت
       </Button>
