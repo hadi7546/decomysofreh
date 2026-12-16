@@ -26,6 +26,33 @@ import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
+
+type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string }
+
+function payStoreKey(sofrehId: string) {
+  return "paid-order:" + sofrehId
+}
+
+function readSavedPayOrder(sofrehId: string): SavedPayOrder | null {
+  try {
+    const raw = localStorage.getItem(payStoreKey(sofrehId))
+    if (!raw) return null
+    const v = JSON.parse(raw) as SavedPayOrder
+    if (!v?.id || !v?.code || !v?.token || !v?.kind) return null
+    return v
+  } catch {
+    return null
+  }
+}
+
+function writeSavedPayOrder(sofrehId: string, order: SavedPayOrder) {
+  try { localStorage.setItem(payStoreKey(sofrehId), JSON.stringify(order)) } catch {}
+}
+
+function clearSavedPayOrder(sofrehId: string) {
+  try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
+}
+
 export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
@@ -115,8 +142,28 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }, [step])
 
 
+  // Phone browsers often drop the page while the guest is on Daramet,
+  // so the code lives in localStorage and is reused when they come back.
+  useEffect(() => {
+    const saved = readSavedPayOrder(sofreh.id)
+    if (!saved || unlocked[saved.kind]) return
+    setPayKind(saved.kind)
+    setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl })
+    setPaySheetOpen(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sofreh.id])
+
   async function pickItem(k: ItemKind) {
     if (PAID_ITEMS[k] && !unlocked[k] && !paidFree) {
+      const saved = readSavedPayOrder(sofreh.id)
+      if (saved && saved.kind === k) {
+        setPayKind(k)
+        setPaySheetOpen(true)
+        setPayStatus("idle")
+        setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl })
+        setPayBusy(false)
+        return
+      }
       setPayKind(k)
       setPaySheetOpen(true)
       setPayStatus("idle")
@@ -134,7 +181,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         setPaySheetOpen(false)
         return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
       }
-      setPayOrder({ id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl })
+      const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl }
+      setPayOrder(created)
+      writeSavedPayOrder(sofreh.id, { kind: k, ...created })
       return
     }
     setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -166,6 +215,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
         setPaySheetOpen(false)
+        clearSavedPayOrder(sofreh.id)
         setPayStatus("verified")
         setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
         setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -467,7 +517,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
 
       <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
-        <DrawerPopup showBar className="mx-auto max-w-md" backdropClassName="bg-[#0c0908] backdrop-blur-none">
+        <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
