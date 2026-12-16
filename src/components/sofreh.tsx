@@ -64,9 +64,10 @@ export const imageSrc = (s: Sofreh) => (s.image ? CDN_BASE + "/api/sofreh/" + s.
 export const Placed = memo(function Placed({
   item,
   label,
+  compact,
   className,
   ...props
-}: { item: Pick<PublicItem, "kind" | "x" | "y" | "admin">; label?: string | null } & React.ComponentProps<"button">) {
+}: { item: Pick<PublicItem, "kind" | "x" | "y" | "admin">; label?: string | null; compact?: boolean } & React.ComponentProps<"button">) {
   return (
     <button
       type="button"
@@ -77,7 +78,13 @@ export const Placed = memo(function Placed({
       {(item.admin || PAID_ITEMS[item.kind]) && <span aria-hidden className="item-halo" />}
       <ItemArt kind={item.kind} className="item-shadow relative block w-full" />
       {label && (
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-0.5 max-w-[88px] -translate-x-1/2 truncate rounded-full bg-background/90 px-1.5 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap text-foreground shadow">
+        <span
+          className={cn(
+            "pointer-events-none absolute bottom-full left-1/2 z-20 -translate-x-1/2 truncate rounded-full bg-background/90 font-medium whitespace-nowrap text-foreground shadow",
+            // Crowded boards (over 15 gifts) shrink the name and its gap.
+            compact ? "mb-0 max-w-[64px] px-1 py-0 text-[9px] leading-3" : "mb-0.5 max-w-[88px] px-1.5 py-0.5 text-[11px] leading-4"
+          )}
+        >
           {label}
         </span>
       )}

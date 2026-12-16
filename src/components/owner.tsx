@@ -261,7 +261,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               )}
               <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)]" : "")}>
                 {p.items.map((it) => (
-                  <Placed key={it.id} item={it} label={it.guest} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+                  <Placed key={it.id} item={it} label={it.guest} compact={items.length > 15} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
                 ))}
               </Board>
             </div>

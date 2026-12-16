@@ -598,6 +598,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                       key={it.id}
                       item={mp ? { ...it, x: mp.x, y: mp.y } : it}
                       label={pages[0].sofreh.hideNames ? null : it.guest}
+                      compact={total > 15}
                       aria-label={ITEMS[it.kind] + (pages[0].sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
                       className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (mp && moveOverlap ? "ring-red-400" : "ring-gold") : "") + (mp ? " z-10 cursor-grab" : "") + (mp && nudging ? " transition-[left,top] duration-300" : "")}
                     />
