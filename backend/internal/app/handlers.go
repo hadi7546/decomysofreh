@@ -400,7 +400,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	paidOrderID, _ := b["paidOrderId"].(string)
 	paidToken, _ := b["paidToken"].(string)
-	_, isPaidKind := paidItems[kind]
+	_, isPaidKind := paidItemPrices()[kind]
 	// In admin test mode the admin pays like a guest; outside it the
 	// admin bypass stays.
 	paidNeedsOrder := isPaidKind && (!isAdmin || paidTestModeFor(r)) && gift == nil

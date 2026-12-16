@@ -87,7 +87,7 @@ func handleAdminGiftCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
-	if _, ok := paidItems[kind]; !ok {
+	if _, ok := paidItemPrices()[kind]; !ok {
 		bad(w, "فقط قندون، گل یا انار طلایی رو می‌شه هدیه داد.", 400)
 		return
 	}

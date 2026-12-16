@@ -232,6 +232,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/carpet-theme", handleAdminCarpetTheme)
 	mux.HandleFunc("POST /api/admin/paid-items", handleAdminPaidItems)
 	mux.HandleFunc("POST /api/admin/paid-items-test", handleAdminPaidItemsTest)
+	mux.HandleFunc("POST /api/admin/paid-prices", handleAdminPaidPrices)
 	mux.HandleFunc("POST /api/admin/max-sofrehs", handleAdminMaxSofrehs)
 	mux.HandleFunc("POST /api/admin/capacity", handleAdminCapacity)
 	mux.HandleFunc("POST /api/admin/capacity/reset", handleAdminCapacityReset)

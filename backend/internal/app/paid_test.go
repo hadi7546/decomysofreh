@@ -50,8 +50,12 @@ func TestPaidOrderConsumeOnce(t *testing.T) {
 	if consumePaidOrder("o1", token, "s1", "chocolate", "guest1", "item2") {
 		t.Fatal("order consumed twice")
 	}
-	if paidItems["chocolate"] != 10000 || paidItems["pinecone"] != 30000 || paidItems["flowerpot"] != 20000 {
-		t.Fatal("prices changed")
+	if p := paidItemPrices(); p["chocolate"] != 50000 || p["pinecone"] != 100000 || p["flowerpot"] != 75000 {
+		t.Fatalf("unexpected default prices: %v", p)
+	}
+	setSetting("paid_item_prices", `{"chocolate":123000,"unknown":1}`)
+	if p := paidItemPrices(); p["chocolate"] != 123000 || p["flowerpot"] != 75000 || p["pinecone"] != 100000 {
+		t.Fatalf("admin override not applied cleanly: %v", p)
 	}
 }
 

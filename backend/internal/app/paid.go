@@ -2,6 +2,7 @@ package app
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -10,7 +11,9 @@ import (
 )
 
 // Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts
-// in Toman, mirrored in catalog.ts PAID_ITEMS.
+// in Toman; the defaults below are mirrored in catalog.ts PAID_ITEMS and
+// the admin can override them at runtime (handleAdminPaidPrices), stored
+// in settings under paid_item_prices.
 //
 // Flow without a Daramet API token: the guest creates an order here,
 // gets a short code, pays the exact amount on Daramet writing the code
@@ -21,10 +24,30 @@ import (
 // automatic via the Daramet Public API (daramet.go): claim checks
 // Daramet live and a poller re-checks claimed orders every 5s. Without the token
 // the claim step stays manual-honest and admin verifies by hand.
-var paidItems = map[string]int64{
-	"chocolate": 10000,
-	"pinecone":  30000,
-	"flowerpot": 20000,
+var defaultPaidItems = map[string]int64{
+	"chocolate": 50000,
+	"pinecone":  100000,
+	"flowerpot": 75000,
+}
+
+// paidItemPrices: the defaults with the admin overrides on top. Always
+// returns an entry for every paid kind.
+func paidItemPrices() map[string]int64 {
+	out := make(map[string]int64, len(defaultPaidItems))
+	for k, v := range defaultPaidItems {
+		out[k] = v
+	}
+	if raw := getSetting("paid_item_prices"); raw != nil {
+		var saved map[string]int64
+		if json.Unmarshal([]byte(*raw), &saved) == nil {
+			for k, v := range saved {
+				if _, ok := out[k]; ok && v > 0 {
+					out[k] = v
+				}
+			}
+		}
+	}
+	return out
 }
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
@@ -92,7 +115,7 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
-	amount, paid := paidItems[kind]
+	amount, paid := paidItemPrices()[kind]
 	if !paidVisibleFor(r) {
 		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 		return
@@ -246,7 +269,7 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats, "placements": listPaidPlacements(), "activity": listPaidActivity(), "gifts": listGiftLinks()})
+	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItemPrices(), "stats": stats, "placements": listPaidPlacements(), "activity": listPaidActivity(), "gifts": listGiftLinks()})
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}

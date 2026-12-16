@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemKind, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
@@ -53,8 +53,11 @@ function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
+  // The server sends the effective prices; PAID_ITEMS is only the
+  // fallback for a page rendered before the admin changed them.
+  const paidPrices = prices ?? PAID_ITEMS
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
@@ -193,7 +196,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   async function pickItem(k: ItemKind) {
     if (gift) return
-    if (PAID_ITEMS[k] && !unlocked[k] && !paidFree) {
+    if (paidPrices[k] && !unlocked[k] && !paidFree) {
       const saved = readSavedPayOrder(sofreh.id)
       if (saved && saved.kind === k) {
         if (saved.verified) {
@@ -450,7 +453,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   const draftOverlap = draft ? overlaps(draft.x, draft.y, pages[pages.length - 1]?.items ?? []) : false
   const moveOverlap = movePos ? overlaps(movePos.x, movePos.y, pages.find((p) => p.items.some((it) => it.id === mineId))?.items ?? [], mineId) : false
-  const placing = step === "place" || step === "write"
+  const placing = step === "place"
   const moving = step === "move"
   const dragging = placing || moving
   // Newest sofreh is the last page; it is shown first and is the only one you can place on.
@@ -535,7 +538,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 : payStatus === "checking"
                   ? "چند ثانیه صبر کن، خودم دوباره چک می‌کنم." + (payChecks > 1 ? " (چک " + fa(payChecks) + ")" : "")
                   : payStatus === "mismatch"
-                    ? "مبلغ دقیقاً " + fa(PAID_ITEMS[payKind] ?? 0) + " تومان و کد " + (payOrder?.code ?? "") + " تو پیام دونیت باید باشه."
+                    ? "مبلغ دقیقاً " + fa(paidPrices[payKind] ?? 0) + " تومان و کد " + (payOrder?.code ?? "") + " تو پیام دونیت باید باشه."
                     : "کد " + (payOrder?.code ?? "") + " رو تو پیام دونیت نوشتی؟ دوباره چک کن."}
             </p>
             {payStatus !== "verified" && !payBusy && (
@@ -615,7 +618,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -628,7 +631,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              این چیدنی خاصه و {payKind ? fa(PAID_ITEMS[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.
+              این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
@@ -738,12 +741,17 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
                   همین‌جا خوبه
                 </Button>
+                {!gift && (
+                  <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
+                    عوضش کن
+                  </Button>
+                )}
               </div>
             )}
           </SidePanel>
@@ -775,8 +783,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           inline={desktop}
           allowFile={allowFile}
           allowAudio={allowAudio}
-          paidOrder={PAID_ITEMS[draft.kind] ? unlocked[draft.kind] : undefined}
+          paidOrder={paidPrices[draft.kind] ? unlocked[draft.kind] : undefined}
           giftToken={gift && gift.kind === draft.kind ? gift.token : undefined}
+          prices={paidPrices}
           onDone={(id, guest, sofrehId, x, y) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
@@ -796,7 +805,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               window.history.replaceState(null, "", window.location.pathname)
             }
             setDoneDelete(false)
-            if (PAID_ITEMS[draft.kind]) clearSavedPayOrder(sofreh.id)
+            if (paidPrices[draft.kind]) clearSavedPayOrder(sofreh.id)
             setStep("done")
           }}
         />
@@ -922,6 +931,7 @@ function WriteDrawer({
   allowAudio,
   paidOrder,
   giftToken,
+  prices,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -933,6 +943,7 @@ function WriteDrawer({
   allowAudio?: boolean
   paidOrder?: { id: string; token: string }
   giftToken?: string
+  prices: PaidPrices
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
@@ -1400,10 +1411,10 @@ function SidePanel({ title, children, className }: { title?: string; children: R
   )
 }
 
-function ItemGrid({ onPick, unlocked, allowPaid, paidFree }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean }) {
+function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices }) {
   return (
     <div className="grid grid-cols-3 gap-x-2 gap-y-4">
-      {(Object.keys(ITEMS) as ItemKind[]).filter((k) => allowPaid || !PAID_ITEMS[k]).map((k) => (
+      {(Object.keys(ITEMS) as ItemKind[]).filter((k) => allowPaid || !prices[k]).map((k) => (
         <button
           key={k}
           type="button"
@@ -1412,10 +1423,10 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree }: { onPick: (k: ItemK
         >
           <ItemArt kind={k} className="item-shadow mx-auto block w-14" />
           <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
-          {PAID_ITEMS[k] && (
+          {prices[k] && (
             <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
               {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}
-              {paidFree ? "رایگان برای تو" : `${fa(PAID_ITEMS[k] ?? 0)} تومان`}
+              {paidFree ? "رایگان برای تو" : `${fa(prices[k] ?? 0)} تومان`}
             </span>
           )}
         </button>

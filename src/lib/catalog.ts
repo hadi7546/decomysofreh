@@ -48,11 +48,14 @@ export const itemArtImage = (kind: ItemKind) => CDN_BASE + "/api/item-art/" + ki
 export type ItemKind = keyof typeof ITEMS
 
 // Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts in Toman.
+// Default paid-gift prices in Toman. The admin can override them and the
+// guest page receives the effective values from /api/sofreh/{id}/mine.
 export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
-  chocolate: 10000,
-  pinecone: 30000,
-  flowerpot: 20000,
+  chocolate: 50000,
+  pinecone: 100000,
+  flowerpot: 75000,
 }
+export type PaidPrices = Partial<Record<ItemKind, number>>
 
 export const LIMITS = { name: 40, message: 20000 }
 

@@ -385,6 +385,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"allowAudio":   audioEnabled(),
 		"allowPaid":    paidVisibleFor(r),
 		"paidFree":     adminSignedIn(r),
+		"prices":       paidItemPrices(),
 		"themeVars":    pageThemeVars(sofreh),
 	})
 }

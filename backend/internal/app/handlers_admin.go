@@ -7,6 +7,7 @@ package app
 // handleAdminUmami lives elsewhere (umami agent).
 
 import (
+	"encoding/json"
 	"log"
 	"math"
 	"net/http"
@@ -210,6 +211,40 @@ func handleAdminPaidItems(w http.ResponseWriter, r *http.Request) {
 
 func handleAdminPaidItemsTest(w http.ResponseWriter, r *http.Request) {
 	adminToggle(w, r, "paid_items_admin_test_enabled", paidAdminTestEnabled)
+}
+
+// POST /api/admin/paid-prices: {prices:{kind:toman}} overrides the paid
+// gift prices. Unknown kinds are ignored; one invalid price rejects the
+// whole update. Answers the effective prices.
+func handleAdminPaidPrices(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	b, ok := cappedJSONBody(w, r, 8000, "پیام خیلی بلنده.")
+	if !ok {
+		return
+	}
+	raw, isMap := jsField(b, "prices").(map[string]any)
+	if !isMap {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	next := paidItemPrices()
+	for k, v := range raw {
+		if _, known := next[k]; !known {
+			continue
+		}
+		n, isNum := v.(float64)
+		if !isNum || math.IsNaN(n) || math.IsInf(n, 0) || math.Trunc(n) != n || n <= 0 || n > math.MaxInt32 {
+			bad(w, "قیمت نامعتبره.", 400)
+			return
+		}
+		next[k] = int64(n)
+	}
+	encoded, _ := json.Marshal(next)
+	setSetting("paid_item_prices", string(encoded))
+	noStoreJSON(w, map[string]any{"ok": true, "prices": paidItemPrices()})
 }
 
 // ── POST /api/admin/max-sofrehs ─────────────────────────────────────
