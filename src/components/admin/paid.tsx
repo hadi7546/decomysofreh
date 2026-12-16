@@ -113,27 +113,28 @@ function hit(q: string, ...fields: (string | number | null | undefined)[]) {
 
 function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (id: string, status: string) => void }) {
   const [filter, setFilter] = useState<ActivityFilter>("all")
-  const [limit, setLimit] = useState(30)
+  const [page, setPage] = useState(0)
   const [query, setQuery] = useState("")
+  const pageSize = 8
   const q = norm(query)
   const rows = (list ?? []).filter((a) =>
     (filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
     && hit(q, a.guest, a.code, a.sofrehName, ITEMS[a.kind as ItemKind] ?? a.kind, a.amount, STATUS[a.status] ?? a.status))
   const clicked = (list ?? []).filter((a) => a.payClickedAt).length
   return (
-    <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش آخر · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
+    <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30) }} placeholder="جست‌وجو: کد سفارش، اسم، سفره، چیدنی، مبلغ…" className="h-11 ps-9" />
+        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="جست‌وجو: کد سفارش، اسم، سفره، چیدنی، مبلغ…" className="h-11 ps-9" />
       </div>
       <div className="mb-2 flex flex-wrap gap-1">
         {ACTIVITY_FILTERS.map(([k, label]) => (
-          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { setFilter(k); setLimit(30) }}>{label}</Button>
+          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { setFilter(k); setPage(0) }}>{label}</Button>
         ))}
       </div>
       {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">موردی نیست.</p> : (
         <div className="divide-y">
-          {rows.slice(0, limit).map((a) => {
+          {rows.slice(page * pageSize, page * pageSize + pageSize).map((a) => {
             const name = a.guest
               ? a.placed ? a.guest : `${a.guest} (اسم قبلی همین مهمون)`
               : "هنوز اسم ننوشته"
@@ -155,7 +156,13 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
               </div>
             )
           })}
-          {rows.length > limit && <div className="pt-3 text-center"><Button size="sm" variant="ghost" onClick={() => setLimit(limit + 50)}>نمایش بیشتر ({fa(rows.length - limit)})</Button></div>}
+          {rows.length > pageSize && (
+            <div className="flex items-center justify-center gap-2 pt-3">
+              <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>قبلی</Button>
+              <span className="text-xs text-muted-foreground">{fa(page + 1)} از {fa(Math.ceil(rows.length / pageSize))}</span>
+              <Button size="sm" variant="outline" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>بعدی</Button>
+            </div>
+          )}
         </div>
       )}
     </SectionCard>
@@ -171,6 +178,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
   const [fresh, setFresh] = useState<GiftLink | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const [shown, setShown] = useState(5)
   const linkOf = (g: GiftLink) => (typeof window === "undefined" ? "/gift/" : window.location.origin + "/gift/") + g.token
   async function copy(g: GiftLink) {
     try { await navigator.clipboard.writeText(linkOf(g)); setCopied(g.id); setTimeout(() => setCopied(null), 2000) } catch { setError("کپی نشد؛ لینک رو دستی انتخاب کن.") }
@@ -222,7 +230,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
       <div className="mt-4 border-t pt-2">
         {list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه‌ای نساختی.</p> : (
           <div className="divide-y">
-            {list.map((g) => (
+            {list.slice(0, shown).map((g) => (
               <div key={g.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
                 <ItemArt kind={g.kind as ItemKind} className="size-8" />
                 <span className="min-w-0 flex-1">
@@ -237,6 +245,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
                 {g.status === "open" && <Button size="sm" variant="ghost" onClick={() => revoke(g)}>لغو</Button>}
               </div>
             ))}
+            {list.length > shown && <div className="pt-3 text-center"><Button size="sm" variant="ghost" onClick={() => setShown(shown + 5)}>نمایش بیشتر ({fa(list.length - shown)})</Button></div>}
           </div>
         )}
       </div>
@@ -326,11 +335,22 @@ export function PaidPage() {
       <GiftLinks list={gifts} onChange={setGifts} />
       <PaidSofrehs list={placements} />
       <PaidGuests list={placements} />
-      <SectionCard title="سفارش‌ها" description="کد سفارش باید تو پیام دونیت دارمت نوشته شده باشه و مبلغ دقیق باشه."
-        action={<Button size="sm" variant="outline" onClick={load}><RefreshCw className="size-4" /> تازه کن</Button>}>
-        {orders == null ? <Spinner /> : orders.length === 0 ? <p className="text-sm text-muted-foreground">هنوز سفارشی نیست.</p> : (
+      <OrdersList orders={orders} onStatus={setStatus} onReload={load} />
+    </div>
+  )
+}
+
+function OrdersList({ orders, onStatus, onReload }: { orders: Order[] | null; onStatus: (id: string, status: string) => void; onReload: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [page, setPage] = useState(0)
+  const pageSize = 8
+  const rows = orders ?? []
+  return (
+      <SectionCard title="سفارش‌ها" description="همون سفارش‌ها، بدون اسم. سرچ و تأیید اصلی بالاست."
+        action={<div className="flex gap-1"><Button size="sm" variant="outline" onClick={() => setOpen(!open)}>{open ? "بستن" : "نمایش"}</Button><Button size="sm" variant="outline" onClick={onReload}><RefreshCw className="size-4" /> تازه کن</Button></div>}>
+        {!open ? <p className="text-sm text-muted-foreground">برای اینکه صفحه بلند نشه، این لیست بسته‌ست.</p> : orders == null ? <Spinner /> : orders.length === 0 ? <p className="text-sm text-muted-foreground">هنوز سفارشی نیست.</p> : (
           <div className="divide-y">
-            {orders.map((o) => (
+            {rows.slice(page * pageSize, page * pageSize + pageSize).map((o) => (
               <div key={o.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
                 <span dir="ltr" className="font-mono font-bold">{o.code}</span>
                 <span>{ITEMS[o.kind as ItemKind] ?? o.kind}</span>
@@ -338,14 +358,20 @@ export function PaidPage() {
                 <span className="text-xs text-muted-foreground">{new Date(o.createdAt).toLocaleString("fa-IR")}</span>
                 <Badge variant={o.status === "claimed" ? "default" : "outline"}>{STATUS[o.status] ?? o.status}</Badge>
                 <span className="ms-auto flex gap-1">
-                  <Button size="sm" variant="outline" disabled={o.status === "used"} onClick={() => setStatus(o.id, "verified")}>تأیید</Button>
-                  <Button size="sm" variant="ghost" disabled={o.status === "used"} onClick={() => setStatus(o.id, "rejected")}>رد</Button>
+                  <Button size="sm" variant="outline" disabled={o.status === "used"} onClick={() => onStatus(o.id, "verified")}>تأیید</Button>
+                  <Button size="sm" variant="ghost" disabled={o.status === "used"} onClick={() => onStatus(o.id, "rejected")}>رد</Button>
                 </span>
               </div>
             ))}
+            {rows.length > pageSize && (
+              <div className="flex items-center justify-center gap-2 pt-3">
+                <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>قبلی</Button>
+                <span className="text-xs text-muted-foreground">{fa(page + 1)} از {fa(Math.ceil(rows.length / pageSize))}</span>
+                <Button size="sm" variant="outline" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>بعدی</Button>
+              </div>
+            )}
           </div>
         )}
       </SectionCard>
-    </div>
   )
 }
