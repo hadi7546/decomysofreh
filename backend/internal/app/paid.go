@@ -370,7 +370,7 @@ func listPaidActivity() []paidActivity {
 			WHERE i.guest_hash = o.guest_hash AND i.guest <> '' AND i.admin_item = 0
 			ORDER BY i.created_at DESC LIMIT 1
 		)
-		ORDER BY o.created_at DESC LIMIT 300`)
+		ORDER BY o.created_at DESC`)
 	if err != nil {
 		return out
 	}

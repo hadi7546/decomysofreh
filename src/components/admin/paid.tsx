@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
-import { Gem, Gift, RefreshCw } from "lucide-react"
+import { Gem, Gift, RefreshCw, Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { ItemArt } from "@/components/art/items"
 import { Badge } from "@/components/ui/badge"
@@ -99,14 +99,33 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
 type ActivityFilter = "all" | "clicked" | "paid" | "placed"
 const ACTIVITY_FILTERS: [ActivityFilter, string][] = [["all", "همه"], ["clicked", "دکمه پرداخت رو زده"], ["paid", "پرداخت تأییدشده"], ["placed", "چیده شده"]]
 
-function PaidActivity({ list }: { list: Activity[] | null }) {
+function norm(s: string) {
+  return s
+    .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
+    .replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))
+    .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ")
+    .toLowerCase().trim()
+}
+function hit(q: string, ...fields: (string | number | null | undefined)[]) {
+  if (!q) return true
+  return fields.some((f) => f != null && norm(String(f)).includes(q))
+}
+
+function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (id: string, status: string) => void }) {
   const [filter, setFilter] = useState<ActivityFilter>("all")
   const [limit, setLimit] = useState(30)
+  const [query, setQuery] = useState("")
+  const q = norm(query)
   const rows = (list ?? []).filter((a) =>
-    filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
+    (filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
+    && hit(q, a.guest, a.code, a.sofrehName, ITEMS[a.kind as ItemKind] ?? a.kind, a.amount, STATUS[a.status] ?? a.status))
   const clicked = (list ?? []).filter((a) => a.payClickedAt).length
   return (
     <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش آخر · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
+      <div className="relative mb-2">
+        <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30) }} placeholder="جست‌وجو: کد سفارش، اسم، سفره، چیدنی، مبلغ…" className="h-11 ps-9" />
+      </div>
       <div className="mb-2 flex flex-wrap gap-1">
         {ACTIVITY_FILTERS.map(([k, label]) => (
           <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { setFilter(k); setLimit(30) }}>{label}</Button>
@@ -129,6 +148,10 @@ function PaidActivity({ list }: { list: Activity[] | null }) {
                 <Badge variant={a.payClickedAt ? "default" : "outline"}>{a.payClickedAt ? "دکمه پرداخت رو زده" : "دکمه پرداخت رو نزده"}</Badge>
                 <Badge variant={a.status === "verified" || a.status === "used" ? "success" : "outline"}>{STATUS[a.status] ?? a.status}</Badge>
                 {a.placed && <Badge variant="success">چیده شده</Badge>}
+                <span className="flex gap-1">
+                  <Button size="sm" variant="outline" disabled={a.status === "used" || a.status === "verified"} onClick={() => onStatus(a.id, "verified")}>تأیید</Button>
+                  <Button size="sm" variant="ghost" disabled={a.status === "used" || a.status === "rejected"} onClick={() => onStatus(a.id, "rejected")}>رد</Button>
+                </span>
               </div>
             )
           })}
@@ -299,8 +322,8 @@ export function PaidPage() {
           ))}
         </div>
       </SectionCard>
+      <PaidActivity list={activity} onStatus={setStatus} />
       <GiftLinks list={gifts} onChange={setGifts} />
-      <PaidActivity list={activity} />
       <PaidSofrehs list={placements} />
       <PaidGuests list={placements} />
       <SectionCard title="سفارش‌ها" description="کد سفارش باید تو پیام دونیت دارمت نوشته شده باشه و مبلغ دقیق باشه."

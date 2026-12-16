@@ -151,26 +151,6 @@ export function DonationsPage() {
               </>
             )}
           </SectionCard>
-          {q && (
-            <SectionCard title="خریدهای چیدنی پولی" description={`${fa(purchases.length)} سفارش با این جست‌وجو (از سفارش‌های سایت، با کد سفارش به دونیت وصل می‌شن).`}>
-              {activity == null ? <Spinner /> : purchases.length === 0 ? <p className="text-sm text-muted-foreground">سفارشی با این جست‌وجو پیدا نشد.</p> : (
-                <div className="divide-y">
-                  {purchases.slice(0, 50).map((a) => (
-                    <div key={a.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-                      <ItemArt kind={a.kind as ItemKind} className="size-8" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-bold">{a.guest ? (a.placed ? a.guest : `${a.guest} (اسم قبلی همین مهمون)`) : "هنوز اسم ننوشته"}</span>
-                        <span className="block text-xs text-muted-foreground">{kindName(a.kind)} · روی: <a href={"/s/" + a.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{a.sofrehName || "سفره"}</a> · <span dir="ltr" className="font-mono">{a.code}</span> · {fa(a.amount)} تومان</span>
-                        <span className="block text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString("fa-IR")}</span>
-                      </span>
-                      <Badge variant={a.payClickedAt ? "default" : "outline"}>{a.payClickedAt ? "دکمه پرداخت رو زده" : "دکمه پرداخت رو نزده"}</Badge>
-                      <Badge variant={a.status === "verified" || a.status === "used" ? "success" : "outline"}>{STATUS[a.status] ?? a.status}</Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </SectionCard>
-          )}
         </>
       )}
 
