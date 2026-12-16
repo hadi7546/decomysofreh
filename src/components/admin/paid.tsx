@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
-import { Gem, RefreshCw } from "lucide-react"
+import { Gem, Gift, RefreshCw } from "lucide-react"
+import { Input } from "@/components/ui/input"
 import { ItemArt } from "@/components/art/items"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -11,7 +12,9 @@ import { SectionCard } from "@/components/admin/primitives"
 
 type Order = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number }
 type Stats = { total: number; claimed: number; verified: number; used: number; rejected: number; revenue: number }
-type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number }
+type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number; gift?: boolean }
+type GiftLink = { id: string; token: string; kind: string; note: string; createdAt: number; status: "open" | "used" | "revoked"; usedAt?: number; placedGuest?: string; sofrehId?: string; sofrehName?: string; itemGone?: boolean }
+type Activity = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number; payClickedAt?: number; guest: string; nameKnown: boolean; sofrehId: string; sofrehName: string; placed: boolean }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده" }
 
 function kindsText(kinds: Record<string, number>) {
@@ -22,9 +25,10 @@ function KindIcons({ kinds }: { kinds: Record<string, number> }) {
 }
 
 function PaidSofrehs({ list }: { list: Placement[] | null }) {
-  const groups = new Map<string, { id: string; name: string; username?: string | null; deleted: boolean; count: number; kinds: Record<string, number>; guests: string[]; lastAt: number }>()
+  const groups = new Map<string, { id: string; name: string; username?: string | null; deleted: boolean; count: number; gifts: number; kinds: Record<string, number>; guests: string[]; lastAt: number }>()
   for (const p of list ?? []) {
-    const g = groups.get(p.sofrehId) ?? { id: p.sofrehId, name: p.sofrehName, username: p.username, deleted: p.deleted, count: 0, kinds: {}, guests: [], lastAt: 0 }
+    const g = groups.get(p.sofrehId) ?? { id: p.sofrehId, name: p.sofrehName, username: p.username, deleted: p.deleted, count: 0, gifts: 0, kinds: {}, guests: [], lastAt: 0 }
+    if (p.gift) g.gifts++
     g.count++; g.kinds[p.kind] = (g.kinds[p.kind] ?? 0) + 1
     const who = p.guest || "بی‌نام"
     if (!g.guests.includes(who)) g.guests.push(who)
@@ -45,6 +49,7 @@ function PaidSofrehs({ list }: { list: Placement[] | null }) {
                 <span className="block text-xs text-muted-foreground">آخرین: {new Date(g.lastAt).toLocaleString("fa-IR")}</span>
               </span>
               {g.deleted && <Badge variant="destructive">حذف‌شده</Badge>}
+              {g.gifts > 0 && <Badge variant="secondary">{fa(g.gifts)} هدیه</Badge>}
               <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
             </div>
           ))}
@@ -55,10 +60,10 @@ function PaidSofrehs({ list }: { list: Placement[] | null }) {
 }
 
 function PaidGuests({ list }: { list: Placement[] | null }) {
-  const groups = new Map<string, { key: string; names: string[]; admin: boolean; count: number; paid: number; kinds: Record<string, number>; sofrehs: { id: string; name: string }[]; lastAt: number }>()
+  const groups = new Map<string, { key: string; names: string[]; admin: boolean; gift: boolean; count: number; paid: number; kinds: Record<string, number>; sofrehs: { id: string; name: string }[]; lastAt: number }>()
   for (const p of list ?? []) {
-    const key = p.adminItem ? "admin:" + (p.guest || "") : p.guestKey || "name:" + p.guest
-    const g = groups.get(key) ?? { key, names: [], admin: p.adminItem, count: 0, paid: 0, kinds: {}, sofrehs: [], lastAt: 0 }
+    const key = p.gift ? "gift:" + p.itemId : p.adminItem ? "admin:" + (p.guest || "") : p.guestKey || "name:" + p.guest
+    const g = groups.get(key) ?? { key, names: [], admin: p.adminItem, gift: !!p.gift, count: 0, paid: 0, kinds: {}, sofrehs: [], lastAt: 0 }
     const who = p.guest || "بی‌نام"
     if (!g.names.includes(who)) g.names.push(who)
     g.count++; g.paid += p.amount ?? 0; g.kinds[p.kind] = (g.kinds[p.kind] ?? 0) + 1
@@ -80,11 +85,138 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
                 <span className="block text-xs text-muted-foreground">آخرین: {new Date(g.lastAt).toLocaleString("fa-IR")}{g.paid > 0 && ` · ${fa(g.paid)} تومان`}</span>
               </span>
               {g.admin && <Badge>ادمین (رایگان)</Badge>}
+              {g.gift && <Badge variant="secondary">هدیه با لینک</Badge>}
               <Badge variant="outline">{fa(g.count)} چیدنی پولی</Badge>
             </div>
           ))}
         </div>
       )}
+    </SectionCard>
+  )
+}
+
+
+type ActivityFilter = "all" | "clicked" | "paid" | "placed"
+const ACTIVITY_FILTERS: [ActivityFilter, string][] = [["all", "همه"], ["clicked", "دکمه پرداخت رو زده"], ["paid", "پرداخت تأییدشده"], ["placed", "چیده شده"]]
+
+function PaidActivity({ list }: { list: Activity[] | null }) {
+  const [filter, setFilter] = useState<ActivityFilter>("all")
+  const [limit, setLimit] = useState(30)
+  const rows = (list ?? []).filter((a) =>
+    filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
+  const clicked = (list ?? []).filter((a) => a.payClickedAt).length
+  return (
+    <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش آخر · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
+      <div className="mb-2 flex flex-wrap gap-1">
+        {ACTIVITY_FILTERS.map(([k, label]) => (
+          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { setFilter(k); setLimit(30) }}>{label}</Button>
+        ))}
+      </div>
+      {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">موردی نیست.</p> : (
+        <div className="divide-y">
+          {rows.slice(0, limit).map((a) => {
+            const name = a.guest
+              ? a.placed ? a.guest : `${a.guest} (اسم قبلی همین مهمون)`
+              : "هنوز اسم ننوشته"
+            return (
+              <div key={a.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+                <ItemArt kind={a.kind as ItemKind} className="size-8" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{name}</span>
+                  <span className="block text-xs text-muted-foreground">{ITEMS[a.kind as ItemKind] ?? a.kind} · روی: <a href={"/s/" + a.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{a.sofrehName || "سفره"}</a> · <span dir="ltr" className="font-mono">{a.code}</span> · {fa(a.amount)} تومان</span>
+                  <span className="block text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString("fa-IR")}</span>
+                </span>
+                <Badge variant={a.payClickedAt ? "default" : "outline"}>{a.payClickedAt ? "دکمه پرداخت رو زده" : "دکمه پرداخت رو نزده"}</Badge>
+                <Badge variant={a.status === "verified" || a.status === "used" ? "success" : "outline"}>{STATUS[a.status] ?? a.status}</Badge>
+                {a.placed && <Badge variant="success">چیده شده</Badge>}
+              </div>
+            )
+          })}
+          {rows.length > limit && <div className="pt-3 text-center"><Button size="sm" variant="ghost" onClick={() => setLimit(limit + 50)}>نمایش بیشتر ({fa(rows.length - limit)})</Button></div>}
+        </div>
+      )}
+    </SectionCard>
+  )
+}
+
+const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "چیده شده", revoked: "لغوشده" }
+
+function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: GiftLink[]) => void }) {
+  const [kind, setKind] = useState<ItemKind>("chocolate")
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [fresh, setFresh] = useState<GiftLink | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
+  const [error, setError] = useState("")
+  const linkOf = (g: GiftLink) => (typeof window === "undefined" ? "/gift/" : window.location.origin + "/gift/") + g.token
+  async function copy(g: GiftLink) {
+    try { await navigator.clipboard.writeText(linkOf(g)); setCopied(g.id); setTimeout(() => setCopied(null), 2000) } catch { setError("کپی نشد؛ لینک رو دستی انتخاب کن.") }
+  }
+  async function create() {
+    setBusy(true); setError("")
+    const res = await fetch("/api/admin/gifts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, note }) }).catch(() => null)
+    const d = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !d?.gift) return setError(d?.error ?? "ساخته نشد، دوباره امتحان کن.")
+    setFresh(d.gift); onChange(d.gifts ?? []); setNote("")
+  }
+  async function revoke(g: GiftLink) {
+    if (!confirm("این لینک هدیه لغو بشه؟")) return
+    const res = await fetch("/api/admin/gifts/" + g.id + "/revoke", { method: "POST" }).catch(() => null)
+    const d = await res?.json().catch(() => null)
+    if (!res?.ok) return setError(d?.error ?? "لغو نشد.")
+    if (fresh?.id === g.id) setFresh(null)
+    onChange(d.gifts ?? [])
+  }
+  return (
+    <SectionCard title="هدیه با لینک" description="یه چیدنی پولی رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ هر کسی لینک رو باز کنه می‌تونه اون چیدنی رو رایگان روی سفره‌ای که دوست داره بذاره.">
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="flex gap-1">
+          {(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => (
+            <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
+              className={"flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-xs " + (kind === k ? "border-primary bg-primary/10 font-bold" : "bg-muted/30")}>
+              <ItemArt kind={k} className="size-9" />
+              {ITEMS[k]}
+            </button>
+          ))}
+        </div>
+        <div className="min-w-40 flex-1">
+          <label htmlFor="gift-note" className="mb-1 block text-xs text-muted-foreground">برای کی؟ (اختیاری، فقط خودت می‌بینی)</label>
+          <Input id="gift-note" value={note} maxLength={60} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً سارا" />
+        </div>
+        <Button disabled={busy} onClick={create}><Gift className="size-4" /> ساخت لینک هدیه</Button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      {fresh && (
+        <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-3 text-sm">
+          <p className="font-bold">لینک هدیهٔ {ITEMS[fresh.kind as ItemKind]} آماده‌ست:</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input readOnly dir="ltr" value={linkOf(fresh)} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border bg-background px-2 py-1.5 text-left font-mono text-xs" />
+            <Button size="sm" onClick={() => copy(fresh)}>{copied === fresh.id ? "کپی شد" : "کپی لینک"}</Button>
+          </div>
+        </div>
+      )}
+      <div className="mt-4 border-t pt-2">
+        {list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه‌ای نساختی.</p> : (
+          <div className="divide-y">
+            {list.map((g) => (
+              <div key={g.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+                <ItemArt kind={g.kind as ItemKind} className="size-8" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{ITEMS[g.kind as ItemKind] ?? g.kind}{g.note && <span className="font-normal text-muted-foreground"> · یادداشت: {g.note}</span>}</span>
+                  <span className="block text-xs text-muted-foreground">{new Date(g.createdAt).toLocaleString("fa-IR")}
+                    {g.status === "used" && <> · گذاشت: {g.placedGuest || "بی‌نام"} · روی: <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
+                  </span>
+                  {g.status === "open" && <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(g)}</span>}
+                </span>
+                <Badge variant={g.status === "used" ? "success" : "outline"}>{GIFT_STATUS[g.status]}</Badge>
+                {g.status === "open" && <Button size="sm" variant="outline" onClick={() => copy(g)}>{copied === g.id ? "کپی شد" : "کپی لینک"}</Button>}
+                {g.status === "open" && <Button size="sm" variant="ghost" onClick={() => revoke(g)}>لغو</Button>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </SectionCard>
   )
 }
@@ -96,15 +228,17 @@ export function PaidPage() {
   const [stats, setStats] = useState<Stats | null>(null)
   const [tokenSet, setTokenSet] = useState(false)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
+  const [activity, setActivity] = useState<Activity[] | null>(null)
+  const [gifts, setGifts] = useState<GiftLink[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   async function load() {
     const res = await fetch("/api/admin/paid-orders").catch(() => null)
     const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []) }
-    else { setOrders([]); setPlacements([]) }
+    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []); setGifts((g) => d.gifts ?? g ?? []) }
+    else { setOrders([]); setPlacements([]); setActivity([]); setGifts([]) }
   }
-  useEffect(() => { load() }, [])
+  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [])
   async function toggle() {
     if (enabled == null) return
     const next = !enabled; setEnabled(next); setBusy(true)
@@ -165,6 +299,8 @@ export function PaidPage() {
           ))}
         </div>
       </SectionCard>
+      <GiftLinks list={gifts} onChange={setGifts} />
+      <PaidActivity list={activity} />
       <PaidSofrehs list={placements} />
       <PaidGuests list={placements} />
       <SectionCard title="سفارش‌ها" description="کد سفارش باید تو پیام دونیت دارمت نوشته شده باشه و مبلغ دقیق باشه."

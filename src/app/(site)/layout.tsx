@@ -13,7 +13,7 @@ export const viewport = rootViewport
 // document canvas is the public near-black background and a refresh in
 // light mode flashes black. Painting html/body with the admin shell
 // color up front (from the cookie, before first paint) removes that.
-const PUBLIC_SEGMENTS = new Set(["about", "find", "s"])
+const PUBLIC_SEGMENTS = new Set(["about", "find", "s", "gift"])
 
 export default async function SiteLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // per-request render: Next and Base UI need the CSP nonce from proxy.ts

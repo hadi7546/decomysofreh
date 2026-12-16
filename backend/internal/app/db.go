@@ -182,6 +182,7 @@ func openDB() error {
 		"sofreh ADD COLUMN referral_code_id TEXT",
 		"sofreh ADD COLUMN username TEXT",
 		"admin_session ADD COLUMN username TEXT",
+		"paid_order ADD COLUMN pay_clicked_at INTEGER",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}

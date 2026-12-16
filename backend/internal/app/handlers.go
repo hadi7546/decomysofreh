@@ -297,6 +297,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			"website":     formFieldOrNil(form, "website"),
 			"paidOrderId": formFieldOrNil(form, "paidOrderId"),
 			"paidToken":   formFieldOrNil(form, "paidToken"),
+			"giftToken":   formFieldOrNil(form, "giftToken"),
 		}
 		if falRaw, present := form.fields["falId"]; present && falRaw != "" {
 			b["falId"] = jsNumber(falRaw)
@@ -366,16 +367,42 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	guestIDVal, newGuest := guestID(r)
 	guestHash := hashToken(guestIDVal)
-	if !isAdmin && guestItemInChain(groupID, guestHash) {
+	// A gift link places one paid item for free. It is not the
+	// recipient's own placement, so it neither needs a paid order nor
+	// counts against (or is blocked by) one-item-per-guest.
+	giftToken, _ := b["giftToken"].(string)
+	var gift *giftState
+	if giftToken != "" {
+		gift = lookupGift(giftToken)
+		if gift == nil || gift.Status != "open" {
+			st := "missing"
+			if gift != nil {
+				st = gift.Status
+			}
+			bad(w, giftError(st), 410)
+			return
+		}
+		if k, _ := b["kind"].(string); k != gift.Kind {
+			bad(w, "این هدیه برای یه چیدنی دیگه‌ست.", 400)
+			return
+		}
+	}
+	if gift == nil && !isAdmin && guestItemInChain(groupID, guestHash) {
 		bad(w, duplicateGuest, 409)
 		return
+	}
+	itemGuestHash := guestHash
+	if gift != nil {
+		// Own hash per gift, so the unique (sofreh, guest) index never
+		// collides with the recipient's own item on that page.
+		itemGuestHash = "gift:" + gift.ID
 	}
 	paidOrderID, _ := b["paidOrderId"].(string)
 	paidToken, _ := b["paidToken"].(string)
 	_, isPaidKind := paidItems[kind]
 	// In admin test mode the admin pays like a guest; outside it the
 	// admin bypass stays.
-	paidNeedsOrder := isPaidKind && (!isAdmin || paidTestModeFor(r))
+	paidNeedsOrder := isPaidKind && (!isAdmin || paidTestModeFor(r)) && gift == nil
 	if paidNeedsOrder {
 		if !paidVisibleFor(r) {
 			bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
@@ -500,7 +527,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
 		return
 	}
-	if !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
+	if gift == nil && !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
 		cleanup()
 		bad(w, duplicateGuest, 409)
@@ -545,10 +572,20 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	sx, sy, nudged := nearestFreeSpot(x, y, publicItemsOn(sqldb, targetID, false), "")
 	itemID, err := addItem(addItemInput{
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
-		Message: message, Enc: encStr, FalID: falID, GuestHash: guestHash,
+		Message: message, Enc: encStr, FalID: falID, GuestHash: itemGuestHash,
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
-		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin,
+		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin && gift == nil,
 	})
+	if err == nil && gift != nil {
+		_, _ = sqldb.Exec("UPDATE item SET gift_id=? WHERE id=?", gift.ID, itemID)
+	}
+	if err == nil && gift != nil && !consumeGift(gift.ID, itemID, targetID, guest) {
+		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
+		placementMu.Unlock()
+		cleanup()
+		bad(w, "این هدیه قبلاً استفاده شده.", 410)
+		return
+	}
 	if err == nil && paidNeedsOrder && !consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
 		placementMu.Unlock()

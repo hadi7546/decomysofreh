@@ -117,6 +117,7 @@ func Run() {
 	if err := openDB(); err != nil {
 		log.Fatalf("db: %v", err)
 	}
+	ensureGiftSchema()
 	warmStorageStats()
 	if !readOnly {
 		// Purge sofrehs whose one-day restore grace has passed:
@@ -149,6 +150,8 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/items", handlePlaceItem)
 	mux.HandleFunc("POST /api/sofreh/{id}/paid-order", handlePaidOrderCreate)
 	mux.HandleFunc("POST /api/paid-order/{id}/claim", handlePaidOrderClaim)
+	mux.HandleFunc("POST /api/paid-order/{id}/pay-click", handlePaidOrderPayClick)
+	mux.HandleFunc("GET /api/gift/{token}", handleGiftStatus)
 	mux.HandleFunc("POST /api/item/{id}/move-start", handleMoveStart)
 	mux.HandleFunc("PATCH /api/item/{id}", handleMoveItem)
 	mux.HandleFunc("DELETE /api/item/{id}", handleDeleteItem)
@@ -236,11 +239,14 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/hourly", handleAdminHourly)
 	mux.HandleFunc("GET /api/admin/referral-graph", handleAdminReferralGraph)
 	mux.HandleFunc("GET /api/admin/paid-orders", handleAdminPaidOrders)
+	mux.HandleFunc("GET /api/admin/donations", handleAdminDonations)
 	mux.HandleFunc("GET /api/admin/users", handleAdminUsers)
 	mux.HandleFunc("GET /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("DELETE /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/paid-orders", handleAdminPaidOrderUpdate)
+	mux.HandleFunc("POST /api/admin/gifts", handleAdminGiftCreate)
+	mux.HandleFunc("POST /api/admin/gifts/{id}/revoke", handleAdminGiftRevoke)
 	mux.HandleFunc("GET /api/admin/referral-codes", handleAdminReferralCodes)
 	mux.HandleFunc("POST /api/admin/referral-codes", handleAdminReferralCodeCreate)
 	mux.HandleFunc("PATCH /api/admin/referral-codes/{id}", handleAdminReferralCodeUpdate)

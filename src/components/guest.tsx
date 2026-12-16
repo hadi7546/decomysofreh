@@ -88,6 +88,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const desktop = useDesktop()
   const stack = useRef<HTMLDivElement>(null)
   const mineBoardRef = useRef<HTMLDivElement>(null)
+  // Admin gift link (?gift=<token>): one paid item, placed free on this sofreh.
+  const [gift, setGift] = useState<{ token: string; kind: ItemKind } | null>(null)
+  const [giftNote, setGiftNote] = useState<string | null>(null)
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
@@ -142,9 +145,33 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }, [step])
 
 
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("gift")
+    if (!token) return
+    let stop = false
+    fetch("/api/gift/" + encodeURIComponent(token))
+      .then(async (res) => {
+        const d = await res.json().catch(() => null)
+        if (stop) return
+        if (!res.ok || !d?.kind) return setGiftNote(d?.error ?? "این لینک هدیه معتبر نیست.")
+        if (d.status === "used") return setGiftNote("این هدیه قبلاً روی یه سفره چیده شده.")
+        if (d.status === "revoked") return setGiftNote("این لینک هدیه لغو شده.")
+        setGift({ token, kind: d.kind as ItemKind })
+        setPaySheetOpen(false)
+        setDraft({ kind: d.kind as ItemKind, x: 0.5, y: 0.5 })
+        setStep("place")
+      })
+      .catch(() => !stop && setGiftNote("اینترنت قطع شد، دوباره امتحان کن."))
+    return () => {
+      stop = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sofreh.id])
+
   // Phone browsers often drop the page while the guest is on Daramet,
   // so the code lives in localStorage and is reused when they come back.
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("gift")) return
     const saved = readSavedPayOrder(sofreh.id)
     if (!saved || unlocked[saved.kind]) return
     // A verified payment must survive the reload that phones do when
@@ -164,6 +191,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }, [sofreh.id])
 
   async function pickItem(k: ItemKind) {
+    if (gift) return
     if (PAID_ITEMS[k] && !unlocked[k] && !paidFree) {
       const saved = readSavedPayOrder(sofreh.id)
       if (saved && saved.kind === k) {
@@ -219,7 +247,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: order.token }),
+        // background: verify only; never marks the order "claimed".
+        body: JSON.stringify({ token: order.token, background: true }),
       }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (stop || !res?.ok) return
@@ -452,6 +481,21 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (pages[0].sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
             : "هنوز کسی چیزی نچیده. اولی تو باش."}
       </p>
+      {(gift || giftNote) && (
+        <div role="status" className="mx-auto mt-4 flex max-w-[380px] items-center gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[15px] leading-7 lg:max-w-none">
+          {gift && <ItemArt kind={gift.kind} className="size-10 shrink-0" />}
+          <div className="min-w-0 flex-1">
+            {gift ? (
+              <>
+                <p className="font-bold">یه {ITEMS[gift.kind]} هدیه گرفتی 🎁</p>
+                <p className="text-muted-foreground">بکشش و جایی که دوست داری رو این سفره بذارش. لازم نیست پولی بدی.</p>
+              </>
+            ) : (
+              <p className="font-bold">{giftNote}</p>
+            )}
+          </div>
+        </div>
+      )}
       {payStatus !== "idle" && payKind && !paySheetOpen && (
         <div
           role="status"
@@ -594,7 +638,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <p className="mt-3 text-center text-sm font-black leading-6 text-foreground">هزینه‌ای که می‌دید برای سایته. لطفا به هیچ عنوان کد رو عوض نکنید.</p>
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) navigator.clipboard?.writeText(payOrder.code).catch(() => {}) }} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
@@ -713,6 +757,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           allowFile={allowFile}
           allowAudio={allowAudio}
           paidOrder={PAID_ITEMS[draft.kind] ? unlocked[draft.kind] : undefined}
+          giftToken={gift && gift.kind === draft.kind ? gift.token : undefined}
           onDone={(id, guest, sofrehId, x, y) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
@@ -721,8 +766,16 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               if (idx >= 0) return ps.map((p, j) => (j === idx ? { ...p, items: [...p.items.filter((it) => it.id !== id), item] } : p))
               return [...ps, { sofreh: { ...sofreh, id: sofrehId }, items: [item] }]
             })
-            setMineId(id)
-            setMineMoveStartedAt(null)
+            // A gifted item is not the recipient's own placement (it has
+            // its own guest hash), so it does not become "mine".
+            if (!(gift && gift.kind === draft.kind)) {
+              setMineId(id)
+              setMineMoveStartedAt(null)
+            } else {
+              setGift(null)
+              setGiftNote("هدیه‌ات روی سفرهٔ " + sofreh.name + " چیده شد. مرسی!")
+              window.history.replaceState(null, "", window.location.pathname)
+            }
             setDoneDelete(false)
             if (PAID_ITEMS[draft.kind]) clearSavedPayOrder(sofreh.id)
             setStep("done")
@@ -784,9 +837,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <Button size="xl" className="flex-1" onClick={goWrite}>
                 همین‌جا خوبه
               </Button>
-              <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
-                عوضش کن
-              </Button>
+              {!gift && (
+                <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
+                  عوضش کن
+                </Button>
+              )}
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
@@ -847,6 +902,7 @@ function WriteDrawer({
   allowFile,
   allowAudio,
   paidOrder,
+  giftToken,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -857,6 +913,7 @@ function WriteDrawer({
   allowFile?: boolean
   allowAudio?: boolean
   paidOrder?: { id: string; token: string }
+  giftToken?: string
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
@@ -1038,6 +1095,7 @@ function WriteDrawer({
         form.append("paidOrderId", paidOrder.id)
         form.append("paidToken", paidOrder.token)
       }
+      if (giftToken) form.append("giftToken", giftToken)
       if (file) form.append("file", file)
       if (hasAudio && recBlob && sofreh.pubKey) {
         const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
@@ -1049,7 +1107,7 @@ function WriteDrawer({
       res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
+        body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(giftToken ? { giftToken } : {}), ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
       }).catch(() => null)
     }
     const data = await res?.json().catch(() => null)

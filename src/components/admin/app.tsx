@@ -38,6 +38,7 @@ export type AdminPageKey =
   | "settings"
   | "paid"
   | "users"
+  | "donations"
 
 export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   summary: "",
@@ -50,6 +51,7 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   settings: "settings",
   paid: "paid",
   users: "users",
+  donations: "donations",
 }
 
 const TITLES: Record<AdminPageKey, string> = {
@@ -63,6 +65,7 @@ const TITLES: Record<AdminPageKey, string> = {
   settings: "مدیریت · تنظیمات",
   paid: "مدیریت · چیدنی‌های پولی",
   users: "مدیریت · کاربرها",
+  donations: "مدیریت · دونیت‌ها",
 }
 
 // Pages whose props come from a Go page-data endpoint. Traffic and
@@ -122,6 +125,14 @@ export function AdminAppProvider({
     typeof window === "undefined" ? "summary" : (keyFromPath(slug, window.location.pathname) ?? "summary"),
   )
   const [pending, setPending] = useState<AdminPageKey | null>(null)
+  // The server render has no window, so its route is "summary"; on a direct
+  // load of a sub-page React keeps that hydrated state. Sync from the URL
+  // once on mount so e.g. /<admin>/donations opens the right page.
+  useEffect(() => {
+    const key = keyFromPath(slug, window.location.pathname)
+    if (key) setRoute(key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [counts, setCounts] = useState(initialCounts)
   const [entries, setEntries] = useState<Partial<Record<AdminPageKey, Entry>>>({})
   const [visited, setVisited] = useState<AdminPageKey[]>([route])
@@ -292,6 +303,7 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   contacts: () => import("@/components/admin/contacts"),
   settings: () => import("@/components/admin/settings"),
   paid: () => import("@/components/admin/paid"),
+  donations: () => import("@/components/admin/donations"),
   users: () => import("@/components/admin/users"),
 }
 
@@ -307,6 +319,7 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   contacts: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactsPage)),
   settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
   paid: dynamic(() => import("@/components/admin/paid").then((m) => m.PaidPage)),
+  donations: dynamic(() => import("@/components/admin/donations").then((m) => m.DonationsPage)),
   users: dynamic(() => import("@/components/admin/users").then((m) => m.UsersPage)),
 }
 

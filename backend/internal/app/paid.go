@@ -135,6 +135,12 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	token, _ := body["token"].(string)
+	// The sofreh page also checks Daramet in the background (1.5s after
+	// the order exists, then every 5s) with background=true. That check
+	// may verify and unlock, but must never mark the order claimed:
+	// "claimed" ("گفته پرداخت کرده") is only for a guest who pressed
+	// the check button themselves.
+	background, _ := body["background"].(bool)
 	var status string
 	err := sqldbRead.QueryRow("SELECT status FROM paid_order WHERE id=? AND token_hash=?",
 		r.PathValue("id"), hashToken(token)).Scan(&status)
@@ -157,16 +163,44 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]any{"ok": true, "status": "verified", "reason": reason, "checkedAt": nowMs()})
 			return
 		} else {
-			_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
+			if !background {
+				_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
+			}
 			writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": reason, "retryAfterMs": 1200, "checkedAt": nowMs()})
 			return
 		}
 	}
-	_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
-		nowMs(), r.PathValue("id"), hashToken(token))
+	if !background {
+		_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=? WHERE id=? AND token_hash=? AND status='pending'",
+			nowMs(), r.PathValue("id"), hashToken(token))
+	}
 	// Never unlock on the guest's word alone: without Daramet
 	// verification the order stays claimed until admin verifies it.
 	writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": "manual_review", "retryAfterMs": 5000, "checkedAt": nowMs()})
+}
+
+// POST /api/paid-order/{id}/pay-click {token}: the guest pressed
+// «پرداخت تو دارمت». Record the first click so the admin paid page
+// can show who opened payment, even before the donation is verified.
+func handlePaidOrderPayClick(w http.ResponseWriter, r *http.Request) {
+	body, _, _ := decodeJSONCapped(r, maxJSONBody)
+	token, _ := body["token"].(string)
+	if token == "" {
+		bad(w, "سفارش پیدا نشد.", 404)
+		return
+	}
+	res, err := sqldb.Exec("UPDATE paid_order SET pay_clicked_at=COALESCE(pay_clicked_at, ?) WHERE id=? AND token_hash=?",
+		nowMs(), r.PathValue("id"), hashToken(token))
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		bad(w, "سفارش پیدا نشد.", 404)
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // consumePaidOrder validates and spends a verified order for a
@@ -212,7 +246,7 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats, "placements": listPaidPlacements()})
+	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItems, "stats": stats, "placements": listPaidPlacements(), "activity": listPaidActivity(), "gifts": listGiftLinks()})
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}
@@ -253,6 +287,7 @@ type paidPlacement struct {
 	Deleted    bool    `json:"deleted"`
 	OrderCode  string  `json:"orderCode,omitempty"`
 	Amount     *int64  `json:"amount,omitempty"`
+	Gift       bool    `json:"gift"`
 }
 
 func listPaidPlacements() []paidPlacement {
@@ -260,7 +295,8 @@ func listPaidPlacements() []paidPlacement {
 	rows, err := sqldbRead.Query(`SELECT i.id, i.kind, i.guest, COALESCE(i.guest_hash, ''), i.admin_item, i.reported, i.created_at,
 		COALESCE(r.id, s.id), COALESCE(r.name, s.name), COALESCE(r.username, s.username), COALESCE(r.deleted_at, s.deleted_at),
 		(SELECT o.code FROM paid_order o WHERE o.item_id = i.id LIMIT 1),
-		(SELECT o.amount FROM paid_order o WHERE o.item_id = i.id LIMIT 1)
+		(SELECT o.amount FROM paid_order o WHERE o.item_id = i.id LIMIT 1),
+		CASE WHEN i.gift_id IS NOT NULL THEN 1 ELSE 0 END
 		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
 		LEFT JOIN sofreh r ON r.id = s.group_id
 		WHERE i.kind IN ('chocolate', 'flowerpot', 'pinecone') AND i.admin_item = 0
@@ -274,10 +310,12 @@ func listPaidPlacements() []paidPlacement {
 		var admin, reported int
 		var username, code sql.NullString
 		var deleted, amount sql.NullInt64
-		if rows.Scan(&p.ItemID, &p.Kind, &p.Guest, &p.GuestKey, &admin, &reported, &p.CreatedAt, &p.SofrehID, &p.SofrehName, &username, &deleted, &code, &amount) != nil {
+		var gift int
+		if rows.Scan(&p.ItemID, &p.Kind, &p.Guest, &p.GuestKey, &admin, &reported, &p.CreatedAt, &p.SofrehID, &p.SofrehName, &username, &deleted, &code, &amount, &gift) != nil {
 			continue
 		}
 		p.AdminItem, p.Reported = admin != 0, reported != 0
+		p.Gift = gift != 0
 		if username.Valid && username.String != "" {
 			u := username.String
 			p.Username = &u
@@ -294,6 +332,63 @@ func listPaidPlacements() []paidPlacement {
 			p.GuestKey = p.GuestKey[:min(12, len(p.GuestKey))]
 		}
 		out = append(out, p)
+	}
+	return out
+}
+
+// paidActivity is one paid order for the admin paid page: who it was,
+// the name they wrote if we know it, which sofreh, what they chose,
+// and whether they pressed the Daramet payment button.
+type paidActivity struct {
+	ID           string `json:"id"`
+	Code         string `json:"code"`
+	Kind         string `json:"kind"`
+	Amount       int64  `json:"amount"`
+	Status       string `json:"status"`
+	CreatedAt    int64  `json:"createdAt"`
+	PayClickedAt *int64 `json:"payClickedAt,omitempty"`
+	Guest        string `json:"guest"`
+	NameKnown    bool   `json:"nameKnown"`
+	SofrehID     string `json:"sofrehId"`
+	SofrehName   string `json:"sofrehName"`
+	Placed       bool   `json:"placed"`
+}
+
+func listPaidActivity() []paidActivity {
+	out := []paidActivity{}
+	rows, err := sqldbRead.Query(`SELECT o.id, o.code, o.kind, o.amount, o.status, o.created_at, o.pay_clicked_at,
+		COALESCE(placed.guest, earlier.guest, ''),
+		CASE WHEN placed.id IS NOT NULL THEN 1 ELSE 0 END,
+		COALESCE(r.id, s.id, o.sofreh_id),
+		COALESCE(r.name, s.name, '')
+		FROM paid_order o
+		LEFT JOIN sofreh s ON s.id = o.sofreh_id
+		LEFT JOIN sofreh r ON r.id = s.group_id
+		LEFT JOIN item placed ON placed.id = o.item_id
+		LEFT JOIN item earlier ON earlier.id = (
+			SELECT i.id FROM item i
+			WHERE i.guest_hash = o.guest_hash AND i.guest <> '' AND i.admin_item = 0
+			ORDER BY i.created_at DESC LIMIT 1
+		)
+		ORDER BY o.created_at DESC LIMIT 300`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a paidActivity
+		var clicked sql.NullInt64
+		var placed int
+		if rows.Scan(&a.ID, &a.Code, &a.Kind, &a.Amount, &a.Status, &a.CreatedAt, &clicked, &a.Guest, &placed, &a.SofrehID, &a.SofrehName) != nil {
+			continue
+		}
+		if clicked.Valid {
+			v := clicked.Int64
+			a.PayClickedAt = &v
+		}
+		a.Placed = placed != 0
+		a.NameKnown = a.Guest != ""
+		out = append(out, a)
 	}
 	return out
 }
