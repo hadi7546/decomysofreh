@@ -37,7 +37,7 @@ export const rootMetadata: Metadata = {
   robots: { index: true, follow: true },
   alternates: { canonical: "/" },
   openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: OG_DESCRIPTION, images: [OG_IMAGE] },
-  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
+  twitter: { card: "summary_large_image", title: TITLE, description: OG_DESCRIPTION, images: [OG_IMAGE] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "سفره‌مو بچین", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },
