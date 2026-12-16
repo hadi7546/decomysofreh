@@ -69,6 +69,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // not at placement; null means the timer has not started yet.
   const [mineMoveStartedAt, setMineMoveStartedAt] = useState<number | null>(initialMineMoveStartedAt)
   const [doneDelete, setDoneDelete] = useState(false)
+  const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
   const mineKnown = true
   const [step, setStep] = useState<Step>("view")
@@ -453,7 +454,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   const draftOverlap = draft ? overlaps(draft.x, draft.y, pages[pages.length - 1]?.items ?? []) : false
   const moveOverlap = movePos ? overlaps(movePos.x, movePos.y, pages.find((p) => p.items.some((it) => it.id === mineId))?.items ?? [], mineId) : false
-  const placing = step === "place"
+  const placing = step === "place" || step === "write"
   const moving = step === "move"
   const dragging = placing || moving
   // Newest sofreh is the last page; it is shown first and is the only one you can place on.
@@ -461,7 +462,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   useEffect(() => {
     // The newest sofreh sits at the top; bring it into view when placement starts.
-    if (step === "place") stack.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    if (step === "place") {
+      setLetterExpanded(false)
+      stack.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }
   }, [step])
 
   return (
@@ -738,7 +742,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           )}
         </DrawerPopup>
       </Drawer>
-      <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
+      <aside className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
             <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} />
@@ -777,7 +781,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       {draft && (
         <WriteDrawer
           open={step === "write"}
-          onOpenChange={(o) => !o && setStep("place")}
+          onOpenChange={(o) => !o && (setStep("place"), setLetterExpanded(false))}
           sofreh={sofreh}
           draft={draft}
           inline={desktop}
@@ -786,6 +790,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           paidOrder={paidPrices[draft.kind] ? unlocked[draft.kind] : undefined}
           giftToken={gift && gift.kind === draft.kind ? gift.token : undefined}
           prices={paidPrices}
+          expanded={letterExpanded}
+          onExpandedChange={setLetterExpanded}
           onDone={(id, guest, sofrehId, x, y) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
@@ -932,6 +938,8 @@ function WriteDrawer({
   paidOrder,
   giftToken,
   prices,
+  expanded,
+  onExpandedChange,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
@@ -944,12 +952,13 @@ function WriteDrawer({
   paidOrder?: { id: string; token: string }
   giftToken?: string
   prices: PaidPrices
+  expanded: boolean
+  onExpandedChange: (v: boolean) => void
 }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
-  const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileUrl, setFileUrl] = useState<string | null>(null)
@@ -1253,7 +1262,7 @@ function WriteDrawer({
       className="shrink-0"
       aria-label={expanded ? "کوچک کردن فرم" : "بزرگ کردن فرم"}
       aria-pressed={expanded}
-      onClick={() => setExpanded((v) => !v)}
+      onClick={() => onExpandedChange(!expanded)}
     >
       {expanded ? <Minimize2Icon /> : <Maximize2Icon />}
     </Button>
