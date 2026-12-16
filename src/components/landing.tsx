@@ -373,9 +373,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                   سفره‌ی من
                 </Button>
               )}
-              <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
-                ورود به سفره
-              </Button>
+              {!mine && (
+                <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
+                  ورود به سفره
+                </Button>
+              )}
             </>
           )}
         </div>
