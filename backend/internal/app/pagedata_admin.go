@@ -116,9 +116,9 @@ var itemLabels = map[string]string{
 	"masghati":    "مسقطی",
 	"pumpkin":     "کدو حلوایی پخته",
 	"termeh":      "پارچه ترمه",
-	"chocolate":   "شکلات",
+	"chocolate":   "قندون",
 	"pinecone":    "انار طلایی",
-	"flowerpot":   "گلدون گل",
+	"flowerpot":   "گل",
 }
 
 var carpetLabels = map[string]string{

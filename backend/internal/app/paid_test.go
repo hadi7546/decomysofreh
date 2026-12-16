@@ -50,7 +50,7 @@ func TestPaidOrderConsumeOnce(t *testing.T) {
 	if consumePaidOrder("o1", token, "s1", "chocolate", "guest1", "item2") {
 		t.Fatal("order consumed twice")
 	}
-	if paidItems["chocolate"] != 10000 || paidItems["pinecone"] != 20000 || paidItems["flowerpot"] != 30000 {
+	if paidItems["chocolate"] != 10000 || paidItems["pinecone"] != 30000 || paidItems["flowerpot"] != 20000 {
 		t.Fatal("prices changed")
 	}
 }
@@ -88,7 +88,7 @@ func TestPaidAdminTestMode(t *testing.T) {
 
 func TestDarametPayURL(t *testing.T) {
 	got := darametPayURL(20000, "YL-ABC123")
-	want := "https://daramet.com/decomysofreh?amount=20000&message=YL-ABC123"
+	want := "https://daramet.com/decomysofreh?webintent&donate=20000&message=YL-ABC123"
 	if got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}

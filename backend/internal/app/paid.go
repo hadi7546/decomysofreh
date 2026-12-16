@@ -23,8 +23,8 @@ import (
 // the claim step stays manual-honest and admin verifies by hand.
 var paidItems = map[string]int64{
 	"chocolate": 10000,
-	"pinecone":  20000,
-	"flowerpot": 30000,
+	"pinecone":  30000,
+	"flowerpot": 20000,
 }
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
@@ -41,12 +41,12 @@ func paidVisibleFor(r *http.Request) bool {
 // of the usual admin bypass, so the whole payment flow is exercised.
 func paidTestModeFor(r *http.Request) bool { return false }
 
-// darametPayURL carries the exact amount and order code as query
-// params. Daramet does not document prefill params; if its page
-// ignores them the guest still pastes the copied code by hand.
+// darametPayURL opens Daramet's documented webintent donate page with
+// the exact amount (Toman) and the order code as the donation message.
+// Format: https://daramet.com/{username}?webintent&donate={amount}&message=...
 func darametPayURL(amount int64, code string) string {
-	q := url.Values{"amount": {strconv.FormatInt(amount, 10)}, "message": {code}}
-	return "https://daramet.com/decomysofreh?" + q.Encode()
+	q := url.Values{"donate": {strconv.FormatInt(amount, 10)}, "message": {code}}
+	return "https://daramet.com/decomysofreh?webintent&" + q.Encode()
 }
 
 type paidOrder struct {

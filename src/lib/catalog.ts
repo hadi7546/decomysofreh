@@ -22,9 +22,9 @@ export const ITEMS = {
   masghati: "مسقطی",
   pumpkin: "کدو حلوایی پخته",
   termeh: "پارچه ترمه",
-  chocolate: "شکلات",
+  chocolate: "قندون",
   pinecone: "انار طلایی",
-  flowerpot: "گلدون گل",
+  flowerpot: "گل",
 } as const
 
 export type CarpetKey = keyof typeof CARPETS
@@ -42,7 +42,7 @@ export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomy
 // The CDN vhost serves design/item art as immutable for a year, so the
 // URL itself carries the art version: bump this whenever the carpet or
 // gift art changes, or returning visitors keep the old drawing.
-export const ART_VERSION = 2
+export const ART_VERSION = 3
 export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w + "&v=" + ART_VERSION
 export const itemArtImage = (kind: ItemKind) => CDN_BASE + "/api/item-art/" + kind + "?v=" + ART_VERSION
 export type ItemKind = keyof typeof ITEMS
@@ -50,8 +50,8 @@ export type ItemKind = keyof typeof ITEMS
 // Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts in Toman.
 export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
   chocolate: 10000,
-  pinecone: 20000,
-  flowerpot: 30000,
+  pinecone: 30000,
+  flowerpot: 20000,
 }
 
 export const LIMITS = { name: 40, message: 500 }

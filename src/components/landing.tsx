@@ -369,14 +369,14 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           {mine === undefined ? null : (
             <>
               {mine && (
-                <Button variant="ghost" size="sm" render={<Link href={"/s/" + mine.id + "/owner"} />}>
+                <Link href={"/s/" + mine.id + "/owner"} className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
                   سفره‌ی من
-                </Button>
+                </Link>
               )}
               {!mine && (
-                <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
+                <button type="button" onClick={() => setLoginOpen(true)} className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
                   ورود به سفره
-                </Button>
+                </button>
               )}
             </>
           )}

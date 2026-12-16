@@ -2,6 +2,7 @@ import { memo } from "react"
 
 import { itemArtImage, type ItemKind } from "@/lib/catalog"
 
+import { GHANDAN_PNG, GOLDAN_PNG } from "./paid-art"
 import { serializeSvg } from "./serialize"
 
 const INK = "#2a1611"
@@ -253,19 +254,13 @@ function Shirini() {
   )
 }
 
+// Paid gift "قندون": Hadi's crystal sugar-bowl artwork, cut out from its
+// dark background and embedded as a PNG (the served SVG in
+// backend/internal/app/itemart/chocolate.svg embeds the same image).
+// The kind id stays "chocolate" so stored items and orders keep working.
 function Chocolate() {
   return (
-    <g>
-      <path d="M18 28 L7 20 C5.5 24 5.5 29 7.5 32 C5.5 35 5.5 40 7 44 L18 36 Z" fill="#b8232f" {...s} />
-      <path d="M16 30 L9 26 M16 34 L9 38" fill="none" {...s} />
-      <path d="M46 28 L57 20 C58.5 24 58.5 29 56.5 32 C58.5 35 58.5 40 57 44 L46 36 Z" fill="#b8232f" {...s} />
-      <path d="M48 30 L55 26 M48 34 L55 38" fill="none" {...s} />
-      <rect x="17" y="19" width="30" height="26" rx="6" fill="#b8232f" {...s} />
-      <path d="M19 25 C21 29 21 35 19 39" fill="none" {...s} />
-      <path d="M45 25 C43 29 43 35 45 39" fill="none" {...s} />
-      <rect x="24" y="19" width="16" height="26" rx="1.5" fill="#efe2c6" {...s} />
-      <rect x="29.5" y="19" width="5" height="26" fill="#d49a3a" />
-    </g>
+    <image href={GHANDAN_PNG} x="8.08" y="2.0" width="47.85" height="60.0" preserveAspectRatio="xMidYMid meet" />
   )
 }
 
@@ -287,27 +282,12 @@ function GoldenPomegranate() {
   )
 }
 
+// Paid gift "گل": Hadi's vase of red roses and pomegranates, cut out
+// from its dark background and embedded as a PNG (same image as
+// backend/internal/app/itemart/flowerpot.svg). Kind id stays "flowerpot".
 function Flowerpot() {
   return (
-    <g>
-      <path d="M32 34 C32 26 30 20 26 15 M32 34 C33 25 36 19 41 14 M32 34 V16" stroke="#4f7a3f" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-      <path d="M29 27 C22 28 18 24 18 18 C24 18 28 21 29 27 Z" fill="#5d8a45" {...s} strokeWidth="1.3" />
-      <path d="M35 25 C42 26 46 22 46 16 C40 16 36 19 35 25 Z" fill="#6f9a4e" {...s} strokeWidth="1.3" />
-      {[[26, 12, "#d8343f"], [41, 11, "#e5782a"], [32, 7, "#c43a6b"]].map(([x, y, c], i) => (
-        <g key={i}>
-          {Array.from({ length: 6 }, (_, j) => {
-            const a = (j / 6) * Math.PI * 2
-            return <circle key={j} cx={Number(x) + Math.cos(a) * 4.4} cy={Number(y) + Math.sin(a) * 4.4} r="3.6" fill={String(c)} {...s} strokeWidth="1.1" />
-          })}
-          <circle cx={Number(x)} cy={Number(y)} r="2.6" fill="#f2b84b" {...s} strokeWidth="1.1" />
-        </g>
-      ))}
-      <path d="M17 36 H47 L43 58 H21 Z" fill="#b85c38" {...s} />
-      <rect x="14" y="32" width="36" height="7" rx="2" fill="#cf744a" {...s} />
-      <path d="M19.5 41 H44.5" stroke="#f6d58a" strokeWidth="2" strokeLinecap="round" />
-      <path d="M22 46 H42" stroke="#8f3f24" strokeWidth="1.6" strokeLinecap="round" />
-      <path d="M27 51 l3 3 l3 -3 l3 3 l3 -3" stroke="#f6d58a" strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
+    <image href={GOLDAN_PNG} x="5.11" y="2.0" width="53.77" height="60.0" preserveAspectRatio="xMidYMid meet" />
   )
 }
 
