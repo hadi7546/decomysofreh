@@ -10,10 +10,10 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
       <>
         هر سفره دو تا لینک داره: «لینک سفره» برای دوستاته که روش چیزی بذارن و پیام بنویسن. «لینک صفحه‌ی خودت» (همونی که آخرش{" "}
         <span dir="ltr" className="font-mono text-[13px]">/owner</span> داره) برای خودته؛ با رمزی که موقع ساختن سفره گذاشتی واردش می‌شی و شب یلدا پیام‌ها رو می‌خونی. اگه لینک صفحه‌ی خودت رو گم کردی، از{" "}
-        <Link href="/find" className="font-bold text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold">
-          سفره‌مو پیدا کن
+        <Link href="/login" className="font-bold text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold">
+          از صفحه‌ی ورود
         </Link>{" "}
-        پیداش کن.
+        با نام کاربری یا لینک سفره و رمزت وارد شو.
       </>
     ),
   },

@@ -71,8 +71,13 @@ export const Placed = memo(function Placed({
   return (
     <button
       type="button"
-      className={cn("absolute w-[15%] -translate-x-1/2 -translate-y-1/2 outline-none", className)}
-      style={{ left: item.x * 100 + "%", top: item.y * 100 + "%" }}
+      className={cn("absolute w-[15%] outline-none", className)}
+      // Center the item with inset math instead of a translate: a
+      // transformed button is its own stacking context, which trapped the
+      // name's z-20 under later items. Without it the name paints above
+      // every item on the board. Board is 3/4, so an item is 15% wide and
+      // 11.25% of the height; half of each centers it.
+      style={{ left: `calc(${item.x * 100}% - 7.5%)`, top: `calc(${item.y * 100}% - 5.625%)` }}
       {...props}
     >
       {(item.admin || PAID_ITEMS[item.kind]) && <span aria-hidden className="item-halo" />}

@@ -45,7 +45,7 @@ const BROWSERS: Record<string, string> = {
 function pageLabel(path: string) {
   if (path === "/") return "صفحه‌ی اصلی"
   if (path === "/about") return "درباره"
-  if (path === "/find") return "پیدا کردن سفره"
+  if (path === "/login") return "ورود"
   const owner = path.match(/^\/s\/[^/]+\/owner$/)
   if (owner) return "صفحه‌ی صاحب سفره"
   if (path.startsWith("/s/")) return "صفحه‌ی سفره"

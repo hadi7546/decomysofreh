@@ -1,4 +1,4 @@
-// Extract a sofreh id from whatever the owner pastes on /find: a full guest
+// Extract a sofreh id from whatever the owner pastes on /login: a full guest
 // link (with or without protocol/www, trailing slash, query or hash), an
 // owner link (normalized, never double-appended), or a bare id. Client-side
 // only; returns null for anything unparseable. No existence check, so the

@@ -22,8 +22,8 @@ export function SofrehNotFound() {
         <Link href="/" className="inline-flex h-12 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
           سفره خودتو بنداز
         </Link>
-        <Link href="/find" className="inline-flex h-12 items-center justify-center rounded-lg border px-6 text-sm font-medium">
-          سفره‌مو پیدا کن
+        <Link href="/login" className="inline-flex h-12 items-center justify-center rounded-lg border px-6 text-sm font-medium">
+          وارد صفحه‌ت شو
         </Link>
       </div>
     </main>
