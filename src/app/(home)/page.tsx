@@ -5,8 +5,8 @@ const site = SITE_URL.replace(/\/+$/, "")
 const jsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  name: "سایت سفره شب یلدا",
-  alternateName: ["سفره شب یلدا", "سفره یلدا", "سایت سفره یلدا", "سفره‌مو بچین"],
+  name: "سفره‌مو بچین",
+  alternateName: ["سایت سفره شب یلدا", "سفره شب یلدا", "سفره یلدا", "سایت سفره یلدا", "سفره شب یلدایی"],
   url: site + "/",
   inLanguage: "fa-IR",
   description: "سایت سفره شب یلدا برای چیدن سفره شب یلدا. سفرهٔ یلداتو بنداز، بقیه برات بچیننش.",

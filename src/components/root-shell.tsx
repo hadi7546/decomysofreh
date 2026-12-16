@@ -12,7 +12,7 @@ import { SITE_URL } from "@/lib/config"
 
 const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
 
-const TITLE = "سایت سفره شب یلدا - سفره شب یلدا"
+const TITLE = "سفره‌مو بچین | سفره شب یلدا"
 const DESCRIPTION = "سایت سفره شب یلدا. سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره شب یلدا", type: "image/jpeg" }
 
@@ -27,6 +27,8 @@ export const rootMetadata: Metadata = {
     "سایت سفره یلدا",
     "چیدن سفره شب یلدا",
     "سفره آنلاین شب یلدا",
+    "سفره شب یلدایی",
+    "چیدن سفره یلدا",
     "سفره یلدایی",
     "شب یلدا",
     "سفره‌مو بچین",
