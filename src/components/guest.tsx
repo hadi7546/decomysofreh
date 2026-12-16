@@ -27,7 +27,7 @@ import type { Ghazal } from "@/lib/types"
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
 
-type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string }
+type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean }
 
 function payStoreKey(sofrehId: string) {
   return "paid-order:" + sofrehId
@@ -147,6 +147,16 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   useEffect(() => {
     const saved = readSavedPayOrder(sofreh.id)
     if (!saved || unlocked[saved.kind]) return
+    // A verified payment must survive the reload that phones do when
+    // the guest comes back to the sofreh. Keep the unlock until it is placed.
+    if (saved.verified) {
+      setUnlocked((u) => ({ ...u, [saved.kind]: { id: saved.id, token: saved.token } }))
+      setDraft((d) => ({ kind: saved.kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+      setStep("place")
+      setPaySheetOpen(false)
+      setPayOrder(null)
+      return
+    }
     setPayKind(saved.kind)
     setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl })
     setPaySheetOpen(true)
@@ -157,6 +167,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (PAID_ITEMS[k] && !unlocked[k] && !paidFree) {
       const saved = readSavedPayOrder(sofreh.id)
       if (saved && saved.kind === k) {
+        if (saved.verified) {
+          setUnlocked((u) => ({ ...u, [k]: { id: saved.id, token: saved.token } }))
+          setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+          setStep("place")
+          return
+        }
         setPayKind(k)
         setPaySheetOpen(true)
         setPayStatus("idle")
@@ -219,7 +235,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       claimRun.current++
       setPayBusy(false)
       setPaySheetOpen(false)
-      clearSavedPayOrder(sofreh.id)
+      writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, verified: true })
       setPayStatus("verified")
       setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
       setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -262,7 +278,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
         setPaySheetOpen(false)
-        clearSavedPayOrder(sofreh.id)
+        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, verified: true })
         setPayStatus("verified")
         setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
         setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -713,6 +729,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             setMineId(id)
             setMineMoveStartedAt(null)
             setDoneDelete(false)
+            if (PAID_ITEMS[draft.kind]) clearSavedPayOrder(sofreh.id)
             setStep("done")
           }}
         />
