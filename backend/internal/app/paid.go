@@ -263,7 +263,7 @@ func listPaidPlacements() []paidPlacement {
 		(SELECT o.amount FROM paid_order o WHERE o.item_id = i.id LIMIT 1)
 		FROM item i JOIN sofreh s ON s.id = i.sofreh_id
 		LEFT JOIN sofreh r ON r.id = s.group_id
-		WHERE i.kind IN ('chocolate', 'flowerpot', 'pinecone')
+		WHERE i.kind IN ('chocolate', 'flowerpot', 'pinecone') AND i.admin_item = 0
 		ORDER BY i.created_at DESC LIMIT 1000`)
 	if err != nil {
 		return out
