@@ -79,6 +79,15 @@ func listGiftLinks() []giftLink {
 	return out
 }
 
+// GET /api/admin/gifts : every gift link, newest first (admin only).
+func handleAdminGiftList(w http.ResponseWriter, r *http.Request) {
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	noStoreJSON(w, map[string]any{"gifts": listGiftLinks()})
+}
+
 // POST /api/admin/gifts {kind, note}
 func handleAdminGiftCreate(w http.ResponseWriter, r *http.Request) {
 	if !adminSignedIn(r) {

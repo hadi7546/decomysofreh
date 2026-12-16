@@ -37,6 +37,7 @@ export type AdminPageKey =
   | "contacts"
   | "settings"
   | "paid"
+  | "gifts"
   | "users"
   | "donations"
 
@@ -50,6 +51,7 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   contacts: "contacts",
   settings: "settings",
   paid: "paid",
+  gifts: "gifts",
   users: "users",
   donations: "donations",
 }
@@ -64,6 +66,7 @@ const TITLES: Record<AdminPageKey, string> = {
   contacts: "مدیریت · پیام‌ها",
   settings: "مدیریت · تنظیمات",
   paid: "مدیریت · چیدنی‌های پولی",
+  gifts: "مدیریت · هدیه‌ها",
   users: "مدیریت · کاربرها",
   donations: "مدیریت · دونیت‌ها",
 }
@@ -303,6 +306,7 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   contacts: () => import("@/components/admin/contacts"),
   settings: () => import("@/components/admin/settings"),
   paid: () => import("@/components/admin/paid"),
+  gifts: () => import("@/components/admin/gifts"),
   donations: () => import("@/components/admin/donations"),
   users: () => import("@/components/admin/users"),
 }
@@ -319,6 +323,7 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   contacts: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactsPage)),
   settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
   paid: dynamic(() => import("@/components/admin/paid").then((m) => m.PaidPage)),
+  gifts: dynamic(() => import("@/components/admin/gifts").then((m) => m.GiftsPage)),
   donations: dynamic(() => import("@/components/admin/donations").then((m) => m.DonationsPage)),
   users: dynamic(() => import("@/components/admin/users").then((m) => m.UsersPage)),
 }

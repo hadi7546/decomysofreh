@@ -23,6 +23,7 @@ const TITLES: Record<string, { title: string; sub: string }> = {
   contacts: { title: "پیام‌ها", sub: "پیام‌های ارتباط و جواب داخل اپ" },
   settings: { title: "تنظیمات", sub: "قابلیت‌های سفره" },
   paid: { title: "چیدنی‌های پولی", sub: "آیتم‌های خاص، قیمت‌ها و سفارش‌های دارمت" },
+  gifts: { title: "هدیه‌ها", sub: "لینک‌های هدیهٔ چیدنی‌های پولی" },
   donations: { title: "دونیت‌ها", sub: "دونیت‌های دارمت و پیام‌هاشون" },
   users: { title: "کاربرها", sub: "هر کاربر و سفره‌هاش، چیدنی‌ها و پیام‌هاش" },
 }

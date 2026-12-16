@@ -250,6 +250,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("DELETE /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/paid-orders", handleAdminPaidOrderUpdate)
+	mux.HandleFunc("GET /api/admin/gifts", handleAdminGiftList)
 	mux.HandleFunc("POST /api/admin/gifts", handleAdminGiftCreate)
 	mux.HandleFunc("POST /api/admin/gifts/{id}/revoke", handleAdminGiftRevoke)
 	mux.HandleFunc("GET /api/admin/referral-codes", handleAdminReferralCodes)
