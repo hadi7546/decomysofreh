@@ -1180,7 +1180,7 @@ function WriteDrawer({
       {file ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           {fileUrl && (
-            <img src={fileUrl} alt={file.name} className="mx-auto max-h-56 w-full rounded-lg border object-contain" />
+            <img src={fileUrl} alt={file.name} className="mx-auto max-h-28 w-auto max-w-full rounded-lg border object-contain" />
           )}
           <div className="flex items-center gap-3">
             <span className="min-w-0 flex-1 truncate text-sm font-bold">{file.name}</span>
@@ -1287,8 +1287,8 @@ function WriteDrawer({
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-              {filePicker}
               {recorder}
+              {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
@@ -1346,8 +1346,8 @@ function WriteDrawer({
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-              {filePicker}
               {recorder}
+              {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
