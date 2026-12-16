@@ -374,7 +374,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 </Link>
               )}
               {!mine && (
-                <button type="button" onClick={() => setLoginOpen(true)} className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => setLoginOpen(true)} className="px-2 text-sm font-bold text-foreground transition hover:text-foreground">
                   ورود به سفره
                 </button>
               )}
