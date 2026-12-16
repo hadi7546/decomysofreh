@@ -74,12 +74,11 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
       ) : composing || tickets.length === 0 ? (
         <form onSubmit={submitNew} className="stagger mt-5 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="contact-way">راه ارتباطی</Label>
+            <Label htmlFor="contact-way">نام شما</Label>
             <Input
               id="contact-way"
               dir="auto"
               maxLength={100}
-              placeholder="ترجیحاً آیدی تلگرام"
               autoComplete="off"
               autoCapitalize="none"
               autoCorrect="off"
