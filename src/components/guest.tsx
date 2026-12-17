@@ -787,7 +787,15 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <Label htmlFor="claim-email">ایمیلی که باهاش خریدی (اگه داری)</Label>
                   <Input id="claim-email" dir="ltr" type="email" value={claimEmail} onChange={(e) => setClaimEmail(e.target.value)} className="mt-1 text-left" />
                 </div>
+                <a href={`/daramet-ticket?order=${payOrder?.id ?? ""}&token=${payOrder?.token ?? ""}&kind=${payKind ?? ""}&sofreh=${sofreh.id}`} className="block text-center text-sm font-bold text-gold underline">
+                  نشد؟ فقط ایمیلت رو بزن تا دستی تأیید کنیم
+                </a>
               </div>
+            )}
+            {payOrder?.channel !== "plus" && payStatus !== "verified" && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
+              <a href={`/daramet-ticket?order=${payOrder?.id ?? ""}&token=${payOrder?.token ?? ""}&kind=${payKind ?? ""}&sofreh=${sofreh.id}`} className="mt-3 block text-center text-sm font-bold text-gold underline">
+                پرداخت کردی و باز نشد؟ فقط ایمیلت رو بزن
+              </a>
             )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">

@@ -116,6 +116,7 @@ func Run() {
 		log.Fatalf("db: %v", err)
 	}
 	ensureGiftSchema()
+	ensurePaymentClaimSchema()
 	warmStorageStats()
 	if !readOnly {
 		// Purge sofrehs whose one-day restore grace has passed:
@@ -203,6 +204,8 @@ func Run() {
 		writeJSON(w, 200, out)
 	})
 	mux.HandleFunc("POST /api/contact", handleContact)
+	mux.HandleFunc("POST /api/payment-claims", handlePaymentClaimCreate)
+	mux.HandleFunc("GET /api/payment-claims/{id}", handlePaymentClaimStatus)
 	mux.HandleFunc("GET /api/tickets", handleMyTickets)
 	mux.HandleFunc("POST /api/tickets/{id}/messages", handleTicketFollowUp)
 	mux.HandleFunc("GET /api/username/resolve", handleUsernameResolve)
@@ -262,6 +265,9 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/gift-orders", handleAdminGiftOrders)
 	mux.HandleFunc("POST /api/admin/gift-orders", handleAdminGiftOrderAction)
 	mux.HandleFunc("POST /api/admin/plus-sales/import", handleAdminPlusSalesImport)
+	mux.HandleFunc("GET /api/admin/plus-sales", handleAdminPlusSales)
+	mux.HandleFunc("GET /api/admin/payment-claims", handleAdminPaymentClaims)
+	mux.HandleFunc("POST /api/admin/payment-claims", handleAdminPaymentClaimAction)
 	mux.HandleFunc("GET /api/admin/gifts", handleAdminGiftList)
 	mux.HandleFunc("POST /api/admin/gifts", handleAdminGiftCreate)
 	mux.HandleFunc("POST /api/admin/gifts/{id}/revoke", handleAdminGiftRevoke)

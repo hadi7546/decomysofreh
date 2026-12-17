@@ -760,10 +760,7 @@ func handleAdminGiftOrderAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "order": getGiftOrder(id)})
 }
 
-// POST /api/admin/plus-sales/import {sales:[{ref, productId, kind,
-// amount, email, purchasedAt}]} — manual import/match of Plus sales
-// from Hadi's Daramet panel. Amounts in Toman. After importing, open
-// gift orders are matched immediately.
+// POST /api/admin/plus-sales/import — see plusapi.go for the API.
 func handleAdminPlusSalesImport(w http.ResponseWriter, r *http.Request) {
 	if !adminSignedIn(r) {
 		w.WriteHeader(404)
@@ -773,56 +770,47 @@ func handleAdminPlusSalesImport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rawList, isList := jsField(b, "sales").([]any)
-	if !isList || len(rawList) == 0 || len(rawList) > 500 {
-		bad(w, "لیست فروش نامعتبره.", 400)
-		return
-	}
-	imported := 0
-	for _, raw := range rawList {
-		m, isMap := raw.(map[string]any)
-		if !isMap {
+	var sales []plusSaleIn
+	if csvText, _ := jsField(b, "csv").(string); strings.TrimSpace(csvText) != "" {
+		parsed, ok := parsePlusSalesCSV(csvText)
+		if !ok {
+			bad(w, "CSV فروش نامعتبره. هر خط: مرجع،ایمیل،مبلغ،چیدنی،شناسه محصول", 400)
+			return
+		}
+		sales = parsed
+	} else {
+		rawList, isList := jsField(b, "sales").([]any)
+		if !isList || len(rawList) == 0 || len(rawList) > 500 {
 			bad(w, "لیست فروش نامعتبره.", 400)
 			return
 		}
-		ref, _ := m["ref"].(string)
-		ref = strings.TrimSpace(ref)
-		amountF, _ := m["amount"].(float64)
-		if ref == "" || len(ref) > 200 || amountF <= 0 {
-			bad(w, "هر فروش مرجع و مبلغ مثبت می‌خواد.", 400)
-			return
-		}
-		productID, _ := m["productId"].(string)
-		kind, _ := m["kind"].(string)
-		if kind != "" {
-			if _, paid := paidItemPrices()[kind]; !paid {
-				bad(w, "چیدنی فروش نامعتبره.", 400)
+		for _, raw := range rawList {
+			m, isMap := raw.(map[string]any)
+			if !isMap {
+				bad(w, "لیست فروش نامعتبره.", 400)
 				return
 			}
+			ref, _ := m["ref"].(string)
+			amountF, _ := m["amount"].(float64)
+			productID, _ := m["productId"].(string)
+			kind, _ := m["kind"].(string)
+			email, _ := m["email"].(string)
+			sale := plusSaleIn{Ref: strings.TrimSpace(ref), ProductID: strings.TrimSpace(productID),
+				Kind: kind, Email: email, Amount: int64(amountF)}
+			if pf, isNum := m["purchasedAt"].(float64); isNum && pf > 0 {
+				sale.PurchasedAt = int64(pf)
+			}
+			sales = append(sales, sale)
 		}
-		email, _ := m["email"].(string)
-		var purchased any
-		if pf, isNum := m["purchasedAt"].(float64); isNum && pf > 0 {
-			purchased = int64(pf)
-		}
-		_, err := sqldb.Exec(`INSERT INTO plus_sale
-			(id, daramet_ref, product_id, kind, amount, buyer_email_hash, purchased_at, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(daramet_ref) DO UPDATE SET
-				product_id=excluded.product_id, kind=excluded.kind,
-				amount=excluded.amount, buyer_email_hash=excluded.buyer_email_hash,
-				purchased_at=excluded.purchased_at
-			WHERE plus_sale.matched_order_id IS NULL`,
-			newID(), ref, strings.TrimSpace(productID), kind, int64(amountF),
-			emailHash(email), purchased, nowMs())
-		if err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		imported++
+	}
+	imported, ok := importPlusSales(sales)
+	if !ok {
+		bad(w, "هر فروش مرجع و مبلغ مثبت و چیدنی معتبر می‌خواد.", 400)
+		return
 	}
 	matched := matchOpenGiftOrders(r.Context())
-	writeJSON(w, 200, map[string]any{"ok": true, "imported": imported, "matched": matched})
+	claimsApproved := autoApproveClaims()
+	writeJSON(w, 200, map[string]any{"ok": true, "imported": imported, "matched": matched, "claimsApproved": claimsApproved})
 }
 
 // matchOpenGiftOrders retries verification for every open gift order

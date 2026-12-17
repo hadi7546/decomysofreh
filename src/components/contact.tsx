@@ -72,6 +72,9 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
     <section className="text-right">
       <h1 className="text-2xl font-extrabold">ارتباط</h1>
       <p className="mt-1 text-sm text-muted-foreground">اگه حرفی، پیشنهادی یا مشکلی داری، یه تیکت باز کن و همین‌جا جوابش رو بگیر.</p>
+      <a href="/daramet-ticket" className="mt-4 block rounded-2xl border border-gold/40 bg-gold/10 px-4 py-3 text-sm font-bold">
+        پرداخت دارمت انجام شده و چیدنی باز نشده؟ فقط ایمیلت رو اینجا بزن
+      </a>
 
       {blocked && !open && (
         <p className="mt-5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm">

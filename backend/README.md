@@ -121,3 +121,19 @@ re-verification on the real deployment. The sensible shape after Yalda, if
 a rewrite is ever wanted: keep the Next.js pages/UI, put this Go binary
 behind it as the API server (same routes, same DB file), and re-run the
 E2E test suite against it.
+
+## Daramet Plus API (our side)
+
+Daramet has no official Plus sales API and its terms forbid scraping
+the panel, so sales enter through this documented internal API and
+auto-match payment claims / gift orders by email, item and amount.
+One sale verifies exactly one claim/order, atomically.
+
+- `POST /api/admin/plus-sales/import` (admin session)
+  - JSON: `{"sales":[{"ref":"SALE1","email":"sara@example.com","amount":50000,"kind":"chocolate","productId":"EJK-827","purchasedAt":0}]}`
+  - or CSV: `{"csv":"ref,email,amount,kind,productId\nSALE1,sara@example.com,50000,chocolate,EJK-827"}`
+  - Returns `{ok, imported, matched, claimsApproved}`.
+- `GET /api/admin/plus-sales` (admin session) — imported sales.
+- `POST /api/payment-claims {"email":"..."}` — buyer return page,
+  email only; auto-approves when an unmatched imported sale matches.
+- `GET/POST /api/admin/payment-claims` — list, approve, reject.
