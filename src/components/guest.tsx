@@ -756,8 +756,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
-            <DrawerDescription className="text-[15px] font-bold leading-7">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته. حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
+            <DrawerDescription className="text-[15px] leading-7">
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong>یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
