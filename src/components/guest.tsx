@@ -328,7 +328,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     }
     // Backoff polling: 3s,5s,8s,13s,21s then 30s. Server-side
     // Daramet traffic stays under its own 25/min gate regardless.
-    let delay = 3000
+    let delay = 6000
     let timer: ReturnType<typeof setTimeout>
     const loop = async () => {
       if (stop) return
@@ -407,7 +407,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     let lastReason = ""
     // Instant first check, then fast retries (~1.2s) for ~90s while
     // Daramet search catches up with the donation.
-    for (let attempt = 0; attempt < 60; attempt++) {
+    for (let attempt = 0; attempt < 30; attempt++) {
       if (claimRun.current !== run) return
       setPayChecks(attempt + 1)
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {

@@ -251,7 +251,11 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 			if !background {
 				_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status='pending'", nowMs(), r.PathValue("id"))
 			}
-			writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": reason, "retryAfterMs": 1200, "checkedAt": nowMs()})
+			retryMs := 3000
+			if reason == "rate_limited" || reason == "daramet_error" {
+				retryMs = 6000
+			}
+			writeJSON(w, 202, map[string]any{"ok": false, "status": "pending", "reason": reason, "retryAfterMs": retryMs, "checkedAt": nowMs()})
 			return
 		}
 	}

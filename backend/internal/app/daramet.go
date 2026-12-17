@@ -41,7 +41,7 @@ const darametMinInterval = 2400 * time.Millisecond // 25/min, under the 30/min c
 
 type darametGate struct {
 	mu           sync.Mutex
-	last         time.Time
+	nextSlot     time.Time
 	backoffUntil time.Time
 	backoff      time.Duration
 	now          func() time.Time
@@ -52,29 +52,43 @@ var darametAPIGate = &darametGate{now: time.Now, sleep: time.Sleep}
 
 var errDarametRateLimited = fmt.Errorf("daramet rate limited, backing off")
 
-// acquire blocks until the next call may go out, or fails fast when the
-// wait would outlast a short budget so callers never queue up behind
-// the gate and burst later.
+// acquire reserves the next gate slot and waits for it WITHOUT holding
+// the mutex. The old version slept holding the lock, so under load
+// (poller + every open pay sheet) hundreds of goroutines queued on the
+// mutex, clients/nginx cancelled them, and each dead request still
+// consumed a 2.4s slot when its turn came: the queue collapsed and
+// nothing verified (249 context-canceled in 10 min, 2026-12-17).
+// Now the wait is bounded: if the next free slot is more than 9s out,
+// fail fast so the caller retries later instead of queueing.
 func (g *darametGate) acquire(ctx context.Context) error {
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	now := g.now()
-	earliest := g.last.Add(darametMinInterval)
-	if g.backoffUntil.After(earliest) {
-		earliest = g.backoffUntil
+	slot := now
+	if g.nextSlot.After(slot) {
+		slot = g.nextSlot
 	}
-	if wait := earliest.Sub(now); wait > 0 {
-		if wait > 10*time.Second {
-			return errDarametRateLimited
-		}
+	if g.backoffUntil.After(slot) {
+		slot = g.backoffUntil
+	}
+	if slot.Sub(now) > 9*time.Second {
+		g.mu.Unlock()
+		return errDarametRateLimited
+	}
+	g.nextSlot = slot.Add(darametMinInterval)
+	g.mu.Unlock()
+	if wait := slot.Sub(now); wait > 0 {
 		if deadline, ok := ctx.Deadline(); ok && now.Add(wait).After(deadline) {
 			return errDarametRateLimited
 		}
-		g.sleep(wait)
-		now = g.now()
+		done := make(chan struct{})
+		go func() { g.sleep(wait); close(done) }()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
-	g.last = now
-	return nil
+	return ctx.Err()
 }
 
 func (g *darametGate) noteStatus(status int, retryAfter time.Duration) {
@@ -325,6 +339,33 @@ func verifyPaidOrderWithDaramet(ctx context.Context, orderID string) bool {
 	return ok
 }
 
+// One Daramet search per order per 15s, however many tabs/retries ask.
+// Without this, the pay sheet background check plus the manual claim
+// loop plus the poller all searched the same order and starved the
+// 25/min gate for everyone else.
+var (
+	paidCheckMu   sync.Mutex
+	paidCheckLast = map[string]time.Time{}
+)
+
+func paidCheckThrottled(orderID string) bool {
+	paidCheckMu.Lock()
+	defer paidCheckMu.Unlock()
+	now := time.Now()
+	if last, ok := paidCheckLast[orderID]; ok && now.Sub(last) < 15*time.Second {
+		return true
+	}
+	paidCheckLast[orderID] = now
+	if len(paidCheckLast) > 4096 {
+		for k, v := range paidCheckLast {
+			if now.Sub(v) > time.Hour {
+				delete(paidCheckLast, k)
+			}
+		}
+	}
+	return false
+}
+
 // Detailed variant for the claim endpoint, so the guest page can show
 // exactly what happened the moment they press «پرداخت کردم»:
 // verified, not_found (not in Daramet search yet), amount_mismatch
@@ -358,8 +399,14 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 	if status != "pending" && status != "claimed" {
 		return false, status
 	}
+	if paidCheckThrottled(orderID) {
+		return false, "rate_limited"
+	}
 	donations, err := darametSearchDonations(ctx, code)
 	if err != nil {
+		if err == errDarametRateLimited {
+			return false, "rate_limited"
+		}
 		log.Printf("daramet verify %s: %v", code, err)
 		return false, "daramet_error"
 	}
@@ -376,51 +423,64 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 			codeSeen = true
 		}
 	}
-	// Search came up empty or amount-only: the code may sit inside a
-	// longer message, or be typed in a form search does not match.
-	// Scan recent donations and match the code locally, any way it was
-	// written. A scan error does not undo the search result.
-	if rows, err := darametRecentDonations(ctx); err == nil {
-		for _, row := range rows {
-			if !donationCodeInText(row.Message, code) {
-				continue
-			}
-			if amountExact(row.Amount, amount) {
-				return markVerified()
-			}
-			codeSeen = true
-		}
-	} else {
-		log.Printf("daramet recent scan %s: %v", code, err)
-	}
+	// No per-order recent-donations scan here: it cost 5 gate calls
+	// per miss. The poller scans recent donations once per cycle and
+	// matches every open order locally (matchRecentDonations).
 	if codeSeen {
 		return false, "amount_mismatch"
 	}
 	return false, "not_found"
 }
 
-// startDarametPoller verifies claimed and still-pending orders every 30s so a
-// payment unlocks even if the guest never pressed the check button. No-op without
-// the token; admin manual verify/reject stays as fallback either way.
+// matchRecentDonations scans the newest donations once (cached 60s,
+// 5 gate calls) and verifies every open order whose code+exact amount
+// appears. This is the cheap path that scales: one scan covers all
+// orders instead of one search per order.
+func matchRecentDonations(ctx context.Context) int {
+	if !darametTokenSet() {
+		return 0
+	}
+	rows, err := darametRecentDonations(ctx)
+	if err != nil {
+		log.Printf("daramet recent scan: %v", err)
+		return 0
+	}
+	matched := 0
+	for _, row := range rows {
+		code := extractOrderCode(row.Message)
+		if code == "" {
+			continue
+		}
+		var id, kind string
+		var amount int64
+		err := sqldbRead.QueryRow("SELECT id, kind, amount FROM paid_order WHERE code=? AND status IN ('pending','claimed') AND COALESCE(channel,'donation')='donation'", code).Scan(&id, &kind, &amount)
+		if err != nil || !amountExact(row.Amount, amount) || stalePaidOrder(kind, amount) {
+			continue
+		}
+		res, err := sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), id)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 1 {
+				matched++
+			}
+		}
+	}
+	return matched
+}
+
+// startDarametPoller verifies open orders every 30s so a payment
+// unlocks even if the guest never pressed the check button. Budget:
+// one recent scan (5 calls, cached) + at most 8 searches for the
+// newest claimed/pay-clicked orders. The old poller searched up to
+// 90 orders per cycle and saturated the 25/min gate by itself.
 func startDarametPoller() {
-	// Runs even without the Daramet token: imported Plus sales match
-	// gift orders locally. Donation verification itself no-ops
-	// without the token (verifyPaidOrderWithDarametDetailed).
 	go func() {
 		for {
-			queries := []struct {
-				q     string
-				since int64
-			}{
-				{"SELECT id FROM paid_order WHERE status='claimed' AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs() - 24*60*60*1000},
-				{"SELECT id FROM paid_order WHERE status='pending' AND created_at > ? ORDER BY created_at DESC LIMIT 40", nowMs() - 6*60*60*1000},
-			}
 			matchOpenGiftOrders(context.Background())
-			for _, item := range queries {
-				rows, err := sqldbRead.Query(item.q, item.since)
-				if err != nil {
-					continue
-				}
+			matchRecentDonations(context.Background())
+			rows, err := sqldbRead.Query(
+				"SELECT id FROM paid_order WHERE COALESCE(channel,'donation')='donation' AND (status='claimed' OR (status='pending' AND pay_clicked_at IS NOT NULL)) AND created_at > ? ORDER BY COALESCE(pay_clicked_at, created_at) DESC LIMIT 8",
+				nowMs()-24*60*60*1000)
+			if err == nil {
 				var ids []string
 				for rows.Next() {
 					var id string

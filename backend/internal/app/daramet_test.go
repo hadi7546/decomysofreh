@@ -74,7 +74,7 @@ func TestDonationMatchesCodeAnyWayWritten(t *testing.T) {
 }
 
 // Search may not return a donation whose message is code plus text; the
-// recent-donations scan must still find and verify it.
+// poller's recent-donations scan must still find and verify it.
 func TestVerifyFallsBackToRecentDonations(t *testing.T) {
 	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
 	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
@@ -99,8 +99,15 @@ func TestVerifyFallsBackToRecentDonations(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("DARAMET_API_TOKEN", "test-token")
 	t.Setenv("DARAMET_API_BASE_URL", srv.URL)
-	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o10"); !ok || reason != "verified" {
-		t.Fatalf("want verified via recent scan, got %v %s", ok, reason)
+	recentDonationsMu.Lock()
+	recentDonationsCache, recentDonationsBase = nil, ""
+	recentDonationsMu.Unlock()
+	if n := matchRecentDonations(context.Background()); n != 1 {
+		t.Fatalf("want 1 verified via recent scan, got %d", n)
+	}
+	var status string
+	if err := sqldbRead.QueryRow("SELECT status FROM paid_order WHERE id='o10'").Scan(&status); err != nil || status != "verified" {
+		t.Fatalf("want verified, got %s %v", status, err)
 	}
 }
 
@@ -128,10 +135,19 @@ func TestVerifyPaidOrderDetailedReasons(t *testing.T) {
 	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); ok || reason != "not_found" {
 		t.Fatalf("want not_found, got %v %s", ok, reason)
 	}
+	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); ok || reason != "rate_limited" {
+		t.Fatalf("want rate_limited on immediate recheck, got %v %s", ok, reason)
+	}
+	paidCheckMu.Lock()
+	delete(paidCheckLast, "o9")
+	paidCheckMu.Unlock()
 	body = `{"data":[{"amount":10000,"message":"YL-XYZ789"}]}`
 	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); ok || reason != "amount_mismatch" {
 		t.Fatalf("want amount_mismatch, got %v %s", ok, reason)
 	}
+	paidCheckMu.Lock()
+	delete(paidCheckLast, "o9")
+	paidCheckMu.Unlock()
 	body = `{"data":[{"amount":100000,"message":"YL-XYZ789"}]}`
 	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); !ok || reason != "verified" {
 		t.Fatalf("want verified, got %v %s", ok, reason)
