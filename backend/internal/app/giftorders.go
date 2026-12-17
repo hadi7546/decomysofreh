@@ -52,21 +52,22 @@ type giftOrder struct {
 	RedeemedAt     *int64 `json:"redeemedAt,omitempty"`
 	ItemID         string `json:"itemId,omitempty"`
 	guestHash      string
+	payClickedAt   *int64
 	buyerEmailHash string
 	idempotencyKey string
 }
 
 const giftOrderCols = `id, code, sofreh_id, kind, amount, status, COALESCE(channel,'donation'),
 	COALESCE(daramet_product_id,''), COALESCE(daramet_ref,''), created_at, expires_at,
-	claimed_at, redeemed_at, COALESCE(item_id,''), guest_hash,
+	claimed_at, redeemed_at, COALESCE(item_id,''), guest_hash, pay_clicked_at,
 	COALESCE(buyer_email_hash,''), COALESCE(idempotency_key,'')`
 
 func scanGiftOrder(row interface{ Scan(...any) error }) (*giftOrder, error) {
 	var o giftOrder
-	var expires, claimed, redeemed sql.NullInt64
+	var expires, claimed, redeemed, payClicked sql.NullInt64
 	err := row.Scan(&o.ID, &o.Code, &o.SofrehID, &o.Kind, &o.Amount, &o.Status, &o.Channel,
 		&o.ProductID, &o.DarametRef, &o.CreatedAt, &expires, &claimed, &redeemed,
-		&o.ItemID, &o.guestHash, &o.buyerEmailHash, &o.idempotencyKey)
+		&o.ItemID, &o.guestHash, &payClicked, &o.buyerEmailHash, &o.idempotencyKey)
 	if err != nil {
 		return nil, err
 	}
@@ -78,6 +79,9 @@ func scanGiftOrder(row interface{ Scan(...any) error }) (*giftOrder, error) {
 	}
 	if redeemed.Valid {
 		o.RedeemedAt = &redeemed.Int64
+	}
+	if payClicked.Valid {
+		o.payClickedAt = &payClicked.Int64
 	}
 	return &o, nil
 }
@@ -473,10 +477,20 @@ func autoDonationRowMatches(row donationRow, o *giftOrder) bool {
 	if donationCodeInText(row.Message, o.Code) {
 		return true
 	}
-	// No identifier in the row: require product-less ambiguity guard.
+	// No identifier in the row: ambiguity guard over orders that
+	// actually clicked through to Daramet. A mere tap creates a
+	// claimed order (auto-check starts immediately), so counting
+	// those let one abandoned tap block every real buyer of the
+	// same item forever.
+	// Product-less rows must match the exact price (Toman or Rial):
+	// a 100k purchase must never unlock a 50k item.
+	if amt != o.Amount || o.payClickedAt == nil {
+		return false
+	}
 	var n int
 	_ = sqldbRead.QueryRow(`SELECT COUNT(*) FROM paid_order WHERE channel='plus'
-		AND status IN ('claimed','manual_review') AND kind=? AND amount<=?`, o.Kind, o.Amount).Scan(&n)
+		AND status IN ('claimed','manual_review') AND kind=? AND amount=?
+		AND pay_clicked_at IS NOT NULL`, o.Kind, o.Amount).Scan(&n)
 	return n == 1
 }
 
@@ -549,9 +563,13 @@ func verifyGiftOrderWithDaramet(ctx context.Context, o *giftOrder) bool {
 	}
 	if rows, err := darametRecentDonations(ctx); err == nil {
 		for _, row := range rows {
+			// Code in text is a strong identifier at any time; the
+			// weak product/ref match must also be exact-amount and
+			// after this order, and stores the row id so the same
+			// purchase cannot verify a second order.
 			d := map[string]any{"amount": row.Amount, "message": row.Message}
-			if giftDonationMatches(d, o, allowWeak) {
-				return markGiftVerified(o.ID)
+			if donationCodeInText(row.Message, o.Code) && giftDonationMatches(d, o, allowWeak) {
+				return markGiftVerifiedRef(o.ID, row.ID)
 			}
 			if autoDonationRowMatches(row, o) && markGiftVerifiedRef(o.ID, row.ID) {
 				return true

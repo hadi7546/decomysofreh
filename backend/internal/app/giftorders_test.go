@@ -248,3 +248,39 @@ func TestGiftAutoMatchImportedSale(t *testing.T) {
 		t.Fatal("sale reused")
 	}
 }
+
+func TestAutoDonationRowAmbiguityIgnoresNoPayClick(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	now := nowMs()
+	// Abandoned tap: claimed by auto-check, never clicked to Daramet.
+	_, err := sqldb.Exec(`INSERT INTO paid_order (id,code,token_hash,sofreh_id,group_id,kind,amount,guest_hash,status,created_at,channel,daramet_product_id,expires_at)
+		VALUES ('tap','YL-TAP111',?,'s1','s1','chocolate',50000,'g1','claimed',?,'plus','EJK-827',?)`, hashToken("t1"), now-600000, now+86400000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Real buyer: clicked through to Daramet.
+	_, err = sqldb.Exec(`INSERT INTO paid_order (id,code,token_hash,sofreh_id,group_id,kind,amount,guest_hash,status,created_at,channel,daramet_product_id,expires_at,pay_clicked_at)
+		VALUES ('buyer','YL-BUY222',?,'s1','s1','chocolate',50000,'g2','claimed',?,'plus','EJK-827',?,?)`, hashToken("t2"), now-120000, now+86400000, now-110000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := donationRow{ID: "999", Amount: 500000, Timestamp: now / 1000}
+	if !autoDonationRowMatches(row, getGiftOrder("buyer")) {
+		t.Fatal("buyer row should match despite abandoned tap")
+	}
+	if autoDonationRowMatches(row, getGiftOrder("tap")) {
+		t.Fatal("abandoned tap must not match")
+	}
+	// A dearer purchase must not unlock the cheaper item product-less.
+	dear := donationRow{ID: "1000", Amount: 1000000, Timestamp: now / 1000}
+	if autoDonationRowMatches(dear, getGiftOrder("buyer")) {
+		t.Fatal("100k row matched 50k order")
+	}
+}
