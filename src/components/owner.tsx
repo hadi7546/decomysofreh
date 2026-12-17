@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, ClapperboardIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LinkIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, SparklesIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AtSignIcon, ClapperboardIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LinkIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -37,7 +37,7 @@ const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 const ONBOARDING_SLIDES = [
-  { icon: SparklesIcon, title: "یلدات مبارک", text: "سفره‌ت باز شد. ممنون که سفره‌ت رو به ما سپردی و این شب رو با ما شریک شدی؛ حالا نوبت خوندن حرف‌هاییه که برات چیدن." },
+  { icon: null, title: "یلدات مبارک", text: "سفره‌ت باز شد. ممنون که سفره‌ت رو به ما سپردی و این شب رو با ما شریک شدی؛ حالا نوبت خوندن حرف‌هاییه که برات چیدن." },
   { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس و پیام صوتی هر مهمون همون‌جا کناره‌ست." },
   { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
   { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
@@ -58,9 +58,9 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
         onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
       >
         {ONBOARDING_SLIDES.map((s, i) => (
-          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-10 text-center">
-            <s.icon className="size-16 text-gold" strokeWidth={1.25} />
-            <h2 className="mt-10 text-3xl font-extrabold">{i === 0 ? s.title + "، " + name : s.title}</h2>
+          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-10 py-8 text-center">
+            {s.icon ? <s.icon className="size-16 text-gold" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0" />}
+            <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
             <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80">{s.text}</p>
           </section>
         ))}
