@@ -289,9 +289,16 @@ func handleGiftOrderClaim(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, withGiftLink(map[string]any{"ok": true, "status": "verified", "order": vo}, vo))
 		return
 	}
-	_, _ = sqldb.Exec("UPDATE paid_order SET status='manual_review' WHERE id=? AND status='claimed'", o.ID)
+	auto, _ := body["auto"].(bool)
+	if !auto {
+		_, _ = sqldb.Exec("UPDATE paid_order SET status='manual_review' WHERE id=? AND status='claimed'", o.ID)
+	}
+	st := "manual_review"
+	if auto {
+		st = "claimed"
+	}
 	writeJSON(w, 202, map[string]any{
-		"ok": false, "status": "manual_review", "reason": "manual_review",
+		"ok": false, "status": st, "reason": "not_found_yet",
 		"retryAfterMs": 5000, "order": getGiftOrder(o.ID),
 	})
 }
@@ -369,6 +376,111 @@ func matchImportedSale(o *giftOrder) bool {
 	return false
 }
 
+// matchImportedSaleAuto: guest is back on the sofreh, no ref typed.
+// An unmatched imported sale of the same kind/product, amount at or
+// above floor, bought after this order was created (small clock
+// slack), verifies the oldest such claimed order. Sale claim is
+// atomic, so one purchase verifies exactly one order.
+func matchImportedSaleAuto(o *giftOrder) bool {
+	if o == nil {
+		return false
+	}
+	// Only the oldest open claimed order for this kind may auto-match,
+	// so two waiting guests cannot steal each other's purchase.
+	var oldest string
+	err := sqldbRead.QueryRow(`SELECT id FROM paid_order WHERE channel='plus'
+		AND status IN ('claimed','manual_review') AND kind=? AND amount<=?
+		ORDER BY created_at LIMIT 1`, o.Kind, o.Amount).Scan(&oldest)
+	if err != nil || oldest != o.ID {
+		return false
+	}
+	rows, err := sqldbRead.Query(`SELECT id, daramet_ref FROM plus_sale
+		WHERE matched_order_id IS NULL AND amount >= ?
+		AND (kind = ? OR (? <> '' AND product_id = ?))
+		AND COALESCE(purchased_at, created_at) >= ? - 120000
+		ORDER BY COALESCE(purchased_at, created_at) LIMIT 5`,
+		o.Amount, o.Kind, o.ProductID, o.ProductID, o.CreatedAt)
+	if err != nil {
+		return false
+	}
+	defer rows.Close()
+	type sale struct{ id, ref string }
+	var sales []sale
+	for rows.Next() {
+		var x sale
+		if rows.Scan(&x.id, &x.ref) == nil {
+			sales = append(sales, x)
+		}
+	}
+	for _, x := range sales {
+		res, err := sqldb.Exec("UPDATE plus_sale SET matched_order_id=? WHERE id=? AND matched_order_id IS NULL", o.ID, x.id)
+		if err != nil {
+			continue
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			continue
+		}
+		res, err = sqldb.Exec(`UPDATE paid_order SET status='verified',
+			daramet_ref=COALESCE(NULLIF(daramet_ref,''), ?),
+			claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('claimed','manual_review')`, x.ref, nowMs(), o.ID)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 1 {
+				return true
+			}
+		}
+		_, _ = sqldb.Exec("UPDATE plus_sale SET matched_order_id=NULL WHERE id=? AND matched_order_id=?", x.id, o.ID)
+	}
+	return false
+}
+
+// autoDonationRowMatches: a recent Daramet row (if Plus purchases
+// surface in the donations API) with amount at/above floor, time
+// after order creation, and product id in text when available.
+// Without a product identifier it only counts for the oldest claimed
+// order of that kind, and the row id is stored as daramet_ref
+// (unique) so the same row can never verify a second order.
+func autoDonationRowMatches(row donationRow, o *giftOrder) bool {
+	if o == nil || o.Status != "claimed" && o.Status != "manual_review" {
+		return false
+	}
+	amt := row.Amount
+	if amt >= o.Amount*10 && amt%10 == 0 {
+		amt = amt / 10
+	}
+	if amt < o.Amount {
+		return false
+	}
+	if row.Timestamp > 0 && row.Timestamp*1000 < o.CreatedAt-120000 {
+		return false
+	}
+	if o.ProductID != "" && strings.Contains(row.Message, o.ProductID) {
+		return true
+	}
+	if donationCodeInText(row.Message, o.Code) {
+		return true
+	}
+	// No identifier in the row: require product-less ambiguity guard.
+	var n int
+	_ = sqldbRead.QueryRow(`SELECT COUNT(*) FROM paid_order WHERE channel='plus'
+		AND status IN ('claimed','manual_review') AND kind=? AND amount<=?`, o.Kind, o.Amount).Scan(&n)
+	return n == 1
+}
+
+func markGiftVerifiedRef(orderID, ref string) bool {
+	if ref == "" {
+		return markGiftVerified(orderID)
+	}
+	res, err := sqldb.Exec(`UPDATE paid_order SET status='verified',
+		daramet_ref=COALESCE(NULLIF(daramet_ref,''), ?),
+		claimed_at=COALESCE(claimed_at,?) WHERE id=? AND channel='plus'
+		AND status IN ('pending','claimed','manual_review')`, ref, nowMs(), orderID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n == 1
+}
+
 // giftDonationMatches: amount at/above floor and an identifier
 // visible. Code in text always counts; ref/product only when the
 // guest has claimed (allowWeak), since any buyer of the same product
@@ -424,6 +536,9 @@ func verifyGiftOrderWithDaramet(ctx context.Context, o *giftOrder) bool {
 			if giftDonationMatches(d, o, allowWeak) {
 				return markGiftVerified(o.ID)
 			}
+			if autoDonationRowMatches(row, o) && markGiftVerifiedRef(o.ID, row.ID) {
+				return true
+			}
 		}
 	}
 	return false
@@ -453,6 +568,9 @@ func tryVerifyGiftOrder(ctx context.Context, orderID string) bool {
 		return false
 	}
 	if matchImportedSale(o) {
+		return true
+	}
+	if o.Status == "claimed" && matchImportedSaleAuto(o) {
 		return true
 	}
 	return verifyGiftOrderWithDaramet(ctx, o)

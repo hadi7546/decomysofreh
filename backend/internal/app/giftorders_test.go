@@ -213,3 +213,38 @@ func TestPlusURLValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestGiftAutoMatchImportedSale(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	t.Setenv("DARAMET_API_TOKEN", "")
+	now := nowMs()
+	_, err := sqldb.Exec(`INSERT INTO paid_order (id,code,token_hash,sofreh_id,group_id,kind,amount,guest_hash,status,created_at,channel,daramet_product_id,expires_at)
+		VALUES ('o1','YL-AAAAAA',?,'s1','s1','chocolate',50000,'g','claimed',?,'plus','EJK-827',?)`, hashToken("tok"), now-60000, now+86400000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = sqldb.Exec(`INSERT INTO plus_sale (id,daramet_ref,product_id,kind,amount,purchased_at,created_at)
+		VALUES ('sale1','ref-auto-1','EJK-827','chocolate',50000,?,?)`, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tryVerifyGiftOrder(t.Context(), "o1") {
+		t.Fatal("auto match failed")
+	}
+	if getGiftOrder("o1").Status != "verified" {
+		t.Fatal("not verified")
+	}
+	// Same sale cannot verify a second order.
+	_, _ = sqldb.Exec(`INSERT INTO paid_order (id,code,token_hash,sofreh_id,group_id,kind,amount,guest_hash,status,created_at,channel,daramet_product_id,expires_at)
+		VALUES ('o2','YL-BBBBBB',?,'s1','s1','chocolate',50000,'g2','claimed',?,'plus','EJK-827',?)`, hashToken("tok2"), now-30000, now+86400000)
+	if tryVerifyGiftOrder(t.Context(), "o2") {
+		t.Fatal("sale reused")
+	}
+}

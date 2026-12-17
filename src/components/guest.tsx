@@ -106,6 +106,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // Dynamic gift link issued after a verified Plus purchase.
   const [giftLink, setGiftLink] = useState<string | null>(null)
   const [giftLinkBusy, setGiftLinkBusy] = useState(false)
+  const [showManualClaim, setShowManualClaim] = useState(false)
+  const [autoWaitSec, setAutoWaitSec] = useState(0)
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
@@ -268,8 +270,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     const check = async () => {
       if (stop) return
       if (order.channel === "plus") {
-        const res = await fetch("/api/gift-orders/" + order.id, {
-          headers: { "X-Order-Token": order.token },
+        const res = await fetch("/api/gift-orders/" + order.id + "/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: order.token, auto: true }),
         }).catch(() => null)
         const data = await res?.json().catch(() => null)
         if (stop || !res?.ok) return
@@ -280,7 +284,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           setPayOrder(null)
           return
         }
-        if (data?.order?.status !== "verified") return
+        if (data?.status !== "verified" && data?.order?.status !== "verified") return
         stop = true
         claimRun.current++
         setPayBusy(false)
@@ -315,12 +319,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       setPayOrder(null)
       toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
     }
-    const t = setInterval(check, 5000)
-    const first = setTimeout(check, 1500)
+    // Backoff polling: 3s,5s,8s,13s,21s then 30s. Server-side
+    // Daramet traffic stays under its own 25/min gate regardless.
+    let delay = 3000
+    let timer: ReturnType<typeof setTimeout>
+    const loop = async () => {
+      if (stop) return
+      if (!document.hidden) await check()
+      if (stop) return
+      setAutoWaitSec((v) => v + Math.round(delay / 1000))
+      timer = setTimeout(loop, delay)
+      delay = Math.min(30000, Math.round(delay * 1.6))
+    }
+    timer = setTimeout(loop, 800)
+    const onVis = () => { if (!document.hidden) void check() }
+    document.addEventListener("visibilitychange", onVis)
+    window.addEventListener("focus", onVis)
     return () => {
       stop = true
-      clearInterval(t)
-      clearTimeout(first)
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVis)
+      window.removeEventListener("focus", onVis)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payOrder?.id, payKind, paidFree])
@@ -370,7 +389,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         return
       }
       setPayStatus("pending")
-      toastManager.add({ title: data?.error ?? "خریدت رو پیدا نکردم؛ مرجع خرید یا ایمیلت رو بزن، یا چند دقیقه دیگه دوباره چک کن. دستی هم بررسی می‌شه.", type: "error" })
+      setShowManualClaim(true); toastManager.add({ title: "هنوز پیداش نکردم؛ خودکار ادامه می‌دم، اگه نشد مرجع رو بزن.", type: "error" })
       return
     }
     const run = ++claimRun.current
@@ -720,15 +739,23 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
               {payOrder?.channel === "plus"
-                ? <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن و همین هدیه رو از دارمت پلاس بخر، بعد برگرد اینجا و «خریدم، چک کن» رو بزن. نامه‌ت رو فقط همین‌جا می‌نویسی؛ تو دارمت چیزی ننویس.</>
+                ? <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن و همین هدیه رو از دارمت پلاس بخر، بعد برگرد همین‌جا؛ خودم پیداش می‌کنم و بازش می‌کنم، چیزی لازم نیست بزنی. نامه‌ت رو فقط همین‌جا می‌نویسی؛ تو دارمت چیزی ننویس.</>
                 : <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
+            {payOrder?.channel === "plus" && payStatus !== "verified" && (
+              <div className="rounded-xl border bg-muted p-4 text-center">
+                <p className="font-bold">بعد از خرید برگرد همین‌جا</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">خودکار چک می‌کنم و هدیه رو باز می‌کنم؛ مرجع یا لینکی لازم نیست.</p>
+              </div>
+            )}
+            {payOrder?.channel !== "plus" && (
             <div className="rounded-xl border bg-muted p-4 text-center">
-              <p className="text-xs text-muted-foreground">{payOrder?.channel === "plus" ? "کد هدیه" : "کد پرداخت"}</p>
+              <p className="text-xs text-muted-foreground">کد پرداخت</p>
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
+            )}
             {payOrder?.channel === "plus" && payStatus === "verified" && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
                 <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
@@ -746,7 +773,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 )}
               </div>
             )}
-            {payOrder?.channel === "plus" && payStatus !== "verified" && (
+            {payOrder?.channel === "plus" && payStatus !== "verified" && !showManualClaim && autoWaitSec < 90 && (
+              <button type="button" className="mt-3 w-full text-center text-xs text-muted-foreground underline" onClick={() => setShowManualClaim(true)}>پیدا نشد؟</button>
+            )}
+            {payOrder?.channel === "plus" && payStatus !== "verified" && (showManualClaim || autoWaitSec >= 90) && (
               <div className="mt-3 space-y-2 text-start">
                 <div>
                   <Label htmlFor="claim-ref">مرجع خرید دارمت (اگه داری)</Label>
