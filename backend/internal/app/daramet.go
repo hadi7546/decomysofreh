@@ -32,6 +32,96 @@ func darametBase() string {
 
 var darametHTTP = &http.Client{Timeout: 6 * time.Second}
 
+// Daramet caps API traffic at 30 requests/minute and warned us
+// (2026-12-17) that the poller was hammering it: every 5s it searched
+// once per open order plus a 5-page recent scan. Every Daramet call
+// now goes through one global gate: serialized (no parallel calls),
+// at most 25/minute, with exponential backoff on 429.
+const darametMinInterval = 2400 * time.Millisecond // 25/min, under the 30/min cap
+
+type darametGate struct {
+	mu           sync.Mutex
+	last         time.Time
+	backoffUntil time.Time
+	backoff      time.Duration
+	now          func() time.Time
+	sleep        func(time.Duration)
+}
+
+var darametAPIGate = &darametGate{now: time.Now, sleep: time.Sleep}
+
+var errDarametRateLimited = fmt.Errorf("daramet rate limited, backing off")
+
+// acquire blocks until the next call may go out, or fails fast when the
+// wait would outlast a short budget so callers never queue up behind
+// the gate and burst later.
+func (g *darametGate) acquire(ctx context.Context) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	earliest := g.last.Add(darametMinInterval)
+	if g.backoffUntil.After(earliest) {
+		earliest = g.backoffUntil
+	}
+	if wait := earliest.Sub(now); wait > 0 {
+		if wait > 10*time.Second {
+			return errDarametRateLimited
+		}
+		if deadline, ok := ctx.Deadline(); ok && now.Add(wait).After(deadline) {
+			return errDarametRateLimited
+		}
+		g.sleep(wait)
+		now = g.now()
+	}
+	g.last = now
+	return nil
+}
+
+func (g *darametGate) noteStatus(status int, retryAfter time.Duration) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if status == 429 {
+		if g.backoff == 0 {
+			g.backoff = 30 * time.Second
+		} else {
+			g.backoff *= 2
+		}
+		if g.backoff > 5*time.Minute {
+			g.backoff = 5 * time.Minute
+		}
+		wait := g.backoff
+		if retryAfter > wait {
+			wait = retryAfter
+		}
+		g.backoffUntil = g.now().Add(wait)
+		log.Printf("daramet 429: backing off %s", wait)
+		return
+	}
+	if status >= 200 && status < 300 {
+		g.backoff = 0
+		g.backoffUntil = time.Time{}
+	}
+}
+
+// darametDo is the only way out to the Daramet API.
+func darametDo(req *http.Request) (*http.Response, error) {
+	if err := darametAPIGate.acquire(req.Context()); err != nil {
+		return nil, err
+	}
+	res, err := darametHTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	var retryAfter time.Duration
+	if v := res.Header.Get("Retry-After"); v != "" {
+		if secs, err := strconv.Atoi(v); err == nil {
+			retryAfter = time.Duration(secs) * time.Second
+		}
+	}
+	darametAPIGate.noteStatus(res.StatusCode, retryAfter)
+	return res, nil
+}
+
 // darametSearchDonations returns raw donation objects matching term.
 func darametSearchDonations(ctx context.Context, term string) ([]map[string]any, error) {
 	token := os.Getenv("DARAMET_API_TOKEN")
@@ -46,7 +136,7 @@ func darametSearchDonations(ctx context.Context, term string) ([]map[string]any,
 	req.Header.Set("Authorization", token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	res, err := darametHTTP.Do(req)
+	res, err := darametDo(req)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +287,7 @@ func donationMatches(m map[string]any, code string, amountToman int64) bool {
 // whose message is the code plus other text, or typed lowercase, spaced
 // or with Persian digits, so a search miss also scans the newest
 // donations (Donates/All, 10 per page) and matches locally. The scan is
-// cached briefly and shared, so the 5s poller does not hammer Daramet
+// cached for a minute and shared, so the poller does not hammer Daramet
 // once per pending order.
 var (
 	recentDonationsMu    sync.Mutex
@@ -210,7 +300,7 @@ func darametRecentDonations(ctx context.Context) ([]donationRow, error) {
 	recentDonationsMu.Lock()
 	defer recentDonationsMu.Unlock()
 	if recentDonationsCache != nil && recentDonationsBase == darametBase() &&
-		time.Since(recentDonationsAt) < 10*time.Second {
+		time.Since(recentDonationsAt) < 60*time.Second {
 		return recentDonationsCache, nil
 	}
 	var rows []donationRow
@@ -304,7 +394,7 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 	return false, "not_found"
 }
 
-// startDarametPoller verifies claimed and still-pending orders every 5s so a
+// startDarametPoller verifies claimed and still-pending orders every 30s so a
 // payment unlocks even if the guest never pressed the check button. No-op without
 // the token; admin manual verify/reject stays as fallback either way.
 func startDarametPoller() {
@@ -338,7 +428,7 @@ func startDarametPoller() {
 					verifyPaidOrderWithDaramet(context.Background(), id)
 				}
 			}
-			time.Sleep(5 * time.Second)
+			time.Sleep(30 * time.Second)
 		}
 	}()
 }

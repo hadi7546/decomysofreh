@@ -45,7 +45,7 @@ func darametAllDonations(ctx context.Context, page int) ([]donationRow, error) {
 	req.Header.Set("Authorization", token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	res, err := darametHTTP.Do(req)
+	res, err := darametDo(req)
 	if err != nil {
 		return nil, err
 	}
