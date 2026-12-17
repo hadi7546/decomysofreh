@@ -159,6 +159,7 @@ func Run() {
 	mux.HandleFunc("POST /api/item/{id}/move-start", handleMoveStart)
 	mux.HandleFunc("PATCH /api/item/{id}", handleMoveItem)
 	mux.HandleFunc("DELETE /api/item/{id}", handleDeleteItem)
+	mux.HandleFunc("PATCH /api/item/{id}/letter", handleEditLetter)
 	mux.HandleFunc("GET /api/sofreh/{id}/image", handleSofrehImage)
 	mux.HandleFunc("GET /api/design/{key}", handleDesign)
 	mux.HandleFunc("GET /api/item-art/{kind}", handleItemArt)

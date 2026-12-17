@@ -1519,6 +1519,29 @@ func deleteOwnItem(id, guestHash string) (sofrehID string, objects []storedObjec
 	return sofrehID, objects, true, true
 }
 
+// editOwnLetter replaces the guest name and sealed letter of the
+// caller's own item only. enc set => message stored empty, exactly
+// like placement; legacy plaintext sofrehs keep plaintext message.
+// Caller holds placementMu.
+func editOwnLetter(id, guestHash, guest, message string, enc *string) (sofrehID string, found, owned bool) {
+	var gh sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash FROM item WHERE id = ?", id).Scan(&sofrehID, &gh)
+	if err != nil {
+		return "", false, false
+	}
+	if !gh.Valid || gh.String != guestHash {
+		return sofrehID, true, false
+	}
+	res, err := sqldb.Exec("UPDATE item SET guest = ?, message = ?, enc = ? WHERE id = ? AND guest_hash = ?", guest, message, enc, id, guestHash)
+	if err != nil {
+		return sofrehID, true, false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sofrehID, true, false
+	}
+	return sofrehID, true, true
+}
+
 func countItems(sofrehID string) int {
 	var n int
 	if err := sqldb.QueryRow("SELECT COUNT(*) FROM item WHERE sofreh_id = ?", sofrehID).Scan(&n); err != nil {

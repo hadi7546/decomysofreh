@@ -364,11 +364,16 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 	var mineID *string
 	var minePlacedAt *int64
 	var mineMoveStartedAt *int64
+	var mineGuest *string
 	if guest := readCookie(r, guestCookie); guest != "" {
 		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
 			mineID = &mid
 			minePlacedAt = &at
 			mineMoveStartedAt = started
+			var g string
+			if sqldbRead.QueryRow("SELECT guest FROM item WHERE id = ?", mid).Scan(&g) == nil {
+				mineGuest = &g
+			}
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -376,6 +381,8 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"mineId":            mineID,
 		"minePlacedAt":      minePlacedAt,
 		"mineMoveStartedAt": mineMoveStartedAt,
+		"mineGuest":         mineGuest,
+		"unlocked":          nowMs() >= unlockAtMs,
 		// Only ever true for the caller's own valid admin session;
 		// the UI keeps the place button visible for them.
 		"canPlaceMore":      adminSignedIn(r),
@@ -535,6 +542,92 @@ func handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	boardCacheBust(sofrehID)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
+// ── PATCH /api/item/{id}/letter — edit own letter ──────────────────
+//
+// The guest who placed an item can rewrite its letter (and name)
+// until unlock. The new letter is sealed in the guest browser to the
+// owner public key, exactly like placement; the server never sees
+// the text on an E2E sofreh. Identity is the guest cookie hash.
+// After unlock the letter is frozen: the owner may already have read
+// it, so edits return 410.
+
+func handleEditLetter(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if nowMs() >= unlockAtMs {
+		bad(w, "نامه‌ها باز شدن و دیگه نمی‌شه ویرایششون کرد.", 410)
+		return
+	}
+	if !adminSignedIn(r) && rateLimited(r, "move", 20, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		if tooLarge {
+			bad(w, "پیام خیلی بلنده.", 413)
+		} else {
+			bad(w, "درخواست نامعتبره.", 400)
+		}
+		return
+	}
+	b, isObj := jsonObject(v)
+	if !isObj {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	guest, ok := cleanName(b["guest"])
+	if !ok {
+		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
+		return
+	}
+	// The sofreh decides sealing: look it up through the item.
+	var sofrehID string
+	if err := sqldbRead.QueryRow("SELECT sofreh_id FROM item WHERE id = ?", id).Scan(&sofrehID); err != nil {
+		bad(w, "این چیزی پیدا نشد.", 404)
+		return
+	}
+	sofreh := getSofreh(sofrehID)
+	if sofreh == nil {
+		bad(w, "این سفره پیدا نشد.", 404)
+		return
+	}
+	var message string
+	var encStr *string
+	if sofreh.PubKey != nil {
+		sealed, ok := isSealed(b["enc"])
+		if !ok {
+			bad(w, "پیام رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
+			return
+		}
+		s, _ := json.Marshal(sealed)
+		es := string(s)
+		encStr = &es
+	} else {
+		text, ok := cleanText(b["message"], 20000, true)
+		if !ok {
+			bad(w, "یه پیام بنویس، حداکثر ۲۰٬۰۰۰ حرف.", 400)
+			return
+		}
+		message = text
+	}
+	guestIDVal, _ := guestID(r)
+	guestHash := hashToken(guestIDVal)
+	placementMu.Lock()
+	pageID, found, owned := editOwnLetter(id, guestHash, guest, message, encStr)
+	placementMu.Unlock()
+	if !found {
+		bad(w, "این چیزی پیدا نشد.", 404)
+		return
+	}
+	if !owned {
+		bad(w, "این مال تو نیست.", 403)
+		return
+	}
+	boardCacheBust(pageID)
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest})
 }
 
 // ── GET /api/design/{key}?w= — carpet raster ───────────────────────

@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -50,6 +50,27 @@ function writeSavedPayOrder(sofrehId: string, order: SavedPayOrder) {
   try { localStorage.setItem(payStoreKey(sofrehId), JSON.stringify(order)) } catch {}
 }
 
+// The guest's own letter text, kept only on this device so the edit
+// form can prefill it; the sealed copy on the server cannot be read
+// back by the guest (only the owner key opens it).
+function letterStoreKey(itemId: string) {
+  return "my-letter:" + itemId
+}
+function readSavedLetter(itemId: string): { guest: string; message: string } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(letterStoreKey(itemId)) ?? "null") as { guest?: string; message?: string } | null
+    return v && typeof v.message === "string" ? { guest: v.guest ?? "", message: v.message } : null
+  } catch {
+    return null
+  }
+}
+function writeSavedLetter(itemId: string, guest: string, message: string) {
+  try { localStorage.setItem(letterStoreKey(itemId), JSON.stringify({ guest, message })) } catch {}
+}
+function clearSavedLetter(itemId: string) {
+  try { localStorage.removeItem(letterStoreKey(itemId)) } catch {}
+}
+
 function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
@@ -68,7 +89,7 @@ function darametOpenUrl(url: string) {
   }
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; unlocked?: boolean; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // The server sends the effective prices; PAID_ITEMS is only the
   // fallback for a page rendered before the admin changed them.
@@ -89,6 +110,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // not at placement; null means the timer has not started yet.
   const [mineMoveStartedAt, setMineMoveStartedAt] = useState<number | null>(initialMineMoveStartedAt)
   const [doneDelete, setDoneDelete] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [mineGuest, setMineGuest] = useState<string | null>(initialMineGuest ?? null)
   const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
   const mineKnown = true
@@ -486,6 +509,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // Take back my own gift: the server erases it (letter, voice,
   // attachment) and frees the one-per-guest slot, so I can place again.
   function onMineDeleted() {
+    if (mineId) clearSavedLetter(mineId)
     setPages((ps) => ps.map((p) => ({ ...p, items: p.items.filter((it) => it.id !== mineId) })))
     setMineId(null)
     setMineMoveStartedAt(null)
@@ -775,6 +799,21 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         </DialogPopup>
       </Dialog>
 
+      {mineId && (
+        <EditLetter
+          open={editOpen}
+          onOpenChange={setEditOpen}
+          mineId={mineId}
+          sofreh={sofreh}
+          initialGuest={mineGuest ?? pages.flatMap((p) => p.items).find((it) => it.id === mineId)?.guest ?? ""}
+          desktop={desktop}
+          onSaved={(guest) => {
+            setMineGuest(guest)
+            setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, guest } : it)) })))
+          }}
+        />
+      )}
+
       <Drawer open={step === "done" && !desktop} onOpenChange={(o) => !o && (setDraft(null), setDoneDelete(false), setStep("view"))}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           {doneDelete && mineId ? (
@@ -808,6 +847,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {canPlaceMore && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
                     یه چیزی دیگه بذار
+                  </Button>
+                )}
+                {mineId && !lettersUnlocked && (
+                  <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
+                    <PencilIcon />
+                    ویرایش نامه‌م
                   </Button>
                 )}
                 {(canMove || mineId) && (
@@ -850,7 +895,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         )}
         {step === "view" && mineKnown && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} />
+            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
           </SidePanel>
         )}
         {step === "move" && (
@@ -892,6 +937,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             // its own guest hash), so it does not become "mine".
             if (!(gift && gift.kind === draft.kind)) {
               setMineId(id)
+              setMineGuest(guest)
               setMineMoveStartedAt(null)
             } else {
               setGift(null)
@@ -928,6 +974,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {canPlaceMore && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
                     یه چیزی دیگه بذار
+                  </Button>
+                )}
+                {mineId && !lettersUnlocked && (
+                  <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
+                    <PencilIcon />
+                    ویرایش نامه‌م
                   </Button>
                 )}
                 {(canMove || mineId) && (
@@ -989,6 +1041,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               {canPlaceMore && (
                 <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
                   یه چیزی بذار روی سفره
+                </Button>
+              )}
+              {!lettersUnlocked && (
+                <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
+                  <PencilIcon />
+                  ویرایش نامه‌م
                 </Button>
               )}
               <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />
@@ -1275,6 +1333,7 @@ function WriteDrawer({
     const data = await res?.json().catch(() => null)
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    writeSavedLetter(data.id, guest.trim(), message.trim())
     onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y)
   }
 
@@ -1561,6 +1620,98 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
   )
 }
 
+// «ویرایش نامه‌م»: the guest rewrites their own letter (and name)
+// until unlock. The new text is sealed in this browser to the owner
+// public key, exactly like placement. Prefill comes from the copy
+// kept on this device at placement; without it the guest writes a
+// fresh letter that replaces the old one.
+function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; onSaved: (guest: string) => void }) {
+  const [guest, setGuest] = useState("")
+  const [message, setMessage] = useState("")
+  const [hadSaved, setHadSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    const saved = readSavedLetter(mineId)
+    setHadSaved(!!saved)
+    setGuest(saved?.guest || initialGuest)
+    setMessage(saved?.message ?? "")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mineId])
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    const body = sofreh.pubKey
+      ? { guest: guest.trim(), enc: await seal(sofreh.pubKey, message.trim()) }
+      : { guest: guest.trim(), message: message.trim() }
+    const res = await fetch("/api/item/" + mineId + "/letter", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    writeSavedLetter(mineId, guest.trim(), message.trim())
+    onSaved(guest.trim())
+    onOpenChange(false)
+    toastManager.add({ title: "نامه‌ت ویرایش شد.", type: "success" })
+  }
+
+  const form = (
+    <form onSubmit={save} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="edit-guest">اسمت</Label>
+        <Input id="edit-guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 text-base" autoComplete="given-name" />
+      </div>
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor="edit-message">پیامت</Label>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {fa([...message].length)} / {fa(LIMITS.message)}
+          </span>
+        </div>
+        <Textarea id="edit-message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-36 text-base leading-7" />
+      </div>
+      {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">متن قبلی نامه‌ت روی این گوشی نیست؛ نامه‌ی تازه‌ای که بنویسی جای قبلی رو می‌گیره.</p>}
+      <p className="text-sm leading-6 text-muted-foreground">تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.</p>
+      <div className="flex gap-2">
+        <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+          بیخیال
+        </Button>
+        <Button type="submit" size="xl" className="flex-1" loading={busy}>
+          ذخیره کن
+        </Button>
+      </div>
+    </form>
+  )
+
+  if (desktop)
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogPopup className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl">ویرایش نامه‌م</DialogTitle>
+          </DialogHeader>
+          {form}
+        </DialogPopup>
+      </Dialog>
+    )
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerHeader>
+          <DrawerTitle className="text-xl">ویرایش نامه‌م</DrawerTitle>
+        </DrawerHeader>
+        <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{form}</div>
+      </DrawerPopup>
+    </Drawer>
+  )
+}
+
 // «حذف چیدنی‌م»: the confirm replaces the button in place (in the done
 // sheet it takes over the whole sheet), never a separate dialog. Only
 // ever rendered for the caller's own item (mineId comes from the
@@ -1633,7 +1784,7 @@ function DonateButton({ compact = false }: { compact?: boolean }) {
   )
 }
 
-function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, createHref, onDeleted }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void }) {
+function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
@@ -1649,6 +1800,12 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, onMove, onPick, cre
             یه چیزی بذار روی سفره
           </Button>
         </>
+      )}
+      {mineId && canEdit && (
+        <Button size="xl" variant="outline" className="w-full" onClick={onEdit}>
+          <PencilIcon />
+          ویرایش نامه‌م
+        </Button>
       )}
       {mineId && <DeleteMineButton mineId={mineId} onDeleted={onDeleted} />}
       <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
