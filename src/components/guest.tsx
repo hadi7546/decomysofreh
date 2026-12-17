@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
@@ -27,7 +27,7 @@ import type { Ghazal } from "@/lib/types"
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
 
 
-type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean }
+type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean; channel?: "donation" | "plus"; productUrl?: string }
 
 function payStoreKey(sofrehId: string) {
   return "paid-order:" + sofrehId
@@ -53,11 +53,16 @@ function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // The server sends the effective prices; PAID_ITEMS is only the
   // fallback for a page rendered before the admin changed them.
   const paidPrices = prices ?? PAID_ITEMS
+  // Admin-editable catalog (name/enabled/order/custom art) from /mine;
+  // ITEMS stays the fallback for a page rendered without it.
+  const configOf = (k: ItemKind) => itemConfig?.find((e) => e.kind === k)
+  const nameOf = (k: ItemKind) => configOf(k)?.name ?? ITEMS[k]
+  const artRevOf = (k: ItemKind) => configOf(k)?.artRev
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
@@ -75,7 +80,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
-  const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string } | null>(null)
+  const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string; channel?: "donation" | "plus"; productUrl?: string } | null>(null)
+  const [claimRef, setClaimRef] = useState("")
+  const [claimEmail, setClaimEmail] = useState("")
   const [payBusy, setPayBusy] = useState(false)
   const [paySheetOpen, setPaySheetOpen] = useState(false)
   const [payConfirmOpen, setPayConfirmOpen] = useState(false)
@@ -190,7 +197,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       return
     }
     setPayKind(saved.kind)
-    setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl })
+    setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl, channel: saved.channel, productUrl: saved.productUrl })
     setPaySheetOpen(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sofreh.id])
@@ -209,7 +216,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         setPayKind(k)
         setPaySheetOpen(true)
         setPayStatus("idle")
-        setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl })
+        setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl, channel: saved.channel, productUrl: saved.productUrl })
         setPayBusy(false)
         return
       }
@@ -218,11 +225,18 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       setPayStatus("idle")
       setPayOrder(null)
       setPayBusy(true)
-      const res = await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind: k }),
-      }).catch(() => null)
+      const plusUrl = configOf(k)?.plusUrl
+      const res = plusUrl
+        ? await fetch("/api/sofreh/" + sofreh.id + "/gift-orders", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+            body: JSON.stringify({ kind: k }),
+          }).catch(() => null)
+        : await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind: k }),
+          }).catch(() => null)
       const data = await res?.json().catch(() => null)
       setPayBusy(false)
       if (!res?.ok || !data?.order) {
@@ -230,7 +244,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         setPaySheetOpen(false)
         return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
       }
-      const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl }
+      const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl, channel: plusUrl ? ("plus" as const) : ("donation" as const), productUrl: data.productUrl }
       setPayOrder(created)
       writeSavedPayOrder(sofreh.id, { kind: k, ...created })
       return
@@ -249,6 +263,33 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     let stop = false
     const check = async () => {
       if (stop) return
+      if (order.channel === "plus") {
+        const res = await fetch("/api/gift-orders/" + order.id, {
+          headers: { "X-Order-Token": order.token },
+        }).catch(() => null)
+        const data = await res?.json().catch(() => null)
+        if (stop || !res?.ok) return
+        if (data?.order?.status === "redeemed" || data?.order?.status === "used") {
+          stop = true
+          clearSavedPayOrder(sofreh.id)
+          setPaySheetOpen(false)
+          setPayOrder(null)
+          return
+        }
+        if (data?.order?.status !== "verified") return
+        stop = true
+        claimRun.current++
+        setPayBusy(false)
+        setPaySheetOpen(false)
+        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
+        setPayStatus("verified")
+        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
+        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+        setStep("place")
+        setPayOrder(null)
+        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+        return
+      }
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -269,7 +310,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       claimRun.current++
       setPayBusy(false)
       setPaySheetOpen(false)
-      writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, verified: true })
+      writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, channel: order.channel, productUrl: order.productUrl, verified: true })
       setPayStatus("verified")
       setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
       setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -291,6 +332,30 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (!payKind || !payOrder || payBusy) return
     const kind = payKind
     const order = payOrder
+    if (order.channel === "plus") {
+      setPayBusy(true)
+      setPayStatus("checking")
+      const res = await fetch("/api/gift-orders/" + order.id + "/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: order.token, ref: claimRef.trim(), email: claimEmail.trim() }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      setPayBusy(false)
+      if (res?.ok && data?.status === "verified") {
+        setPaySheetOpen(false)
+        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
+        setPayStatus("verified")
+        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
+        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
+        setStep("place")
+        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+        return
+      }
+      setPayStatus("pending")
+      toastManager.add({ title: data?.error ?? "خریدت رو پیدا نکردم؛ مرجع خرید یا ایمیلت رو بزن، یا چند دقیقه دیگه دوباره چک کن. دستی هم بررسی می‌شه.", type: "error" })
+      return
+    }
     const run = ++claimRun.current
     // Keep the sheet open so this same button can turn into the checking state.
     setPayBusy(true)
@@ -312,7 +377,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
         setPaySheetOpen(false)
-        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, verified: true })
+        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, channel: order.channel, productUrl: order.productUrl, verified: true })
         setPayStatus("verified")
         setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
         setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -491,11 +556,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       </p>
       {(gift || giftNote) && (
         <div role="status" className="mx-auto mt-4 flex max-w-[380px] items-center gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[15px] leading-7 lg:max-w-none">
-          {gift && <ItemArt kind={gift.kind} className="size-10 shrink-0" />}
+          {gift && <ItemArt kind={gift.kind} artRev={artRevOf(gift.kind)} className="size-10 shrink-0" />}
           <div className="min-w-0 flex-1">
             {gift ? (
               <>
-                <p className="font-bold">یه {ITEMS[gift.kind]} هدیه گرفتی 🎁</p>
+                <p className="font-bold">یه {nameOf(gift.kind)} هدیه گرفتی 🎁</p>
                 <p className="text-muted-foreground">بکشش و جایی که دوست داری رو این سفره بذارش. لازم نیست پولی بدی.</p>
               </>
             ) : (
@@ -538,7 +603,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </p>
             <p className="text-muted-foreground">
               {payStatus === "verified"
-                ? ITEMS[payKind] + " باز شد؛ جاش رو رو سفره انتخاب کن."
+                ? nameOf(payKind) + " باز شد؛ جاش رو رو سفره انتخاب کن."
                 : payStatus === "checking"
                   ? "چند ثانیه صبر کن، خودم دوباره چک می‌کنم." + (payChecks > 1 ? " (چک " + fa(payChecks) + ")" : "")
                   : payStatus === "mismatch"
@@ -598,14 +663,15 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                       key={it.id}
                       item={mp ? { ...it, x: mp.x, y: mp.y } : it}
                       label={pages[0].sofreh.hideNames ? null : it.guest}
+                      artRev={artRevOf(it.kind)}
                       compact={total > 15}
-                      aria-label={ITEMS[it.kind] + (pages[0].sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
+                      aria-label={nameOf(it.kind) + (pages[0].sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
                       className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (mp && moveOverlap ? "ring-red-400" : "ring-gold") : "") + (mp ? " z-10 cursor-grab" : "") + (mp && nudging ? " transition-[left,top] duration-300" : "")}
                     />
                   )
                 })}
                 {draft && placing && newest && (
-                  <Placed item={draft} tabIndex={-1} className={"z-10 cursor-grab rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (draftOverlap ? "ring-red-400" : "ring-gold") + (nudging ? " transition-[left,top] duration-300" : "")} aria-label={ITEMS[draft.kind]} />
+                  <Placed item={draft} artRev={artRevOf(draft.kind)} tabIndex={-1} className={"z-10 cursor-grab rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (draftOverlap ? "ring-red-400" : "ring-gold") + (nudging ? " transition-[left,top] duration-300" : "")} aria-label={nameOf(draft.kind)} />
                 )}
               </Board>
             </div>
@@ -623,7 +689,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -633,17 +699,31 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
-            {payKind && <ItemArt kind={payKind} className="item-shadow mb-1 w-20" />}
-            <DrawerTitle className="text-xl">{payKind ? ITEMS[payKind] : ""}</DrawerTitle>
+            {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
+            <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.
+              {payOrder?.channel === "plus"
+                ? <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن و همین هدیه رو از دارمت پلاس بخر، بعد برگرد اینجا و «خریدم، چک کن» رو بزن. نامه‌ت رو فقط همین‌جا می‌نویسی؛ تو دارمت چیزی ننویس.</>
+                : <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
             <div className="rounded-xl border bg-muted p-4 text-center">
-              <p className="text-xs text-muted-foreground">کد پرداخت</p>
+              <p className="text-xs text-muted-foreground">{payOrder?.channel === "plus" ? "کد هدیه" : "کد پرداخت"}</p>
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
+            {payOrder?.channel === "plus" && (
+              <div className="mt-3 space-y-2 text-start">
+                <div>
+                  <Label htmlFor="claim-ref">مرجع خرید دارمت (اگه داری)</Label>
+                  <Input id="claim-ref" dir="ltr" value={claimRef} onChange={(e) => setClaimRef(e.target.value)} className="mt-1 text-left" />
+                </div>
+                <div>
+                  <Label htmlFor="claim-email">ایمیلی که باهاش خریدی (اگه داری)</Label>
+                  <Input id="claim-email" dir="ltr" type="email" value={claimEmail} onChange={(e) => setClaimEmail(e.target.value)} className="mt-1 text-left" />
+                </div>
+              </div>
+            )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
             <Button size="xl" className="w-full" disabled={!payOrder} onClick={() => setPayConfirmOpen(true)}>
@@ -654,7 +734,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 ? "دارم چک می‌کنم…"
                 : payStatus === "pending" || payStatus === "mismatch" || payStatus === "error"
                   ? "دوباره چک کن"
-                  : "برگشتم، پرداخت رو چک کن"}
+                  : payOrder?.channel === "plus" ? "خریدم، چک کن" : "برگشتم، پرداخت رو چک کن"}
             </Button>
             {paySheetOpen && !payBusy && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
               <p className="text-center text-sm leading-6 text-muted-foreground">
@@ -678,7 +758,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={(payOrder?.channel === "plus" ? payOrder?.productUrl : payOrder?.darametUrl) ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
               ادامه و پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
@@ -708,7 +788,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           ) : (
             <>
               <DrawerHeader className="items-center text-center">
-                {draft && <ItemArt kind={draft.kind} className="item-shadow mb-1 w-16" />}
+                {draft && <ItemArt kind={draft.kind} artRev={artRevOf(draft.kind)} className="item-shadow mb-1 w-16" />}
                 <DrawerTitle className="text-xl">سفرهٔ {sofreh.name}</DrawerTitle>
                 <DrawerDescription className="text-[15px] leading-7">
                   پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
@@ -746,7 +826,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <aside className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
         {(step === "pick" || step === "place") && (
           <SidePanel title="چی می‌ذاری؟">
-            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} />
+            <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
@@ -832,7 +912,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2 text-center">
-                {draft && <ItemArt kind={draft.kind} className="item-shadow mb-1 w-16" />}
+                {draft && <ItemArt kind={draft.kind} artRev={artRevOf(draft.kind)} className="item-shadow mb-1 w-16" />}
                 <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
                 <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
                 <Button size="xl" className="mt-2 w-full" render={<Link href={createHref} />}>
@@ -1415,13 +1495,22 @@ function SidePanel({ title, children, className }: { title?: string; children: R
   )
 }
 
-function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices }) {
-  const kinds = Object.keys(ITEMS) as ItemKind[]
+function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices; itemConfig?: ItemConfigEntry[] }) {
+  // Admin config decides order, names and which items show at all;
+  // without it (old cached shell) fall back to the built-in catalog.
+  // Disabled items never reach the picker, paid or free; the admin
+  // session (paidFree) still sees them so Hadi can test.
+  const entries: ItemConfigEntry[] = itemConfig?.length
+    ? [...itemConfig].sort((a, b) => a.order - b.order)
+    : (Object.keys(ITEMS) as ItemKind[]).map((kind, order) => ({ kind, name: ITEMS[kind], enabled: true, order }))
+  const visible = entries.filter((e) => e.enabled || paidFree)
+  const nameOf = (k: ItemKind) => entries.find((e) => e.kind === k)?.name ?? ITEMS[k]
+  const artRevOf = (k: ItemKind) => entries.find((e) => e.kind === k)?.artRev
   // Paid gifts first (when they are allowed), cheapest first: the RTL
   // grid lays them out right to left, so the lowest price sits rightmost.
-  const paid = kinds.filter((k) => prices[k]).sort((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0))
+  const paid = visible.filter((e) => prices[e.kind]).map((e) => e.kind).sort((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0))
   const shownPaid = allowPaid ? paid : []
-  const free = kinds.filter((k) => !prices[k])
+  const free = visible.filter((e) => !prices[e.kind]).map((e) => e.kind)
   const tile = (k: ItemKind) => (
     <button
       key={k}
@@ -1429,8 +1518,8 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices }: { onPick: (
       className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onPick(k)}
     >
-      <ItemArt kind={k} className="item-shadow mx-auto block w-14" />
-      <span className="block text-xs leading-5 text-foreground/90">{ITEMS[k]}</span>
+      <ItemArt kind={k} artRev={artRevOf(k)} className="item-shadow mx-auto block w-14" />
+      <span className="block text-xs leading-5 text-foreground/90">{nameOf(k)}</span>
       {prices[k] && (
         <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
           {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}

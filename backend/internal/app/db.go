@@ -143,6 +143,17 @@ func openDB() error {
 			claimed_at INTEGER,
 			item_id TEXT
 		);
+		CREATE TABLE IF NOT EXISTS plus_sale (
+			id TEXT PRIMARY KEY,
+			daramet_ref TEXT NOT NULL UNIQUE,
+			product_id TEXT,
+			kind TEXT,
+			amount INTEGER NOT NULL DEFAULT 0,
+			buyer_email_hash TEXT,
+			purchased_at INTEGER,
+			matched_order_id TEXT,
+			created_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS admin_user (
 			username TEXT PRIMARY KEY,
 			password_hash TEXT NOT NULL,
@@ -197,6 +208,14 @@ func openDB() error {
 		"sofreh ADD COLUMN username_share INTEGER NOT NULL DEFAULT 1",
 		"admin_session ADD COLUMN username TEXT",
 		"paid_order ADD COLUMN pay_clicked_at INTEGER",
+		"paid_order ADD COLUMN channel TEXT NOT NULL DEFAULT 'donation'",
+		"paid_order ADD COLUMN idempotency_key TEXT",
+		"paid_order ADD COLUMN daramet_product_id TEXT",
+		"paid_order ADD COLUMN daramet_ref TEXT",
+		"paid_order ADD COLUMN buyer_email_hash TEXT",
+		"paid_order ADD COLUMN expires_at INTEGER",
+		"paid_order ADD COLUMN redeemed_at INTEGER",
+		"paid_order ADD COLUMN refunded_at INTEGER",
 	} {
 		_, _ = db.Exec("ALTER TABLE " + col)
 	}
@@ -228,6 +247,9 @@ func openDB() error {
 		// the planner scans the wide item_chain index instead
 		// (~360ms at 96k items vs ~2ms here).
 		"CREATE INDEX IF NOT EXISTS item_audio ON item (sofreh_id) WHERE audio_enc IS NOT NULL",
+		"CREATE UNIQUE INDEX IF NOT EXISTS paid_order_idem ON paid_order (guest_hash, idempotency_key) WHERE idempotency_key IS NOT NULL",
+		"CREATE UNIQUE INDEX IF NOT EXISTS paid_order_daramet_ref ON paid_order (daramet_ref) WHERE daramet_ref IS NOT NULL AND daramet_ref <> ''",
+		"CREATE INDEX IF NOT EXISTS paid_order_channel_status ON paid_order (channel, status, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referral_code ON sofreh (referral_code_id)",

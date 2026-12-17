@@ -13,9 +13,12 @@ export const ITEMS = {
   watermelon: "قاچ هندونه",
   pomegranate: "انار",
   ajil: "آجیل",
+  tangerine: "نارنگی",
   persimmon: "خرمالو",
+  beetroot: "لبو داغ",
   candle: "شمع و شمعدون",
   tea: "چای و سماور",
+  teaglass: "چای کمرباریک",
   divan: "دیوان حافظ (فال)",
   shirini: "شیرینی",
   basloogh: "باسلوق",
@@ -42,18 +45,42 @@ export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomy
 // The CDN vhost serves design/item art as immutable for a year, so the
 // URL itself carries the art version: bump this whenever the carpet or
 // gift art changes, or returning visitors keep the old drawing.
-export const ART_VERSION = 3
+export const ART_VERSION = 5
 export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w + "&v=" + ART_VERSION
-export const itemArtImage = (kind: ItemKind) => CDN_BASE + "/api/item-art/" + kind + "?v=" + ART_VERSION
+export const itemArtImage = (kind: ItemKind, artRev?: string) =>
+  CDN_BASE + "/api/item-art/" + kind + "?v=" + (artRev ? "custom-" + artRev : ART_VERSION)
+
+// Admin-editable چیدنی config (name / enabled / order / paid price /
+// custom-art revision), served by the Go backend from settings so
+// changes reach the guest picker without a deploy. Kind ids stay
+// stable, so already-placed items keep rendering when an item is
+// renamed or disabled.
+export type ItemConfigEntry = {
+  kind: ItemKind
+  name: string
+  enabled: boolean
+  order: number
+  paid?: boolean
+  price?: number
+  artRev?: string
+  // Daramet Plus product link; empty = not sellable via Plus yet.
+  plusUrl?: string
+  plusProductId?: string
+}
 export type ItemKind = keyof typeof ITEMS
 
 // Paid gifts, paid through Daramet (daramet.com/decomysofreh). Amounts in Toman.
 // Default paid-gift prices in Toman. The admin can override them and the
 // guest page receives the effective values from /api/sofreh/{id}/mine.
+// Placeholder prices for beetroot/teaglass/tangerine match existing
+// tiers until Hadi sets theirs; admin can override all of these.
 export const PAID_ITEMS: Partial<Record<ItemKind, number>> = {
   chocolate: 50000,
   pinecone: 100000,
   flowerpot: 75000,
+  beetroot: 50000,
+  teaglass: 75000,
+  tangerine: 50000,
 }
 export type PaidPrices = Partial<Record<ItemKind, number>>
 

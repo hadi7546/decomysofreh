@@ -6,7 +6,7 @@ import { useEffect, useState, type ComponentType } from "react"
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
-import type { PaidPrices, PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
+import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
 
 type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }[] }
 type MinePayload = {
@@ -21,6 +21,7 @@ type MinePayload = {
   allowPaid?: boolean
   paidFree?: boolean
   prices?: PaidPrices
+  itemConfig?: ItemConfigEntry[]
   themeVars: ThemeVars | null
 }
 type GuestData = {
@@ -30,6 +31,7 @@ type GuestData = {
   allowPaid: boolean
   paidFree: boolean
   prices?: PaidPrices
+  itemConfig?: ItemConfigEntry[]
   themeVars?: ThemeVars
   mineId: string | null
   mineMoveStartedAt: number | null
@@ -42,6 +44,7 @@ type BoardProps = {
   allowPaid?: boolean
   paidFree?: boolean
   prices?: PaidPrices
+  itemConfig?: ItemConfigEntry[]
   themeVars?: ThemeVars
   initialMineId: string | null
   initialMineMoveStartedAt: number | null
@@ -93,6 +96,7 @@ export function Guest({ id }: { id: string }) {
             allowPaid: !!mine.allowPaid,
             paidFree: !!mine.paidFree,
             prices: mine.prices,
+            itemConfig: mine.itemConfig,
             themeVars: mine.themeVars ?? undefined,
             mineId: mine.mineId,
             mineMoveStartedAt: mine.mineMoveStartedAt ?? null,
@@ -122,7 +126,7 @@ export function Guest({ id }: { id: string }) {
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} canPlaceMore={d.canPlaceMore} />
       <AdminSofrehPanel id={id} />
     </>
   )

@@ -107,9 +107,12 @@ var itemLabels = map[string]string{
 	"watermelon":  "قاچ هندونه",
 	"pomegranate": "انار",
 	"ajil":        "آجیل",
+	"tangerine":  "نارنگی",
 	"persimmon":   "خرمالو",
+	"beetroot":    "لبو داغ",
 	"candle":      "شمع و شمعدون",
 	"tea":         "چای و سماور",
+	"teaglass":    "چای کمرباریک",
 	"divan":       "دیوان حافظ (فال)",
 	"shirini":     "شیرینی",
 	"basloogh":    "باسلوق",
@@ -150,7 +153,11 @@ func itemTypeDistribution() []ItemKindCount {
 		if err := rows.Scan(&c.Kind, &c.N); err != nil {
 			continue
 		}
-		c.Label = itemLabels[c.Kind]
+		if e, ok := itemConfigOf(c.Kind); ok {
+			c.Label = e.Name
+		} else {
+			c.Label = itemLabels[c.Kind]
+		}
 		if c.Label == "" {
 			c.Label = c.Kind
 		}

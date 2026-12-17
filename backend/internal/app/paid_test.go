@@ -50,7 +50,7 @@ func TestPaidOrderConsumeOnce(t *testing.T) {
 	if consumePaidOrder("o1", token, "s1", "chocolate", "guest1", "item2") {
 		t.Fatal("order consumed twice")
 	}
-	if p := paidItemPrices(); p["chocolate"] != 50000 || p["pinecone"] != 100000 || p["flowerpot"] != 75000 {
+	if p := paidItemPrices(); p["chocolate"] != 50000 || p["pinecone"] != 100000 || p["flowerpot"] != 75000 || p["beetroot"] != 50000 || p["teaglass"] != 75000 || p["tangerine"] != 50000 {
 		t.Fatalf("unexpected default prices: %v", p)
 	}
 	setSetting("paid_item_prices", `{"chocolate":123000,"unknown":1}`)
@@ -78,14 +78,14 @@ func TestPaidAdminTestMode(t *testing.T) {
 	if paidItemsEnabled() {
 		t.Fatal("public paid toggle must default off")
 	}
-	if paidVisibleFor(guest) {
+	if paidVisibleForSofreh(guest, "s-other") {
 		t.Fatal("guest must not see paid items while public toggle off")
 	}
-	if !paidVisibleFor(admin) || paidTestModeFor(admin) {
+	if !paidVisibleForSofreh(admin, "s-other") || paidTestModeFor(admin) {
 		t.Fatal("admin must see paid items free")
 	}
 	setSetting("paid_items_enabled", "1")
-	if !paidVisibleFor(guest) {
+	if !paidVisibleForSofreh(guest, "s-other") {
 		t.Fatal("public toggle on must show paid items to everyone")
 	}
 }
@@ -95,5 +95,35 @@ func TestDarametPayURL(t *testing.T) {
 	want := "https://daramet.com/decomysofreh?webintent&donate=20000&message=YL-ABC123"
 	if got != want {
 		t.Fatalf("got %s want %s", got, want)
+	}
+}
+
+func TestPaidPilotSofrehOnly(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	for _, q := range []string{
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-taha','s','h','طاها','toranj',1,'s-taha',0,'TaHa')",
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page) VALUES ('s-taha-p1','s','h','طاها','toranj',2,'s-taha',1)",
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-other','s','h','دیگری','toranj',1,'s-other',0,'someone')",
+	} {
+		if _, err := sqldb.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	guest := &http.Request{Header: http.Header{}}
+	if paidItemsEnabled() {
+		t.Fatal("public paid toggle must default off")
+	}
+	if !paidVisibleForSofreh(guest, "s-taha") || !paidVisibleForSofreh(guest, "s-taha-p1") {
+		t.Fatal("paid must be on for taha sofreh incl. continuation page")
+	}
+	if paidVisibleForSofreh(guest, "s-other") {
+		t.Fatal("paid must stay off for other sofrehs")
 	}
 }

@@ -65,9 +65,10 @@ export const Placed = memo(function Placed({
   item,
   label,
   compact,
+  artRev,
   className,
   ...props
-}: { item: Pick<PublicItem, "kind" | "x" | "y" | "admin">; label?: string | null; compact?: boolean } & React.ComponentProps<"button">) {
+}: { item: Pick<PublicItem, "kind" | "x" | "y" | "admin">; label?: string | null; compact?: boolean; artRev?: string } & React.ComponentProps<"button">) {
   return (
     <button
       type="button"
@@ -81,7 +82,7 @@ export const Placed = memo(function Placed({
       {...props}
     >
       {(item.admin || PAID_ITEMS[item.kind]) && <span aria-hidden className="item-halo" />}
-      <ItemArt kind={item.kind} className="item-shadow relative block w-full" />
+      <ItemArt kind={item.kind} artRev={artRev} className="item-shadow relative block w-full" />
       {label && (
         <span
           className={cn(

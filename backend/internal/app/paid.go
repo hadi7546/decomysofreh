@@ -24,10 +24,15 @@ import (
 // automatic via the Daramet Public API (daramet.go): claim checks
 // Daramet live and a poller re-checks claimed orders every 5s. Without the token
 // the claim step stays manual-honest and admin verifies by hand.
+// Placeholder prices for the three newest paid items (beetroot,
+// teaglass, tangerine) match existing tiers until Hadi sets theirs.
 var defaultPaidItems = map[string]int64{
 	"chocolate": 50000,
 	"pinecone":  100000,
 	"flowerpot": 75000,
+	"beetroot":  50000,
+	"teaglass":  75000,
+	"tangerine": 50000,
 }
 
 // paidItemPrices: the defaults with the admin overrides on top. Always
@@ -52,11 +57,30 @@ func paidItemPrices() map[string]int64 {
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 
-// paidVisibleFor: paid items show when the public toggle is on, or in
-// admin test mode for the admin's own session only.
-func paidVisibleFor(r *http.Request) bool {
-	// Admin always sees paid items and places them free (Hadi's order).
-	return paidItemsEnabled() || adminSignedIn(r)
+// paidPilotUsername: for now the payment system is live only on this
+// sofreh (Hadi's order, 2026-12-17), even while the global toggle is off.
+const paidPilotUsername = "taha"
+
+// sofrehOwnerUsername resolves the username for any page of a sofreh
+// (it lives on page 0 only).
+func sofrehOwnerUsername(id string) string {
+	var u *string
+	err := sqldbRead.QueryRow(
+		"SELECT username FROM sofreh WHERE COALESCE(group_id, id) = COALESCE((SELECT COALESCE(group_id, id) FROM sofreh WHERE id = ?), ?) AND username IS NOT NULL AND deleted_at IS NULL ORDER BY page LIMIT 1",
+		id, id).Scan(&u)
+	if err != nil || u == nil {
+		return ""
+	}
+	return *u
+}
+
+// paidVisibleForSofreh: paid items show on the pilot sofreh, when the
+// public toggle is on, or for the admin's own session (unchanged).
+func paidVisibleForSofreh(r *http.Request, sofrehID string) bool {
+	if adminSignedIn(r) || paidItemsEnabled() {
+		return true
+	}
+	return strings.EqualFold(sofrehOwnerUsername(sofrehID), paidPilotUsername)
 }
 
 // paidTestModeFor: the admin is testing while the public toggle is
@@ -116,12 +140,16 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
 	amount, paid := paidItemPrices()[kind]
-	if !paidVisibleFor(r) {
+	if !paidVisibleForSofreh(r, id) {
 		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 		return
 	}
 	if !ok || !paid {
 		bad(w, "این چیدنی پولی نیست.", 400)
+		return
+	}
+	if !adminSignedIn(r) && !itemPlaceable(kind) {
+		bad(w, "این چیدنی فعلاً خاموشه.", 403)
 		return
 	}
 	guestIDVal, newGuest := guestID(r)
@@ -229,8 +257,12 @@ func handlePaidOrderPayClick(w http.ResponseWriter, r *http.Request) {
 // consumePaidOrder validates and spends a verified order for a
 // placement. Called inside placementMu after the item insert.
 func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) bool {
-	res, err := sqldb.Exec("UPDATE paid_order SET status='used', item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status='verified'",
-		itemID, orderID, hashToken(token), groupID, kind, guestHash)
+	// Plus gift orders redeem; donation orders keep the older 'used'.
+	res, err := sqldb.Exec(`UPDATE paid_order SET
+		status=CASE WHEN channel='plus' THEN 'redeemed' ELSE 'used' END,
+		redeemed_at=CASE WHEN channel='plus' THEN ? ELSE redeemed_at END,
+		item_id=? WHERE id=? AND token_hash=? AND group_id=? AND kind=? AND guest_hash=? AND status='verified'`,
+		nowMs(), itemID, orderID, hashToken(token), groupID, kind, guestHash)
 	if err != nil {
 		return false
 	}

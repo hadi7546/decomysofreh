@@ -383,9 +383,10 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"pubKey":       sofreh.PubKey,
 		"allowFile":    fileUploadEnabled(),
 		"allowAudio":   audioEnabled(),
-		"allowPaid":    paidVisibleFor(r),
+		"allowPaid":    paidVisibleForSofreh(r, id),
 		"paidFree":     adminSignedIn(r),
 		"prices":       paidItemPrices(),
+		"itemConfig":   itemCatalog(),
 		"themeVars":    pageThemeVars(sofreh),
 	})
 }
@@ -579,8 +580,9 @@ var (
 )
 
 var itemKinds = map[string]bool{
-	"watermelon": true, "pomegranate": true, "ajil": true,
-	"persimmon": true, "candle": true, "tea": true, "divan": true,
+	"watermelon": true, "pomegranate": true, "ajil": true, "tangerine": true,
+	"persimmon": true, "beetroot": true, "candle": true, "tea": true,
+	"teaglass": true, "divan": true,
 	"shirini": true, "basloogh": true, "masghati": true,
 	"pumpkin": true, "termeh": true, "chocolate": true,
 	"pinecone": true, "flowerpot": true,
@@ -590,6 +592,15 @@ func handleItemArt(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("kind")
 	if !itemKinds[kind] {
 		w.WriteHeader(404)
+		return
+	}
+	// Admin-uploaded artwork wins over the built-in drawing.
+	if body, ct, ok := customItemArt(kind); ok {
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; frame-ancestors 'none'")
+		w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
+		w.WriteHeader(200)
+		_, _ = w.Write(body)
 		return
 	}
 	body, err := itemArtFS.ReadFile("itemart/" + kind + ".svg")

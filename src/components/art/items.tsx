@@ -254,6 +254,92 @@ function Shirini() {
   )
 }
 
+
+// Paid gift "لبو داغ": original drawn illustration, whole beet with a cut
+// half showing red rings in front and steam (served SVG in
+// backend/internal/app/itemart/beetroot.svg is the same drawing).
+function Beetroot() {
+  return (
+    <g stroke={INK} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M20 8c-2 3 2 4 0 7M29 6c-2 3 2 4 0 7" fill="none" stroke="#e8d9b8" strokeWidth="1.6" opacity=".85" />
+      <g fill="#c21847" strokeWidth="1.5">
+        <path d="M40 22 52 7l3 2-11 15Z" />
+        <path d="M42 24 58 15l2 3-16 9Z" />
+        <path d="M38 20 45 5l3 1-6 16Z" />
+      </g>
+      <path d="M41 20C30 14 15 19 10 30 5 41 11 53 22 56c4 1 9 0 12-3 3-8 5-20 7-33Z" fill="#7d1030" strokeWidth="1.8" />
+      <path d="M14 28c-3 6-2 14 3 19" fill="none" stroke="#a81c44" strokeWidth="2.4" />
+      <ellipse cx="20" cy="30" rx="4" ry="6.5" transform="rotate(24 20 30)" fill="#b81e4a" stroke="none" opacity=".75" />
+      <path d="M12 47c4 3 9 4 14 2M16 22c4-2 9-3 14-1" fill="none" stroke="#5c0b22" strokeWidth="1.4" />
+      <path d="M10 48c-3 1-5 4-5 7 3-1 6-3 7-6Z" fill="#7d1030" strokeWidth="1.5" />
+      <path d="M34 38c6-5 17-4 21 3 4 8-2 17-11 18-8 1-15-5-15-12 0-4 2-7 5-9Z" fill="#8f1236" strokeWidth="1.8" />
+      <ellipse cx="44" cy="47" rx="11.5" ry="10" fill="#d81b4e" strokeWidth="1.5" />
+      <ellipse cx="44" cy="47" rx="8.6" ry="7.4" fill="none" stroke="#8f1236" strokeWidth="1.7" />
+      <ellipse cx="44" cy="47" rx="5.7" ry="4.8" fill="#e83a63" stroke="none" />
+      <ellipse cx="44" cy="47" rx="3" ry="2.5" fill="none" stroke="#8f1236" strokeWidth="1.4" />
+      <circle cx="44" cy="47" r="1.2" fill="#7d1030" stroke="none" />
+      <ellipse cx="39" cy="42" rx="2.6" ry="1.5" transform="rotate(-24 39 42)" fill="#f2789a" stroke="none" opacity=".8" />
+    </g>
+  )
+}
+
+// Paid gift "چای کمرباریک": original drawn illustration, slim-waisted tea
+// glass with gold rim and band on a patterned ceramic saucer with sugar
+// cubes (served SVG in backend/internal/app/itemart/teaglass.svg matches).
+function TeaGlass() {
+  return (
+    <g stroke={INK} strokeLinejoin="round" strokeLinecap="round">
+      <path d="M27 4c-2 2.6 2 3.6 0 6M36 3c-2 2.6 2 3.6 0 6" fill="none" stroke="#e8d9b8" strokeWidth="1.5" opacity=".85" />
+      <ellipse cx="32" cy="54" rx="27" ry="7.5" fill="#f3e7cf" strokeWidth="1.8" />
+      <ellipse cx="32" cy="53" rx="23" ry="5.8" fill="#fdf6e3" stroke="#c9a24a" strokeWidth="1.1" />
+      <g fill="#2e4a7a" stroke="none">
+        <circle cx="13" cy="52" r="1.7" /><circle cx="20" cy="55.5" r="1.5" />
+        <circle cx="45" cy="55.5" r="1.5" /><circle cx="52" cy="52" r="1.7" />
+      </g>
+      <g fill="#2a7a7b" stroke="none">
+        <path d="M16 49l2 2-2 2-2-2Z" /><path d="M49 49l2 2-2 2-2-2Z" />
+      </g>
+      <path d="M20 13c0 7 3 10 3.4 15 .3 4-2.4 6-2.4 11 0 6 4.6 10 11 10s11-4 11-10c0-5-2.7-7-2.4-11 .4-5 3.4-8 3.4-15Z" fill="#fdf6e3" strokeWidth="1.8" />
+      <path d="M21.3 16.8c.9 4.8 2.6 6.8 2.9 10.4.3 3.6-2 5.6-2 9.6 0 4.8 3.9 8 9.5 8s9.5-3.2 9.5-8c0-4-2.3-6-2-9.6.3-3.6 2-6.2 2.9-10.4Z" fill="#b84a12" stroke="none" />
+      <path d="M21.3 16.8c3.6 1.9 17.8 1.9 21.4 0-1 5.4-2.6 7.6-2.9 10.8H24.2c-.3-3.2-1.9-5.4-2.9-10.8Z" fill="#d96a1e" stroke="none" />
+      <ellipse cx="32" cy="13" rx="12" ry="3.4" fill="#f7ead0" stroke="#c9a24a" strokeWidth="1.8" />
+      <ellipse cx="32" cy="13.4" rx="9.6" ry="2.3" fill="#c85a16" stroke="none" />
+      <ellipse cx="29" cy="12.8" rx="3.4" ry=".9" fill="#e88a3a" stroke="none" />
+      <path d="M24.2 32.5c5 1.6 10.6 1.6 15.6 0" fill="none" stroke="#e3b94e" strokeWidth="1.7" />
+      <g fill="#e3b94e" stroke="none">
+        <path d="M27 30.6l1.2 1.8-1.2 1.8-1.2-1.8Z" />
+        <path d="M32 31l1.2 1.8L32 34.6l-1.2-1.8Z" />
+        <path d="M37 30.6l1.2 1.8-1.2 1.8-1.2-1.8Z" />
+      </g>
+      <path d="M26 22c-.6 6-1.4 12-.6 18" fill="none" stroke="#f2a65a" strokeWidth="2.2" opacity=".8" />
+      <path d="M38.5 40c1 2 .8 4.4-.8 6" fill="none" stroke="#8f3408" strokeWidth="1.5" />
+      <path d="M11 47l6-2 3 5-6 2Z" fill="#fffaf0" strokeWidth="1.4" />
+      <path d="M11 47l3 5v4l-3-3Z" fill="#e8dcc2" strokeWidth="1.4" />
+      <path d="M14 52l6-2v4l-6 2Z" fill="#f3e7cf" strokeWidth="1.4" />
+      <path d="M18 51l5.6-1.8 2.8 4.6-5.6 1.8Z" fill="#fffaf0" strokeWidth="1.4" />
+      <path d="M20.8 55.6l5.6-1.8v3.6l-5.6 1.8Z" fill="#f3e7cf" strokeWidth="1.4" />
+    </g>
+  )
+}
+
+function Tangerine() {
+  return (
+    <g>
+      <path d="M33 18 C34 11 39 6 46 5 C45 12 41 17 35 19 Z" fill="#4f7a3f" {...s} strokeWidth="1.4" />
+      <path d="M35 17 C38 13 42 9 45 7" stroke="#3c5c2e" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+      <path d="M32 20 L32 14" stroke="#6b3f25" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M32 19 C19 19 11 28 11 39 C11 50 20 57 32 57 C44 57 53 50 53 39 C53 28 45 19 32 19 Z" fill="#e87e22" {...s} />
+      <path d="M32 19 C24 19 17 23 14 30 C21 26 43 26 50 30 C47 23 40 19 32 19 Z" fill="#f0922e" opacity=".85" />
+      <ellipse cx="22" cy="36" rx="4.5" ry="7" transform="rotate(26 22 36)" fill="#f6a94e" opacity=".8" />
+      <path d="M44 31 Q48 38 46 46" stroke="#c05f14" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+      {[[27, 44], [36, 48], [42, 40], [24, 51], [33, 38]].map(([x, y], i) => (
+        <circle key={i} cx={x} cy={y} r="1" fill="#c05f14" opacity=".7" />
+      ))}
+      <ellipse cx="32" cy="21" rx="4" ry="1.8" fill="#c05f14" opacity=".55" />
+    </g>
+  )
+}
+
 // Paid gift "قندون": Hadi's crystal sugar-bowl artwork, cut out from its
 // dark background and embedded as a PNG (the served SVG in
 // backend/internal/app/itemart/chocolate.svg embeds the same image).
@@ -299,9 +385,12 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
   watermelon: Watermelon,
   pomegranate: Pomegranate,
   ajil: Ajil,
+  tangerine: Tangerine,
   persimmon: Persimmon,
+  beetroot: Beetroot,
   candle: Candle,
   tea: Tea,
+  teaglass: TeaGlass,
   divan: Divan,
   shirini: Shirini,
   chocolate: Chocolate,
@@ -313,11 +402,11 @@ const ART: Record<ItemKind, () => React.ReactNode> = {
 // carpets: inline SVG put ~2KB of markup per gift into every SSR page (a
 // full board was ~79KB of SVG in a 116KB HTML) and made the server render
 // thousands of nodes per request. The art below stays the source.
-export const ItemArt = memo(function ItemArt({ kind, className }: { kind: ItemKind; className?: string }) {
+export const ItemArt = memo(function ItemArt({ kind, className, artRev }: { kind: ItemKind; className?: string; artRev?: string }) {
   const k = ART[kind] ? kind : "pomegranate"
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={itemArtImage(k)} alt="" aria-hidden draggable={false} className={className} />
+    <img src={itemArtImage(k, artRev)} alt="" aria-hidden draggable={false} className={className} />
   )
 })
 

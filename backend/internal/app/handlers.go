@@ -22,8 +22,9 @@ var carpets = map[string]bool{
 }
 
 var itemsKinds = map[string]bool{
-	"watermelon": true, "pomegranate": true, "ajil": true, "persimmon": true,
-	"candle": true, "tea": true, "divan": true, "shirini": true,
+	"watermelon": true, "pomegranate": true, "ajil": true, "tangerine": true,
+	"persimmon": true, "beetroot": true, "candle": true, "tea": true,
+	"teaglass": true, "divan": true, "shirini": true,
 	"basloogh": true, "masghati": true, "pumpkin": true, "termeh": true,
 	"chocolate": true, "pinecone": true, "flowerpot": true,
 }
@@ -335,6 +336,15 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "یه چیزی برای سفره‌ی یلدا انتخاب کن.", 400)
 		return
 	}
+	// Admin-disabled چیدنی: guests cannot place it anymore (already
+	// placed ones stay). Admin session and gift links bypass, checked
+	// where those are resolved below via giftToken presence.
+	if !isAdmin && !itemPlaceable(kind) {
+		if gt, _ := b["giftToken"].(string); gt == "" {
+			bad(w, "این چیدنی فعلاً خاموشه، یه دونه دیگه انتخاب کن.", 403)
+			return
+		}
+	}
 	x, okX := inUnit(b["x"])
 	y, okY := inUnit(b["y"])
 	if !okX || !okY {
@@ -405,7 +415,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// admin bypass stays.
 	paidNeedsOrder := isPaidKind && (!isAdmin || paidTestModeFor(r)) && gift == nil
 	if paidNeedsOrder {
-		if !paidVisibleFor(r) {
+		if !paidVisibleForSofreh(r, id) {
 			bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 			return
 		}

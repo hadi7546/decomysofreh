@@ -240,15 +240,22 @@ func verifyPaidOrderWithDaramet(ctx context.Context, orderID string) bool {
 // verified, not_found (not in Daramet search yet), amount_mismatch
 // (code found, wrong amount) or daramet_error.
 func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bool, string) {
-	if !darametTokenSet() {
-		return false, "no_token"
-	}
 	var code string
 	var amount int64
 	var status string
-	err := sqldbRead.QueryRow("SELECT code, amount, status FROM paid_order WHERE id=?", orderID).Scan(&code, &amount, &status)
+	var channel string
+	err := sqldbRead.QueryRow("SELECT code, amount, status, COALESCE(channel,'donation') FROM paid_order WHERE id=?", orderID).Scan(&code, &amount, &status, &channel)
+	if err == nil && channel == "plus" {
+		if tryVerifyGiftOrder(ctx, orderID) {
+			return true, "verified"
+		}
+		return false, "manual_review"
+	}
 	if err != nil {
 		return false, "not_found"
+	}
+	if !darametTokenSet() {
+		return false, "no_token"
 	}
 	if status == "verified" {
 		return true, "verified"
@@ -301,9 +308,9 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 // payment unlocks even if the guest never pressed the check button. No-op without
 // the token; admin manual verify/reject stays as fallback either way.
 func startDarametPoller() {
-	if !darametTokenSet() {
-		return
-	}
+	// Runs even without the Daramet token: imported Plus sales match
+	// gift orders locally. Donation verification itself no-ops
+	// without the token (verifyPaidOrderWithDarametDetailed).
 	go func() {
 		for {
 			queries := []struct {
@@ -313,6 +320,7 @@ func startDarametPoller() {
 				{"SELECT id FROM paid_order WHERE status='claimed' AND created_at > ? ORDER BY created_at DESC LIMIT 50", nowMs() - 24*60*60*1000},
 				{"SELECT id FROM paid_order WHERE status='pending' AND created_at > ? ORDER BY created_at DESC LIMIT 40", nowMs() - 6*60*60*1000},
 			}
+			matchOpenGiftOrders(context.Background())
 			for _, item := range queries {
 				rows, err := sqldbRead.Query(item.q, item.since)
 				if err != nil {
