@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, ClapperboardIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LinkIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AtSignIcon, ClapperboardIcon, DownloadIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LinkIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -27,7 +27,7 @@ import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { useDesktop } from "@/lib/desktop"
-import { canRecordVideo, messageLink, renderMessageImage, renderSofrehVideo, renderVoiceVideo, shareOrDownload, shareTextLink } from "@/lib/owner-export"
+import { canRecordVideo, canShareFile, downloadFile, messageLink, renderMessageImage, renderSofrehVideo, renderVoiceVideo, shareFile, shareOrDownload, shareTextLink } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
@@ -41,7 +41,7 @@ const ONBOARDING_SLIDES = [
   { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس و پیام صوتی هر مهمون همون‌جا کناره‌ست." },
   { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
   { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
-  { icon: ClapperboardIcon, title: "ویدیوی چیده شدن سفره", text: "از کل سفره هم ویدیو بگیر؛ چیدنی‌ها یکی‌یکی با اسم مهمون‌ها ظاهر می‌شن. همه‌ی خروجی‌ها روی همین دستگاه خودت ساخته می‌شن و جایی آپلود نمی‌شن." },
+  { icon: ClapperboardIcon, title: "ویدیوی چیده شدن سفره", text: "از کل سفره هم ویدیو بگیر؛ چیدنی‌ها یکی‌یکی با اسم مهمون‌ها ظاهر می‌شن. اول خودت ویدیو رو می‌بینی، بعد دانلود یا اشتراکش می‌کنی. همه‌ی خروجی‌ها روی همین دستگاه خودت ساخته می‌شن و جایی آپلود نمی‌شن." },
   { icon: HeartIcon, title: "سفره‌ت پیش توئه", text: "لینک سفره از این به بعد تو «تنظیمات سفره»ست تا صفحه‌ت خلوت بمونه. یلدای گرمی داشته باشی؛ برو سراغ پیام‌ها." },
 ]
 
@@ -101,6 +101,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
+  // Rendered sofreh video waits here for the owner to preview it in a
+  // bottom sheet first; download/share happen only from that sheet.
+  const [sofrehVideo, setSofrehVideo] = useState<{ file: File; url: string } | null>(null)
   const [reelsOpen, setReelsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [onboardingSlide, setOnboardingSlide] = useState(0)
@@ -333,7 +336,19 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     )
     setExportBusy(null)
     if (!file) return toastManager.add({ title: "ویدیوی سفره ساخته نشد، دوباره امتحان کن.", type: "error" })
-    await shareOrDownload(file, "سفره‌ی یلدای " + sofreh.name)
+    // Preview first: the bottom sheet shows the video, and only there
+    // can the owner download or share it.
+    setSofrehVideo((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return { file, url: URL.createObjectURL(file) }
+    })
+  }
+
+  function closeSofrehVideo() {
+    setSofrehVideo((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return null
+    })
   }
 
   // No username yet: the sofreh itself stays hidden behind a blocking
@@ -673,6 +688,54 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           ))}
         </div>
       )}
+      {/* Sofreh video preview: watch it here first, then download/share. */}
+      <Drawer open={!!sofrehVideo} onOpenChange={(o) => { if (!o) closeSofrehVideo() }}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader>
+            <DrawerTitle>ویدیوی چیده شدن سفره</DrawerTitle>
+            <DrawerDescription>اول ببینش؛ اگه خوبه دانلود یا اشتراکش کن.</DrawerDescription>
+          </DrawerHeader>
+          <DrawerPanel className="space-y-3 pb-6">
+            {sofrehVideo && (
+              <>
+                <video
+                  key={sofrehVideo.url}
+                  src={sofrehVideo.url}
+                  controls
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="mx-auto max-h-[55dvh] w-auto max-w-full rounded-3xl bg-black"
+                />
+                <div className="flex gap-2">
+                  <Button size="xl" className="flex-1" onClick={() => downloadFile(sofrehVideo.file)}>
+                    <DownloadIcon />
+                    دانلود ویدیو
+                  </Button>
+                  {canShareFile(sofrehVideo.file) && (
+                    <Button
+                      variant="outline"
+                      size="xl"
+                      className="flex-1"
+                      onClick={async () => {
+                        const r = await shareFile(sofrehVideo.file, "سفره‌ی یلدای " + sofreh.name)
+                        if (r === "unsupported") toastManager.add({ title: "اشتراک‌گذاری نشد، دانلودش کن.", type: "error" })
+                      }}
+                    >
+                      <Share2Icon />
+                      اشتراک‌گذاری
+                    </Button>
+                  )}
+                </div>
+                <Button variant="outline" size="xl" className="w-full" onClick={closeSofrehVideo}>
+                  بستن
+                </Button>
+              </>
+            )}
+          </DrawerPanel>
+        </DrawerPopup>
+      </Drawer>
       <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>

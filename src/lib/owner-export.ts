@@ -188,21 +188,34 @@ export function parseMessageLink(hash: string): MessageCard | null {
   }
 }
 
-export async function shareOrDownload(file: File, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
-  if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title })
-      return "shared"
-    } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return "cancelled"
-    }
+export function canShareFile(file: File): boolean {
+  return typeof navigator.share === "function" && !!navigator.canShare?.({ files: [file] })
+}
+
+export async function shareFile(file: File, title: string): Promise<"shared" | "cancelled" | "unsupported"> {
+  if (!canShareFile(file)) return "unsupported"
+  try {
+    await navigator.share({ files: [file], title })
+    return "shared"
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") return "cancelled"
+    return "unsupported"
   }
+}
+
+export function downloadFile(file: File) {
   const url = URL.createObjectURL(file)
   const a = document.createElement("a")
   a.href = url
   a.download = file.name
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 5000)
+}
+
+export async function shareOrDownload(file: File, title: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  const shared = await shareFile(file, title)
+  if (shared !== "unsupported") return shared
+  downloadFile(file)
   return "downloaded"
 }
 
