@@ -477,9 +477,15 @@ func startDarametPoller() {
 		for {
 			matchOpenGiftOrders(context.Background())
 			matchRecentDonations(context.Background())
+			// 4 newest + 4 oldest, so a backlog of unpaid orders
+			// cannot starve older paid ones forever.
 			rows, err := sqldbRead.Query(
-				"SELECT id FROM paid_order WHERE COALESCE(channel,'donation')='donation' AND (status='claimed' OR (status='pending' AND pay_clicked_at IS NOT NULL)) AND created_at > ? ORDER BY COALESCE(pay_clicked_at, created_at) DESC LIMIT 8",
-				nowMs()-24*60*60*1000)
+				`SELECT id FROM (
+					SELECT id, COALESCE(pay_clicked_at, created_at) AS t FROM paid_order WHERE COALESCE(channel,'donation')='donation' AND (status='claimed' OR (status='pending' AND pay_clicked_at IS NOT NULL)) AND created_at > ? ORDER BY t DESC LIMIT 4
+				) UNION SELECT id FROM (
+					SELECT id, COALESCE(pay_clicked_at, created_at) AS t FROM paid_order WHERE COALESCE(channel,'donation')='donation' AND (status='claimed' OR (status='pending' AND pay_clicked_at IS NOT NULL)) AND created_at > ? ORDER BY t ASC LIMIT 4
+				)`,
+				nowMs()-24*60*60*1000, nowMs()-24*60*60*1000)
 			if err == nil {
 				var ids []string
 				for rows.Next() {
