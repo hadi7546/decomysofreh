@@ -777,27 +777,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         </DrawerPopup>
       </Drawer>
 
-      <Dialog open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
-        <DialogPopup className="max-w-md shadow-2xl">
-          <DialogHeader className="items-center text-center">
+      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <AlertTriangleIcon className="size-7" />
             </span>
-            <DialogTitle className="text-2xl">پرداخت تو دارمت</DialogTitle>
-            <DialogDescription className="text-base font-semibold leading-8 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="text-xl font-black leading-9">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-col">
+            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
+            <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-col gap-2 sm:flex-col">
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               ادامه و پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
               بیخیال
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </DrawerFooter>
+        </DrawerPopup>
+      </Drawer>
 
       {mineId && (
         <EditLetter
