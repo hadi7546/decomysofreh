@@ -79,6 +79,30 @@ func isAudioEnc(v any) (AudioEnc, bool) {
 	return a, true
 }
 
+// FileEnc is the sealed-attachment metadata stored in item.file_enc:
+// ephemeral ECDH pubkey + IV for the sealed bytes in DATA_DIR/files/<hex>,
+// plus the file name/mime/size sealed separately (meta) so the server
+// never learns them. Legacy plaintext attachments have file_enc NULL and
+// keep file_name/file_size.
+type FileEnc struct {
+	Epk  string `json:"epk"`
+	Iv   string `json:"iv"`
+	Meta Sealed `json:"meta"`
+}
+
+func isFileEnc(v any) (FileEnc, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return FileEnc{}, false
+	}
+	meta, metaOK := isSealed(m["meta"])
+	f := FileEnc{Epk: strVal(m["epk"]), Iv: strVal(m["iv"]), Meta: meta}
+	if !metaOK || len(meta.Ct) > 2048 || !isB64u(f.Epk, 87, 87) || !isB64u(f.Iv, 16, 16) {
+		return FileEnc{}, false
+	}
+	return f, true
+}
+
 func strVal(v any) string {
 	s, _ := v.(string)
 	return s

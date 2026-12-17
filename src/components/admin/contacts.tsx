@@ -290,7 +290,12 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     if (!ro && read === undefined && !appends && !mod) return c
     // Blocking is per sender: every ticket from that sender shows it.
     const senderBlocked = blocked || (c.sender_id != null && [...contacts, ...moreContacts].some((o) => o.sender_id === c.sender_id && (modOverrides[o.id]?.blocked ?? o.blocked)))
-    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0, thread: appends ? [...(c.thread ?? []), ...appends] : c.thread, closed: mod?.closed ?? c.closed, blocked: senderBlocked }
+    // Drop optimistic appends the server thread already contains (same
+    // admin text around the same time), so a refetch never doubles them.
+    const freshAppends = appends?.filter(
+      (a) => !(c.thread ?? []).some((m) => m.sender === "admin" && m.message === a.message && Math.abs(m.created_at - a.created_at) < 10 * 60 * 1000),
+    )
+    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0, thread: freshAppends?.length ? [...(c.thread ?? []), ...freshAppends] : c.thread, closed: mod?.closed ?? c.closed, blocked: senderBlocked }
   })
   const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
   const senderCounts = new Map<string, number>()

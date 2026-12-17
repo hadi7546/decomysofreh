@@ -18,7 +18,7 @@ import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
-import { seal, sealBytes } from "@/lib/e2e"
+import { seal, sealBytes, sealFile } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
 import { validateAudioBlob } from "@/lib/filecheck"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
@@ -1306,7 +1306,17 @@ function WriteDrawer({
         form.append("paidToken", paidOrder.token)
       }
       if (giftToken) form.append("giftToken", giftToken)
-      if (file) form.append("file", file)
+      if (file && sofreh.pubKey) {
+        // sealed in this browser: server stores ciphertext only, and
+        // the name/mime/size ride inside the sealed metadata
+        const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await file.arrayBuffer()), {
+          name: file.name.slice(0, 200),
+          mime: file.type || "application/octet-stream",
+          size: file.size,
+        })
+        form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+        form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+      }
       if (hasAudio && recBlob && sofreh.pubKey) {
         const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
         form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
@@ -1328,7 +1338,7 @@ function WriteDrawer({
 
   // optional picture attach while the admin toggle is on; the
   // attachment is owner-only, like the letter
-  const filePicker = !allowFile ? null : (
+  const filePicker = !allowFile || !sofreh.pubKey ? null : (
     <div className="space-y-2">
       <Label>یه عکس ضمیمه کن (اختیاری)</Label>
       <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />

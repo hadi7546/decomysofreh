@@ -22,14 +22,14 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
-import { open as openSealed, openBytes, type AudioEnc, type Sealed } from "@/lib/e2e"
+import { open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { useDesktop } from "@/lib/desktop"
 import { cn } from "@/lib/utils"
 
-type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null }
+type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
 // An attached picture is previewed inline; anything else stays a download.
 const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
@@ -44,6 +44,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   // decrypted voice notes, one blob URL per item, fetched only when the owner taps play
   const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
   const [audioBusy, setAudioBusy] = useState<string | null>(null)
+  // sealed attachments: metadata decrypted here, bytes fetched+decrypted on open
+  const [fileMetas, setFileMetas] = useState<Record<string, FileMeta>>({})
+  const [fileUrls, setFileUrls] = useState<Record<string, string>>({})
+  const [fileBusy, setFileBusy] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -113,6 +117,26 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     setAudioBusy(null)
   }
 
+  async function loadFile(it: OwnerItem) {
+    if (!key || !it.fileEnc || fileUrls[it.id] || fileBusy === it.id) return
+    setFileBusy(it.id)
+    const res = await fetch("/api/item/" + it.id + "/file").catch(() => null)
+    if (!res?.ok) {
+      setFileBusy(null)
+      return toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
+    }
+    try {
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      const plainBytes = await openFileBytes(key, it.fileEnc, bytes)
+      const meta = fileMetas[it.id]
+      const url = URL.createObjectURL(new Blob([plainBytes], { type: meta?.mime || "application/octet-stream" }))
+      setFileUrls((m) => ({ ...m, [it.id]: url }))
+    } catch {
+      toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setFileBusy(null)
+  }
+
   const load = useCallback(async () => {
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
     if (res?.status === 401) return setData("login")
@@ -140,7 +164,19 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     Promise.all(data.pages.flatMap((p) => p.items).filter((it) => it.enc).map(async (it) => [it.id, await openSealed(key, it.enc!).catch(() => "این پیام باز نشد.")] as const)).then((pairs) =>
       setPlain(Object.fromEntries(pairs)),
     )
+    Promise.all(
+      data.pages
+        .flatMap((p) => p.items)
+        .filter((it) => it.fileEnc)
+        .map(async (it) => [it.id, await openFileMeta(key, it.fileEnc!).catch(() => null)] as const),
+    ).then((pairs) => setFileMetas(Object.fromEntries(pairs.filter(([, m]) => m)) as Record<string, FileMeta>))
   }, [data, key])
+
+  // Opening a letter with a sealed picture fetches+decrypts it for preview.
+  useEffect(() => {
+    if (open?.fileEnc && key && !fileUrls[open.id]) void loadFile(open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, key])
 
   if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
 
@@ -161,7 +197,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   // Username is the user's, stored on the first page; a continuation page
   // opening must not prompt for it again.
   const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
-  const needsKey = unlocked && key === null && items.some((it) => it.enc)
+  const needsKey = unlocked && key === null && items.some((it) => it.enc || it.fileEnc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   // No username yet: the sofreh itself stays hidden behind a blocking
@@ -414,11 +450,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                     {it.guest}
                   </span>
                   <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
-                  {it.fileName && it.fileSize != null && (
+                  {unlocked && (fileMetas[it.id] || (it.fileName && it.fileSize != null)) && (
                     <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
                       <PaperclipIcon className="size-4 shrink-0" />
                       <span className="truncate">
-                        {it.fileName} · {humanSize(it.fileSize)}
+                        {fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName + " · " + humanSize(it.fileSize!)}
                       </span>
                     </span>
                   )}
@@ -439,7 +475,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       </aside>
       </div>
 
-      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} onClose={() => setOpen(null)} />
+      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -880,6 +916,10 @@ function ItemDrawer({
   audioUrl,
   audioBusy,
   onPlay,
+  fileMeta,
+  fileUrl,
+  fileBusy,
+  onLoadFile,
   onClose,
 }: {
   item: OwnerItem | null
@@ -889,6 +929,10 @@ function ItemDrawer({
   audioUrl?: string
   audioBusy?: boolean
   onPlay?: (it: OwnerItem) => void
+  fileMeta?: FileMeta
+  fileUrl?: string
+  fileBusy?: boolean
+  onLoadFile?: (it: OwnerItem) => void
   onClose: () => void
 }) {
   const [fal, setFal] = useState<Ghazal | null>(null)
@@ -925,9 +969,28 @@ function ItemDrawer({
                 ) : (
                   <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
                 )}
-                {item.fileName && item.fileSize != null && (
+                {unlocked && item.fileEnc && priv && (
+                  fileUrl && fileMeta ? (
+                    <>
+                      {(fileMeta.mime.startsWith("image/") || isImageName(fileMeta.name)) && (
+                        <img src={fileUrl} alt={fileMeta.name} className="max-h-80 w-full rounded-xl border object-contain" />
+                      )}
+                      <a href={fileUrl} download={fileMeta.name} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
+                        <PaperclipIcon className="size-5 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">{fileMeta.name}</span>
+                        <span className="shrink-0 font-normal text-muted-foreground">{humanSize(fileMeta.size)}</span>
+                      </a>
+                    </>
+                  ) : (
+                    <Button variant="outline" size="xl" className="w-full" loading={fileBusy} onClick={() => onLoadFile?.(item)}>
+                      <PaperclipIcon />
+                      باز کردن عکس ضمیمه
+                    </Button>
+                  )
+                )}
+                {unlocked && !item.fileEnc && item.fileName && item.fileSize != null && (
                   <>
-                    {unlocked && isImageName(item.fileName) && (
+                    {isImageName(item.fileName) && (
                       <img src={"/api/item/" + item.id + "/file"} alt={item.fileName} className="max-h-80 w-full rounded-xl border object-contain" />
                     )}
                     <a href={"/api/item/" + item.id + "/file"} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">

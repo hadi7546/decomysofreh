@@ -902,7 +902,7 @@ func handleItemAudio(w http.ResponseWriter, r *http.Request) {
 	}
 	// Session before the missing/reported/unlock checks: an unauthenticated
 	// caller always gets the same 401 for an existing item.
-	if !hasSession(item.SofrehID, readCookie(r, ownerCookie)) {
+	if !hasGroupSession(item.SofrehID, readCookie(r, ownerCookie)) {
 		w.WriteHeader(401)
 		return
 	}

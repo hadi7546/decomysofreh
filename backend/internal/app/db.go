@@ -190,6 +190,7 @@ func openDB() error {
 		"item ADD COLUMN file_type TEXT",
 		"item ADD COLUMN audio_stored TEXT",
 		"item ADD COLUMN audio_enc TEXT",
+		"item ADD COLUMN file_enc TEXT",
 		"contact ADD COLUMN reply TEXT",
 		"contact ADD COLUMN reply_at INTEGER",
 		"contact ADD COLUMN sender_hash TEXT",
@@ -263,16 +264,39 @@ func openDB() error {
 		}
 	}
 	// Ticket threads: every contact row is a ticket; its messages live in
-	// contact_message. Backfill pre-thread tickets once (deterministic ids
-	// make this idempotent): the opening message, plus the admin reply
-	// when one was already sent.
+	// contact_message. The old backfill ran on every startup and, for
+	// tickets created after threads existed (opening message already in
+	// contact_message under a random id), inserted a second copy of the
+	// opening message (id||':u') and of the first admin reply (id||':a').
+	// Delete those duplicates first: a backfill row whose real twin exists
+	// with the same timestamp (addContact/replyContact stamp both rows
+	// with one now). A sole backfill row (pre-thread ticket) stays.
+	if _, err = db.Exec(`DELETE FROM contact_message WHERE id = contact_id || ':u'
+		AND EXISTS (SELECT 1 FROM contact c JOIN contact_message m
+			ON m.contact_id = c.id AND m.sender = 'user'
+			AND m.created_at = c.created_at AND m.id != c.id || ':u'
+			WHERE c.id = contact_message.contact_id)`); err != nil {
+		return err
+	}
+	if _, err = db.Exec(`DELETE FROM contact_message WHERE id = contact_id || ':a'
+		AND EXISTS (SELECT 1 FROM contact c JOIN contact_message m
+			ON m.contact_id = c.id AND m.sender = 'admin'
+			AND m.created_at = COALESCE(c.reply_at, c.created_at) AND m.id != c.id || ':a'
+			WHERE c.id = contact_message.contact_id)`); err != nil {
+		return err
+	}
+	// Backfill only tickets that have no thread yet (pre-thread rows):
+	// the opening message, plus the admin reply when one was already sent
+	// and no admin bubble exists.
 	if _, err = db.Exec(`INSERT OR IGNORE INTO contact_message (id, contact_id, sender, message, created_at)
-		SELECT id || ':u', id, 'user', message, created_at FROM contact`); err != nil {
+		SELECT id || ':u', id, 'user', message, created_at FROM contact
+		WHERE NOT EXISTS (SELECT 1 FROM contact_message WHERE contact_id = contact.id)`); err != nil {
 		return err
 	}
 	if _, err = db.Exec(`INSERT OR IGNORE INTO contact_message (id, contact_id, sender, message, created_at)
 		SELECT id || ':a', id, 'admin', reply, COALESCE(reply_at, created_at) FROM contact
-		WHERE reply IS NOT NULL AND reply != ''`); err != nil {
+		WHERE reply IS NOT NULL AND reply != ''
+		AND NOT EXISTS (SELECT 1 FROM contact_message WHERE contact_id = contact.id AND sender = 'admin')`); err != nil {
 		return err
 	}
 	// existing sofrehs are single-page groups of their own
@@ -1307,6 +1331,7 @@ type ownerItemRaw struct {
 	Message  string
 	Enc      *string
 	AudioEnc *string
+	FileEnc  *string
 	FalID    *int64
 	Reported int
 }
@@ -1315,7 +1340,7 @@ type ownerItemRaw struct {
 // with the raw enc/audio_enc JSON strings for the handler to safe-parse
 // (and to withhold entirely while locked).
 func ownerItemsRaw(sofrehID string) []ownerItemRaw {
-	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item, file_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -1323,14 +1348,15 @@ func ownerItemsRaw(sofrehID string) []ownerItemRaw {
 	out := []ownerItemRaw{}
 	for rows.Next() {
 		var it ownerItemRaw
-		var enc, fn, audioEnc sql.NullString
+		var enc, fn, audioEnc, fileEnc sql.NullString
 		var fal, fs sql.NullInt64
 		var admin int
-		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin, &fileEnc); err != nil {
 			continue
 		}
 		it.Enc = nullStr(enc)
 		it.AudioEnc = nullStr(audioEnc)
+		it.FileEnc = nullStr(fileEnc)
 		it.FalID = nullInt(fal)
 		it.FileName = nullStr(fn)
 		it.FileSize = nullInt(fs)
@@ -1345,6 +1371,7 @@ type itemFile struct {
 	FileName   *string
 	FileStored *string
 	FileSize   *int64
+	FileEnc    *string
 	Reported   int
 }
 
@@ -1352,16 +1379,17 @@ type itemFile struct {
 // file_stored to the client.
 func getItemFile(id string) *itemFile {
 	var f itemFile
-	var fn, fs sql.NullString
+	var fn, fs, fe sql.NullString
 	var size sql.NullInt64
-	err := sqldbRead.QueryRow("SELECT sofreh_id, file_name, file_stored, file_size, reported FROM item WHERE id = ?", id).
-		Scan(&f.SofrehID, &fn, &fs, &size, &f.Reported)
+	err := sqldbRead.QueryRow("SELECT sofreh_id, file_name, file_stored, file_size, reported, file_enc FROM item WHERE id = ?", id).
+		Scan(&f.SofrehID, &fn, &fs, &size, &f.Reported, &fe)
 	if err != nil {
 		return nil
 	}
 	f.FileName = nullStr(fn)
 	f.FileStored = nullStr(fs)
 	f.FileSize = nullInt(size)
+	f.FileEnc = nullStr(fe)
 	return &f
 }
 
@@ -1504,6 +1532,7 @@ type addItemInput struct {
 	FileType    *string
 	AudioStored *string
 	AudioEnc    *string
+	FileEnc     *string
 	Admin       bool
 }
 
@@ -1515,9 +1544,9 @@ func addItem(i addItemInput) (string, error) {
 	if i.Admin {
 		adminItem = 1
 	}
-	_, err := sqldb.Exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, admin_item, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	_, err := sqldb.Exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, fal_id, guest_hash, file_name, file_stored, file_size, file_type, audio_stored, audio_enc, admin_item, created_at, file_enc) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		id, i.SofrehID, i.Kind, i.X, i.Y, i.Guest, i.Message, i.Enc, i.FalID, i.GuestHash,
-		i.FileName, i.FileStored, i.FileSize, i.FileType, i.AudioStored, i.AudioEnc, adminItem, nowMs())
+		i.FileName, i.FileStored, i.FileSize, i.FileType, i.AudioStored, i.AudioEnc, adminItem, nowMs(), i.FileEnc)
 	return id, err
 }
 

@@ -241,12 +241,14 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	if groupID == "" {
 		groupID = id
 	}
-	allowFile := fileUploadEnabled()
+	// Attachments are sealed to the owner public key in the guest
+	// browser, so only E2E sofrehs can take one (like voice notes).
+	allowFile := fileUploadEnabled() && sofreh.PubKey != nil
 	allowAudio := sofreh.PubKey != nil && audioEnabled()
 
 	var b map[string]any
 	var file, audio *formFile
-	var audioMeta any
+	var audioMeta, fileMeta any
 	if isForm {
 		if !allowFile && !allowAudio {
 			bad(w, "روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
@@ -254,7 +256,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		}
 		capBytes := int64(maxAudioSealed) + 200_000
 		if allowFile {
-			capBytes = int64(max(maxAudioSealed, maxPic)) + 200_000
+			capBytes = int64(max(maxAudioSealed, maxPicSealed)) + 200_000
 		}
 		if formReadsInFlight.Add(1) > maxFormReads {
 			formReadsInFlight.Add(-1)
@@ -308,6 +310,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			b["website"] = true // a File value is truthy in Node
 		}
 		audioMeta = parseJSONField("audioEnc")
+		fileMeta = parseJSONField("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
 	} else {
@@ -443,28 +446,28 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		n := int64(f)
 		falID = &n
 	}
-	// A picture is accepted on any sofreh while the admin toggle is on,
-	// at most maxPic. The type is checked on both the declared MIME type
-	// and the sniffed bytes, so a mislabeled file is still rejected.
+	// A picture is accepted on an E2E sofreh while the admin toggle is
+	// on, sealed in the guest browser to the owner public key (bytes and
+	// name/mime/size metadata), at most maxPic of plaintext. The server
+	// only ever stores ciphertext; plaintext attachments are rejected.
+	// (Legacy plaintext rows from before this keep downloading for the
+	// owner after unlock — see handleItemFile.)
+	var fileEncVal *FileEnc
 	if file != nil {
 		if !allowFile {
 			bad(w, "روی این سفره نمی‌شه عکس ضمیمه کرد.", 400)
 			return
 		}
-		isImage := strings.HasPrefix(strings.ToLower(file.contentType), "image/") ||
-			strings.HasPrefix(http.DetectContentType(file.data), "image/")
-		if len(file.data) == 0 || !isImage {
-			bad(w, "فقط عکس می‌تونی ضمیمه کنی.", 400)
+		meta, metaOK := isFileEnc(fileMeta)
+		if !metaOK {
+			bad(w, "عکس رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
 			return
 		}
-		if len(file.data) > maxPic {
+		if len(file.data) == 0 || len(file.data) > maxPicSealed {
 			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
 			return
 		}
-		if isExecutableBytes(file.data) {
-			bad(w, "فایل اجرایی قابل قبول نیست.", 400)
-			return
-		}
+		fileEncVal = &meta
 	}
 	// A voice note is accepted only on an E2E sofreh, sealed in the guest
 	// browser, while the admin toggle is on; at most maxAudioRaw of raw
@@ -494,18 +497,17 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// Store file/audio under random hex names (never user-supplied names);
 	// the original file name stays only in the DB. A write failure here
 	// throws in Node (500, no cleanup of an already-written first file).
-	var fName, fStored, fType *string
+	var fName, fStored, fType, fEnc *string
 	var fSize *int64
 	var fS3Key string
-	if file != nil {
+	if file != nil && fileEncVal != nil {
 		stored := newHex(16)
-		fn := truncateUTF16(file.filename, 200)
 		sz := int64(len(file.data))
-		fName, fStored, fSize = &fn, &stored, &sz
-		if file.contentType != "" {
-			ct := file.contentType
-			fType = &ct
-		}
+		encJSON, _ := json.Marshal(*fileEncVal)
+		es := string(encJSON)
+		// No plaintext name/type on the server: both live sealed in
+		// file_enc.meta. file_size is the ciphertext length.
+		fStored, fSize, fEnc = &stored, &sz, &es
 		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
 			w.WriteHeader(500)
 			return
@@ -517,10 +519,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		// Upload the attachment to S3 now instead of waiting for the mirror
 		// cron; the local copy above stays the fallback on failure.
 		if s3Enabled() {
-			ct := ""
-			if fType != nil {
-				ct = *fType
-			}
+			ct := "application/octet-stream"
 			if putS3Object("files/"+stored, file.data, ct) {
 				fS3Key = "files/" + stored
 			} else {
@@ -611,7 +610,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	itemID, err := addItem(addItemInput{
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: itemGuestHash,
-		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType,
+		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType, FileEnc: fEnc,
 		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin && gift == nil,
 	})
 	if err == nil && gift != nil {
@@ -646,8 +645,8 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		"id": itemID, "sofrehId": targetID, "x": sx, "y": sy,
 		"nudged": nudged, "file": nil,
 	}
-	if file != nil {
-		resp["file"] = map[string]any{"name": *fName, "size": *fSize}
+	if file != nil && fSize != nil {
+		resp["file"] = map[string]any{"size": *fSize}
 	}
 	if newGuest {
 		setCookie(w, guestCookie, guestIDVal, guestMaxAge)
@@ -830,13 +829,21 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 			m := map[string]any{
 				"id": it.ID, "kind": it.Kind, "x": it.X, "y": it.Y, "guest": it.Guest,
 				"reported": it.Reported, "admin": it.Admin,
-				// always present, null when no attachment
-				"fileName": it.FileName, "fileSize": it.FileSize,
+				// Attachment name/size stay hidden until unlock, like
+				// the letter itself; sealed attachments never expose a
+				// plaintext name/size at all (meta decrypts in browser).
+				"fileName": nil, "fileSize": nil,
 			}
 			if unlocked {
 				hasEnc := it.Enc != nil && *it.Enc != ""
 				m["enc"] = safeJSON(it.Enc)
 				m["audioEnc"] = safeJSON(it.AudioEnc)
+				m["fileEnc"] = safeJSON(it.FileEnc)
+				if it.FileEnc == nil {
+					// legacy plaintext attachment
+					m["fileName"] = it.FileName
+					m["fileSize"] = it.FileSize
+				}
 				m["falId"] = it.FalID
 				if !hasEnc {
 					// legacy plaintext only; sealed items omit the key
@@ -906,7 +913,7 @@ func handleItemFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// Session before the missing/reported check, so an unauthenticated
 	// caller always gets the same 401 for an existing item.
-	if !hasSession(item.SofrehID, readCookie(r, ownerCookie)) {
+	if !hasGroupSession(item.SofrehID, readCookie(r, ownerCookie)) {
 		w.WriteHeader(401)
 		return
 	}
@@ -914,7 +921,12 @@ func handleItemFile(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	if item.FileName == nil || item.FileStored == nil || item.Reported != 0 {
+	if item.FileStored == nil || (item.FileName == nil && item.FileEnc == nil) || item.Reported != 0 {
+		w.WriteHeader(404)
+		return
+	}
+	// Attachments open with the letters on Yalda night, never before.
+	if nowMs() < unlockAtMs {
 		w.WriteHeader(404)
 		return
 	}
@@ -927,8 +939,18 @@ func handleItemFile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	// Pictures are served inline with their sniffed type so the owner can
-	// view them; every other file stays a forced octet-stream download.
+	if item.FileEnc != nil {
+		// Sealed attachment: ciphertext only; the owner browser
+		// decrypts it (name/mime come from the sealed meta).
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", "attachment; filename=file.bin")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(200)
+		_, _ = w.Write(body)
+		return
+	}
+	// Legacy plaintext picture: served inline with its sniffed type so
+	// the owner can view it; anything else is a forced download.
 	ct := http.DetectContentType(body)
 	disposition := "attachment"
 	if strings.HasPrefix(ct, "image/") {

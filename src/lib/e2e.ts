@@ -75,6 +75,10 @@ async function audioKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, us
   return deriveAesKey(secret, epkRaw, "sofreh audio v1", usage)
 }
 
+async function fileKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+  return deriveAesKey(secret, epkRaw, "sofreh file v1", usage)
+}
+
 export async function seal(pubKey: string, text: string): Promise<Sealed> {
   const recipient = await importPublic(pubKey)
   const eph = (await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair
@@ -99,23 +103,71 @@ export async function open(priv: CryptoKey, s: Sealed) {
 export type SealedBytes = { epk: string; iv: string; ct: Uint8Array<ArrayBuffer> }
 export type AudioEnc = { epk: string; iv: string; mime: string }
 
-export async function sealBytes(pubKey: string, bytes: Uint8Array<ArrayBuffer>): Promise<SealedBytes> {
+async function sealBytesWith(
+  pubKey: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  keyFn: (secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) => Promise<CryptoKey>,
+): Promise<SealedBytes> {
   const recipient = await importPublic(pubKey)
   const eph = (await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])) as CryptoKeyPair
   const epkRaw = new Uint8Array(await subtle().exportKey("raw", eph.publicKey))
   const secret = await subtle().deriveBits({ name: "ECDH", public: recipient }, eph.privateKey, 256)
-  const key = await audioKey(secret, epkRaw, "encrypt")
+  const key = await keyFn(secret, epkRaw, "encrypt")
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const ct = await subtle().encrypt({ name: "AES-GCM", iv }, key, bytes)
   return { epk: b64u(epkRaw), iv: b64u(iv), ct: new Uint8Array(ct) }
 }
 
-export async function openBytes(priv: CryptoKey, meta: AudioEnc, ctBytes: Uint8Array<ArrayBuffer>) {
+async function openBytesWith(
+  priv: CryptoKey,
+  meta: { epk: string; iv: string },
+  ctBytes: Uint8Array<ArrayBuffer>,
+  keyFn: (secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) => Promise<CryptoKey>,
+) {
   const epkRaw = unb64u(meta.epk)
   const epk = await subtle().importKey("raw", epkRaw, { name: "ECDH", namedCurve: "P-256" }, false, [])
   const secret = await subtle().deriveBits({ name: "ECDH", public: epk }, priv, 256)
-  const key = await audioKey(secret, epkRaw, "decrypt")
+  const key = await keyFn(secret, epkRaw, "decrypt")
   return new Uint8Array(await subtle().decrypt({ name: "AES-GCM", iv: unb64u(meta.iv) }, key, ctBytes))
+}
+
+export async function sealBytes(pubKey: string, bytes: Uint8Array<ArrayBuffer>): Promise<SealedBytes> {
+  return sealBytesWith(pubKey, bytes, audioKey)
+}
+
+export async function openBytes(priv: CryptoKey, meta: AudioEnc, ctBytes: Uint8Array<ArrayBuffer>) {
+  return openBytesWith(priv, meta, ctBytes, audioKey)
+}
+
+// Attached pictures: same construction, separate HKDF info ("sofreh file
+// v1"). The name/mime/size metadata is sealed separately so the server
+// never learns it; only ciphertext + this metadata are stored.
+export type FileMeta = { name: string; mime: string; size: number }
+export type FileEnc = { epk: string; iv: string; meta: Sealed }
+
+export async function sealFile(pubKey: string, bytes: Uint8Array<ArrayBuffer>, meta: FileMeta): Promise<{ ct: Uint8Array<ArrayBuffer>; fileEnc: FileEnc }> {
+  const sealed = await sealBytesWith(pubKey, bytes, fileKey)
+  const sealedMeta = await sealBytesWith(pubKey, te.encode(JSON.stringify(meta)), fileKey)
+  return {
+    ct: sealed.ct,
+    fileEnc: { epk: sealed.epk, iv: sealed.iv, meta: { epk: sealedMeta.epk, iv: sealedMeta.iv, ct: b64u(sealedMeta.ct) } },
+  }
+}
+
+export async function openFileBytes(priv: CryptoKey, fileEnc: FileEnc, ctBytes: Uint8Array<ArrayBuffer>) {
+  return openBytesWith(priv, fileEnc, ctBytes, fileKey)
+}
+
+export async function openFileMeta(priv: CryptoKey, fileEnc: FileEnc): Promise<FileMeta> {
+  const plain = await openBytesWith(priv, fileEnc.meta, unb64u(fileEnc.meta.ct), fileKey)
+  const meta = JSON.parse(td.decode(plain)) as FileMeta
+  if (typeof meta.name !== "string" || typeof meta.mime !== "string" || typeof meta.size !== "number") throw new Error("bad file meta")
+  return { name: meta.name.slice(0, 200), mime: meta.mime.slice(0, 100), size: meta.size }
+}
+
+export function isFileEnc(v: unknown): v is FileEnc {
+  const s = v as FileEnc
+  return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && isSealed(s.meta) && s.meta.ct.length <= 2048
 }
 
 // Shape checks for what the server accepts

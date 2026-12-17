@@ -49,6 +49,7 @@ var (
 const (
 	maxItems       = 35 // per physical page
 	maxPic         = 1024 * 1024
+	maxPicSealed   = maxPic + 1024 // sealed picture: plaintext cap + GCM tag
 	maxAudioRaw    = 1024 * 1024
 	maxAudioSealed = maxAudioRaw + 1024
 	moveWindowMs   = 60_000
