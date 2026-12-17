@@ -751,12 +751,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">خودکار چک می‌کنم و هدیه رو باز می‌کنم؛ مرجع یا لینکی لازم نیست.</p>
               </div>
             )}
-            {payOrder?.channel !== "plus" && (
-            <div className="rounded-xl border bg-muted p-4 text-center">
-              <p className="text-xs text-muted-foreground">کد پرداخت</p>
-              <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
-            </div>
-            )}
             {payStatus === "verified" && payOrder && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
                 <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
@@ -787,15 +781,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <Label htmlFor="claim-email">ایمیلی که باهاش خریدی (اگه داری)</Label>
                   <Input id="claim-email" dir="ltr" type="email" value={claimEmail} onChange={(e) => setClaimEmail(e.target.value)} className="mt-1 text-left" />
                 </div>
-                <a href={`/daramet-ticket?order=${payOrder?.id ?? ""}&token=${payOrder?.token ?? ""}&kind=${payKind ?? ""}&sofreh=${sofreh.id}`} className="block text-center text-sm font-bold text-gold underline">
-                  نشد؟ فقط ایمیلت رو بزن تا دستی تأیید کنیم
-                </a>
               </div>
-            )}
-            {payOrder?.channel !== "plus" && payStatus !== "verified" && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
-              <a href={`/daramet-ticket?order=${payOrder?.id ?? ""}&token=${payOrder?.token ?? ""}&kind=${payKind ?? ""}&sofreh=${sofreh.id}`} className="mt-3 block text-center text-sm font-bold text-gold underline">
-                پرداخت کردی و باز نشد؟ فقط ایمیلت رو بزن
-              </a>
             )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
