@@ -334,7 +334,12 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 	var amount int64
 	var status string
 	var channel string
-	err := sqldbRead.QueryRow("SELECT code, amount, status, COALESCE(channel,'donation') FROM paid_order WHERE id=?", orderID).Scan(&code, &amount, &status, &channel)
+	var kind string
+	err := sqldbRead.QueryRow("SELECT code, amount, status, COALESCE(channel,'donation'), kind FROM paid_order WHERE id=?", orderID).Scan(&code, &amount, &status, &channel, &kind)
+	if err == nil && (status == "pending" || status == "claimed" || status == "manual_review") && stalePaidOrder(kind, amount) {
+		expireStaleOrder(orderID)
+		return false, "stale_price"
+	}
 	if err == nil && channel == "plus" {
 		if tryVerifyGiftOrder(ctx, orderID) {
 			return true, "verified"

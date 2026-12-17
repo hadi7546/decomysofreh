@@ -212,7 +212,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (gift) return
     if (paidPrices[k] && !unlocked[k] && !paidFree) {
       const saved = readSavedPayOrder(sofreh.id)
-      if (saved && saved.kind === k) {
+      // Saved order from before a price change / disable: never resume
+      // it at the old price; start fresh at the current config.
+      if (saved && saved.kind === k && !saved.verified && (saved.amount !== paidPrices[k] || configOf(k)?.enabled === false)) {
+        clearSavedPayOrder(sofreh.id)
+        toastManager.add({ title: "قیمت یا وضعیت این چیدنی عوض شده؛ دوباره انتخابش کن.", type: "error" })
+      } else if (saved && saved.kind === k) {
         if (saved.verified) {
           setUnlocked((u) => ({ ...u, [k]: { id: saved.id, token: saved.token } }))
           setDraft((d) => ({ kind: k, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
@@ -236,12 +241,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         ? await fetch("/api/sofreh/" + sofreh.id + "/gift-orders", {
             method: "POST",
             headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-            body: JSON.stringify({ kind: k }),
+            body: JSON.stringify({ kind: k, expectedAmount: paidPrices[k] }),
           }).catch(() => null)
         : await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ kind: k }),
+            body: JSON.stringify({ kind: k, expectedAmount: paidPrices[k] }),
           }).catch(() => null)
       const data = await res?.json().catch(() => null)
       setPayBusy(false)

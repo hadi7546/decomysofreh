@@ -57,6 +57,21 @@ func paidItemPrices() map[string]int64 {
 
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 
+// stalePaidOrder: an unverified order priced before the admin changed
+// the price (or for a now-disabled item) must never verify at the old
+// price from a cached page / saved localStorage order. Verified
+// orders already paid stay usable.
+func stalePaidOrder(kind string, amount int64) bool {
+	cur, paid := paidItemPrices()[kind]
+	return !paid || amount != cur || !itemPlaceable(kind)
+}
+
+func expireStaleOrder(id string) {
+	_, _ = sqldb.Exec("UPDATE paid_order SET status='expired' WHERE id=? AND status IN ('pending','claimed','manual_review')", id)
+}
+
+const staleOrderMsg = "قیمت یا وضعیت این چیدنی عوض شده؛ صفحه رو تازه کن و دوباره انتخابش کن."
+
 // paidPilotUsername: for now the payment system is live only on this
 // sofreh (Hadi's order, 2026-12-17), even while the global toggle is off.
 const paidPilotUsername = "taha."
@@ -140,6 +155,10 @@ func handlePaidOrderCreate(w http.ResponseWriter, r *http.Request) {
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
 	amount, paid := paidItemPrices()[kind]
+	if exp, ok := body["expectedAmount"].(float64); ok && paid && int64(exp) != amount {
+		bad(w, staleOrderMsg, 409)
+		return
+	}
 	if !paidVisibleForSofreh(r, id) {
 		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 		return
@@ -206,6 +225,15 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 	if status == "rejected" {
 		bad(w, "پرداخت تأیید نشد.", 402)
 		return
+	}
+	if status == "pending" || status == "claimed" {
+		var kind string
+		var amt int64
+		if err := sqldbRead.QueryRow("SELECT kind, amount FROM paid_order WHERE id=?", r.PathValue("id")).Scan(&kind, &amt); err == nil && stalePaidOrder(kind, amt) {
+			expireStaleOrder(r.PathValue("id"))
+			bad(w, staleOrderMsg, 409)
+			return
+		}
 	}
 	if darametTokenSet() {
 		// Instant check the moment the guest says they paid; the

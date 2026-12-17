@@ -134,6 +134,14 @@ func itemConfigOf(kind string) (itemConfigEntry, bool) {
 // itemPlaceable: known kind and not disabled by the admin. The admin
 // session and admin-issued gift links bypass the disable (checked by
 // the caller), so Hadi can still test a disabled item himself.
+// itemConfigVersion fingerprints the effective catalog + prices so a
+// long-open page can tell its picker is stale.
+func itemConfigVersion() string {
+	encoded, _ := json.Marshal(itemCatalog())
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])[:16]
+}
+
 func itemPlaceable(kind string) bool {
 	e, ok := itemConfigOf(kind)
 	return ok && e.Enabled

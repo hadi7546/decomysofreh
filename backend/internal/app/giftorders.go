@@ -151,6 +151,10 @@ func handleGiftOrderCreate(w http.ResponseWriter, r *http.Request) {
 	body, _, ok := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
 	amount, paid := paidItemPrices()[kind]
+	if exp, ok := body["expectedAmount"].(float64); ok && paid && int64(exp) != amount {
+		bad(w, staleOrderMsg, 409)
+		return
+	}
 	if !paidVisibleForSofreh(r, id) {
 		bad(w, "چیدنی‌های خاص فعلاً خاموشن.", 403)
 		return
@@ -175,6 +179,11 @@ func handleGiftOrderCreate(w http.ResponseWriter, r *http.Request) {
 	if existing, err := scanGiftOrder(sqldbRead.QueryRow(
 		"SELECT "+giftOrderCols+" FROM paid_order WHERE guest_hash=? AND idempotency_key=?",
 		guestHash, idem)); err == nil {
+		if stalePaidOrder(existing.Kind, existing.Amount) {
+			expireStaleOrder(existing.ID)
+			bad(w, staleOrderMsg, 409)
+			return
+		}
 		if existing.SofrehID != id || existing.Kind != kind || existing.Channel != "plus" {
 			bad(w, "این کلید یکتایی برای سفارش دیگه‌ای استفاده شده.", 409)
 			return
@@ -262,6 +271,11 @@ func handleGiftOrderClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	case "expired":
 		bad(w, "مهلت این سفارش تموم شده؛ یه سفارش تازه بساز.", 410)
+		return
+	}
+	if stalePaidOrder(o.Kind, o.Amount) {
+		expireStaleOrder(o.ID)
+		bad(w, staleOrderMsg, 409)
 		return
 	}
 	ref, _ := body["ref"].(string)

@@ -387,6 +387,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"paidFree":     adminSignedIn(r),
 		"prices":       paidItemPrices(),
 		"itemConfig":   itemCatalog(),
+		"itemConfigVersion": itemConfigVersion(),
 		"themeVars":    pageThemeVars(sofreh),
 	})
 }
