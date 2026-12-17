@@ -54,6 +54,22 @@ export function MessageLink() {
           </p>
           <div className="mx-auto mt-5 h-px w-24 bg-gold/50" />
           <p className="mt-5 text-[17px] leading-9 whitespace-pre-wrap">{card.message}</p>
+          {card.fal && (
+            <div className="mt-10">
+              <p className="text-lg font-extrabold text-gold">فال حافظ</p>
+              <p className="mt-1 text-sm text-muted-foreground">{card.fal.title}، از گنجور</p>
+              <div className="mt-6 space-y-5">
+                {card.fal.couplets.map(([a, b], i) => (
+                  <p key={i} className="text-[16px] leading-8">
+                    {a}
+                    <br />
+                    {b}
+                  </p>
+                ))}
+              </div>
+              {card.fal.summary && <p className="mt-8 text-[15px] leading-8 text-muted-foreground">{card.fal.summary}</p>}
+            </div>
+          )}
           <Button size="xl" className="mt-7 w-full" loading={busy} onClick={download}>
             <ImageDownIcon />
             دانلود عکس پیام

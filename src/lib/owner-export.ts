@@ -9,7 +9,8 @@ import { CDN_BASE, ITEMS, designImage, type ItemKind, type Sofreh } from "@/lib/
 
 export type ExportItem = { kind: ItemKind; x: number; y: number; guest: string }
 export type ExportPage = { design: Sofreh["design"]; imageSrc?: string | null; items: ExportItem[] }
-export type MessageCard = { sofrehName: string; guest: string; kind: ItemKind; message: string; photoSrc?: string | null }
+export type FalCard = { title: string; couplets: [string, string][]; summary?: string | null }
+export type MessageCard = { sofrehName: string; guest: string; kind: ItemKind; message: string; photoSrc?: string | null; fal?: FalCard | null }
 
 const INK = "#f6eddd"
 const MUTED = "#cfbea6"
@@ -128,7 +129,17 @@ export async function renderMessageImage(card: MessageCard): Promise<File | null
     const lineH = size * 1.85
     const photo = card.photoSrc ? await loadImage(card.photoSrc) : null
     const photoH = photo ? Math.min(640, (W - 220) * photo.naturalHeight / photo.naturalWidth) : 0
-    const H = Math.min(2800, Math.max(1450, 660 + (photo ? photoH + 72 : 0) + lines.length * lineH + 280))
+    // Hafez fal rides under the letter: heading, every couplet, then the
+    // reading. Spacing separates it; no frame or box around it.
+    const falCouplets = card.fal?.couplets.filter(([a, b]) => a || b) ?? []
+    let falSummaryLines: string[] = []
+    if (card.fal?.summary) {
+      probe.font = `400 34px ${family}`
+      falSummaryLines = wrapLines(probe, card.fal.summary, W - 220)
+    }
+    const falH = card.fal ? 150 + falCouplets.length * 132 + (falSummaryLines.length ? 56 + falSummaryLines.length * 60 : 0) + 72 : 0
+    // Long letters get a tall card instead of running under the brand.
+    const H = Math.max(1450, 660 + (photo ? photoH + 72 : 0) + lines.length * lineH + falH + 280)
     const canvas = document.createElement("canvas")
     canvas.width = W
     canvas.height = H
@@ -158,6 +169,33 @@ export async function renderMessageImage(card: MessageCard): Promise<File | null
       if (line) ctx.fillText(line, W / 2, y)
       y += lineH
     }
+    if (card.fal) {
+      y += 72
+      ctx.font = `800 44px ${family}`
+      ctx.fillStyle = GOLD
+      ctx.fillText("فال حافظ", W / 2, y)
+      y += 66
+      ctx.font = `400 34px ${family}`
+      ctx.fillStyle = MUTED
+      ctx.fillText(card.fal.title, W / 2, y)
+      y += 84
+      ctx.font = `400 40px ${family}`
+      ctx.fillStyle = INK
+      for (const [a, b] of falCouplets) {
+        if (a) ctx.fillText(a, W / 2, y)
+        if (b) ctx.fillText(b, W / 2, y + 58)
+        y += 132
+      }
+      if (falSummaryLines.length) {
+        y += 56
+        ctx.font = `400 34px ${family}`
+        ctx.fillStyle = MUTED
+        for (const line of falSummaryLines) {
+          if (line) ctx.fillText(line, W / 2, y)
+          y += 60
+        }
+      }
+    }
     await brand(ctx, family, W, H - 150)
     return canvasFile(canvas, "sofreh-message.png")
   } catch {
@@ -168,7 +206,8 @@ export async function renderMessageImage(card: MessageCard): Promise<File | null
 // The letter travels inside the fragment: fragments stay in the browser,
 // so the server only ever serves the empty viewer page.
 export function messageLink(origin: string, card: MessageCard): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(card))
+  const { photoSrc: _photoSrc, ...linkCard } = card
+  const bytes = new TextEncoder().encode(JSON.stringify(linkCard))
   let bin = ""
   bytes.forEach((b) => (bin += String.fromCharCode(b)))
   const encoded = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
@@ -182,7 +221,18 @@ export function parseMessageLink(hash: string): MessageCard | null {
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0))
     const card = JSON.parse(new TextDecoder().decode(bytes)) as Partial<MessageCard>
     if (!card.guest || !card.message || !card.kind || !(card.kind in ITEMS)) return null
-    return { sofrehName: card.sofrehName ?? "", guest: card.guest, kind: card.kind, message: card.message }
+    const fal =
+      card.fal && typeof card.fal.title === "string" && Array.isArray(card.fal.couplets)
+        ? {
+            title: card.fal.title.slice(0, 120),
+            couplets: card.fal.couplets
+              .filter((c): c is [string, string] => Array.isArray(c) && typeof c[0] === "string" && typeof c[1] === "string")
+              .slice(0, 20)
+              .map(([a, b]) => [a.slice(0, 200), b.slice(0, 200)] as [string, string]),
+            summary: typeof card.fal.summary === "string" ? card.fal.summary.slice(0, 4000) : null,
+          }
+        : null
+    return { sofrehName: card.sofrehName ?? "", guest: card.guest, kind: card.kind, message: card.message, fal }
   } catch {
     return null
   }
@@ -285,7 +335,7 @@ const faTime = (s: number) => {
 }
 
 export async function renderVoiceVideo(
-  card: { sofrehName: string; guest: string; kind: ItemKind; message?: string; photoSrc?: string | null; design?: Sofreh["design"]; imageSrc?: string | null },
+  card: { sofrehName: string; guest: string; kind: ItemKind; message?: string; photoSrc?: string | null; fal?: FalCard | null; design?: Sofreh["design"]; imageSrc?: string | null },
   audioBlob: Blob,
   onProgress?: (ratio: number) => void,
 ): Promise<File | null> {
@@ -322,7 +372,7 @@ export async function renderVoiceVideo(
     // No carpet backdrop here: its border reads as a frame around the
     // letter. Plain ground, and spacing does the separating instead.
     ctx.font = `400 36px ${family}`
-    const letterLines = wrapLines(ctx, card.message || "", W - 176).slice(0, photo ? 3 : 6)
+    const letterLines = wrapLines(ctx, card.message || "", W - 176).slice(0, photo ? 3 : card.fal ? 3 : 6)
 
     const draw = (t: number) => {
       const progress = Math.min(1, t / (duration * 1000))
@@ -347,6 +397,18 @@ export async function renderVoiceVideo(
       let letterY = 628
       if (photo) letterY = 392 + drawPhoto(ctx, photo, W / 2, 392, W - 176, 330) + 44
       ctx.font = `400 36px ${family}`; letterLines.forEach((line, i) => { const reveal = Math.min(1, Math.max(0, progress * (letterLines.length + 1) - i)); ctx.globalAlpha = 0.18 + reveal * 0.82; ctx.fillStyle = INK; if (line) ctx.fillText(line, W / 2, letterY + i * 54) }); ctx.globalAlpha = 1
+      // Hafez fal under the letter excerpt, spacing only, no frame.
+      if (card.fal && !photo) {
+        const falY = letterY + letterLines.length * 54 + 36
+        ctx.font = `800 34px ${family}`
+        ctx.fillStyle = GOLD
+        ctx.fillText("فال حافظ · " + card.fal.title, W / 2, falY)
+        ctx.font = `400 33px ${family}`
+        ctx.fillStyle = MUTED
+        const first = card.fal.couplets[0]
+        if (first?.[0]) ctx.fillText(first[0], W / 2, falY + 52)
+        if (first?.[1]) ctx.fillText(first[1], W / 2, falY + 104)
+      }
 
       const waveY = 1024
       const waveW = W - 176
