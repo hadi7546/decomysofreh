@@ -45,7 +45,7 @@ export const CDN_BASE = (process.env.NEXT_PUBLIC_CDN_BASE ?? "https://cdn.decomy
 // The CDN vhost serves design/item art as immutable for a year, so the
 // URL itself carries the art version: bump this whenever the carpet or
 // gift art changes, or returning visitors keep the old drawing.
-export const ART_VERSION = 8
+export const ART_VERSION = 9
 export const designImage = (key: CarpetKey, w: 240 | 540 | 1080) => CDN_BASE + "/api/design/" + key + "?w=" + w + "&v=" + ART_VERSION
 export const itemArtImage = (kind: ItemKind, artRev?: string) =>
   CDN_BASE + "/api/item-art/" + kind + "?v=" + (artRev ? "custom-" + artRev : ART_VERSION)
