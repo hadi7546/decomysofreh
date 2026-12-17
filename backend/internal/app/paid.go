@@ -218,7 +218,12 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 		bad(w, "سفارش پیدا نشد.", 404)
 		return
 	}
-	if status == "verified" || status == "used" {
+	if status == "verified" {
+		o, _ := scanGiftOrder(sqldbRead.QueryRow("SELECT "+giftOrderCols+" FROM paid_order WHERE id=?", r.PathValue("id")))
+		writeJSON(w, 200, withGiftLink(map[string]any{"ok": true, "status": status}, o))
+		return
+	}
+	if status == "used" {
 		writeJSON(w, 200, map[string]any{"ok": true, "status": status})
 		return
 	}
@@ -239,7 +244,8 @@ func handlePaidOrderClaim(w http.ResponseWriter, r *http.Request) {
 		// Instant check the moment the guest says they paid; the
 		// reason lets the sofreh page show live status and retry fast.
 		if ok, reason := verifyPaidOrderWithDarametDetailed(r.Context(), r.PathValue("id")); ok {
-			writeJSON(w, 200, map[string]any{"ok": true, "status": "verified", "reason": reason, "checkedAt": nowMs()})
+			o, _ := scanGiftOrder(sqldbRead.QueryRow("SELECT "+giftOrderCols+" FROM paid_order WHERE id=?", r.PathValue("id")))
+			writeJSON(w, 200, withGiftLink(map[string]any{"ok": true, "status": "verified", "reason": reason, "checkedAt": nowMs()}, o))
 			return
 		} else {
 			if !background {

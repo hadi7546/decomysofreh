@@ -195,13 +195,13 @@ func lookupGift(token string) *giftState {
 const giftLinkTTLms = 30 * 24 * 60 * 60 * 1000
 
 // issueGiftLinkForOrder mints the dynamic, single-use gift link for a
-// verified Plus order: unique token per order, hashed at rest, bound
+// verified paid order: unique token per order, hashed at rest, bound
 // to the order's item and sofreh group. Re-issuing rotates the token
 // (the previous link stops working); a redeemed/used order gets none.
 // Returns the plaintext token, shown to the buyer exactly here.
 func issueGiftLinkForOrder(orderID string) (string, *int64, bool) {
 	var kind, groupID, status string
-	if sqldbRead.QueryRow("SELECT kind, group_id, status FROM paid_order WHERE id=? AND channel='plus'",
+	if sqldbRead.QueryRow("SELECT kind, group_id, status FROM paid_order WHERE id=?",
 		orderID).Scan(&kind, &groupID, &status) != nil || status != "verified" {
 		return "", nil, false
 	}

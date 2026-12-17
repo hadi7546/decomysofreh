@@ -53,6 +53,20 @@ function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
 
+// Daramet donate page via its webintent URL (amount + code prefilled
+// by the server in darametUrl). On Android, wrap it in an intent://
+// link so it opens in the external browser instead of an in-app
+// webview (Instagram/Telegram), with the plain URL as fallback.
+function darametOpenUrl(url: string) {
+  if (typeof navigator === "undefined" || !/Android/i.test(navigator.userAgent)) return url
+  try {
+    const u = new URL(url)
+    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;S.browser_fallback_url=" + encodeURIComponent(url) + ";end"
+  } catch {
+    return url
+  }
+}
+
 export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // The server sends the effective prices; PAID_ITEMS is only the
@@ -214,7 +228,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       const saved = readSavedPayOrder(sofreh.id)
       // Saved order from before a price change / disable: never resume
       // it at the old price; start fresh at the current config.
-      if (saved && saved.kind === k && !saved.verified && (saved.amount !== paidPrices[k] || configOf(k)?.enabled === false)) {
+      if (saved && saved.kind === k && !saved.verified && (saved.channel === "plus" || saved.amount !== paidPrices[k] || configOf(k)?.enabled === false)) {
         clearSavedPayOrder(sofreh.id)
         toastManager.add({ title: "قیمت یا وضعیت این چیدنی عوض شده؛ دوباره انتخابش کن.", type: "error" })
       } else if (saved && saved.kind === k) {
@@ -236,18 +250,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       setPayStatus("idle")
       setPayOrder(null)
       setPayBusy(true)
-      const plusUrl = configOf(k)?.plusUrl
-      const res = plusUrl
-        ? await fetch("/api/sofreh/" + sofreh.id + "/gift-orders", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-            body: JSON.stringify({ kind: k, expectedAmount: paidPrices[k] }),
-          }).catch(() => null)
-        : await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ kind: k, expectedAmount: paidPrices[k] }),
-          }).catch(() => null)
+      // Normal Daramet donation with a unique code (Hadi's call
+      // 2026-12-17); Plus products stay untouched in Daramet.
+      const res = await fetch("/api/sofreh/" + sofreh.id + "/paid-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: k, expectedAmount: paidPrices[k] }),
+      }).catch(() => null)
       const data = await res?.json().catch(() => null)
       setPayBusy(false)
       if (!res?.ok || !data?.order) {
@@ -255,7 +264,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         setPaySheetOpen(false)
         return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
       }
-      const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl, channel: plusUrl ? ("plus" as const) : ("donation" as const), productUrl: data.productUrl }
+      const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl, channel: "donation" as const }
       setPayOrder(created)
       writeSavedPayOrder(sofreh.id, { kind: k, ...created })
       return
@@ -315,14 +324,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       stop = true
       claimRun.current++
       setPayBusy(false)
-      setPaySheetOpen(false)
-      writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, channel: order.channel, productUrl: order.productUrl, verified: true })
-      setPayStatus("verified")
-      setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
-      setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-      setStep("place")
-      setPayOrder(null)
-      toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+      onPlusVerified(kind, order, data?.giftLink)
     }
     // Backoff polling: 3s,5s,8s,13s,21s then 30s. Server-side
     // Daramet traffic stays under its own 25/min gate regardless.
@@ -417,13 +419,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (claimRun.current !== run) return
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
-        setPaySheetOpen(false)
-        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, darametUrl: order.darametUrl, channel: order.channel, productUrl: order.productUrl, verified: true })
-        setPayStatus("verified")
-        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
-        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-        setStep("place")
-        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+        onPlusVerified(kind, order, data?.giftLink)
         return
       }
       if (res?.status !== 202) {
@@ -761,7 +757,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
             )}
-            {payOrder?.channel === "plus" && payStatus === "verified" && (
+            {payStatus === "verified" && payOrder && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
                 <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
                 {giftLink ? (
@@ -795,7 +791,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            {payStatus === "verified" && payOrder?.channel === "plus" ? (
+            {payStatus === "verified" && payOrder ? (
               <Button size="xl" className="w-full" onClick={() => { setPaySheetOpen(false); if (payKind) { setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 })); setStep("place") } setPayOrder(null) }}>
                 خودم بچینمش
               </Button>
@@ -833,7 +829,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={(payOrder?.channel === "plus" ? payOrder?.productUrl : payOrder?.darametUrl) ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={() => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}) } }} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               ادامه و پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>

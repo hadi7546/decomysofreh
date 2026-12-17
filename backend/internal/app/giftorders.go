@@ -642,7 +642,7 @@ func handleGiftOrderGiftLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
-	o := getGiftOrder(r.PathValue("id"))
+	o, _ := scanGiftOrder(sqldbRead.QueryRow("SELECT "+giftOrderCols+" FROM paid_order WHERE id=?", r.PathValue("id")))
 	if !giftOrderAuthed(o, giftOrderToken(r, body)) {
 		bad(w, "سفارش پیدا نشد.", 404)
 		return
