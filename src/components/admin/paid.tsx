@@ -285,7 +285,6 @@ export function PaidPage() {
       )}
       {tab === "sofrehs" && <div role="tabpanel" id="paid-panel-sofrehs" aria-labelledby="paid-tab-sofrehs"><PaidSofrehs list={placements} /></div>}
       {tab === "guests" && <div role="tabpanel" id="paid-panel-guests" aria-labelledby="paid-tab-guests"><PaidGuests list={placements} /></div>}
-      <GiftOrders />
       <OrdersList orders={orders} onStatus={setStatus} onReload={load} />
     </div>
   )
@@ -324,96 +323,5 @@ function OrdersList({ orders, onStatus, onReload }: { orders: Order[] | null; on
           </div>
         )}
       </SectionCard>
-  )
-}
-
-type GiftOrder = { id: string; code: string; kind: string; amount: number; status: string; productId?: string; darametRef?: string; createdAt: number; expiresAt?: number }
-type PlusSale = { id: string; ref: string; productId?: string; kind?: string; amount: number; matchedOrderId?: string; createdAt: number }
-
-// Daramet Plus gift orders: approve/reject/refund by hand, and import
-// Plus sales from the Daramet panel (one per line:
-// ref,email,amount,kind,productId — email/kind/productId optional)
-// to auto-match open orders. A sale verifies at most one order.
-function GiftOrders() {
-  const [orders, setOrders] = useState<GiftOrder[] | null>(null)
-  const [sales, setSales] = useState<PlusSale[]>([])
-  const [importText, setImportText] = useState("")
-  const [msg, setMsg] = useState("")
-  const [busy, setBusy] = useState(false)
-  async function load() {
-    const res = await fetch("/api/admin/gift-orders").catch(() => null)
-    const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setSales(d.sales ?? []) }
-    else setOrders([])
-  }
-  useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t) }, [])
-  async function act(id: string, action: string) {
-    await fetch("/api/admin/gift-orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action }) }).catch(() => null)
-    load()
-  }
-  async function importSales() {
-    const lines = importText.split("\n").map((l) => l.trim()).filter(Boolean)
-    const parsed = lines.map((l) => {
-      const [ref, email, amount, kind, productId] = l.split(",").map((x) => x?.trim() ?? "")
-      return { ref, email, amount: tomanOf(amount ?? ""), kind, productId }
-    })
-    if (!parsed.length || parsed.some((x) => !x.ref || !Number.isInteger(x.amount) || x.amount <= 0)) {
-      return setMsg("هر خط: مرجع خرید،ایمیل،مبلغ تومان،چیدنی،شناسه محصول")
-    }
-    setBusy(true); setMsg("")
-    const res = await fetch("/api/admin/plus-sales/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sales: parsed }) }).catch(() => null)
-    const d = await res?.json().catch(() => null)
-    setBusy(false)
-    if (!res?.ok || !d?.ok) return setMsg(d?.error ?? "وارد نشد، دوباره امتحان کن.")
-    setMsg(`${fa(d.imported)} فروش وارد شد، ${fa(d.matched)} سفارش تأیید شد.`)
-    setImportText("")
-    load()
-  }
-  return (
-    <SectionCard title="سفارش‌های دارمت پلاس" description="خرید هدیه از پلاس، چیدن و نامه روی سایت. لینک تحویل دارمت به‌تنهایی چیزی رو باز نمی‌کنه.">
-      {orders == null ? <Spinner /> : orders.length === 0 ? <p className="text-sm text-muted-foreground">هنوز سفارش پلاسی نیست. لینک محصول هر چیدنی رو تو «چیدنی‌ها» بذار تا فروخته بشه.</p> : (
-        <div className="divide-y">
-          {orders.slice(0, 30).map((o) => (
-            <div key={o.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-              <ItemArt kind={o.kind as ItemKind} className="size-8" />
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold">{ITEMS[o.kind as ItemKind] ?? o.kind} · {fa(o.amount)} تومان</span>
-                <span className="block text-xs text-muted-foreground">
-                  <span dir="ltr" className="font-mono">{o.code}</span>
-                  {o.darametRef ? <> · مرجع: <span dir="ltr" className="font-mono">{o.darametRef}</span></> : ""}
-                  {" · "}{new Date(o.createdAt).toLocaleString("fa-IR")}
-                </span>
-              </span>
-              <Badge variant={o.status === "verified" || o.status === "redeemed" ? "success" : o.status === "manual_review" ? "default" : "outline"}>{STATUS[o.status] ?? o.status}</Badge>
-              <span className="flex gap-1">
-                <Button size="sm" variant="outline" disabled={o.status === "verified" || o.status === "redeemed" || o.status === "refunded"} onClick={() => act(o.id, "approve")}>تأیید</Button>
-                <Button size="sm" variant="ghost" disabled={o.status === "redeemed" || o.status === "rejected" || o.status === "refunded"} onClick={() => act(o.id, "reject")}>رد</Button>
-                <Button size="sm" variant="ghost" disabled={o.status === "refunded"} onClick={() => act(o.id, "refund")}>برگشت</Button>
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="mt-4 border-t pt-4">
-        <p className="text-sm font-bold">وارد کردن فروش‌های پلاس</p>
-        <p className="mt-1 text-xs leading-6 text-muted-foreground">
-          از پنل دارمت، هر خط یه فروش: مرجع خرید،ایمیل،مبلغ تومان،چیدنی،شناسه محصول. سفارش‌های باز خودکار تطبیق و تأیید می‌شن؛ هر فروش فقط یه سفارش رو تأیید می‌کنه.
-          {sales.length > 0 ? ` تا حالا ${fa(sales.length)} فروش وارد شده، ${fa(sales.filter((x) => x.matchedOrderId).length)} تاش تطبیق خورده.` : ""}
-        </p>
-        <textarea
-          aria-label="فروش‌های پلاس"
-          dir="ltr"
-          rows={4}
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-          placeholder={"PLUS-100,buyer@example.com,50000,beetroot,plus-laboo-1"}
-          className="mt-2 w-full rounded-xl border bg-background p-3 text-left font-mono text-xs"
-        />
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={busy || !importText.trim()} onClick={importSales}>{busy ? "دارم وارد می‌کنم…" : "وارد کن و تطبیق بده"}</Button>
-          {msg && <span className="text-xs text-muted-foreground">{msg}</span>}
-        </div>
-      </div>
-    </SectionCard>
   )
 }

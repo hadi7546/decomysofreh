@@ -63,9 +63,6 @@ export type ItemConfigEntry = {
   paid?: boolean
   price?: number
   artRev?: string
-  // Daramet Plus product link; empty = not sellable via Plus yet.
-  plusUrl?: string
-  plusProductId?: string
 }
 export type ItemKind = keyof typeof ITEMS
 

@@ -42,7 +42,6 @@ export type AdminPageKey =
   | "gifts"
   | "users"
   | "donations"
-  | "claims"
 
 export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   summary: "",
@@ -59,7 +58,6 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   gifts: "gifts",
   users: "users",
   donations: "donations",
-  claims: "claims",
 }
 
 const TITLES: Record<AdminPageKey, string> = {
@@ -77,7 +75,6 @@ const TITLES: Record<AdminPageKey, string> = {
   gifts: "مدیریت · هدیه‌ها",
   users: "مدیریت · کاربرها",
   donations: "مدیریت · دونیت‌ها",
-  claims: "مدیریت · تأیید پرداخت",
 }
 
 // Pages whose props come from a Go page-data endpoint. Traffic and
@@ -339,7 +336,6 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   gifts: () => import("@/components/admin/gifts"),
   donations: () => import("@/components/admin/donations"),
   users: () => import("@/components/admin/users"),
-  claims: () => import("@/components/admin/claims"),
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -359,7 +355,6 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   gifts: dynamic(() => import("@/components/admin/gifts").then((m) => m.GiftsPage)),
   donations: dynamic(() => import("@/components/admin/donations").then((m) => m.DonationsPage)),
   users: dynamic(() => import("@/components/admin/users").then((m) => m.UsersPage)),
-  claims: dynamic(() => import("@/components/admin/claims").then((m) => m.ClaimsPage)),
 }
 
 // One mounted page, memoized on its cached props identity: a data

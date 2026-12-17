@@ -118,12 +118,6 @@ func itemCatalog() []itemConfigEntry {
 				e.Order = *ov.Order
 			}
 			e.ArtRev = ov.ArtRev
-			if ov.PlusURL != nil {
-				e.PlusURL = *ov.PlusURL
-			}
-			if ov.PlusProductID != nil {
-				e.PlusProductID = *ov.PlusProductID
-			}
 		}
 		out = append(out, e)
 	}
@@ -263,24 +257,9 @@ func handleAdminItemsSave(w http.ResponseWriter, r *http.Request) {
 				pricesChanged = true
 			}
 		}
-		if v, present := m["plusUrl"]; present && def.Paid {
-			u, isStr := v.(string)
-			u = strings.TrimSpace(u)
-			if !isStr || !validPlusURL(u) {
-				bad(w, "لینک دارمت پلاس نامعتبره.", 400)
-				return
-			}
-			ov.PlusURL = &u
-		}
-		if v, present := m["plusProductId"]; present && def.Paid {
-			pid, isStr := v.(string)
-			pid = strings.TrimSpace(pid)
-			if !isStr || utf16Len(pid) > 100 {
-				bad(w, "شناسه محصول نامعتبره.", 400)
-				return
-			}
-			ov.PlusProductID = &pid
-		}
+		// Daramet Plus is off: plusUrl/plusProductId are ignored.
+		ov.PlusURL = nil
+		ov.PlusProductID = nil
 		overrides[kind] = ov
 	}
 	saveItemConfigOverrides(overrides)

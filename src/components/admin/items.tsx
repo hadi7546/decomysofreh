@@ -52,7 +52,7 @@ export function ItemsPage() {
     const res = await fetch("/api/admin/items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ items: items.map((e) => ({ kind: e.kind, name: e.name, enabled: e.enabled, order: e.order, ...(e.paid ? { price: e.price, plusUrl: e.plusUrl ?? "", plusProductId: e.plusProductId ?? "" } : {}) })) }),
+      body: JSON.stringify({ items: items.map((e) => ({ kind: e.kind, name: e.name, enabled: e.enabled, order: e.order, ...(e.paid ? { price: e.price } : {}) })) }),
     }).catch(() => null)
     const d = await res?.json().catch(() => null)
     setBusy(false)
@@ -113,7 +113,7 @@ export function ItemsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold">{e.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {e.paid ? `پولی${e.plusUrl ? " · پلاس" : ""}` : "معمولی"}
+                      {e.paid ? "پولی" : "معمولی"}
                       {e.artRev ? " · هنر سفارشی" : ""}
                       {!e.enabled ? " · خاموش" : ""}
                     </p>
@@ -155,31 +155,6 @@ export function ItemsPage() {
                       />
                     </label>
                   </div>
-                  {e.paid && (
-                    <div className="flex flex-wrap gap-3">
-                      <label className="min-w-64 flex-1 text-xs text-muted-foreground">
-                        لینک محصول دارمت پلاس (خالی = هنوز با پلاس فروخته نمی‌شه)
-                        <Input
-                          dir="ltr"
-                          aria-label={"لینک پلاس " + e.name}
-                          placeholder="https://daramet.com/…"
-                          value={e.plusUrl ?? ""}
-                          onChange={(ev) => patch(e.kind, { plusUrl: ev.target.value })}
-                          className="mt-1 h-9 bg-background text-left"
-                        />
-                      </label>
-                      <label className="text-xs text-muted-foreground">
-                        شناسه محصول پلاس
-                        <Input
-                          dir="ltr"
-                          aria-label={"شناسه محصول " + e.name}
-                          value={e.plusProductId ?? ""}
-                          onChange={(ev) => patch(e.kind, { plusProductId: ev.target.value })}
-                          className="mt-1 h-9 w-40 bg-background text-left"
-                        />
-                      </label>
-                    </div>
-                  )}
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">ترتیب تو انتخاب‌گر:</span>
                     <Button size="icon-sm" variant="outline" aria-label="بالا" disabled={i === 0} onClick={() => move(e.kind, -1)}><ArrowUp className="size-4" /></Button>

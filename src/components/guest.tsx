@@ -117,7 +117,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // Admin gift link (?gift=<token>): one paid item, placed free on this sofreh.
   const [gift, setGift] = useState<{ token: string; kind: ItemKind } | null>(null)
   const [giftNote, setGiftNote] = useState<string | null>(null)
-  // Dynamic gift link issued after a verified Plus purchase.
+  // Dynamic gift link issued after a verified purchase.
   const [giftLink, setGiftLink] = useState<string | null>(null)
   const [giftLinkBusy, setGiftLinkBusy] = useState(false)
   const [showManualClaim, setShowManualClaim] = useState(false)
@@ -206,6 +206,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (new URLSearchParams(window.location.search).get("gift")) return
     const saved = readSavedPayOrder(sofreh.id)
     if (!saved || unlocked[saved.kind]) return
+    if (saved.channel === "plus" && !saved.verified) { clearSavedPayOrder(sofreh.id); return }
     // A verified payment must survive the reload that phones do when
     // the guest comes back to the sofreh. Keep the unlock until it is placed.
     if (saved.verified) {
@@ -283,28 +284,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     let stop = false
     const check = async () => {
       if (stop) return
-      if (order.channel === "plus") {
-        const res = await fetch("/api/gift-orders/" + order.id + "/claim", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: order.token, auto: true }),
-        }).catch(() => null)
-        const data = await res?.json().catch(() => null)
-        if (stop || !res?.ok) return
-        if (data?.order?.status === "redeemed" || data?.order?.status === "used") {
-          stop = true
-          clearSavedPayOrder(sofreh.id)
-          setPaySheetOpen(false)
-          setPayOrder(null)
-          return
-        }
-        if (data?.status !== "verified" && data?.order?.status !== "verified") return
-        stop = true
-        claimRun.current++
-        setPayBusy(false)
-        onPlusVerified(kind, order, data?.giftLink)
-        return
-      }
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -324,7 +303,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       stop = true
       claimRun.current++
       setPayBusy(false)
-      onPlusVerified(kind, order, data?.giftLink)
+      onPaidVerified(kind, order, data?.giftLink)
     }
     // Backoff polling: 3s,5s,8s,13s,21s then 30s. Server-side
     // Daramet traffic stays under its own 25/min gate regardless.
@@ -351,10 +330,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payOrder?.id, payKind, paidFree])
 
-  // Verified Plus purchase: keep the sheet open and hand the buyer
+  // Verified purchase: keep the sheet open and hand the buyer
   // their dynamic single-use gift link (copy/share), or let them
   // place it themselves right away.
-  function onPlusVerified(kind: ItemKind, order: { id: string; code: string; amount: number; token: string; channel?: "plus" | "donation"; productUrl?: string }, link?: string) {
+  function onPaidVerified(kind: ItemKind, order: { id: string; code: string; amount: number; token: string; channel?: "plus" | "donation"; productUrl?: string }, link?: string) {
     writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
     setPayStatus("verified")
     setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
@@ -381,24 +360,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (!payKind || !payOrder || payBusy) return
     const kind = payKind
     const order = payOrder
-    if (order.channel === "plus") {
-      setPayBusy(true)
-      setPayStatus("checking")
-      const res = await fetch("/api/gift-orders/" + order.id + "/claim", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: order.token, ref: claimRef.trim(), email: claimEmail.trim() }),
-      }).catch(() => null)
-      const data = await res?.json().catch(() => null)
-      setPayBusy(false)
-      if (res?.ok && data?.status === "verified") {
-        onPlusVerified(kind, order, data?.giftLink)
-        return
-      }
-      setPayStatus("pending")
-      setShowManualClaim(true); toastManager.add({ title: "هنوز پیداش نکردم؛ خودکار ادامه می‌دم، اگه نشد مرجع رو بزن.", type: "error" })
-      return
-    }
     const run = ++claimRun.current
     // Keep the sheet open so this same button can turn into the checking state.
     setPayBusy(true)
@@ -419,7 +380,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (claimRun.current !== run) return
       if (res?.ok && data?.status === "verified") {
         setPayBusy(false)
-        onPlusVerified(kind, order, data?.giftLink)
+        onPaidVerified(kind, order, data?.giftLink)
         return
       }
       if (res?.status !== 202) {
@@ -739,18 +700,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              {payOrder?.channel === "plus"
-                ? <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن و همین هدیه رو از دارمت پلاس بخر، بعد برگرد همین‌جا؛ خودم پیداش می‌کنم و بازش می‌کنم، چیزی لازم نیست بزنی. نامه‌ت رو فقط همین‌جا می‌نویسی؛ تو دارمت چیزی ننویس.</>
-                : <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>}
+              <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
-            {payOrder?.channel === "plus" && payStatus !== "verified" && (
-              <div className="rounded-xl border bg-muted p-4 text-center">
-                <p className="font-bold">بعد از خرید برگرد همین‌جا</p>
-                <p className="mt-1 text-sm leading-6 text-muted-foreground">خودکار چک می‌کنم و هدیه رو باز می‌کنم؛ مرجع یا لینکی لازم نیست.</p>
-              </div>
-            )}
             {payStatus === "verified" && payOrder && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
                 <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
@@ -768,21 +721,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 )}
               </div>
             )}
-            {payOrder?.channel === "plus" && payStatus !== "verified" && !showManualClaim && autoWaitSec < 90 && (
-              <button type="button" className="mt-3 w-full text-center text-xs text-muted-foreground underline" onClick={() => setShowManualClaim(true)}>پیدا نشد؟</button>
-            )}
-            {payOrder?.channel === "plus" && payStatus !== "verified" && (showManualClaim || autoWaitSec >= 90) && (
-              <div className="mt-3 space-y-2 text-start">
-                <div>
-                  <Label htmlFor="claim-ref">مرجع خرید دارمت (اگه داری)</Label>
-                  <Input id="claim-ref" dir="ltr" value={claimRef} onChange={(e) => setClaimRef(e.target.value)} className="mt-1 text-left" />
-                </div>
-                <div>
-                  <Label htmlFor="claim-email">ایمیلی که باهاش خریدی (اگه داری)</Label>
-                  <Input id="claim-email" dir="ltr" type="email" value={claimEmail} onChange={(e) => setClaimEmail(e.target.value)} className="mt-1 text-left" />
-                </div>
-              </div>
-            )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
             {payStatus === "verified" && payOrder ? (
@@ -798,7 +736,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 ? "دارم چک می‌کنم…"
                 : payStatus === "pending" || payStatus === "mismatch" || payStatus === "error"
                   ? "دوباره چک کن"
-                  : payOrder?.channel === "plus" ? "خریدم، چک کن" : "برگشتم، پرداخت رو چک کن"}
+                  : "برگشتم، پرداخت رو چک کن"}
             </Button>
             </>)}
             {paySheetOpen && !payBusy && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
