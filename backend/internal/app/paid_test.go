@@ -108,9 +108,10 @@ func TestPaidPilotSofrehOnly(t *testing.T) {
 	defer sqldb.Close()
 	defer sqldbRead.Close()
 	for _, q := range []string{
-		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-taha','s','h','طاها','toranj',1,'s-taha',0,'TaHa')",
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-taha','s','h','طاها','toranj',1,'s-taha',0,'TaHa.')",
 		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page) VALUES ('s-taha-p1','s','h','طاها','toranj',2,'s-taha',1)",
 		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-other','s','h','دیگری','toranj',1,'s-other',0,'someone')",
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, username) VALUES ('s-nodot','s','h','طاها','toranj',1,'s-nodot',0,'taha')",
 	} {
 		if _, err := sqldb.Exec(q); err != nil {
 			t.Fatal(err)
@@ -125,5 +126,8 @@ func TestPaidPilotSofrehOnly(t *testing.T) {
 	}
 	if paidVisibleForSofreh(guest, "s-other") {
 		t.Fatal("paid must stay off for other sofrehs")
+	}
+	if paidVisibleForSofreh(guest, "s-nodot") {
+		t.Fatal("paid pilot username is taha. with the dot, not taha")
 	}
 }

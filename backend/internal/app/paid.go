@@ -59,7 +59,7 @@ func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 
 // paidPilotUsername: for now the payment system is live only on this
 // sofreh (Hadi's order, 2026-12-17), even while the global toggle is off.
-const paidPilotUsername = "taha"
+const paidPilotUsername = "taha."
 
 // sofrehOwnerUsername resolves the username for any page of a sofreh
 // (it lives on page 0 only).
