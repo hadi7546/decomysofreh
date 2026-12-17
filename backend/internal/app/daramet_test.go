@@ -84,14 +84,14 @@ func TestVerifyFallsBackToRecentDonations(t *testing.T) {
 	}
 	defer sqldb.Close()
 	defer sqldbRead.Close()
-	_, err := sqldb.Exec("INSERT INTO paid_order (id, code, token_hash, sofreh_id, group_id, kind, amount, guest_hash, status, created_at) VALUES ('o10','YL-ABC123','h','s1','s1','chocolate',20000,'g','claimed',1)")
+	_, err := sqldb.Exec("INSERT INTO paid_order (id, code, token_hash, sofreh_id, group_id, kind, amount, guest_hash, status, created_at) VALUES ('o10','YL-ABC123','h','s1','s1','chocolate',50000,'g','claimed',1)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/api/v2/Donates/All" {
-			_, _ = w.Write([]byte(`{"data":[{"donator":"guest","donator_data":{"id":7,"amount":20000,"message":"سلام yl - abc۱۲۳ ممنون از سفره","timestamp":1}}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"donator":"guest","donator_data":{"id":7,"amount":50000,"message":"سلام yl - abc۱۲۳ ممنون از سفره","timestamp":1}}]}`))
 			return
 		}
 		_, _ = w.Write([]byte(`{"data":[]}`))
@@ -113,7 +113,7 @@ func TestVerifyPaidOrderDetailedReasons(t *testing.T) {
 	}
 	defer sqldb.Close()
 	defer sqldbRead.Close()
-	_, err := sqldb.Exec("INSERT INTO paid_order (id, code, token_hash, sofreh_id, group_id, kind, amount, guest_hash, status, created_at) VALUES ('o9','YL-XYZ789','h','s1','s1','pinecone',20000,'g','claimed',1)")
+	_, err := sqldb.Exec("INSERT INTO paid_order (id, code, token_hash, sofreh_id, group_id, kind, amount, guest_hash, status, created_at) VALUES ('o9','YL-XYZ789','h','s1','s1','pinecone',100000,'g','claimed',1)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestVerifyPaidOrderDetailedReasons(t *testing.T) {
 	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); ok || reason != "amount_mismatch" {
 		t.Fatalf("want amount_mismatch, got %v %s", ok, reason)
 	}
-	body = `{"data":[{"amount":20000,"message":"YL-XYZ789"}]}`
+	body = `{"data":[{"amount":100000,"message":"YL-XYZ789"}]}`
 	if ok, reason := verifyPaidOrderWithDarametDetailed(context.Background(), "o9"); !ok || reason != "verified" {
 		t.Fatalf("want verified, got %v %s", ok, reason)
 	}

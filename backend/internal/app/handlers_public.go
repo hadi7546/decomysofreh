@@ -378,17 +378,17 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"mineMoveStartedAt": mineMoveStartedAt,
 		// Only ever true for the caller's own valid admin session;
 		// the UI keeps the place button visible for them.
-		"canPlaceMore": adminSignedIn(r),
-		"name":         sofreh.Name,
-		"pubKey":       sofreh.PubKey,
-		"allowFile":    fileUploadEnabled(),
-		"allowAudio":   audioEnabled(),
-		"allowPaid":    paidVisibleForSofreh(r, id),
-		"paidFree":     adminSignedIn(r),
-		"prices":       paidItemPrices(),
-		"itemConfig":   itemCatalog(),
+		"canPlaceMore":      adminSignedIn(r),
+		"name":              sofreh.Name,
+		"pubKey":            sofreh.PubKey,
+		"allowFile":         fileUploadEnabled(),
+		"allowAudio":        audioEnabled(),
+		"allowPaid":         paidVisibleForSofreh(r, id),
+		"paidFree":          adminSignedIn(r),
+		"prices":            paidItemPrices(),
+		"itemConfig":        itemCatalog(),
 		"itemConfigVersion": itemConfigVersion(),
-		"themeVars":    pageThemeVars(sofreh),
+		"themeVars":         pageThemeVars(sofreh),
 	})
 }
 
