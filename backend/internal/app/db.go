@@ -95,7 +95,6 @@ func openDB() error {
 			guest_hash TEXT,
 			created_at INTEGER NOT NULL
 		);
-		CREATE UNIQUE INDEX IF NOT EXISTS item_guest ON item (sofreh_id, guest_hash);
 		CREATE TABLE IF NOT EXISTS session (
 			token_hash TEXT PRIMARY KEY,
 			sofreh_id TEXT NOT NULL REFERENCES sofreh(id),
@@ -223,11 +222,15 @@ func openDB() error {
 	// unique index only covers regular guest items. Rebuilt each
 	// startup (32k rows, milliseconds) so existing databases migrate
 	// from the original full index.
-	if _, err = db.Exec("DROP INDEX IF EXISTS item_guest"); err != nil {
-		return err
-	}
-	if _, err = db.Exec("CREATE UNIQUE INDEX item_guest ON item (sofreh_id, guest_hash) WHERE admin_item = 0"); err != nil {
-		return err
+	var itemGuestSQL string
+	_ = db.QueryRow("SELECT sql FROM sqlite_master WHERE type='index' AND name='item_guest'").Scan(&itemGuestSQL)
+	if !strings.Contains(itemGuestSQL, "admin_item") {
+		if _, err = db.Exec("DROP INDEX IF EXISTS item_guest"); err != nil {
+			return err
+		}
+		if _, err = db.Exec("CREATE UNIQUE INDEX item_guest ON item (sofreh_id, guest_hash) WHERE admin_item = 0"); err != nil {
+			return err
+		}
 	}
 	for _, idx := range []string{
 		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
