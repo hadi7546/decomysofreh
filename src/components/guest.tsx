@@ -10,6 +10,7 @@ import { FalView } from "@/components/fal"
 import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerClose, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -752,24 +753,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         </DrawerPopup>
       </Drawer>
 
-      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
-          <DrawerHeader className="items-center text-center">
-            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
-            <DrawerDescription className="text-[15px] leading-7">
+      <Dialog open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
+        <DialogPopup className="max-w-md border-2 border-gold/60 shadow-2xl">
+          <DialogHeader className="items-center text-center">
+            <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
+              <AlertTriangleIcon className="size-7" />
+            </span>
+            <DialogTitle className="text-2xl">پرداخت تو دارمت</DialogTitle>
+            <DialogDescription className="text-base leading-8 text-foreground">
               صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong>یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
-            </DrawerDescription>
-          </DrawerHeader>
-          <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col gap-2 sm:flex-col">
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               ادامه و پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
               بیخیال
             </Button>
-          </DrawerFooter>
-        </DrawerPopup>
-      </Drawer>
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
 
       <Drawer open={step === "done" && !desktop} onOpenChange={(o) => !o && (setDraft(null), setDoneDelete(false), setStep("view"))}>
         <DrawerPopup showBar className="mx-auto max-w-md">
