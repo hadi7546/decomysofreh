@@ -2,7 +2,7 @@ import { memo } from "react"
 
 import { itemArtImage, type ItemKind } from "@/lib/catalog"
 
-import { AJIL_BOWL_PNG, CHAI_PNG, GHANDAN_PNG, GOLDAN_PNG, LABOO_PNG } from "./paid-art"
+import { AJIL_BOWL_PNG, ANAR_PNG, CHAI_PNG, GHANDAN_PNG, GOLDAN_PNG, LABOO_PNG } from "./paid-art"
 import { serializeSvg } from "./serialize"
 
 const INK = "#2a1611"
@@ -279,21 +279,13 @@ function Chocolate() {
   )
 }
 
-// The paid slot kept its original kind id ("pinecone") so items and
-// orders already stored under it keep rendering; the gift itself is now
-// the golden pomegranate Hadi picked, without loose seeds.
+// Paid gift "انار طلایی": Hadi's golden pomegranate artwork, cut out from
+// its pale background and embedded as a PNG (the served SVG in
+// backend/internal/app/itemart/pinecone.svg embeds the same image).
+// The kind id stays "pinecone" so stored items and orders keep working.
 function GoldenPomegranate() {
   return (
-    <g>
-      <path d="M25 17 L26 9 L29.5 14 L32 8 L34.5 14 L38 9 L39 17 Z" fill="#b97a1e" {...s} />
-      <circle cx="31" cy="35" r="19" fill="#d49a3a" {...s} />
-      <path d="M14 42 A19 19 0 0 0 48 42 A23 23 0 0 1 14 42 Z" fill="#b97a1e" opacity=".55" />
-      <ellipse cx="23.5" cy="29" rx="4" ry="6.5" transform="rotate(25 23.5 29)" fill="#f2cf7e" opacity=".85" />
-      <path d="M40 22 Q44 30 42 40" stroke="#96600f" strokeWidth="1.6" fill="none" strokeLinecap="round" />
-      <path d="M20 47 Q31 53 43 46" stroke="#96600f" strokeWidth="1.4" fill="none" strokeLinecap="round" opacity=".7" />
-      <path d="M50 14 l1.6 4 4 1.6 -4 1.6 -1.6 4 -1.6 -4 -4 -1.6 4 -1.6 Z" fill="#fff3c4" />
-      <path d="M11 20 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2 Z" fill="#fff3c4" />
-    </g>
+    <image href={ANAR_PNG} x="3.24" y="2.0" width="57.53" height="60.0" preserveAspectRatio="xMidYMid meet" />
   )
 }
 
