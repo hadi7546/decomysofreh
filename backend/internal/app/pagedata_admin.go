@@ -107,7 +107,7 @@ var itemLabels = map[string]string{
 	"watermelon":  "قاچ هندونه",
 	"pomegranate": "انار",
 	"ajil":        "آجیل",
-	"tangerine":  "نارنگی",
+	"tangerine":   "ظرف آجیل",
 	"persimmon":   "خرمالو",
 	"beetroot":    "لبو داغ",
 	"candle":      "شمع و شمعدون",

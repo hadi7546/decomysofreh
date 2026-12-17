@@ -57,7 +57,7 @@ var defaultItemCatalog = []struct {
 	{"watermelon", "قاچ هندونه"},
 	{"pomegranate", "انار"},
 	{"ajil", "آجیل"},
-	{"tangerine", "نارنگی"},
+	{"tangerine", "ظرف آجیل"},
 	{"persimmon", "خرمالو"},
 	{"beetroot", "لبو داغ"},
 	{"candle", "شمع و شمعدون"},
@@ -101,6 +101,9 @@ func itemCatalog() []itemConfigEntry {
 		if ov, ok := overrides[d.kind]; ok {
 			if ov.Name != nil && strings.TrimSpace(*ov.Name) != "" {
 				e.Name = *ov.Name
+			}
+			if d.kind == "tangerine" && e.Name == "نارنگی" {
+				e.Name = "ظرف آجیل"
 			}
 			if ov.Enabled != nil {
 				e.Enabled = *ov.Enabled

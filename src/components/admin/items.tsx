@@ -117,6 +117,19 @@ export function ItemsPage() {
                     {!e.enabled ? " · خاموش" : ""}
                   </p>
                 </div>
+                {e.paid && (
+                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                    <Input
+                      dir="ltr"
+                      inputMode="numeric"
+                      aria-label={"قیمت " + e.name}
+                      value={e.price ?? ""}
+                      onChange={(ev) => patch(e.kind, { price: Number(ev.target.value.replace(/[^0-9۰-۹٠-٩]/g, "").replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))) || 0 })}
+                      className="h-9 w-24 bg-background text-left"
+                    />
+                    تومان
+                  </label>
+                )}
                 <Button size="sm" variant={e.enabled ? "outline" : "default"} onClick={() => patch(e.kind, { enabled: !e.enabled })}>
                   {e.enabled ? "خاموش کن" : "روشن کن"}
                 </Button>
@@ -137,19 +150,6 @@ export function ItemsPage() {
                         className="mt-1 h-9 bg-background font-bold"
                       />
                     </label>
-                    {e.paid && (
-                      <label className="text-xs text-muted-foreground">
-                        قیمت (تومان)
-                        <Input
-                          dir="ltr"
-                          inputMode="numeric"
-                          aria-label={"قیمت " + e.name}
-                          value={e.price ?? ""}
-                          onChange={(ev) => patch(e.kind, { price: Number(ev.target.value.replace(/[^0-9]/g, "")) || 0 })}
-                          className="mt-1 h-9 w-32 bg-background text-left"
-                        />
-                      </label>
-                    )}
                   </div>
                   {e.paid && (
                     <div className="flex flex-wrap gap-3">

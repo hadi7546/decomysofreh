@@ -35,7 +35,7 @@ func TestItemConfigDefaultsAndAdminEdit(t *testing.T) {
 	}{
 		"beetroot":  {"لبو داغ", 50000},
 		"teaglass":  {"چای کمرباریک", 75000},
-		"tangerine": {"نارنگی", 50000},
+		"tangerine": {"ظرف آجیل", 50000},
 	} {
 		e, ok := itemConfigOf(kind)
 		if !ok || e.Name != want.name || !e.Enabled || !e.Paid || e.Price != want.price {

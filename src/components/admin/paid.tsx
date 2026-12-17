@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { fa } from "@/lib/format"
-import { ITEMS, PAID_ITEMS, type ItemKind } from "@/lib/catalog"
+import { ITEMS, type ItemKind } from "@/lib/catalog"
 import { SectionCard } from "@/components/admin/primitives"
 
 type Order = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number }
@@ -187,7 +187,7 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
   )
 }
 
-// Prices are typed by hand, so accept Persian/Arabic digits too.
+// Amounts are typed by hand, so accept Persian/Arabic digits too.
 function tomanOf(s: string) {
   const latin = s
     .replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0))
@@ -207,17 +207,13 @@ export function PaidPage() {
   const [tokenSet, setTokenSet] = useState(false)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [activity, setActivity] = useState<Activity[] | null>(null)
-  const [prices, setPrices] = useState<Record<string, number> | null>(null)
-  const [priceDraft, setPriceDraft] = useState<Record<string, string> | null>(null)
-  const [priceBusy, setPriceBusy] = useState(false)
-  const [priceMsg, setPriceMsg] = useState("")
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   const [tab, setTab] = useState<PaidTab>("payments")
   async function load() {
     const res = await fetch("/api/admin/paid-orders").catch(() => null)
     const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []); setPrices(d.prices ?? null); setPriceDraft((prev) => prev ?? Object.fromEntries(Object.entries(d.prices ?? {}).map(([k, v]) => [k, String(v)]))) }
+    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
     else { setOrders([]); setPlacements([]); setActivity([]) }
   }
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [])
@@ -234,23 +230,6 @@ export function PaidPage() {
     const res = await fetch("/api/admin/paid-items-test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
     const d = await res?.json().catch(() => null); setBusyTest(false)
     if (!res?.ok || !d?.ok) setTestEnabled(!next); else setTestEnabled(d.enabled)
-  }
-  async function savePrices() {
-    if (!priceDraft) return
-    const next: Record<string, number> = {}
-    for (const [k, v] of Object.entries(priceDraft)) {
-      const n = tomanOf(v)
-      if (!Number.isInteger(n) || n <= 0) return setPriceMsg("قیمت‌ها باید عدد مثبت باشن.")
-      next[k] = n
-    }
-    setPriceBusy(true); setPriceMsg("")
-    const res = await fetch("/api/admin/paid-prices", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prices: next }) }).catch(() => null)
-    const d = await res?.json().catch(() => null)
-    setPriceBusy(false)
-    if (!res?.ok || !d?.ok) return setPriceMsg(d?.error ?? "ذخیره نشد، دوباره امتحان کن.")
-    setPrices(d.prices ?? next)
-    setPriceDraft(Object.fromEntries(Object.entries(d.prices ?? next).map(([k, v]) => [k, String(v)])))
-    setPriceMsg("ذخیره شد.")
   }
   async function setStatus(id: string, status: string) {
     await fetch("/api/admin/paid-orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) }).catch(() => null)
@@ -289,26 +268,7 @@ export function PaidPage() {
           <Badge variant={testEnabled ? "success" : "outline"}>{testEnabled == null ? "…" : testEnabled ? "فعال" : "غیرفعال"}</Badge>
           <Button size="sm" variant="outline" disabled={busyTest || testEnabled == null} onClick={toggleTest}>{testEnabled ? "خاموش کن" : "روشن کن"}</Button>
         </div>
-        <div className="mt-4 grid gap-2 border-t pt-4 sm:grid-cols-3">
-          {(Object.keys(PAID_ITEMS) as ItemKind[]).map((kind) => (
-            <label key={kind} className="rounded-xl border bg-muted/30 p-3 text-sm">
-              <span className="font-bold">{ITEMS[kind]}</span>
-              <Input
-                dir="ltr"
-                inputMode="numeric"
-                aria-label={"قیمت " + ITEMS[kind]}
-                value={priceDraft?.[kind] ?? ""}
-                onChange={(e) => setPriceDraft({ ...(priceDraft ?? {}), [kind]: e.target.value })}
-                className="mt-2 h-9 text-left"
-              />
-              <span className="mt-1 block text-xs text-muted-foreground">{prices?.[kind] != null ? "الان: " + fa(prices[kind]) + " تومان" : ""}</span>
-            </label>
-          ))}
-        </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={priceBusy || !priceDraft} onClick={savePrices}>{priceBusy ? "دارم ذخیره می‌کنم…" : "ذخیره قیمت‌ها"}</Button>
-          {priceMsg && <span className="text-xs text-muted-foreground">{priceMsg}</span>}
-        </div>
+        <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">قیمت چیدنی‌های پولی تو بخش «چیدنی‌ها» ویرایش می‌شه.</p>
       </SectionCard>
       <div className="flex flex-wrap gap-1 rounded-2xl border bg-card p-1" role="tablist" aria-label="بخش‌های پولی‌ها">
         {PAID_TABS.map(([k, label]) => (
