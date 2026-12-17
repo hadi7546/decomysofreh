@@ -10,9 +10,9 @@ import { fa } from "@/lib/format"
 import { ITEMS, PAID_ITEMS, type ItemKind } from "@/lib/catalog"
 import { SectionCard } from "@/components/admin/primitives"
 
-type GiftLink = { id: string; token: string; kind: string; note: string; createdAt: number; status: "open" | "used" | "revoked"; usedAt?: number; placedGuest?: string; sofrehId?: string; sofrehName?: string; itemGone?: boolean }
+type GiftLink = { id: string; token: string; kind: string; note: string; createdAt: number; status: "open" | "used" | "revoked" | "expired"; orderId?: string; expiresAt?: number; usedAt?: number; placedGuest?: string; sofrehId?: string; sofrehName?: string; itemGone?: boolean }
 
-const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "چیده شده", revoked: "لغوشده" }
+const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "چیده شده", revoked: "لغوشده", expired: "منقضی‌شده" }
 
 function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: GiftLink[]) => void }) {
   const [kind, setKind] = useState<ItemKind>("chocolate")
@@ -81,10 +81,10 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
                   <span className="block text-xs text-muted-foreground">{new Date(g.createdAt).toLocaleString("fa-IR")}
                     {g.status === "used" && <> · گذاشت: {g.placedGuest || "بی‌نام"} · روی: <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
                   </span>
-                  {g.status === "open" && <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(g)}</span>}
+                  {g.status === "open" && g.token && <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(g)}</span>}{g.orderId && <span className="block text-xs text-muted-foreground">لینک گیفت خرید دارمت پلاس</span>}
                 </span>
                 <Badge variant={g.status === "used" ? "success" : "outline"}>{GIFT_STATUS[g.status]}</Badge>
-                {g.status === "open" && <Button size="sm" variant="outline" onClick={() => copy(g)}>{copied === g.id ? "کپی شد" : "کپی لینک"}</Button>}
+                {g.status === "open" && g.token && <Button size="sm" variant="outline" onClick={() => copy(g)}>{copied === g.id ? "کپی شد" : "کپی لینک"}</Button>}
                 {g.status === "open" && <Button size="sm" variant="ghost" onClick={() => revoke(g)}>لغو</Button>}
               </div>
             ))}

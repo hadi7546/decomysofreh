@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { ITEMS, type ItemKind } from "@/lib/catalog"
 import { parseSofrehId } from "@/lib/find"
 
-type GiftInfo = { kind: ItemKind; status: "open" | "used" | "revoked" }
+type GiftInfo = { kind: ItemKind; status: "open" | "used" | "revoked" | "expired"; sofrehId?: string; sofrehName?: string; expiresAt?: number }
 
 export function GiftLink({ token }: { token: string }) {
   const [info, setInfo] = useState<GiftInfo | null>(null)
@@ -64,9 +64,9 @@ export function GiftLink({ token }: { token: string }) {
       ) : info && info.status !== "open" ? (
         <>
           <ItemArt kind={info.kind} className="item-shadow mx-auto w-24 opacity-60" />
-          <h1 className="mt-4 text-2xl font-extrabold">{info.status === "used" ? "این هدیه قبلاً چیده شده" : "این لینک هدیه لغو شده"}</h1>
+          <h1 className="mt-4 text-2xl font-extrabold">{info.status === "used" ? "این هدیه قبلاً چیده شده" : info.status === "expired" ? "مهلت این لینک هدیه تموم شده" : "این لینک هدیه لغو شده"}</h1>
           <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
-            {info.status === "used" ? "هر لینک هدیه فقط یه بار کار می‌کنه." : "اگه فکر می‌کنی اشتباه شده، از کسی که لینک رو برات فرستاده بپرس."}
+            {info.status === "used" ? "هر لینک هدیه فقط یه بار کار می‌کنه." : info.status === "expired" ? "مهلت این لینک تموم شده." : "اگه فکر می‌کنی اشتباه شده، از کسی که لینک رو برات فرستاده بپرس."}
           </p>
         </>
       ) : info ? (
@@ -74,14 +74,19 @@ export function GiftLink({ token }: { token: string }) {
           <ItemArt kind={info.kind} className="item-shadow mx-auto w-28" />
           <h1 className="mt-4 text-2xl font-extrabold">یه {name} هدیه گرفتی! 🎁</h1>
           <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
-            این {name} هدیه‌ست و لازم نیست براش پولی بدی. لینک یا نام کاربری سفره‌ای که دوست داری روش بذاری رو بنویس.
+            {info.sofrehId
+              ? <>این {name} هدیه‌ست و لازم نیست براش پولی بدی. روی سفره‌ی {info.sofrehName || "یلدا"} چیده می‌شه؛ نامه‌ت رو هم همون‌جا می‌نویسی.</>
+              : <>این {name} هدیه‌ست و لازم نیست براش پولی بدی. لینک یا نام کاربری سفره‌ای که دوست داری روش بذاری رو بنویس.</>}
           </p>
-          <form onSubmit={go} className="mt-5 space-y-3 text-right">
+          {info.sofrehId ? (
+            <Button size="xl" className="mt-5 w-full" onClick={() => { location.href = "/s/" + info.sofrehId + "?gift=" + encodeURIComponent(token) }}>برو بچینش</Button>
+          ) : null}
+          {!info.sofrehId && (<form onSubmit={go} className="mt-5 space-y-3 text-right">
             <Label htmlFor="gift-sofreh">لینک یا نام کاربری سفره</Label>
             <Input id="gift-sofreh" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://decomysofreh.ir/s/… یا @username" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-left" />
             {pickError && <p role="alert" className="text-sm text-destructive">{pickError}</p>}
             <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!value.trim() || busy}>برو بچینش</Button>
-          </form>
+          </form>)}
           <p className="mt-3 text-xs text-muted-foreground">این لینک فقط یه بار کار می‌کنه.</p>
         </>
       ) : null}

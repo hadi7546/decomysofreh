@@ -232,7 +232,7 @@ func handleGiftOrderStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, _ := itemConfigOf(o.Kind)
-	writeJSON(w, 200, map[string]any{"order": o, "productUrl": entry.PlusURL})
+	writeJSON(w, 200, withGiftLink(map[string]any{"order": o, "productUrl": entry.PlusURL}, o))
 }
 
 // POST /api/gift-orders/{id}/claim {token, ref?, email?}: the guest
@@ -252,7 +252,7 @@ func handleGiftOrderClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	switch o.Status {
 	case "verified":
-		writeJSON(w, 200, map[string]any{"ok": true, "status": "verified", "order": o})
+		writeJSON(w, 200, withGiftLink(map[string]any{"ok": true, "status": "verified", "order": o}, o))
 		return
 	case "redeemed", "used":
 		writeJSON(w, 200, map[string]any{"ok": true, "status": o.Status, "order": o})
@@ -285,7 +285,8 @@ func handleGiftOrderClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = sqldb.Exec("UPDATE paid_order SET status='claimed', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','manual_review')", nowMs(), o.ID)
 	if tryVerifyGiftOrder(r.Context(), o.ID) {
-		writeJSON(w, 200, map[string]any{"ok": true, "status": "verified", "order": getGiftOrder(o.ID)})
+		vo := getGiftOrder(o.ID)
+		writeJSON(w, 200, withGiftLink(map[string]any{"ok": true, "status": "verified", "order": vo}, vo))
 		return
 	}
 	_, _ = sqldb.Exec("UPDATE paid_order SET status='manual_review' WHERE id=? AND status='claimed'", o.ID)
@@ -455,6 +456,59 @@ func tryVerifyGiftOrder(ctx context.Context, orderID string) bool {
 		return true
 	}
 	return verifyGiftOrderWithDaramet(ctx, o)
+}
+
+// giftLinkForVerified mints the dynamic gift link the first time a
+// verified order is seen by its buyer. Later calls return only the
+// status; the buyer can rotate via the gift-link endpoint.
+func giftLinkForVerified(o *giftOrder) map[string]any {
+	if o == nil || o.Status != "verified" {
+		return nil
+	}
+	if giftLinkStatusForOrder(o.ID) == "none" {
+		if token, expires, ok := issueGiftLinkForOrder(o.ID); ok {
+			return map[string]any{"giftLink": "/gift/" + token, "giftLinkStatus": "open", "giftLinkExpiresAt": *expires}
+		}
+	}
+	return map[string]any{"giftLinkStatus": giftLinkStatusForOrder(o.ID)}
+}
+
+func withGiftLink(base map[string]any, o *giftOrder) map[string]any {
+	for k, v := range giftLinkForVerified(o) {
+		base[k] = v
+	}
+	return base
+}
+
+// POST /api/gift-orders/{id}/gift-link {token}: (re)issue the dynamic
+// single-use gift link for a verified order. Rotating invalidates
+// the previous link. Redeemed orders get no new link.
+func handleGiftOrderGiftLink(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "gift-link", 30, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	body, _, _ := decodeJSONCapped(r, maxJSONBody)
+	o := getGiftOrder(r.PathValue("id"))
+	if !giftOrderAuthed(o, giftOrderToken(r, body)) {
+		bad(w, "سفارش پیدا نشد.", 404)
+		return
+	}
+	if o.Status == "redeemed" || o.Status == "used" {
+		bad(w, "این هدیه قبلاً چیده شده و لینک تازه‌ای نداره.", 409)
+		return
+	}
+	if o.Status != "verified" {
+		bad(w, "اول خریدت باید تأیید بشه.", 402)
+		return
+	}
+	token, expires, ok := issueGiftLinkForOrder(o.ID)
+	if !ok {
+		bad(w, "لینک هدیه ساخته نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "giftLink": "/gift/" + token,
+		"giftLinkStatus": "open", "giftLinkExpiresAt": *expires, "order": o})
 }
 
 // ── Admin ───────────────────────────────────────────────────────────

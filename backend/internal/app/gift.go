@@ -28,6 +28,15 @@ func ensureGiftSchema() {
 		placed_guest TEXT
 	)`)
 	_, _ = sqldb.Exec("ALTER TABLE item ADD COLUMN gift_id TEXT")
+	// Dynamic gift links issued after a verified Plus purchase:
+	// one row per order, token hashed at rest, bound to the order's
+	// sofreh group, expiring. Admin-created links keep plaintext
+	// token + any-sofreh behaviour (token_hashed=0, no order/target).
+	_, _ = sqldb.Exec("ALTER TABLE gift_link ADD COLUMN order_id TEXT")
+	_, _ = sqldb.Exec("ALTER TABLE gift_link ADD COLUMN target_group_id TEXT")
+	_, _ = sqldb.Exec("ALTER TABLE gift_link ADD COLUMN expires_at INTEGER")
+	_, _ = sqldb.Exec("ALTER TABLE gift_link ADD COLUMN token_hashed INTEGER NOT NULL DEFAULT 0")
+	_, _ = sqldb.Exec("CREATE UNIQUE INDEX IF NOT EXISTS gift_link_order ON gift_link(order_id) WHERE order_id IS NOT NULL")
 }
 
 type giftLink struct {
@@ -42,12 +51,14 @@ type giftLink struct {
 	SofrehID    string `json:"sofrehId,omitempty"`
 	SofrehName  string `json:"sofrehName,omitempty"`
 	ItemGone    bool   `json:"itemGone,omitempty"`
+	OrderID     string `json:"orderId,omitempty"`
+	ExpiresAt   *int64 `json:"expiresAt,omitempty"`
 }
 
 func listGiftLinks() []giftLink {
 	out := []giftLink{}
 	rows, err := sqldbRead.Query(`SELECT g.id, g.token, g.kind, g.note, g.created_at, g.revoked_at, g.used_at,
-		COALESCE(g.placed_guest, ''), COALESCE(r.id, s.id, ''), COALESCE(r.name, s.name, ''),
+		COALESCE(g.placed_guest, ''), COALESCE(r.id, s.id, ''), COALESCE(r.name, s.name, ''), COALESCE(g.order_id,''), g.expires_at, g.token_hashed,
 		CASE WHEN g.used_at IS NOT NULL AND i.id IS NULL THEN 1 ELSE 0 END
 		FROM gift_link g
 		LEFT JOIN sofreh s ON s.id = g.sofreh_id
@@ -60,12 +71,22 @@ func listGiftLinks() []giftLink {
 	defer rows.Close()
 	for rows.Next() {
 		var g giftLink
-		var revoked, used sql.NullInt64
-		var gone int
-		if rows.Scan(&g.ID, &g.Token, &g.Kind, &g.Note, &g.CreatedAt, &revoked, &used, &g.PlacedGuest, &g.SofrehID, &g.SofrehName, &gone) != nil {
+		var revoked, used, expires sql.NullInt64
+		var gone, hashed int
+		if rows.Scan(&g.ID, &g.Token, &g.Kind, &g.Note, &g.CreatedAt, &revoked, &used, &g.PlacedGuest, &g.SofrehID, &g.SofrehName, &g.OrderID, &expires, &hashed, &gone) != nil {
 			continue
 		}
+		if hashed != 0 {
+			g.Token = "" // hashed at rest; admin sees status, never the link
+		}
+		if expires.Valid {
+			v := expires.Int64
+			g.ExpiresAt = &v
+		}
 		g.Status = "open"
+		if expires.Valid && expires.Int64 < nowMs() && !used.Valid && !revoked.Valid {
+			g.Status = "expired"
+		}
 		if used.Valid {
 			g.Status = "used"
 			v := used.Int64
@@ -132,27 +153,99 @@ func handleAdminGiftRevoke(w http.ResponseWriter, r *http.Request) {
 }
 
 type giftState struct {
-	ID     string
-	Kind   string
-	Status string
+	ID            string
+	Kind          string
+	Status        string // open | used | revoked | expired
+	OrderID       string
+	TargetGroupID string
+	ExpiresAt     *int64
 }
 
 func lookupGift(token string) *giftState {
-	if token == "" || len(token) > 64 {
+	if token == "" || len(token) > 128 {
 		return nil
 	}
 	var g giftState
-	var revoked, used sql.NullInt64
-	if sqldbRead.QueryRow("SELECT id, kind, revoked_at, used_at FROM gift_link WHERE token=?", token).Scan(&g.ID, &g.Kind, &revoked, &used) != nil {
+	var revoked, used, expires sql.NullInt64
+	// Admin links store the token; purchase gift links store only
+	// its hash, so a DB leak never leaks a usable link.
+	err := sqldbRead.QueryRow(`SELECT id, kind, revoked_at, used_at,
+		COALESCE(order_id,''), COALESCE(target_group_id,''), expires_at
+		FROM gift_link WHERE (token_hashed=0 AND token=?) OR (token_hashed=1 AND token=?)`,
+		token, hashToken(token)).Scan(&g.ID, &g.Kind, &revoked, &used, &g.OrderID, &g.TargetGroupID, &expires)
+	if err != nil {
 		return nil
+	}
+	if expires.Valid {
+		v := expires.Int64
+		g.ExpiresAt = &v
 	}
 	g.Status = "open"
 	if used.Valid {
 		g.Status = "used"
 	} else if revoked.Valid {
 		g.Status = "revoked"
+	} else if expires.Valid && expires.Int64 < nowMs() {
+		g.Status = "expired"
 	}
 	return &g
+}
+
+// giftLinkTTLms: a bought gift stays placeable well past Yalda night.
+const giftLinkTTLms = 30 * 24 * 60 * 60 * 1000
+
+// issueGiftLinkForOrder mints the dynamic, single-use gift link for a
+// verified Plus order: unique token per order, hashed at rest, bound
+// to the order's item and sofreh group. Re-issuing rotates the token
+// (the previous link stops working); a redeemed/used order gets none.
+// Returns the plaintext token, shown to the buyer exactly here.
+func issueGiftLinkForOrder(orderID string) (string, *int64, bool) {
+	var kind, groupID, status string
+	if sqldbRead.QueryRow("SELECT kind, group_id, status FROM paid_order WHERE id=? AND channel='plus'",
+		orderID).Scan(&kind, &groupID, &status) != nil || status != "verified" {
+		return "", nil, false
+	}
+	now := nowMs()
+	expires := now + giftLinkTTLms
+	token := newToken()
+	// Rotate in place when a link row already exists for this order
+	// and is still unused; otherwise insert the one row.
+	res, err := sqldb.Exec(`UPDATE gift_link SET token=?, token_hashed=1, kind=?,
+		target_group_id=?, expires_at=?, revoked_at=NULL
+		WHERE order_id=? AND used_at IS NULL`,
+		hashToken(token), kind, groupID, expires, orderID)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 1 {
+			return token, &expires, true
+		}
+	}
+	if _, err := sqldb.Exec(`INSERT INTO gift_link
+		(id, token, kind, note, created_at, order_id, target_group_id, expires_at, token_hashed)
+		VALUES (?, ?, ?, '', ?, ?, ?, ?, 1)`,
+		newID(), hashToken(token), kind, now, orderID, groupID, expires); err != nil {
+		return "", nil, false
+	}
+	return token, &expires, true
+}
+
+// giftLinkStatusForOrder reports open/used/revoked/expired/none for
+// the buyer sheet and admin, without exposing the token.
+func giftLinkStatusForOrder(orderID string) string {
+	var used, revoked, expires sql.NullInt64
+	if sqldbRead.QueryRow("SELECT used_at, revoked_at, expires_at FROM gift_link WHERE order_id=?",
+		orderID).Scan(&used, &revoked, &expires) != nil {
+		return "none"
+	}
+	switch {
+	case used.Valid:
+		return "used"
+	case revoked.Valid:
+		return "revoked"
+	case expires.Valid && expires.Int64 < nowMs():
+		return "expired"
+	default:
+		return "open"
+	}
 }
 
 // GET /api/gift/{token}: public status for the gift page.
@@ -167,7 +260,18 @@ func handleGiftStatus(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این لینک هدیه معتبر نیست.", 404)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"kind": g.Kind, "status": g.Status})
+	out := map[string]any{"kind": g.Kind, "status": g.Status}
+	if g.ExpiresAt != nil {
+		out["expiresAt"] = *g.ExpiresAt
+	}
+	if g.TargetGroupID != "" {
+		// Purchase gift: bound to one sofreh, holder goes straight there.
+		out["sofrehId"] = g.TargetGroupID
+		if s := getSofreh(g.TargetGroupID); s != nil {
+			out["sofrehName"] = s.Name
+		}
+	}
+	writeJSON(w, 200, out)
 }
 
 func giftError(status string) string {
@@ -176,6 +280,8 @@ func giftError(status string) string {
 		return "این هدیه قبلاً روی یه سفره چیده شده."
 	case "revoked":
 		return "این لینک هدیه لغو شده."
+	case "expired":
+		return "مهلت این لینک هدیه تموم شده."
 	}
 	return "این لینک هدیه معتبر نیست."
 }
@@ -183,11 +289,20 @@ func giftError(status string) string {
 // consumeGift marks the gift used by a placed item. Called inside
 // placementMu after the item insert.
 func consumeGift(giftID, itemID, sofrehID, guest string) bool {
-	res, err := sqldb.Exec("UPDATE gift_link SET used_at=?, item_id=?, sofreh_id=?, placed_guest=? WHERE id=? AND used_at IS NULL AND revoked_at IS NULL",
-		nowMs(), itemID, sofrehID, guest, giftID)
+	res, err := sqldb.Exec(`UPDATE gift_link SET used_at=?, item_id=?, sofreh_id=?, placed_guest=?
+		WHERE id=? AND used_at IS NULL AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at >= ?)`,
+		nowMs(), itemID, sofrehID, guest, giftID, nowMs())
 	if err != nil {
 		return false
 	}
 	n, _ := res.RowsAffected()
-	return n == 1
+	if n != 1 {
+		return false
+	}
+	// A purchase gift link spends its order too, exactly once.
+	_, _ = sqldb.Exec(`UPDATE paid_order SET status='redeemed', redeemed_at=?, item_id=?
+		WHERE id=(SELECT order_id FROM gift_link WHERE id=?) AND status='verified'`,
+		nowMs(), itemID, giftID)
+	return true
 }

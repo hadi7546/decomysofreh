@@ -153,6 +153,7 @@ func Run() {
 	mux.HandleFunc("GET /api/gift-orders/{id}", handleGiftOrderStatus)
 	mux.HandleFunc("POST /api/gift-orders/{id}/claim", handleGiftOrderClaim)
 	mux.HandleFunc("POST /api/gift-orders/{id}/redeem", handleGiftOrderRedeem)
+	mux.HandleFunc("POST /api/gift-orders/{id}/gift-link", handleGiftOrderGiftLink)
 	mux.HandleFunc("GET /api/gift/{token}", handleGiftStatus)
 	mux.HandleFunc("POST /api/item/{id}/move-start", handleMoveStart)
 	mux.HandleFunc("PATCH /api/item/{id}", handleMoveItem)

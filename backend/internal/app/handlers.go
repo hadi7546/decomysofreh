@@ -397,6 +397,10 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			bad(w, "این هدیه برای یه چیدنی دیگه‌ست.", 400)
 			return
 		}
+		if gift.TargetGroupID != "" && gift.TargetGroupID != groupID {
+			bad(w, "این لینک هدیه برای یه سفره‌ی دیگه‌ست.", 403)
+			return
+		}
 	}
 	if gift == nil && !isAdmin && guestItemInChain(groupID, guestHash) {
 		bad(w, duplicateGuest, 409)

@@ -267,6 +267,10 @@ func consumePaidOrder(orderID, token, groupID, kind, guestHash, itemID string) b
 		return false
 	}
 	n, _ := res.RowsAffected()
+	if n == 1 {
+		// Placed directly by the buyer: its gift link dies with it.
+		_, _ = sqldb.Exec("UPDATE gift_link SET revoked_at=? WHERE order_id=? AND used_at IS NULL AND revoked_at IS NULL", nowMs(), orderID)
+	}
 	return n == 1
 }
 

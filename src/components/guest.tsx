@@ -103,6 +103,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // Admin gift link (?gift=<token>): one paid item, placed free on this sofreh.
   const [gift, setGift] = useState<{ token: string; kind: ItemKind } | null>(null)
   const [giftNote, setGiftNote] = useState<string | null>(null)
+  // Dynamic gift link issued after a verified Plus purchase.
+  const [giftLink, setGiftLink] = useState<string | null>(null)
+  const [giftLinkBusy, setGiftLinkBusy] = useState(false)
 
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
@@ -168,6 +171,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         if (!res.ok || !d?.kind) return setGiftNote(d?.error ?? "این لینک هدیه معتبر نیست.")
         if (d.status === "used") return setGiftNote("این هدیه قبلاً روی یه سفره چیده شده.")
         if (d.status === "revoked") return setGiftNote("این لینک هدیه لغو شده.")
+        if (d.status === "expired") return setGiftNote("مهلت این لینک هدیه تموم شده.")
         setGift({ token, kind: d.kind as ItemKind })
         setPaySheetOpen(false)
         setDraft({ kind: d.kind as ItemKind, x: 0.5, y: 0.5 })
@@ -280,14 +284,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         stop = true
         claimRun.current++
         setPayBusy(false)
-        setPaySheetOpen(false)
-        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
-        setPayStatus("verified")
-        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
-        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-        setStep("place")
-        setPayOrder(null)
-        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+        onPlusVerified(kind, order, data?.giftLink)
         return
       }
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
@@ -328,6 +325,32 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payOrder?.id, payKind, paidFree])
 
+  // Verified Plus purchase: keep the sheet open and hand the buyer
+  // their dynamic single-use gift link (copy/share), or let them
+  // place it themselves right away.
+  function onPlusVerified(kind: ItemKind, order: { id: string; code: string; amount: number; token: string; channel?: "plus" | "donation"; productUrl?: string }, link?: string) {
+    writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
+    setPayStatus("verified")
+    setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
+    if (link) setGiftLink(window.location.origin + link)
+    setPaySheetOpen(true)
+    toastManager.add({ title: "پرداختت تأیید شد، لینک گیفتت آماده‌ست.", type: "success" })
+  }
+
+  async function fetchGiftLink() {
+    if (!payOrder || giftLinkBusy) return
+    setGiftLinkBusy(true)
+    const res = await fetch("/api/gift-orders/" + payOrder.id + "/gift-link", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: payOrder.token }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setGiftLinkBusy(false)
+    if (res?.ok && data?.giftLink) setGiftLink(window.location.origin + data.giftLink)
+    else toastManager.add({ title: data?.error ?? "لینک گیفت ساخته نشد، دوباره امتحان کن.", type: "error" })
+  }
+
   async function claimPaid() {
     if (!payKind || !payOrder || payBusy) return
     const kind = payKind
@@ -343,13 +366,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       const data = await res?.json().catch(() => null)
       setPayBusy(false)
       if (res?.ok && data?.status === "verified") {
-        setPaySheetOpen(false)
-        writeSavedPayOrder(sofreh.id, { kind, id: order.id, code: order.code, amount: order.amount, token: order.token, channel: order.channel, productUrl: order.productUrl, verified: true })
-        setPayStatus("verified")
-        setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
-        setDraft((d) => ({ kind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 }))
-        setStep("place")
-        toastManager.add({ title: "پرداختت تأیید شد، بچینش.", type: "success" })
+        onPlusVerified(kind, order, data?.giftLink)
         return
       }
       setPayStatus("pending")
@@ -712,7 +729,24 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <p className="text-xs text-muted-foreground">{payOrder?.channel === "plus" ? "کد هدیه" : "کد پرداخت"}</p>
               <p dir={payOrder ? "ltr" : "rtl"} className={"mt-1 font-black " + (payOrder ? "text-2xl tracking-widest" : "text-base text-muted-foreground")}>{payOrder?.code ?? "در حال ساخت کد…"}</p>
             </div>
-            {payOrder?.channel === "plus" && (
+            {payOrder?.channel === "plus" && payStatus === "verified" && (
+              <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
+                <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
+                {giftLink ? (
+                  <>
+                    <input readOnly dir="ltr" value={giftLink} onFocus={(e) => e.currentTarget.select()} className="mt-2 w-full rounded-lg border bg-background px-2 py-2 text-left font-mono text-xs" />
+                    <div className="mt-2 flex gap-2">
+                      <Button size="sm" className="flex-1" onClick={() => { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: "لینک گیفت کپی شد.", type: "success" }) }}>کپی لینک</Button>
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => { if (typeof navigator.share === "function") navigator.share({ title: "هدیه‌ی یلدایی", url: giftLink }).catch(() => {}); else { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: "لینک گیفت کپی شد.", type: "success" }) } }}>اشتراک‌گذاری</Button>
+                    </div>
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">این لینک فقط یه بار و فقط روی همین سفره کار می‌کنه؛ بفرستش برای هرکی دوست داری تا هدیه رو بچینه.</p>
+                  </>
+                ) : (
+                  <Button size="sm" className="mt-2 w-full" loading={giftLinkBusy} onClick={fetchGiftLink}>لینک گیفت رو بگیر</Button>
+                )}
+              </div>
+            )}
+            {payOrder?.channel === "plus" && payStatus !== "verified" && (
               <div className="mt-3 space-y-2 text-start">
                 <div>
                   <Label htmlFor="claim-ref">مرجع خرید دارمت (اگه داری)</Label>
@@ -726,6 +760,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             )}
           </DrawerPanel>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            {payStatus === "verified" && payOrder?.channel === "plus" ? (
+              <Button size="xl" className="w-full" onClick={() => { setPaySheetOpen(false); if (payKind) { setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 })); setStep("place") } setPayOrder(null) }}>
+                خودم بچینمش
+              </Button>
+            ) : (<>
             <Button size="xl" className="w-full" disabled={!payOrder} onClick={() => setPayConfirmOpen(true)}>
               پرداخت تو دارمت
             </Button>
@@ -736,6 +775,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   ? "دوباره چک کن"
                   : payOrder?.channel === "plus" ? "خریدم، چک کن" : "برگشتم، پرداخت رو چک کن"}
             </Button>
+            </>)}
             {paySheetOpen && !payBusy && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
               <p className="text-center text-sm leading-6 text-muted-foreground">
                 {payStatus === "mismatch"
