@@ -857,6 +857,7 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 			if unlocked {
 				hasEnc := it.Enc != nil && *it.Enc != ""
 				m["enc"] = safeJSON(it.Enc)
+				m["encAppend"] = safeJSON(it.EncAppend)
 				m["audioEnc"] = safeJSON(it.AudioEnc)
 				m["fileEnc"] = safeJSON(it.FileEnc)
 				if it.FileEnc == nil {
@@ -868,6 +869,9 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 				if !hasEnc {
 					// legacy plaintext only; sealed items omit the key
 					m["message"] = it.Message
+					if it.MessageAppend != "" {
+						m["messageAppend"] = it.MessageAppend
+					}
 				}
 			}
 			// Locked: no message/enc/falId/audioEnc keys at all.

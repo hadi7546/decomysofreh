@@ -74,3 +74,74 @@ func TestGuestEditLetter(t *testing.T) {
 		t.Fatalf("stranger edit changed guest: %q %v", guest, err)
 	}
 }
+
+// Voice/picture delete+replace and letter append, own item only.
+func TestGuestEditMediaAndAppend(t *testing.T) {
+	oldDir, oldDB, oldRead, oldUnlock := dataDir, sqldb, sqldbRead, unlockAtMs
+	defer func() { dataDir, sqldb, sqldbRead, unlockAtMs = oldDir, oldDB, oldRead, oldUnlock }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := sqldb.Exec(q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page) VALUES ('p0','s','h','صاحب','toranj',1,'p0',0)")
+	oldAudio := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	oldFile := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, created_at, guest_hash, audio_stored, audio_enc, file_stored, file_enc, file_name, file_size) VALUES ('i0','p0','tea',0.5,0.5,'مهمون','','{\"main\":1}',1,'mine',?,'{\"a\":1}',?,'{\"f\":1}','old.jpg',10)", oldAudio, oldFile)
+
+	// Foreign guest cannot delete media or append.
+	if _, _, _, _, found, owned := editOwnItem("i0", "theirs", editOwnItemInput{Guest: "x", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"}); !found || owned {
+		t.Fatalf("foreign media edit: found=%v owned=%v", found, owned)
+	}
+	// Append keeps the main sealed letter and stacks chunks.
+	chunk1 := `{"epk":"e1","iv":"i1","ct":"c1"}`
+	chunk2 := `{"epk":"e2","iv":"i2","ct":"c2"}`
+	for _, c := range []string{chunk1, chunk2} {
+		cc := c
+		if _, _, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "append", Enc: &cc, AudioAction: "keep", FileAction: "keep"}); !found || !owned || !hasA || !hasF {
+			t.Fatalf("append: found=%v owned=%v hasA=%v hasF=%v", found, owned, hasA, hasF)
+		}
+	}
+	var mainEnc, appendEnc string
+	if err := sqldb.QueryRow("SELECT enc, enc_append FROM item WHERE id='i0'").Scan(&mainEnc, &appendEnc); err != nil {
+		t.Fatal(err)
+	}
+	if mainEnc != `{"main":1}` || appendEnc != "["+chunk1+","+chunk2+"]" {
+		t.Fatalf("append stored main=%q append=%q", mainEnc, appendEnc)
+	}
+	// Delete voice + picture: columns cleared, old objects reported.
+	_, old, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"})
+	if !found || !owned || hasA || hasF || len(old) != 2 {
+		t.Fatalf("delete media: found=%v owned=%v hasA=%v hasF=%v old=%v", found, owned, hasA, hasF, old)
+	}
+	var aStored, fStored, fName any
+	if err := sqldb.QueryRow("SELECT audio_stored, file_stored, file_name FROM item WHERE id='i0'").Scan(&aStored, &fStored, &fName); err != nil {
+		t.Fatal(err)
+	}
+	if aStored != nil || fStored != nil || fName != nil {
+		t.Fatalf("media not cleared: %v %v %v", aStored, fStored, fName)
+	}
+	// Replace both with new sealed media.
+	newAudio, newAudioEnc := "cccccccccccccccccccccccccccccccc", `{"a":2}`
+	newFile, newFileEnc := "dddddddddddddddddddddddddddddddd", `{"f":2}`
+	var newSize int64 = 123
+	_, old, hasA, hasF, found, owned = editOwnItem("i0", "mine", editOwnItemInput{
+		Guest: "مهمون", LetterMode: "keep",
+		AudioAction: "replace", AudioStored: &newAudio, AudioEnc: &newAudioEnc,
+		FileAction: "replace", FileStored: &newFile, FileSize: &newSize, FileEnc: &newFileEnc,
+	})
+	if !found || !owned || !hasA || !hasF || len(old) != 0 {
+		t.Fatalf("replace media: found=%v owned=%v hasA=%v hasF=%v old=%v", found, owned, hasA, hasF, old)
+	}
+	var gotA, gotF string
+	if err := sqldb.QueryRow("SELECT audio_stored, file_stored FROM item WHERE id='i0'").Scan(&gotA, &gotF); err != nil || gotA != newAudio || gotF != newFile {
+		t.Fatalf("replaced stored: %q %q %v", gotA, gotF, err)
+	}
+}

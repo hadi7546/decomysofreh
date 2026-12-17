@@ -89,7 +89,7 @@ function darametOpenUrl(url: string) {
   }
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; unlocked?: boolean; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   // The server sends the effective prices; PAID_ITEMS is only the
   // fallback for a page rendered before the admin changed them.
@@ -112,6 +112,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [doneDelete, setDoneDelete] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [mineGuest, setMineGuest] = useState<string | null>(initialMineGuest ?? null)
+  const [mineHasAudio, setMineHasAudio] = useState(!!initialMineHasAudio)
+  const [mineHasFile, setMineHasFile] = useState(!!initialMineHasFile)
   const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
   const mineKnown = true
@@ -807,8 +809,14 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           sofreh={sofreh}
           initialGuest={mineGuest ?? pages.flatMap((p) => p.items).find((it) => it.id === mineId)?.guest ?? ""}
           desktop={desktop}
-          onSaved={(guest) => {
+          allowFile={allowFile}
+          allowAudio={allowAudio}
+          hasAudio={mineHasAudio}
+          hasFile={mineHasFile}
+          onSaved={(guest, hasAudio, hasFile) => {
             setMineGuest(guest)
+            setMineHasAudio(hasAudio)
+            setMineHasFile(hasFile)
             setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, guest } : it)) })))
           }}
         />
@@ -925,7 +933,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           prices={paidPrices}
           expanded={letterExpanded}
           onExpandedChange={setLetterExpanded}
-          onDone={(id, guest, sofrehId, x, y) => {
+          onDone={(id, guest, sofrehId, x, y, hasAudio, hasFile) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
               const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
@@ -938,6 +946,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             if (!(gift && gift.kind === draft.kind)) {
               setMineId(id)
               setMineGuest(guest)
+              setMineHasAudio(hasAudio)
+              setMineHasFile(hasFile)
               setMineMoveStartedAt(null)
             } else {
               setGift(null)
@@ -1091,7 +1101,7 @@ function WriteDrawer({
   onOpenChange: (o: boolean) => void
   sofreh: Sofreh
   draft: { kind: ItemKind; x: number; y: number }
-  onDone: (id: string, guest: string, sofrehId: string, x: number, y: number) => void
+  onDone: (id: string, guest: string, sofrehId: string, x: number, y: number, hasAudio: boolean, hasFile: boolean) => void
   inline?: boolean
   allowFile?: boolean
   allowAudio?: boolean
@@ -1334,7 +1344,7 @@ function WriteDrawer({
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     writeSavedLetter(data.id, guest.trim(), message.trim())
-    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y)
+    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, hasAudio, !!(file && sofreh.pubKey))
   }
 
   // optional picture attach while the admin toggle is on; the
@@ -1620,16 +1630,34 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
   )
 }
 
-// «ویرایش نامه‌ام»: the guest rewrites their own letter (and name)
-// until unlock. The new text is sealed in this browser to the owner
+// «ویرایش نامه‌ام»: the guest rewrites or appends to their own letter
+// (and name), and deletes/replaces its voice note and picture, until
+// unlock. Everything new is sealed in this browser to the owner
 // public key, exactly like placement. Prefill comes from the copy
-// kept on this device at placement; without it the guest writes a
-// fresh letter that replaces the old one.
-function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; onSaved: (guest: string) => void }) {
+// kept on this device at placement; without it the guest appends a
+// new chunk instead of replacing a letter they cannot read back.
+function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowAudio, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowAudio?: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasAudio: boolean, hasFile: boolean) => void }) {
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [hadSaved, setHadSaved] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [audioDelete, setAudioDelete] = useState(false)
+  const [fileDelete, setFileDelete] = useState(false)
+  const [newFile, setNewFile] = useState<File | null>(null)
+  const [newFileUrl, setNewFileUrl] = useState<string | null>(null)
+  const imgRef = useRef<HTMLInputElement>(null)
+  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
+  const [recBlob, setRecBlob] = useState<Blob | null>(null)
+  const [recMime, setRecMime] = useState("")
+  const [recSecs, setRecSecs] = useState(0)
+  const [recBytes, setRecBytes] = useState(0)
+  const [recUrl, setRecUrl] = useState<string | null>(null)
+  const recRef = useRef<MediaRecorder | null>(null)
+  const recStream = useRef<MediaStream | null>(null)
+  const recChunks = useRef<Blob[]>([])
+  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
+  const recSecsRef = useRef(0)
+  const recDiscard = useRef(false)
 
   useEffect(() => {
     if (!open) return
@@ -1637,29 +1665,285 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     setHadSaved(!!saved)
     setGuest(saved?.guest || initialGuest)
     setMessage(saved?.message ?? "")
+    setAudioDelete(false)
+    setFileDelete(false)
+    setNewFile(null)
+    discardRec()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mineId])
+
+  useEffect(() => {
+    if (!recBlob) return
+    const url = URL.createObjectURL(recBlob)
+    setRecUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [recBlob])
+
+  useEffect(() => {
+    if (!newFile) {
+      setNewFileUrl(null)
+      return
+    }
+    const url = URL.createObjectURL(newFile)
+    setNewFileUrl(url)
+    return () => URL.revokeObjectURL(url)
+  }, [newFile])
+
+  function pickFile(f: File | null) {
+    if (f && !f.type.startsWith("image/")) return toastManager.add({ title: "فقط عکس می‌تونی ضمیمه کنی.", type: "error" })
+    if (f && f.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
+    setNewFile(f)
+    if (f) setFileDelete(false)
+  }
+
+  function stopRec(tooBig: boolean) {
+    if (tooBig) {
+      recDiscard.current = true
+      toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
+    }
+    const rec = recRef.current
+    if (rec && rec.state !== "inactive") {
+      rec.stop()
+      return
+    }
+    if (recTimer.current) clearInterval(recTimer.current)
+    recTimer.current = null
+    recStream.current?.getTracks().forEach((t) => t.stop())
+    recStream.current = null
+  }
+
+  useEffect(() => {
+    if (!open) stopRec(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  async function startRec() {
+    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      return
+    }
+    let mime = ""
+    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
+      if (MediaRecorder.isTypeSupported(m)) {
+        mime = m
+        break
+      }
+    }
+    if (!mime) return toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    } catch (e) {
+      const name = (e as Error)?.name
+      if (name === "NotAllowedError") toastManager.add({ title: "دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", type: "error" })
+      else if (name === "NotFoundError") toastManager.add({ title: "میکروفونی پیدا نشد.", type: "error" })
+      else toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
+      return
+    }
+    recStream.current = stream
+    recChunks.current = []
+    recDiscard.current = false
+    recSecsRef.current = 0
+    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
+    recRef.current = rec
+    rec.ondataavailable = (e) => {
+      if (!e.data.size) return
+      recChunks.current.push(e.data)
+      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
+      setRecBytes(total)
+      if (total > MAX_AUDIO_RAW) stopRec(true)
+    }
+    rec.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop())
+      recStream.current = null
+      if (recTimer.current) clearInterval(recTimer.current)
+      recTimer.current = null
+      if (recDiscard.current) {
+        recDiscard.current = false
+        recChunks.current = []
+        setRecBlob(null)
+        setRecMime("")
+        setRecState("idle")
+        return
+      }
+      const blob = new Blob(recChunks.current, { type: mime })
+      if (!(await validateAudioBlob(blob))) {
+        recChunks.current = []
+        setRecBlob(null)
+        setRecMime("")
+        setRecState("idle")
+        toastManager.add({ title: "صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", type: "error" })
+        return
+      }
+      setRecMime(mime)
+      setRecBlob(blob)
+      setAudioDelete(false)
+      setRecState("done")
+    }
+    rec.start(250)
+    setRecSecs(0)
+    setRecBytes(0)
+    setRecState("recording")
+    recTimer.current = setInterval(() => {
+      recSecsRef.current += 1
+      setRecSecs(recSecsRef.current)
+      if (recSecsRef.current >= 480) stopRec(false)
+    }, 1000)
+  }
+
+  function discardRec() {
+    setRecBlob(null)
+    setRecMime("")
+    setRecSecs(0)
+    setRecBytes(0)
+    setRecState("idle")
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     if (busy) return
+    if (hadSaved && !message.trim()) return toastManager.add({ title: "یه پیام بنویس.", type: "error" })
     setBusy(true)
-    const body = sofreh.pubKey
-      ? { guest: guest.trim(), enc: await seal(sofreh.pubKey, message.trim()) }
-      : { guest: guest.trim(), message: message.trim() }
-    const res = await fetch("/api/item/" + mineId + "/letter", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }).catch(() => null)
+    const form = new FormData()
+    form.append("guest", guest.trim())
+    if (hadSaved) {
+      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+      else form.append("message", message.trim())
+    } else if (message.trim()) {
+      if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+      else form.append("appendMessage", message.trim())
+    }
+    form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
+    if (recBlob && sofreh.pubKey) {
+      const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+      form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+      form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+    }
+    form.append("fileAction", newFile ? "replace" : fileDelete ? "delete" : "keep")
+    if (newFile && sofreh.pubKey) {
+      const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await newFile.arrayBuffer()), {
+        name: newFile.name.slice(0, 200),
+        mime: newFile.type || "application/octet-stream",
+        size: newFile.size,
+      })
+      form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+      form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+    }
+    const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
-    writeSavedLetter(mineId, guest.trim(), message.trim())
-    onSaved(guest.trim())
+    if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
+    onSaved(guest.trim(), !!data.hasAudio, !!data.hasFile)
     onOpenChange(false)
-    toastManager.add({ title: "نامه‌ت ویرایش شد.", type: "success" })
+    toastManager.add({ title: "نامه‌ات ویرایش شد.", type: "success" })
   }
+
+  const voiceBox = !sofreh.pubKey ? null : (
+    <div className="space-y-2">
+      <Label>پیام صوتی</Label>
+      {recState === "recording" ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <p className="text-sm font-bold tabular-nums">در حال ضبط · {fa(recSecs)} ثانیه · {humanSize(recBytes)}</p>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+            <SquareIcon />
+            توقف
+          </Button>
+        </div>
+      ) : recState === "done" && recBlob && recUrl ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <audio controls src={recUrl} className="w-full" />
+          <p className="text-xs text-muted-foreground">{fa(recSecs)} ثانیه · {humanSize(recBlob.size)}{hasAudio ? " · جای صدای قبلی رو می‌گیره" : ""}</p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="xl" className="flex-1" onClick={discardRec}>
+              <RotateCcwIcon />
+              دوباره ضبط کن
+            </Button>
+            <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={discardRec}>
+              <Trash2Icon />
+              حذف صدای تازه
+            </Button>
+          </div>
+        </div>
+      ) : hasAudio && audioDelete ? (
+        <div className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+          <p className="min-w-0 flex-1 text-sm font-bold">پیام صوتی‌ات حذف می‌شه.</p>
+          <Button type="button" variant="outline" size="xl" onClick={() => setAudioDelete(false)}>
+            نگهش دار
+          </Button>
+        </div>
+      ) : hasAudio ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <p className="text-sm font-bold">یه پیام صوتی گذاشتی.</p>
+          <div className="flex gap-2">
+            {allowAudio && (
+              <Button type="button" variant="outline" size="xl" className="flex-1" onClick={startRec}>
+                <MicIcon />
+                دوباره ضبط کن
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={() => setAudioDelete(true)}>
+              <Trash2Icon />
+              حذف صدا
+            </Button>
+          </div>
+        </div>
+      ) : allowAudio ? (
+        <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+          <MicIcon />
+          ضبط صدا
+        </Button>
+      ) : null}
+    </div>
+  )
+
+  const picBox = !sofreh.pubKey ? null : (
+    <div className="space-y-2">
+      <Label>عکس ضمیمه</Label>
+      <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
+      {newFile ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          {newFileUrl && <img src={newFileUrl} alt={newFile.name} className="mx-auto max-h-28 w-auto max-w-full rounded-lg border object-contain" />}
+          <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 truncate text-sm font-bold">{newFile.name}</span>
+            <span className="shrink-0 text-sm text-muted-foreground">{humanSize(newFile.size)}</span>
+            <Button type="button" variant="ghost" size="icon" aria-label="برداشتن عکس" onClick={() => setNewFile(null)}>
+              <XIcon />
+            </Button>
+          </div>
+          {hasFile && <p className="text-xs text-muted-foreground">جای عکس قبلی رو می‌گیره.</p>}
+        </div>
+      ) : hasFile && fileDelete ? (
+        <div className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
+          <p className="min-w-0 flex-1 text-sm font-bold">عکس ضمیمه‌ات حذف می‌شه.</p>
+          <Button type="button" variant="outline" size="xl" onClick={() => setFileDelete(false)}>
+            نگهش دار
+          </Button>
+        </div>
+      ) : hasFile ? (
+        <div className="space-y-2 rounded-xl border bg-muted p-3">
+          <p className="text-sm font-bold">یه عکس ضمیمه کردی.</p>
+          <div className="flex gap-2">
+            {allowFile && (
+              <Button type="button" variant="outline" size="xl" className="flex-1" onClick={() => imgRef.current?.click()}>
+                <ImageIcon />
+                عوضش کن
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={() => setFileDelete(true)}>
+              <Trash2Icon />
+              حذف عکس
+            </Button>
+          </div>
+        </div>
+      ) : allowFile ? (
+        <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => imgRef.current?.click()}>
+          <ImageIcon />
+          انتخاب عکس
+        </Button>
+      ) : null}
+    </div>
+  )
 
   const form = (
     <form onSubmit={save} className="space-y-4">
@@ -1669,14 +1953,16 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       </div>
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="edit-message">پیامت</Label>
+          <Label htmlFor="edit-message">{hadSaved ? "پیامت" : "به نامه‌ات اضافه کن"}</Label>
           <span className="text-xs text-muted-foreground tabular-nums">
             {fa([...message].length)} / {fa(LIMITS.message)}
           </span>
         </div>
-        <Textarea id="edit-message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-36 text-base leading-7" />
+        <Textarea id="edit-message" required={hadSaved} maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-36 text-base leading-7" placeholder={hadSaved ? undefined : "هرچی می‌خوای به نامه‌ات اضافه کن…"} />
       </div>
-      {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">متن قبلی نامه‌ت روی این گوشی نیست؛ نامه‌ی تازه‌ای که بنویسی جای قبلی رو می‌گیره.</p>}
+      {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">متن قبلی نامه‌ات روی این گوشی نیست؛ چیزی که اینجا بنویسی به آخر نامه‌ات اضافه می‌شه و قبلی پاک نمی‌شه.</p>}
+      {voiceBox}
+      {picBox}
       <p className="text-sm leading-6 text-muted-foreground">تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.</p>
       <div className="flex gap-2">
         <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
@@ -1692,7 +1978,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   if (desktop)
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogPopup className="max-w-md">
+        <DialogPopup className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">ویرایش نامه‌ام</DialogTitle>
           </DialogHeader>
@@ -1706,7 +1992,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
         <DrawerHeader>
           <DrawerTitle className="text-xl">ویرایش نامه‌ام</DrawerTitle>
         </DrawerHeader>
-        <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{form}</div>
+        <div className="max-h-[78dvh] overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{form}</div>
       </DrawerPopup>
     </Drawer>
   )

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"crypto/sha256"
+	"database/sql"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -365,14 +366,18 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 	var minePlacedAt *int64
 	var mineMoveStartedAt *int64
 	var mineGuest *string
+	mineHasAudio, mineHasFile := false, false
 	if guest := readCookie(r, guestCookie); guest != "" {
 		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
 			mineID = &mid
 			minePlacedAt = &at
 			mineMoveStartedAt = started
 			var g string
-			if sqldbRead.QueryRow("SELECT guest FROM item WHERE id = ?", mid).Scan(&g) == nil {
+			var hasA, hasF int
+			if sqldbRead.QueryRow("SELECT guest, audio_stored IS NOT NULL, file_stored IS NOT NULL FROM item WHERE id = ?", mid).Scan(&g, &hasA, &hasF) == nil {
 				mineGuest = &g
+				mineHasAudio = hasA != 0
+				mineHasFile = hasF != 0
 			}
 		}
 	}
@@ -382,6 +387,8 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"minePlacedAt":      minePlacedAt,
 		"mineMoveStartedAt": mineMoveStartedAt,
 		"mineGuest":         mineGuest,
+		"mineHasAudio":      mineHasAudio,
+		"mineHasFile":       mineHasFile,
 		"unlocked":          nowMs() >= unlockAtMs,
 		// Only ever true for the caller's own valid admin session;
 		// the UI keeps the place button visible for them.
@@ -546,12 +553,13 @@ func handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 
 // ── PATCH /api/item/{id}/letter — edit own letter ──────────────────
 //
-// The guest who placed an item can rewrite its letter (and name)
-// until unlock. The new letter is sealed in the guest browser to the
-// owner public key, exactly like placement; the server never sees
-// the text on an E2E sofreh. Identity is the guest cookie hash.
-// After unlock the letter is frozen: the owner may already have read
-// it, so edits return 410.
+// The guest who placed an item can rewrite or append to its letter
+// (and name), and delete/replace its voice note and picture, until
+// unlock. New text/media are sealed in the guest browser to the owner
+// public key, exactly like placement; the server never sees them on
+// an E2E sofreh. Identity is the guest cookie hash. After unlock
+// everything is frozen: the owner may already have read it, so edits
+// return 410. Accepts JSON (letter only) or multipart (with media).
 
 func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -563,29 +571,102 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
-	if !ok {
-		if tooLarge {
-			bad(w, "پیام خیلی بلنده.", 413)
-		} else {
-			bad(w, "درخواست نامعتبره.", 400)
+	var b map[string]any
+	var file, audio *formFile
+	var audioMeta, fileMeta any
+	if strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") {
+		if formReadsInFlight.Add(1) > maxFormReads {
+			formReadsInFlight.Add(-1)
+			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+			return
 		}
-		return
-	}
-	b, isObj := jsonObject(v)
-	if !isObj {
-		bad(w, "درخواست نامعتبره.", 400)
-		return
+		form, tooLarge, ok := readFormCapped(r, int64(maxAudioSealed+maxPicSealed)+200_000)
+		formReadsInFlight.Add(-1)
+		if !ok {
+			if tooLarge {
+				bad(w, "پیام خیلی بلنده.", 413)
+			} else {
+				bad(w, "درخواست نامعتبره.", 400)
+			}
+			return
+		}
+		parseJSONField := func(k string) any {
+			raw := form.get(k)
+			if raw == "" {
+				return nil
+			}
+			var v any
+			if err := json.Unmarshal([]byte(raw), &v); err != nil {
+				return nil
+			}
+			return v
+		}
+		b = map[string]any{
+			"guest":         formFieldOrNil(form, "guest"),
+			"enc":           parseJSONField("enc"),
+			"message":       formFieldOrNil(form, "message"),
+			"appendEnc":     parseJSONField("appendEnc"),
+			"appendMessage": formFieldOrNil(form, "appendMessage"),
+			"audioAction":   formFieldOrNil(form, "audioAction"),
+			"fileAction":    formFieldOrNil(form, "fileAction"),
+		}
+		audioMeta = parseJSONField("audioEnc")
+		fileMeta = parseJSONField("fileEnc")
+		file = form.files["file"]
+		audio = form.files["audio"]
+	} else {
+		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+		if !ok {
+			if tooLarge {
+				bad(w, "پیام خیلی بلنده.", 413)
+			} else {
+				bad(w, "درخواست نامعتبره.", 400)
+			}
+			return
+		}
+		obj, isObj := jsonObject(v)
+		if !isObj {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
+		}
+		b = obj
 	}
 	guest, ok := cleanName(b["guest"])
 	if !ok {
 		bad(w, "اسمت رو بنویس، حداکثر ۴۰ حرف.", 400)
 		return
 	}
-	// The sofreh decides sealing: look it up through the item.
+	action := func(k string) (string, bool) {
+		v, _ := b[k].(string)
+		if v == "" {
+			return "keep", true
+		}
+		return v, v == "keep" || v == "delete" || v == "replace"
+	}
+	audioAction, okA := action("audioAction")
+	fileAction, okF := action("fileAction")
+	if !okA || !okF {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	// The sofreh decides sealing: look it up through the item, and
+	// check ownership before any new media bytes are stored.
 	var sofrehID string
-	if err := sqldbRead.QueryRow("SELECT sofreh_id FROM item WHERE id = ?", id).Scan(&sofrehID); err != nil {
-		bad(w, "این چیزی پیدا نشد.", 404)
+	var gh *string
+	{
+		var ghv sql.NullString
+		if err := sqldb.QueryRow("SELECT sofreh_id, guest_hash FROM item WHERE id = ?", id).Scan(&sofrehID, &ghv); err != nil {
+			bad(w, "این چیزی پیدا نشد.", 404)
+			return
+		}
+		if ghv.Valid {
+			gh = &ghv.String
+		}
+	}
+	guestIDVal, _ := guestID(r)
+	guestHash := hashToken(guestIDVal)
+	if gh == nil || *gh != guestHash {
+		bad(w, "این مال تو نیست.", 403)
 		return
 	}
 	sofreh := getSofreh(sofrehID)
@@ -593,41 +674,160 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
+	// Letter: append chunk wins when present; else a full replace;
+	// else keep (name/media-only edit).
+	mode := "keep"
 	var message string
 	var encStr *string
-	if sofreh.PubKey != nil {
-		sealed, ok := isSealed(b["enc"])
+	sealCheck := func(v any) (*string, bool) {
+		sealed, ok := isSealed(v)
 		if !ok {
-			bad(w, "پیام رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
-			return
+			return nil, false
 		}
 		s, _ := json.Marshal(sealed)
 		es := string(s)
-		encStr = &es
-	} else {
-		text, ok := cleanText(b["message"], 20000, true)
-		if !ok {
-			bad(w, "یه پیام بنویس، حداکثر ۲۰٬۰۰۰ حرف.", 400)
+		return &es, true
+	}
+	if b["appendEnc"] != nil || b["appendMessage"] != nil {
+		mode = "append"
+		if sofreh.PubKey != nil {
+			es, ok := sealCheck(b["appendEnc"])
+			if !ok {
+				bad(w, "پیام رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
+				return
+			}
+			encStr = es
+		} else {
+			text, ok := cleanText(b["appendMessage"], 20000, true)
+			if !ok {
+				bad(w, "یه پیام بنویس، حداکثر ۲۰٬۰۰۰ حرف.", 400)
+				return
+			}
+			message = text
+		}
+	} else if b["enc"] != nil || b["message"] != nil {
+		mode = "replace"
+		if sofreh.PubKey != nil {
+			es, ok := sealCheck(b["enc"])
+			if !ok {
+				bad(w, "پیام رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
+				return
+			}
+			encStr = es
+		} else {
+			text, ok := cleanText(b["message"], 20000, true)
+			if !ok {
+				bad(w, "یه پیام بنویس، حداکثر ۲۰٬۰۰۰ حرف.", 400)
+				return
+			}
+			message = text
+		}
+	}
+	// New media: same gates and sealed caps as placement.
+	var newAudioStored, newAudioEnc, newFileStored, newFileEnc *string
+	var newFileSize *int64
+	var newFileS3Key string
+	cleanupNew := func() {
+		if newFileStored != nil {
+			_ = os.Remove(filepath.Join(fileDir(), *newFileStored))
+		}
+		if newFileS3Key != "" {
+			_ = deleteS3Object(newFileS3Key)
+		}
+		if newAudioStored != nil {
+			_ = os.Remove(filepath.Join(audioDir(), *newAudioStored))
+		}
+	}
+	if audioAction == "replace" {
+		if sofreh.PubKey == nil {
+			bad(w, "روی این سفره نمی‌شه صدا ضبط کرد.", 400)
 			return
 		}
-		message = text
+		if !audioEnabled() {
+			bad(w, "ضبط صدا فعلاً خاموشه.", 400)
+			return
+		}
+		meta, metaOK := isAudioEnc(audioMeta)
+		if audio == nil || !metaOK {
+			bad(w, "صدا کامل نیست. دوباره ضبط کن.", 400)
+			return
+		}
+		if len(audio.data) == 0 || len(audio.data) > maxAudioSealed {
+			bad(w, "صدا باید کمتر از ۱ مگابایت باشه.", 413)
+			return
+		}
+		stored := newHex(16)
+		encJSON, _ := json.Marshal(meta)
+		es := string(encJSON)
+		newAudioStored, newAudioEnc = &stored, &es
+		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
+			w.WriteHeader(500)
+			return
+		}
 	}
-	guestIDVal, _ := guestID(r)
-	guestHash := hashToken(guestIDVal)
+	if fileAction == "replace" {
+		if !fileUploadEnabled() || sofreh.PubKey == nil {
+			bad(w, "روی این سفره نمی‌شه عکس ضمیمه کرد.", 400)
+			return
+		}
+		meta, metaOK := isFileEnc(fileMeta)
+		if file == nil || !metaOK {
+			bad(w, "عکس رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
+			return
+		}
+		if len(file.data) == 0 || len(file.data) > maxPicSealed {
+			cleanupNew()
+			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
+			return
+		}
+		stored := newHex(16)
+		sz := int64(len(file.data))
+		encJSON, _ := json.Marshal(meta)
+		es := string(encJSON)
+		newFileStored, newFileSize, newFileEnc = &stored, &sz, &es
+		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
+			cleanupNew()
+			w.WriteHeader(500)
+			return
+		}
+		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
+			cleanupNew()
+			w.WriteHeader(500)
+			return
+		}
+		if s3Enabled() {
+			if putS3Object("files/"+stored, file.data, "application/octet-stream") {
+				newFileS3Key = "files/" + stored
+			} else {
+				log.Printf("[s3] attachment upload failed, keeping local copy")
+			}
+		}
+	}
 	placementMu.Lock()
-	pageID, found, owned := editOwnLetter(id, guestHash, guest, message, encStr)
+	pageID, old, hasAudio, hasFile, found, owned := editOwnItem(id, guestHash, editOwnItemInput{
+		Guest: guest, LetterMode: mode, Message: message, Enc: encStr,
+		AudioAction: audioAction, AudioStored: newAudioStored, AudioEnc: newAudioEnc,
+		FileAction: fileAction, FileStored: newFileStored, FileSize: newFileSize, FileEnc: newFileEnc,
+	})
 	placementMu.Unlock()
 	if !found {
+		cleanupNew()
 		bad(w, "این چیزی پیدا نشد.", 404)
 		return
 	}
 	if !owned {
+		cleanupNew()
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
+	eraseStoredObjects(old)
 	boardCacheBust(pageID)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest})
+	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest, "hasAudio": hasAudio, "hasFile": hasFile})
 }
 
 // ── GET /api/design/{key}?w= — carpet raster ───────────────────────

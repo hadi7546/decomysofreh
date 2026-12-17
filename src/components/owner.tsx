@@ -29,7 +29,7 @@ import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from
 import { useDesktop } from "@/lib/desktop"
 import { cn } from "@/lib/utils"
 
-type OwnerItem = PublicItem & { message?: string; enc?: Sealed | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
+type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
 // An attached picture is previewed inline; anything else stays a download.
 const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
@@ -161,9 +161,19 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   useEffect(() => {
     if (typeof data !== "object" || !data || !key) return
-    Promise.all(data.pages.flatMap((p) => p.items).filter((it) => it.enc).map(async (it) => [it.id, await openSealed(key, it.enc!).catch(() => "این پیام باز نشد.")] as const)).then((pairs) =>
-      setPlain(Object.fromEntries(pairs)),
-    )
+    // Main letter plus any chunks the guest appended later, joined
+    // in order; each chunk was sealed separately in the guest browser.
+    Promise.all(
+      data.pages
+        .flatMap((p) => p.items)
+        .filter((it) => it.enc || it.encAppend?.length)
+        .map(async (it) => {
+          const parts: string[] = []
+          if (it.enc) parts.push(await openSealed(key, it.enc).catch(() => "این پیام باز نشد."))
+          for (const chunk of it.encAppend ?? []) parts.push(await openSealed(key, chunk).catch(() => "این پیام باز نشد."))
+          return [it.id, parts.join("\n\n")] as const
+        }),
+    ).then((pairs) => setPlain(Object.fromEntries(pairs)))
     Promise.all(
       data.pages
         .flatMap((p) => p.items)
@@ -192,7 +202,16 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   if (data === "login") return <Login id={id} name={name} onDone={load} themeVars={themeVars} />
 
   const { sofreh, unlocked, unlockAt } = data
-  const pages = data.pages.map((p) => ({ sofreh: p.sofreh, items: p.items.map((it) => (it.enc ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." } : it)) }))
+  const pages = data.pages.map((p) => ({
+    sofreh: p.sofreh,
+    items: p.items.map((it) =>
+      it.enc || it.encAppend?.length
+        ? { ...it, message: plain[it.id] ?? "این پیام هنوز باز نشده." }
+        : it.messageAppend
+          ? { ...it, message: [it.message, it.messageAppend].filter(Boolean).join("\n\n") }
+          : it,
+    ),
+  }))
   const items = pages.flatMap((p) => p.items)
   // Username is the user's, stored on the first page; a continuation page
   // opening must not prompt for it again.

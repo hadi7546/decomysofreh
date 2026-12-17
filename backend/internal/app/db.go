@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"log"
 	"math"
@@ -192,6 +193,8 @@ func openDB() error {
 		"item ADD COLUMN audio_stored TEXT",
 		"item ADD COLUMN audio_enc TEXT",
 		"item ADD COLUMN file_enc TEXT",
+		"item ADD COLUMN enc_append TEXT",
+		"item ADD COLUMN message_append TEXT",
 		"contact ADD COLUMN reply TEXT",
 		"contact ADD COLUMN reply_at INTEGER",
 		"contact ADD COLUMN sender_hash TEXT",
@@ -1353,19 +1356,21 @@ func publicItemsOn(db *sql.DB, sofrehID string, hideNames bool) []PublicItem {
 
 type ownerItemRaw struct {
 	PublicItem
-	Message  string
-	Enc      *string
-	AudioEnc *string
-	FileEnc  *string
-	FalID    *int64
-	Reported int
+	Message       string
+	MessageAppend string
+	Enc           *string
+	EncAppend     *string
+	AudioEnc      *string
+	FileEnc       *string
+	FalID         *int64
+	Reported      int
 }
 
 // ownerItemsRaw: every item of one page (reported included, real names),
 // with the raw enc/audio_enc JSON strings for the handler to safe-parse
 // (and to withhold entirely while locked).
 func ownerItemsRaw(sofrehID string) []ownerItemRaw {
-	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item, file_enc FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item, file_enc, enc_append, message_append FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
 	if err != nil {
 		return nil
 	}
@@ -1373,13 +1378,15 @@ func ownerItemsRaw(sofrehID string) []ownerItemRaw {
 	out := []ownerItemRaw{}
 	for rows.Next() {
 		var it ownerItemRaw
-		var enc, fn, audioEnc, fileEnc sql.NullString
+		var enc, fn, audioEnc, fileEnc, encAppend, msgAppend sql.NullString
 		var fal, fs sql.NullInt64
 		var admin int
-		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin, &fileEnc); err != nil {
+		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin, &fileEnc, &encAppend, &msgAppend); err != nil {
 			continue
 		}
 		it.Enc = nullStr(enc)
+		it.EncAppend = nullStr(encAppend)
+		it.MessageAppend = msgAppend.String
 		it.AudioEnc = nullStr(audioEnc)
 		it.FileEnc = nullStr(fileEnc)
 		it.FalID = nullInt(fal)
@@ -1540,6 +1547,112 @@ func editOwnLetter(id, guestHash, guest, message string, enc *string) (sofrehID 
 		return sofrehID, true, false
 	}
 	return sofrehID, true, true
+}
+
+// editOwnItemInput is one guest edit: letter replace/append/keep plus
+// voice-note and picture keep/delete/replace. New media bytes are
+// already stored by the handler under random names; this only swaps
+// the row pointers and reports the old objects for erasure.
+type editOwnItemInput struct {
+	Guest       string
+	LetterMode  string // "replace" | "append" | "keep"
+	Message     string
+	Enc         *string
+	AudioAction string // "keep" | "delete" | "replace"
+	AudioStored *string
+	AudioEnc    *string
+	FileAction  string // "keep" | "delete" | "replace"
+	FileStored  *string
+	FileSize    *int64
+	FileEnc     *string
+}
+
+func editOwnItem(id, guestHash string, in editOwnItemInput) (sofrehID string, old []storedObject, hasAudio, hasFile, found, owned bool) {
+	var gh, file, audio, encAppend, msgAppend sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, file_stored, audio_stored, enc_append, message_append FROM item WHERE id = ?", id).
+		Scan(&sofrehID, &gh, &file, &audio, &encAppend, &msgAppend)
+	if err != nil {
+		return "", nil, false, false, false, false
+	}
+	if !gh.Valid || gh.String != guestHash {
+		return sofrehID, nil, false, false, true, false
+	}
+	sets := []string{"guest = ?"}
+	args := []any{in.Guest}
+	switch in.LetterMode {
+	case "replace":
+		sets = append(sets, "message = ?", "enc = ?")
+		args = append(args, in.Message, in.Enc)
+	case "append":
+		if in.Enc != nil {
+			// Appended chunks stay sealed one by one; the owner joins
+			// them after the main letter. Capped so appends cannot
+			// grow the row without bound.
+			var chunks []json.RawMessage
+			if encAppend.Valid && encAppend.String != "" {
+				_ = json.Unmarshal([]byte(encAppend.String), &chunks)
+			}
+			if len(chunks) >= 20 {
+				return sofrehID, nil, false, false, true, false
+			}
+			chunks = append(chunks, json.RawMessage(*in.Enc))
+			joined, _ := json.Marshal(chunks)
+			sets = append(sets, "enc_append = ?")
+			args = append(args, string(joined))
+		} else {
+			joined := in.Message
+			if msgAppend.Valid && msgAppend.String != "" {
+				joined = msgAppend.String + "\n\n" + in.Message
+			}
+			if len([]rune(joined)) > 20000 {
+				return sofrehID, nil, false, false, true, false
+			}
+			sets = append(sets, "message_append = ?")
+			args = append(args, joined)
+		}
+	}
+	hasAudio = audio.Valid
+	switch in.AudioAction {
+	case "delete":
+		sets = append(sets, "audio_stored = NULL", "audio_enc = NULL")
+		hasAudio = false
+	case "replace":
+		sets = append(sets, "audio_stored = ?", "audio_enc = ?")
+		args = append(args, in.AudioStored, in.AudioEnc)
+		hasAudio = true
+	}
+	hasFile = file.Valid
+	switch in.FileAction {
+	case "delete":
+		sets = append(sets, "file_stored = NULL", "file_enc = NULL", "file_name = NULL", "file_size = NULL", "file_type = NULL")
+		hasFile = false
+	case "replace":
+		sets = append(sets, "file_stored = ?", "file_enc = ?", "file_name = NULL", "file_size = ?", "file_type = NULL")
+		args = append(args, in.FileStored, in.FileEnc, in.FileSize)
+		hasFile = true
+	}
+	args = append(args, id, guestHash)
+	res, err := sqldb.Exec("UPDATE item SET "+strings.Join(sets, ", ")+" WHERE id = ? AND guest_hash = ?", args...)
+	if err != nil {
+		return sofrehID, nil, false, false, true, false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sofrehID, nil, false, false, true, false
+	}
+	// Old media nothing else references is erased by the caller.
+	if in.FileAction != "keep" && file.Valid && fileStoredRe.MatchString(file.String) {
+		var n int
+		if sqldb.QueryRow("SELECT count(*) FROM item WHERE file_stored = ?", file.String).Scan(&n) == nil && n == 0 {
+			old = append(old, storedObject{"files/" + file.String, filepath.Join(fileDir(), file.String)})
+		}
+	}
+	if in.AudioAction != "keep" && audio.Valid && fileStoredRe.MatchString(audio.String) {
+		var n int
+		if sqldb.QueryRow("SELECT count(*) FROM item WHERE audio_stored = ?", audio.String).Scan(&n) == nil && n == 0 {
+			old = append(old, storedObject{"audio/" + audio.String, filepath.Join(audioDir(), audio.String)})
+		}
+	}
+	return sofrehID, old, hasAudio, hasFile, true, true
 }
 
 func countItems(sofrehID string) int {

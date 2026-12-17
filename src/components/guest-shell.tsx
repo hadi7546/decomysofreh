@@ -14,6 +14,8 @@ type MinePayload = {
   minePlacedAt: number | null
   mineMoveStartedAt: number | null
   mineGuest?: string | null
+  mineHasAudio?: boolean
+  mineHasFile?: boolean
   unlocked?: boolean
   canPlaceMore?: boolean
   name: string
@@ -38,6 +40,8 @@ type GuestData = {
   mineId: string | null
   mineMoveStartedAt: number | null
   mineGuest: string | null
+  mineHasAudio: boolean
+  mineHasFile: boolean
   unlocked: boolean
   canPlaceMore: boolean
 }
@@ -53,6 +57,8 @@ type BoardProps = {
   initialMineId: string | null
   initialMineMoveStartedAt: number | null
   initialMineGuest?: string | null
+  initialMineHasAudio?: boolean
+  initialMineHasFile?: boolean
   unlocked?: boolean
   canPlaceMore?: boolean
 }
@@ -107,6 +113,8 @@ export function Guest({ id }: { id: string }) {
             mineId: mine.mineId,
             mineMoveStartedAt: mine.mineMoveStartedAt ?? null,
             mineGuest: mine.mineGuest ?? null,
+            mineHasAudio: !!mine.mineHasAudio,
+            mineHasFile: !!mine.mineHasFile,
             unlocked: !!mine.unlocked,
             canPlaceMore: !!mine.canPlaceMore,
           },
@@ -155,7 +163,7 @@ export function Guest({ id }: { id: string }) {
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
       <AdminSofrehPanel id={id} />
     </>
   )
