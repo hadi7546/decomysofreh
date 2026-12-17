@@ -755,7 +755,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 خودم بچینمش
               </Button>
             ) : (<>
-            <Button size="xl" className="w-full" disabled={!payOrder} onClick={() => setPayConfirmOpen(true)}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { let seen = false; try { seen = sessionStorage.getItem("pay-confirm-seen") === "1" } catch {} if (!seen) { e.preventDefault(); try { sessionStorage.setItem("pay-confirm-seen", "1") } catch {} setPayConfirmOpen(true); return } if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
@@ -787,7 +787,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </span>
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-gold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-gold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
