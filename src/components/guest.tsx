@@ -852,7 +852,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {mineId && !lettersUnlocked && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                     <PencilIcon />
-                    ویرایش نامه‌م
+                    ویرایش نامه‌ام
                   </Button>
                 )}
                 {(canMove || mineId) && (
@@ -865,7 +865,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                     {mineId && (
                       <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
                         <Trash2Icon />
-                        حذف چیدنی‌م
+                        حذف چیدنی‌ام
                       </Button>
                     )}
                   </div>
@@ -979,7 +979,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {mineId && !lettersUnlocked && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                     <PencilIcon />
-                    ویرایش نامه‌م
+                    ویرایش نامه‌ام
                   </Button>
                 )}
                 {(canMove || mineId) && (
@@ -992,7 +992,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                     {mineId && (
                       <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
                         <Trash2Icon />
-                        حذف چیدنی‌م
+                        حذف چیدنی‌ام
                       </Button>
                     )}
                   </div>
@@ -1046,7 +1046,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               {!lettersUnlocked && (
                 <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                   <PencilIcon />
-                  ویرایش نامه‌م
+                  ویرایش نامه‌ام
                 </Button>
               )}
               <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />
@@ -1620,7 +1620,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
   )
 }
 
-// «ویرایش نامه‌م»: the guest rewrites their own letter (and name)
+// «ویرایش نامه‌ام»: the guest rewrites their own letter (and name)
 // until unlock. The new text is sealed in this browser to the owner
 // public key, exactly like placement. Prefill comes from the copy
 // kept on this device at placement; without it the guest writes a
@@ -1694,7 +1694,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogPopup className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-xl">ویرایش نامه‌م</DialogTitle>
+            <DialogTitle className="text-xl">ویرایش نامه‌ام</DialogTitle>
           </DialogHeader>
           {form}
         </DialogPopup>
@@ -1704,7 +1704,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-w-md">
         <DrawerHeader>
-          <DrawerTitle className="text-xl">ویرایش نامه‌م</DrawerTitle>
+          <DrawerTitle className="text-xl">ویرایش نامه‌ام</DrawerTitle>
         </DrawerHeader>
         <div className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{form}</div>
       </DrawerPopup>
@@ -1712,7 +1712,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   )
 }
 
-// «حذف چیدنی‌م»: the confirm replaces the button in place (in the done
+// «حذف چیدنی‌ام»: the confirm replaces the button in place (in the done
 // sheet it takes over the whole sheet), never a separate dialog. Only
 // ever rendered for the caller's own item (mineId comes from the
 // guest-cookie bootstrap).
@@ -1753,7 +1753,7 @@ function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: ()
   return (
     <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
       <Trash2Icon />
-      حذف چیدنی‌م
+      حذف چیدنی‌ام
     </Button>
   )
 }
@@ -1804,7 +1804,7 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, on
       {mineId && canEdit && (
         <Button size="xl" variant="outline" className="w-full" onClick={onEdit}>
           <PencilIcon />
-          ویرایش نامه‌م
+          ویرایش نامه‌ام
         </Button>
       )}
       {mineId && <DeleteMineButton mineId={mineId} onDeleted={onDeleted} />}
