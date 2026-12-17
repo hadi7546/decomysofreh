@@ -754,14 +754,14 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       </Drawer>
 
       <Dialog open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
-        <DialogPopup className="max-w-md border-2 border-gold/60 shadow-2xl">
+        <DialogPopup className="max-w-md shadow-2xl">
           <DialogHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <AlertTriangleIcon className="size-7" />
             </span>
             <DialogTitle className="text-2xl">پرداخت تو دارمت</DialogTitle>
-            <DialogDescription className="text-base leading-8 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong>یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
+            <DialogDescription className="text-base font-semibold leading-8 text-foreground">
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="text-xl font-black leading-9">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. هزینه دونیت و پیام دونیت رو هم تغییر ندید تا تایید خودکار به مشکل نخوره.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex-col gap-2 sm:flex-col">
