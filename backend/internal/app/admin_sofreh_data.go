@@ -77,8 +77,8 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 	var supportTotal, supportUnread int
 	_ = sqldbRead.QueryRow(`
 		SELECT COUNT(*), COALESCE(SUM(read = 0), 0) FROM contact
-		WHERE sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ? OR id = ?)
-			OR (? IS NOT NULL AND sender_hash = ?)`,
+		WHERE archived_at IS NULL AND ( sofreh_id IN (SELECT id FROM sofreh WHERE group_id = ? OR id = ?)
+			OR (? IS NOT NULL AND sender_hash = ?))`,
 		groupID, groupID, creatorHash, creatorHash).Scan(&supportTotal, &supportUnread)
 
 	total, guestRows := guestsOfChain(id)
@@ -94,11 +94,11 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 		"id": groupID, "name": name, "design": design,
 		"created_at": createdAt, "last": last,
 		"hideNames": hideNames != 0,
-		"pages": pages, "items": items, "guests": guests,
+		"pages":     pages, "items": items, "guests": guests,
 		"voices": voices, "files": files, "adminItems": adminItems,
 		"reported": reported,
-		"parent": parent, "children": children, "descendants": descendants,
-		"support": map[string]any{"total": supportTotal, "unread": supportUnread},
+		"parent":   parent, "children": children, "descendants": descendants,
+		"support":   map[string]any{"total": supportTotal, "unread": supportUnread},
 		"guestRows": guestRows, "guestTotal": total,
 	})
 }

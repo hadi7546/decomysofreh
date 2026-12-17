@@ -133,7 +133,7 @@ func computeAdminRates() AdminRates {
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
 			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL),
 			(SELECT COUNT(*) FROM item INDEXED BY item_audio WHERE audio_enc IS NOT NULL),
-			(SELECT COUNT(*) FROM contact WHERE read = 0)`,
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL)`,
 		now-60_000, now-300_000, now-3_600_000,
 		now-60_000, now-300_000, now-3_600_000,
 		today, today, today).

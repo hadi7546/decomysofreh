@@ -201,6 +201,7 @@ func openDB() error {
 		"sofreh ADD COLUMN creator_hash TEXT",
 		"contact ADD COLUMN sofreh_id TEXT",
 		"contact ADD COLUMN closed_at INTEGER",
+		"contact ADD COLUMN archived_at INTEGER",
 		"sofreh ADD COLUMN deleted_at INTEGER",
 		"item ADD COLUMN move_started_at INTEGER",
 		"sofreh ADD COLUMN referral_code_id TEXT",
@@ -297,6 +298,15 @@ func openDB() error {
 		SELECT id || ':a', id, 'admin', reply, COALESCE(reply_at, created_at) FROM contact
 		WHERE reply IS NOT NULL AND reply != ''
 		AND NOT EXISTS (SELECT 1 FROM contact_message WHERE contact_id = contact.id AND sender = 'admin')`); err != nil {
+		return err
+	}
+	// Archive support tickets opened before 2026-12-17 (Tehran): Hadi
+	// asked to hide the old ones from admin (backed up on the server
+	// first); today's tickets stay visible. Rows are never deleted, and
+	// a new user follow-up un-archives its ticket (addTicketMessage).
+	if _, err = db.Exec(`UPDATE contact SET archived_at = ? WHERE archived_at IS NULL AND created_at < ?
+		AND NOT EXISTS (SELECT 1 FROM contact_message WHERE contact_id = contact.id AND created_at >= ?)`,
+		nowMs(), int64(1797453000000), int64(1797453000000)); err != nil {
 		return err
 	}
 	// existing sofrehs are single-page groups of their own
@@ -1684,7 +1694,7 @@ func addTicketMessage(contactID, senderHash, message string) int {
 		newID(), contactID, message, now); err != nil {
 		return ticketMsgNotFound
 	}
-	_, _ = sqldb.Exec("UPDATE contact SET read = 0 WHERE id = ?", contactID)
+	_, _ = sqldb.Exec("UPDATE contact SET read = 0, archived_at = NULL WHERE id = ?", contactID)
 	return ticketMsgOK
 }
 
@@ -1786,7 +1796,7 @@ func linkContactSofrehs(list []ContactMessage) {
 // §13) — a fractional value makes SQLite raise "datatype mismatch",
 // which Node surfaces as a 500; the error is returned for the same reason.
 func moreContacts(limit, offset float64) ([]ContactMessage, error) {
-	rows, err := sqldbRead.Query("SELECT "+contactCols+" FROM contact ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ? OFFSET ?", limit, offset)
+	rows, err := sqldbRead.Query("SELECT "+contactCols+" FROM contact WHERE archived_at IS NULL ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id = contact.id), created_at) DESC LIMIT ? OFFSET ?", limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -1881,7 +1891,7 @@ func setContactRead(id string, read bool) {
 }
 
 func markAllContactsRead() {
-	_, _ = sqldb.Exec("UPDATE contact SET read = 1 WHERE read = 0")
+	_, _ = sqldb.Exec("UPDATE contact SET read = 1 WHERE read = 0 AND archived_at IS NULL")
 }
 
 // ── Admin ──────────────────────────────────────────────────────────
@@ -1939,8 +1949,8 @@ func adminStats() AdminStats {
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(*) FROM sofreh),
 			(SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page > 0),
-			(SELECT COUNT(*) FROM contact WHERE read = 0),
-			(SELECT COUNT(*) FROM contact)`,
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL),
+			(SELECT COUNT(*) FROM contact WHERE archived_at IS NULL)`,
 		today, today, today, week, week).Scan(
 		&s.Sofrehs, &s.Items, &s.SofrehsToday, &s.ItemsToday, &s.PeopleToday,
 		&s.SofrehsWeek, &s.ItemsWeek, &s.Pages, &s.FullPages, &s.Unread, &s.Contacts)

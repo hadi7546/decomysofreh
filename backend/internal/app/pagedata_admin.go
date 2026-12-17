@@ -50,8 +50,8 @@ func adminCounts() AdminCounts {
 		SELECT
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0),
 			(SELECT COUNT(*) FROM item),
-			(SELECT COUNT(*) FROM contact WHERE read = 0),
-			(SELECT COUNT(*) FROM contact)`).Scan(&c.Sofrehs, &c.Items, &c.Unread, &c.Contacts)
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL),
+			(SELECT COUNT(*) FROM contact WHERE archived_at IS NULL)`).Scan(&c.Sofrehs, &c.Items, &c.Unread, &c.Contacts)
 	return c
 }
 
