@@ -1,7 +1,7 @@
 "use client"
 
-import { memo, useCallback, useDeferredValue, useState } from "react"
-import { Ban, CheckCheck, Lock, LockOpen, Mail, MailOpen, Search } from "lucide-react"
+import { memo, useDeferredValue, useEffect, useState } from "react"
+import { ArrowRight, Ban, CheckCheck, ChevronLeft, Lock, LockOpen, Mail, MailOpen, Search } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
@@ -14,32 +14,116 @@ import { cn } from "@/lib/utils"
 import { relativeTime, when } from "@/components/admin/common"
 import { EmptyState } from "@/components/admin/primitives"
 
-const ContactCard = memo(function ContactCard({
-  contact: c,
-  busyRead,
-  senderCount,
-  onMarkRead,
-  onReplySaved,
-  onSenderFilter,
-  onModerated,
+function contactName(c: ContactMessage) {
+  return c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
+}
+
+// One small box per ticket in the list; clicking it goes to the
+// ticket's own admin page (/<slug>/contacts/<id>), never expands here.
+const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: string; contact: ContactMessage }) {
+  const name = contactName(c)
+  return (
+    <li>
+      <Card
+        className={cn(
+          "overflow-hidden rounded-xl border bg-card p-0 shadow-sm",
+          !c.read && "border-gold/70 ring-1 ring-gold/25",
+        )}
+      >
+        <a
+          href={`/${slug}/contacts/${encodeURIComponent(c.id)}`}
+          className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start transition-colors hover:bg-muted/40 sm:px-4"
+        >
+          <span className="grid size-8 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
+            {[...name.trim()][0] ?? "؟"}
+          </span>
+          <span dir={c.telegram ? "ltr" : "auto"} className={cn("min-w-0 flex-1 truncate text-sm", !c.read ? "font-extrabold" : "font-medium")}>
+            {name}
+            {c.username && <span dir="ltr" className="ms-2 text-xs font-medium text-gold">@{c.username}</span>}
+          </span>
+          {!c.read && <Badge variant="gold">نخونده</Badge>}
+          {c.closed && <Badge variant="outline">بسته</Badge>}
+          {c.blocked && <Badge variant="destructive">دسترسی بسته</Badge>}
+          {c.reply && !c.closed && <Badge variant="success">جواب داده‌شده</Badge>}
+          <span className="hidden shrink-0 text-xs text-muted-foreground sm:block" title={when(c.created_at)}>
+            {relativeTime(c.created_at)}
+          </span>
+          <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
+        </a>
+      </Card>
+    </li>
+  )
+})
+
+// The ticket's own page: full chat, reply, read state and moderation.
+export function ContactTicketPage({
+  slug,
+  contacts,
+  totalContacts,
+  contactId,
 }: {
-  contact: ContactMessage
-  busyRead: boolean
-  senderCount: number
-  onMarkRead: (id: string, read: boolean) => void
-  onReplySaved: (id: string, reply: string | null) => void
-  onSenderFilter: (senderId: string) => void
-  onModerated: (id: string, patch: { closed?: boolean; blocked?: boolean }) => void
+  slug: string
+  contacts: ContactMessage[]
+  totalContacts: number
+  contactId: string | null
 }) {
+  const [found, setFound] = useState<ContactMessage | null>(() => contacts.find((c) => c.id === contactId) ?? null)
+  const [searching, setSearching] = useState(!found)
   const [draft, setDraft] = useState("")
   const [busyReply, setBusyReply] = useState(false)
+  const [busyRead, setBusyRead] = useState(false)
   const [busyModerate, setBusyModerate] = useState("")
   const [error, setError] = useState("")
-  const unchanged = !draft.trim()
-  const name = c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
+
+  // The list props hold only the newest page; an older ticket (opened
+  // after «نمایش بیشتر», or by direct link) is paged in until found.
+  useEffect(() => {
+    if (found || !contactId) return
+    let cancelled = false
+    ;(async () => {
+      for (let offset = contacts.length; offset < totalContacts && !cancelled; offset += 30) {
+        const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${offset}`).catch(() => null)
+        const data = await res?.json().catch(() => null)
+        if (!res?.ok || !data?.rows?.length) break
+        const hit = (data.rows as ContactMessage[]).find((c) => c.id === contactId)
+        if (hit) {
+          if (!cancelled) setFound(hit)
+          break
+        }
+      }
+      if (!cancelled) setSearching(false)
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contactId])
+
+  const back = (
+    <a href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
+      <ArrowRight className="size-4" />
+      برگشت به پیام‌ها
+    </a>
+  )
+
+  if (!found) {
+    return (
+      <div className="space-y-4">
+        {back}
+        <Card className="p-4">
+          <EmptyState title={searching ? "در حال پیدا کردن تیکت…" : "این تیکت پیدا نشد"} hint={searching ? undefined : "شاید پاک شده باشه؛ از لیست پیام‌ها دوباره بازش کن."} />
+        </Card>
+      </div>
+    )
+  }
+
+  const c = found
+  const name = contactName(c)
   const usernameSofreh = (c.sofrehs ?? []).find((s) => s.username && s.username === c.username) ?? (c.sofrehs ?? []).find((s) => s.username)
 
-  async function saveReply(reply: string) {
+  async function saveReply() {
+    const reply = draft.trim()
+    if (!reply) return
     setBusyReply(true)
     setError("")
     const res = await fetch("/api/admin/contact-reply", {
@@ -51,7 +135,24 @@ const ContactCard = memo(function ContactCard({
     setBusyReply(false)
     if (!res?.ok) return setError(data?.error ?? "جواب ثبت نشد. دوباره امتحان کن.")
     setDraft("")
-    onReplySaved(c.id, data?.reply ?? null)
+    setFound((prev) =>
+      prev
+        ? {
+            ...prev,
+            reply: data?.reply ?? reply,
+            reply_at: Date.now(),
+            read: 1,
+            thread: [...(prev.thread ?? [{ id: prev.id, sender: "user" as const, message: prev.message, created_at: prev.created_at }]), { id: prev.id + ":" + Date.now(), sender: "admin" as const, message: reply, created_at: Date.now() }],
+          }
+        : prev,
+    )
+  }
+
+  async function markRead(read: boolean) {
+    setBusyRead(true)
+    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, read }) }).catch(() => null)
+    setBusyRead(false)
+    if (res?.ok) setFound((prev) => (prev ? { ...prev, read: read ? 1 : 0 } : prev))
   }
 
   async function moderate(action: "close" | "reopen" | "block" | "unblock") {
@@ -71,88 +172,77 @@ const ContactCard = memo(function ContactCard({
     }).catch(() => null)
     setBusyModerate("")
     if (!res?.ok) return setError("انجام نشد. دوباره امتحان کن.")
-    if (action === "close") onModerated(c.id, { closed: true })
-    if (action === "reopen") onModerated(c.id, { closed: false })
-    if (action === "block") onModerated(c.id, { blocked: true })
-    if (action === "unblock") onModerated(c.id, { blocked: false })
+    setFound((prev) =>
+      prev
+        ? {
+            ...prev,
+            closed: action === "close" ? true : action === "reopen" ? false : prev.closed,
+            blocked: action === "block" ? true : action === "unblock" ? false : prev.blocked,
+            read: action === "close" ? 1 : prev.read,
+          }
+        : prev,
+    )
   }
 
   return (
-    <li className="[content-visibility:auto] [contain-intrinsic-size:auto_240px]">
-      <Card
-        className={cn(
-          "overflow-hidden rounded-2xl border-2 border-border bg-card p-0 shadow-[0_10px_30px_rgb(0_0_0/0.14)]",
-          !c.read && "border-gold/70 ring-2 ring-gold/25",
-        )}
-      >
-        <div className="flex items-start gap-3 border-b border-border bg-muted/40 px-4 py-4 sm:px-5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 font-extrabold text-gold">
+    <div className="space-y-4">
+      {back}
+      <Card className={cn("overflow-hidden rounded-xl border bg-card p-0 shadow-sm", !c.read && "border-gold/70 ring-1 ring-gold/25")}>
+        <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-base font-extrabold text-gold">
             {[...name.trim()][0] ?? "؟"}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p dir={c.telegram ? "ltr" : "auto"} className="min-w-0 truncate text-sm font-bold">{name}</p>
-              {c.username && usernameSofreh ? (
-                <a
-                  href={"/s/" + usernameSofreh.id}
-                  target="_blank"
-                  rel="noreferrer"
-                  dir="ltr"
-                  title="سفره‌ی این کاربر"
-                  className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
-                >
-                  @{c.username}
-                  {senderCount > 1 && <span dir="rtl"> · {fa(senderCount)} پیام</span>}
-                </a>
-              ) : c.sender_id ? (
-                <button
-                  type="button"
-                  dir="ltr"
-                  onClick={() => onSenderFilter(c.sender_id!)}
-                  title="فقط پیام‌های همین فرستنده"
-                  className="rounded-full border border-border bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-gold/50 hover:text-gold"
-                >
-                  {c.sender_id}
-                  {senderCount > 1 && <span dir="rtl" className="font-sans"> · {fa(senderCount)} پیام</span>}
-                </button>
-              ) : null}
-              {(c.sofrehs ?? []).filter((s) => s.id !== usernameSofreh?.id).map((s) => (
-                <a
-                  key={s.id}
-                  href={"/s/" + s.id}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="سفره‌ای که این فرستنده ساخته"
-                  className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
-                >
-                  سفره: {s.name}
-                </a>
-              ))}
-              {!c.read && <Badge variant="gold">نخونده</Badge>}
-              {c.closed && <Badge variant="outline">مکالمه بسته</Badge>}
-              {c.blocked && <Badge variant="destructive">دسترسی تیکت بسته</Badge>}
-              {c.reply && <Badge variant="success">جواب داده‌شده</Badge>}
-              {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
-              {c.telegram && (
-                <a
-                  href={"https://t.me/" + c.telegram}
-                  target="_blank"
-                  rel="noreferrer"
-                  dir="ltr"
-                  className="text-xs font-medium text-gold underline-offset-4 hover:underline"
-                >
-                  t.me/{c.telegram}
-                </a>
-              )}
-            </div>
-            <p className="mt-0.5 text-xs text-muted-foreground" title={when(c.created_at)}>
+            <p dir={c.telegram ? "ltr" : "auto"} className="truncate text-base font-extrabold">
+              {name}
+              {c.username && <span dir="ltr" className="ms-2 text-xs font-medium text-gold">@{c.username}</span>}
+            </p>
+            <p className="text-xs text-muted-foreground" title={when(c.created_at)}>
               {relativeTime(c.created_at)} · {when(c.created_at)}
             </p>
           </div>
-          <Button variant="ghost" size="sm" loading={busyRead} onClick={() => onMarkRead(c.id, !c.read)}>
-            {c.read ? <Mail /> : <MailOpen />}
-            {c.read ? "نخونده" : "خونده شد"}
-          </Button>
+          {!c.read && <Badge variant="gold">نخونده</Badge>}
+          {c.closed && <Badge variant="outline">بسته</Badge>}
+          {c.blocked && <Badge variant="destructive">دسترسی بسته</Badge>}
+          {c.reply && !c.closed && <Badge variant="success">جواب داده‌شده</Badge>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:px-5">
+          {c.username && usernameSofreh && (
+            <a
+              href={"/s/" + usernameSofreh.id}
+              target="_blank"
+              rel="noreferrer"
+              dir="ltr"
+              title="سفره‌ی این کاربر"
+              className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
+            >
+              @{c.username}
+            </a>
+          )}
+          {(c.sofrehs ?? []).filter((s) => s.id !== usernameSofreh?.id).map((s) => (
+            <a
+              key={s.id}
+              href={"/s/" + s.id}
+              target="_blank"
+              rel="noreferrer"
+              title="سفره‌ای که این فرستنده ساخته"
+              className="rounded-full border border-gold/40 bg-gold/10 px-2 py-0.5 text-[11px] font-medium text-gold transition-colors hover:bg-gold/20"
+            >
+              سفره: {s.name}
+            </a>
+          ))}
+          {!c.can_reply && <Badge variant="outline">بدون جواب داخل اپ</Badge>}
+          {c.telegram && (
+            <a href={"https://t.me/" + c.telegram} target="_blank" rel="noreferrer" dir="ltr" className="text-xs font-medium text-gold underline-offset-4 hover:underline">
+              t.me/{c.telegram}
+            </a>
+          )}
+          <span className="ms-auto">
+            <Button variant="ghost" size="sm" loading={busyRead} onClick={() => markRead(!c.read)}>
+              {c.read ? <Mail /> : <MailOpen />}
+              {c.read ? "نخونده" : "خونده شد"}
+            </Button>
+          </span>
         </div>
         <div className="space-y-2 px-4 py-4 sm:px-5">
           {(c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]).map((m) => (
@@ -165,27 +255,16 @@ const ContactCard = memo(function ContactCard({
             </div>
           ))}
         </div>
-
         {c.closed ? (
-          <p className="border-t border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground sm:px-5">
-            این مکالمه بسته‌ست؛ کاربر نمی‌تونه توش پیام بفرسته.
-          </p>
+          <p className="border-t border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground sm:px-5">این مکالمه بسته‌ست؛ کاربر نمی‌تونه توش پیام بفرسته.</p>
         ) : c.can_reply ? (
           <div className="border-t border-border bg-muted/20 px-4 py-4 sm:px-5">
             <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
               جواب توی همین تیکت
             </label>
-            <Textarea
-              id={"contact-reply-" + c.id}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              maxLength={2000}
-              rows={4}
-              className="mt-2 text-base"
-              placeholder="جوابت رو اینجا بنویس"
-            />
+            <Textarea id={"contact-reply-" + c.id} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} rows={4} className="mt-2 text-base" placeholder="جوابت رو اینجا بنویس" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <Button size="sm" loading={busyReply} disabled={unchanged} onClick={() => saveReply(draft)}>
+              <Button size="sm" loading={busyReply} disabled={!draft.trim()} onClick={saveReply}>
                 فرستادن جواب
               </Button>
               <span className="ms-auto text-xs text-muted-foreground tabular-nums">
@@ -195,9 +274,7 @@ const ContactCard = memo(function ContactCard({
             {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
           </div>
         ) : (
-          <p className="border-t border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground sm:px-5">
-            این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.
-          </p>
+          <p className="border-t border-border bg-muted/20 px-4 py-4 text-sm text-muted-foreground sm:px-5">این پیام قبل از راه‌اندازی جواب داخل اپ اومده و داخل اپ نمی‌شه جوابش رو داد.</p>
         )}
         <div className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3 sm:px-5">
           {c.closed ? (
@@ -225,15 +302,15 @@ const ContactCard = memo(function ContactCard({
           {error && c.closed && <p className="text-sm text-destructive">{error}</p>}
         </div>
       </Card>
-    </li>
+    </div>
   )
-})
+}
 
-export function ContactsPage({ contacts, totalContacts, unread }: { contacts: ContactMessage[]; totalContacts: number; unread: number }) {
+export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number }) {
   const [readOverrides, setReadOverrides] = useState<Record<string, boolean>>({})
-  const [replyOverrides, setReplyOverrides] = useState<Record<string, { reply: string | null; reply_at: number | null }>>({})
-  const [threadAppends, setThreadAppends] = useState<Record<string, ContactMessage["thread"]>>({})
-  const [modOverrides, setModOverrides] = useState<Record<string, { closed?: boolean; blocked?: boolean }>>({})
+  const [replyOverrides] = useState<Record<string, { reply: string | null; reply_at: number | null }>>({})
+  const [threadAppends] = useState<Record<string, ContactMessage["thread"]>>({})
+  const [modOverrides] = useState<Record<string, { closed?: boolean; blocked?: boolean }>>({})
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
@@ -249,13 +326,6 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     setMoreContacts([...moreContacts, ...data.rows])
   }
 
-  // Optimistic read/reply state: no router.refresh() full-page re-render
-  // on the busy server for one card action.
-  const markRead = useCallback(async (id: string, read: boolean) => {
-    setReadOverrides((o) => ({ ...o, [id]: read }))
-    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, read }) }).catch(() => null)
-    if (!res?.ok) setReadOverrides((o) => ({ ...o, [id]: !read }))
-  }, [])
 
   async function markAllRead() {
     setBusyAll(true)
@@ -270,16 +340,7 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     }
   }
 
-  const replySaved = useCallback((id: string, reply: string | null) => {
-    setReplyOverrides((o) => ({ ...o, [id]: { reply, reply_at: reply ? Date.now() : null } }))
-    if (reply) setThreadAppends((o) => ({ ...o, [id]: [...(o[id] ?? []), { id: id + ":" + Date.now(), sender: "admin" as const, message: reply, created_at: Date.now() }] }))
-    setReadOverrides((o) => ({ ...o, [id]: true }))
-  }, [])
 
-  const moderated = useCallback((id: string, patch: { closed?: boolean; blocked?: boolean }) => {
-    setModOverrides((o) => ({ ...o, [id]: { ...o[id], ...patch } }))
-    if (patch.closed) setReadOverrides((o) => ({ ...o, [id]: true }))
-  }, [])
 
   const allContacts = [...contacts, ...moreContacts].map((c) => {
     const ro = replyOverrides[c.id]
@@ -298,8 +359,6 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
     return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0, thread: freshAppends?.length ? [...(c.thread ?? []), ...freshAppends] : c.thread, closed: mod?.closed ?? c.closed, blocked: senderBlocked }
   })
   const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
-  const senderCounts = new Map<string, number>()
-  for (const c of allContacts) if (c.sender_id) senderCounts.set(c.sender_id, (senderCounts.get(c.sender_id) ?? 0) + 1)
   const cq = useDeferredValue(contactQuery).trim()
   const shownContacts = allContacts.filter(
     (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.thread ?? []).some((m) => m.message.includes(cq)) || (c.sender_id ?? "").includes(cq) || (c.username ?? "").includes(cq.replace(/^@/, "")) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
@@ -355,9 +414,9 @@ export function ContactsPage({ contacts, totalContacts, unread }: { contacts: Co
           />
         </Card>
       ) : (
-        <ul className="space-y-6 sm:space-y-8">
+        <ul className="space-y-2">
           {shownContacts.map((c) => (
-            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} contact={c} busyRead={false} senderCount={c.sender_id ? (senderCounts.get(c.sender_id) ?? 1) : 0} onMarkRead={markRead} onReplySaved={replySaved} onSenderFilter={setContactQuery} onModerated={moderated} />
+            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} slug={slug} contact={c} />
           ))}
         </ul>
       )}

@@ -35,6 +35,7 @@ export type AdminPageKey =
   | "gallery"
   | "referrals"
   | "contacts"
+  | "contact"
   | "settings"
   | "paid"
   | "items"
@@ -51,6 +52,7 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
   gallery: "gallery",
   referrals: "referrals",
   contacts: "contacts",
+  contact: "contacts",
   settings: "settings",
   paid: "paid",
   items: "items",
@@ -68,6 +70,7 @@ const TITLES: Record<AdminPageKey, string> = {
   gallery: "مدیریت · گالری",
   referrals: "مدیریت · مرجع‌ها",
   contacts: "مدیریت · پیام‌ها",
+  contact: "مدیریت · پیام‌ها",
   settings: "مدیریت · تنظیمات",
   paid: "مدیریت · چیدنی‌های پولی",
   items: "مدیریت · چیدنی‌ها",
@@ -85,6 +88,7 @@ const DATA_ENDPOINT: Partial<Record<AdminPageKey, string>> = {
   sofrehs: "sofrehs",
   gallery: "gallery",
   contacts: "contacts",
+  contact: "contacts",
   settings: "settings",
 }
 
@@ -97,11 +101,12 @@ export type AdminCounts = { sofrehs: number; items: number; unread: number }
 type AdminApp = {
   slug: string
   route: AdminPageKey
+  contactId: string | null
   pending: AdminPageKey | null
   counts: AdminCounts
   entries: Partial<Record<AdminPageKey, Entry>>
   visited: AdminPageKey[]
-  navigate: (key: AdminPageKey) => void
+  navigate: (key: AdminPageKey, contactId?: string | null) => void
   prefetch: (key: AdminPageKey) => void
   refresh: () => Promise<void>
   seed: (key: AdminPageKey, props: Record<string, unknown> | null) => void
@@ -115,10 +120,13 @@ export function useAdminApp(): AdminApp {
   return ctx
 }
 
-function keyFromPath(slug: string, pathname: string): AdminPageKey | null {
+// A ticket lives on its own page under the list: /<slug>/contacts/<id>.
+function parsePath(slug: string, pathname: string): { key: AdminPageKey; contactId: string | null } | null {
   const seg = pathname.replace(`/${slug}`, "").replace(/^\//, "").replace(/\/$/, "")
-  const found = (Object.keys(ADMIN_SEGMENTS) as AdminPageKey[]).find((k) => ADMIN_SEGMENTS[k] === seg)
-  return found ?? null
+  const ticket = seg.match(/^contacts\/(.+)$/)
+  if (ticket) return { key: "contact", contactId: decodeURIComponent(ticket[1]) }
+  const found = (Object.keys(ADMIN_SEGMENTS) as AdminPageKey[]).find((k) => k !== "contact" && ADMIN_SEGMENTS[k] === seg)
+  return found ? { key: found, contactId: null } : null
 }
 
 export function AdminAppProvider({
@@ -131,15 +139,21 @@ export function AdminAppProvider({
   children: ReactNode
 }) {
   const [route, setRoute] = useState<AdminPageKey>(() =>
-    typeof window === "undefined" ? "summary" : (keyFromPath(slug, window.location.pathname) ?? "summary"),
+    typeof window === "undefined" ? "summary" : (parsePath(slug, window.location.pathname)?.key ?? "summary"),
+  )
+  const [contactId, setContactId] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : (parsePath(slug, window.location.pathname)?.contactId ?? null),
   )
   const [pending, setPending] = useState<AdminPageKey | null>(null)
   // The server render has no window, so its route is "summary"; on a direct
   // load of a sub-page React keeps that hydrated state. Sync from the URL
   // once on mount so e.g. /<admin>/donations opens the right page.
   useEffect(() => {
-    const key = keyFromPath(slug, window.location.pathname)
-    if (key) setRoute(key)
+    const parsed = parsePath(slug, window.location.pathname)
+    if (parsed) {
+      setRoute(parsed.key)
+      setContactId(parsed.contactId)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   const [counts, setCounts] = useState(initialCounts)
@@ -187,8 +201,9 @@ export function AdminAppProvider({
     [slug],
   )
 
-  const show = useCallback((key: AdminPageKey) => {
+  const show = useCallback((key: AdminPageKey, nextContactId: string | null = null) => {
     setRoute(key)
+    setContactId(nextContactId)
     setPending(null)
     // Bounded keep-alive: only the most recent pages stay mounted.
     // Evicted pages keep their cached data, so returning is still a
@@ -200,16 +215,22 @@ export function AdminAppProvider({
   }, [])
 
   const navigate = useCallback(
-    (key: AdminPageKey) => {
+    (key: AdminPageKey, nextContactId: string | null = null) => {
       const seg = ADMIN_SEGMENTS[key]
-      const url = seg ? `/${slug}/${seg}` : `/${slug}`
+      const url = key === "contact" && nextContactId ? `/${slug}/contacts/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
       if (window.location.pathname !== url) window.history.pushState(null, "", url)
-      if (key === route && !pending) return
+      if (key === route && nextContactId === contactId && !pending) return
+      // The ticket page reads the same props as the list; seed it from
+      // the list cache so opening a ticket is a paint, not a fetch.
+      if (key === "contact" && !entriesRef.current.contact && entriesRef.current.contacts) {
+        entriesRef.current = { ...entriesRef.current, contact: entriesRef.current.contacts }
+        setEntries(entriesRef.current)
+      }
       const warm = (entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)
       if (warm) {
         // Warm cache and chunk: switch this frame, revalidate in the
         // background if the data is stale.
-        show(key)
+        show(key, nextContactId)
         void fetchPage(key)
       } else {
         // Cold page: keep the current page fully on screen until both
@@ -218,12 +239,12 @@ export function AdminAppProvider({
         // its chunk loads), which read as the whole screen going dark.
         setPending(key)
         void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) => {
-          if (ok) show(key)
+          if (ok) show(key, nextContactId)
           else setPending(null)
         })
       }
     },
-    [slug, route, pending, show, fetchPage, loadChunk],
+    [slug, route, contactId, pending, show, fetchPage, loadChunk],
   )
 
   const prefetch = useCallback(
@@ -256,15 +277,16 @@ export function AdminAppProvider({
   // Back/forward buttons.
   useEffect(() => {
     const onPop = () => {
-      const key = keyFromPath(slug, window.location.pathname)
-      if (!key) return
+      const parsed = parsePath(slug, window.location.pathname)
+      if (!parsed) return
+      const { key, contactId: nextContactId } = parsed
       if ((entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)) {
-        show(key)
+        show(key, nextContactId)
         void fetchPage(key)
       } else {
         setPending(key)
         void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) =>
-          ok ? show(key) : setPending(null),
+          ok ? show(key, nextContactId) : setPending(null),
         )
       }
     }
@@ -281,21 +303,21 @@ export function AdminAppProvider({
       if (!a || a.target === "_blank" || a.hasAttribute("download")) return
       const url = new URL(a.href, window.location.href)
       if (url.origin !== window.location.origin) return
-      const key = keyFromPath(slug, url.pathname)
-      if (!key) return
+      const parsed = parsePath(slug, url.pathname)
+      if (!parsed) return
       // Capture phase + stopPropagation: Next's Link handler would
       // otherwise start an RSC navigation before this runs.
       e.preventDefault()
       e.stopPropagation()
-      navigate(key)
+      navigate(parsed.key, parsed.contactId)
     }
     document.addEventListener("click", onClick, true)
     return () => document.removeEventListener("click", onClick, true)
   }, [slug, navigate])
 
   const value = useMemo<AdminApp>(
-    () => ({ slug, route, pending, counts, entries, visited, navigate, prefetch, refresh, seed }),
-    [slug, route, pending, counts, entries, visited, navigate, prefetch, refresh, seed],
+    () => ({ slug, route, contactId, pending, counts, entries, visited, navigate, prefetch, refresh, seed }),
+    [slug, route, contactId, pending, counts, entries, visited, navigate, prefetch, refresh, seed],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -310,6 +332,7 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   gallery: () => import("@/components/admin/gallery"),
   referrals: () => import("@/components/admin/referral-graph"),
   contacts: () => import("@/components/admin/contacts"),
+  contact: () => import("@/components/admin/contacts"),
   settings: () => import("@/components/admin/settings"),
   paid: () => import("@/components/admin/paid"),
   items: () => import("@/components/admin/items"),
@@ -329,6 +352,7 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   gallery: dynamic(() => import("@/components/admin/gallery").then((m) => m.GalleryPage)),
   referrals: dynamic(() => import("@/components/admin/referral-graph").then((m) => m.ReferralsPage)),
   contacts: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactsPage)),
+  contact: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactTicketPage)),
   settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
   paid: dynamic(() => import("@/components/admin/paid").then((m) => m.PaidPage)),
   items: dynamic(() => import("@/components/admin/items").then((m) => m.ItemsPage)),
@@ -346,14 +370,16 @@ const PageSlot = memo(function PageSlot({
   slug,
   props,
   version,
+  contactId,
 }: {
   pageKey: AdminPageKey
   slug: string
   props: Record<string, unknown>
   version: number
+  contactId: string | null
 }) {
   const Page = PAGES[pageKey]
-  return <Page key={version} slug={slug} {...props} />
+  return <Page key={pageKey === "contact" ? `${version}:${contactId ?? ""}` : version} slug={slug} contactId={contactId} {...props} />
 })
 
 // Rendered by each admin route with that route's server-fetched props.
@@ -369,7 +395,7 @@ export function AdminHost({
   initial: AdminPageKey
   initialProps: Record<string, unknown> | null
 }) {
-  const { slug, route, entries, visited, seed } = useAdminApp()
+  const { slug, route, contactId, entries, visited, seed } = useAdminApp()
   useEffect(() => {
     seed(initial, initialProps)
     // Seed once; initialProps identity is the SSR payload.
@@ -389,7 +415,7 @@ export function AdminHost({
         if (DATA_ENDPOINT[key] && !props) return null
         return (
           <Activity key={key} mode={key === route ? "visible" : "hidden"}>
-            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} />
+            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={contactId} />
           </Activity>
         )
       })}

@@ -38,7 +38,7 @@ export function AdminNav({ slug, unread, variant }: { slug: string; unread: numb
     return (
       <nav aria-label="مدیریت" className="fixed inset-x-3 bottom-3 z-40 grid grid-cols-13 rounded-2xl border bg-popover p-1.5 shadow-lg lg:hidden" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
         {items.map((it) => {
-          const active = (pending ?? route) === it.key; const Icon = it.icon
+          const active = ((pending ?? route) === "contact" ? "contacts" : (pending ?? route)) === it.key; const Icon = it.icon
           return (
             <Link key={it.href} href={it.href} prefetch={false} {...intent(it.key)} aria-current={active ? "page" : undefined}
               className={cn("relative flex flex-col items-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] transition active:scale-95", active ? "bg-accent font-bold text-accent-foreground" : "text-muted-foreground")}>
@@ -56,7 +56,7 @@ export function AdminNav({ slug, unread, variant }: { slug: string; unread: numb
         <SidebarGroupLabel>{group.title}</SidebarGroupLabel>
         <SidebarGroupContent><SidebarMenu>
           {group.items.map((it) => {
-            const active = (pending ?? route) === it.key; const Icon = it.icon
+            const active = ((pending ?? route) === "contact" ? "contacts" : (pending ?? route)) === it.key; const Icon = it.icon
             return (
               <SidebarMenuItem key={it.href}>
                 <SidebarMenuButton isActive={active} tooltip={it.label} render={<Link href={it.href} prefetch={false} {...intent(it.key)} aria-current={active ? "page" : undefined} />}>

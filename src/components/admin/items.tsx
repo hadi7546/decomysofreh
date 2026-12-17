@@ -105,38 +105,42 @@ export function ItemsPage() {
         <div className="divide-y">
           {sorted.map((e, i) => (
             <div key={e.kind} className={e.enabled ? "" : "opacity-55"}>
-              <div className="flex items-center gap-3 py-2.5">
-                <span className="grid size-12 shrink-0 place-items-center rounded-xl border bg-muted/40">
-                  <ItemArt kind={e.kind} artRev={e.artRev} className="w-9" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{e.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {e.paid ? `پولی · ${fa(e.price ?? 0)} تومان${e.plusUrl ? " · پلاس" : ""}` : "معمولی"}
-                    {e.artRev ? " · هنر سفارشی" : ""}
-                    {!e.enabled ? " · خاموش" : ""}
-                  </p>
+              <div className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:gap-3 sm:py-2.5">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span className="grid size-12 shrink-0 place-items-center rounded-xl border bg-muted/40">
+                    <ItemArt kind={e.kind} artRev={e.artRev} className="w-9" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold">{e.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {e.paid ? `پولی${e.plusUrl ? " · پلاس" : ""}` : "معمولی"}
+                      {e.artRev ? " · هنر سفارشی" : ""}
+                      {!e.enabled ? " · خاموش" : ""}
+                    </p>
+                  </div>
                 </div>
                 {e.paid && (
-                  <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <label className="flex w-full items-center gap-2 text-xs text-muted-foreground sm:w-auto sm:shrink-0">
                     <Input
                       dir="ltr"
                       inputMode="numeric"
                       aria-label={"قیمت " + e.name}
                       value={e.price ?? ""}
                       onChange={(ev) => patch(e.kind, { price: Number(ev.target.value.replace(/[^0-9۰-۹٠-٩]/g, "").replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660))) || 0 })}
-                      className="h-9 w-24 bg-background text-left"
+                      className="h-10 min-w-0 flex-1 bg-background text-left sm:h-9 sm:w-24 sm:flex-none"
                     />
                     تومان
                   </label>
                 )}
-                <Button size="sm" variant={e.enabled ? "outline" : "default"} onClick={() => patch(e.kind, { enabled: !e.enabled })}>
-                  {e.enabled ? "خاموش کن" : "روشن کن"}
-                </Button>
-                <Button size="sm" variant="ghost" aria-expanded={open === e.kind} onClick={() => setOpen(open === e.kind ? "" : e.kind)}>
-                  ویرایش
-                  <ChevronDown className={"size-4 transition-transform " + (open === e.kind ? "rotate-180" : "")} />
-                </Button>
+                <div className="flex gap-2 sm:shrink-0">
+                  <Button size="sm" className="h-10 flex-1 sm:h-8 sm:flex-none" variant={e.enabled ? "outline" : "default"} onClick={() => patch(e.kind, { enabled: !e.enabled })}>
+                    {e.enabled ? "خاموش کن" : "روشن کن"}
+                  </Button>
+                  <Button size="sm" className="h-10 flex-1 sm:h-8 sm:flex-none" variant="ghost" aria-expanded={open === e.kind} onClick={() => setOpen(open === e.kind ? "" : e.kind)}>
+                    ویرایش
+                    <ChevronDown className={"size-4 transition-transform " + (open === e.kind ? "rotate-180" : "")} />
+                  </Button>
+                </div>
               </div>
               {open === e.kind && (
                 <div className="mb-3 space-y-3 rounded-xl bg-muted/40 p-3">
