@@ -118,6 +118,7 @@ func Run() {
 	}
 	ensureGiftSchema()
 	ensurePaymentClaimSchema()
+	ensureGroupGiftSchema()
 	warmStorageStats()
 	if !readOnly {
 		// Purge sofrehs whose one-day restore grace has passed:
@@ -157,6 +158,8 @@ func Run() {
 	mux.HandleFunc("POST /api/gift-orders/{id}/redeem", handleGiftOrderRedeem)
 	mux.HandleFunc("POST /api/gift-orders/{id}/gift-link", handleGiftOrderGiftLink)
 	mux.HandleFunc("GET /api/gift/{token}", handleGiftStatus)
+	mux.HandleFunc("GET /api/group-gift/{code}", handleGroupGiftStatus)
+	mux.HandleFunc("POST /api/group-gift/{code}/claim", handleGroupGiftClaim)
 	mux.HandleFunc("POST /api/item/{id}/move-start", handleMoveStart)
 	mux.HandleFunc("PATCH /api/item/{id}", handleMoveItem)
 	mux.HandleFunc("DELETE /api/item/{id}", handleDeleteItem)
@@ -272,6 +275,9 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/gifts", handleAdminGiftList)
 	mux.HandleFunc("POST /api/admin/gifts", handleAdminGiftCreate)
 	mux.HandleFunc("POST /api/admin/gifts/{id}/revoke", handleAdminGiftRevoke)
+	mux.HandleFunc("GET /api/admin/group-gifts", handleAdminGroupGiftList)
+	mux.HandleFunc("POST /api/admin/group-gifts", handleAdminGroupGiftCreate)
+	mux.HandleFunc("POST /api/admin/group-gifts/{id}/close", handleAdminGroupGiftClose)
 	mux.HandleFunc("GET /api/admin/referral-codes", handleAdminReferralCodes)
 	mux.HandleFunc("POST /api/admin/referral-codes", handleAdminReferralCodeCreate)
 	mux.HandleFunc("PATCH /api/admin/referral-codes/{id}", handleAdminReferralCodeUpdate)

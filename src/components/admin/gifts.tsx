@@ -96,6 +96,49 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
   )
 }
 
+type Campaign = { id: string; code: string; title: string; createdAt: number; closed: boolean; total: number; claimed: number; remaining: number; kinds: Record<string, number> }
+
+function GroupGifts() {
+  const [list, setList] = useState<Campaign[] | null>(null)
+  const [title, setTitle] = useState("")
+  const [counts, setCounts] = useState<Record<string, number>>({ chocolate: 2, flowerpot: 2, pinecone: 2 })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [copied, setCopied] = useState<string | null>(null)
+  useEffect(() => { fetch("/api/admin/group-gifts").then((r) => r.ok ? r.json() : null).then((d) => setList(d?.campaigns ?? [])).catch(() => setList([])) }, [])
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const linkOf = (c: Campaign) => window.location.origin + "/group-gift/" + c.code
+  async function create() {
+    setBusy(true); setError("")
+    const r = await fetch("/api/admin/group-gifts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, items: counts }) }).catch(() => null)
+    const d = await r?.json().catch(() => null); setBusy(false)
+    if (!r?.ok) return setError(d?.error ?? "ساخته نشد.")
+    setList(d.campaigns ?? []); setTitle("")
+  }
+  async function close(c: Campaign) {
+    if (!confirm("این هدیه گروهی بسته بشه؟")) return
+    const r = await fetch("/api/admin/group-gifts/" + c.id + "/close", { method: "POST" }).catch(() => null)
+    const d = await r?.json().catch(() => null)
+    if (!r?.ok) return setError(d?.error ?? "بسته نشد.")
+    setList(d.campaigns ?? [])
+  }
+  return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
+    <div className="space-y-3">
+      <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان، مثلاً هدیه شب یلدا" />
+      <div className="grid grid-cols-2 gap-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span>{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16" /></label>)}</div>
+      <div className="flex items-center gap-2"><Button disabled={busy || total === 0} onClick={create}><Gift className="size-4" /> ساخت هدیه گروهی ({fa(total)} تا)</Button>{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div>
+    </div>
+    <div className="mt-4 border-t pt-2">{list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+      <span className="min-w-0 flex-1"><span className="block truncate font-bold">{c.title || "هدیه گروهی"}</span>
+      <span className="block text-xs text-muted-foreground">{fa(c.claimed)} از {fa(c.total)} گرفته شده · {fa(c.remaining)} مونده · {Object.entries(c.kinds).map(([k, n]) => ITEMS[k as ItemKind] + " " + fa(n)).join("، ")}</span>
+      <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(c)}</span></span>
+      <Badge variant={c.closed || c.remaining === 0 ? "outline" : "success"}>{c.closed ? "بسته" : c.remaining === 0 ? "تموم شده" : "باز"}</Badge>
+      <Button size="sm" variant="outline" onClick={async () => { await navigator.clipboard.writeText(linkOf(c)); setCopied(c.id); setTimeout(() => setCopied(null), 2000) }}>{copied === c.id ? "کپی شد" : "کپی لینک"}</Button>
+      {!c.closed && c.remaining > 0 && <Button size="sm" variant="ghost" onClick={() => close(c)}>بستن</Button>}
+    </div>)}</div>}</div>
+  </SectionCard>
+}
+
 export function GiftsPage() {
   const [gifts, setGifts] = useState<GiftLink[] | null>(null)
   useEffect(() => {
@@ -106,5 +149,5 @@ export function GiftsPage() {
       .catch(() => !stop && setGifts([]))
     return () => { stop = true }
   }, [])
-  return <GiftLinks list={gifts} onChange={setGifts} />
+  return <div className="space-y-4"><GroupGifts /><GiftLinks list={gifts} onChange={setGifts} /></div>
 }
