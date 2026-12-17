@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -362,13 +363,27 @@ func hashToken(token string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// scrypt with Node's defaults: N=16384, r=8, p=1, 32-byte key
+// scrypt with Node's defaults: N=16384, r=8, p=1, 32-byte key.
+// Every call passes the bounded semaphore in guard.go.
 func scryptHash(secret, saltHex string) ([]byte, error) {
+	return scryptHashCtx(context.Background(), secret, saltHex)
+}
+
+func scryptHashCtx(ctx context.Context, secret, saltHex string) ([]byte, error) {
 	salt, err := hex.DecodeString(saltHex)
 	if err != nil {
 		return nil, err
 	}
-	return scrypt.Key([]byte(secret), salt, 16384, 8, 1, 32)
+	return scryptKeyCtx(ctx, secret, salt, 32)
+}
+
+func scryptKeyCtx(ctx context.Context, secret string, salt []byte, keyLen int) ([]byte, error) {
+	release, err := acquireScrypt(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return scrypt.Key([]byte(secret), salt, 16384, 8, 1, keyLen)
 }
 
 type Keys struct {
@@ -1160,9 +1175,9 @@ func deleteSofrehGroup(id string) ([]storedObject, bool) {
 }
 
 // secret is the raw password for legacy sofrehs, authKey for E2E ones
-func checkPassword(id, password string) bool {
+func checkPassword(ctx context.Context, id, password string) (bool, error) {
 	if hidden[id] {
-		return false
+		return false, nil
 	}
 	var saltHex, hashHex string
 	err := sqldbRead.QueryRow("SELECT owner_salt, owner_hash FROM sofreh WHERE id = ?", id).Scan(&saltHex, &hashHex)
@@ -1170,15 +1185,15 @@ func checkPassword(id, password string) bool {
 	if err != nil {
 		saltHex = strings.Repeat("00", 16)
 	}
-	got, err := scryptHash(password, saltHex)
+	got, err := scryptHashCtx(ctx, password, saltHex)
 	if err != nil {
-		return false
+		return false, err
 	}
 	want, err := hex.DecodeString(hashHex)
 	if err != nil || len(want) == 0 {
-		return false
+		return false, nil
 	}
-	return subtle.ConstantTimeCompare(got, want) == 1
+	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
 // ── Sessions ───────────────────────────────────────────────────────

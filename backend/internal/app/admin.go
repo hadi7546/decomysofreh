@@ -1,13 +1,13 @@
 package app
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 	"math/rand"
 	"net/http"
 	"strings"
-
-	"golang.org/x/crypto/scrypt"
 )
 
 // isAdminPath mirrors lib/admin.ts: slug must match ADMIN_PATH (min 16 chars).
@@ -16,21 +16,21 @@ func isAdminPath(slug string) bool {
 }
 
 // checkAdminPassword: ADMIN_PASSWORD_HASH is "scrypt$<salt hex>$<hash hex>".
-func checkAdminPassword(password string) bool {
-	parts := strings.Split(adminPwHash, "$")
+func checkAdminPasswordHash(ctx context.Context, stored, password string) (bool, error) {
+	parts := strings.Split(stored, "$")
 	if len(parts) != 3 || parts[0] != "scrypt" || parts[1] == "" || parts[2] == "" {
-		return false
+		return false, nil
 	}
 	salt, err1 := hex.DecodeString(parts[1])
 	want, err2 := hex.DecodeString(parts[2])
 	if err1 != nil || err2 != nil || len(want) == 0 {
-		return false
+		return false, nil
 	}
-	got, err := scrypt.Key([]byte(password), salt, 16384, 8, 1, len(want))
+	got, err := scryptKeyCtx(ctx, password, salt, len(want))
 	if err != nil {
-		return false
+		return false, err
 	}
-	return subtle.ConstantTimeCompare(got, want) == 1
+	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
 func adminSignedIn(r *http.Request) bool {
@@ -76,11 +76,17 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		bad(w, locked, 429)
 		return
 	}
-	authed := false
+	var authed bool
+	var authErr error
 	if usernameRaw != "" {
-		authed = checkAdminUser(username, password)
+		authed, authErr = checkAdminUser(r.Context(), username, password)
 	} else {
-		authed = checkAdminPassword(password)
+		authed, authErr = checkAdminPasswordHash(r.Context(), adminPwHash, password)
+	}
+	if errors.Is(authErr, errScryptBusy) {
+		clearLoginAttempt(r, "admin", stamp)
+		badScryptBusy(w)
+		return
 	}
 	if !authed {
 		bad(w, "رمز درست نیست.", 401)

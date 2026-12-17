@@ -1,14 +1,13 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"regexp"
 	"strings"
-
-	"golang.org/x/crypto/scrypt"
 )
 
 // New usernames are 5 to 30 characters. Usernames registered before
@@ -133,23 +132,19 @@ func chainSession(id, token string) bool {
 func hashAdminPassword(password string) (string, error) {
 	salt := newHex(16)
 	saltBytes, _ := hex.DecodeString(salt)
-	h, err := scrypt.Key([]byte(password), saltBytes, 16384, 8, 1, 32)
+	h, err := scryptKeyCtx(context.Background(), password, saltBytes, 32)
 	if err != nil {
 		return "", err
 	}
 	return "scrypt$" + salt + "$" + hex.EncodeToString(h), nil
 }
 
-func checkAdminUser(username, password string) bool {
+func checkAdminUser(ctx context.Context, username, password string) (bool, error) {
 	var stored string
 	if err := sqldbRead.QueryRow("SELECT password_hash FROM admin_user WHERE username=? AND enabled=1", username).Scan(&stored); err != nil {
-		return false
+		return false, nil
 	}
-	old := adminPwHash
-	adminPwHash = stored
-	ok := checkAdminPassword(password)
-	adminPwHash = old
-	return ok
+	return checkAdminPasswordHash(ctx, stored, password)
 }
 
 type adminAccount struct {

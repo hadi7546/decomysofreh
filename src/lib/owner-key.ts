@@ -47,10 +47,22 @@ export async function ownerLogin(id: string, password: string) {
     wrapKey = k.wrapKey
     body = { password, setup: { kdfSalt: salt, authKey: k.authKey, ...(await newKeypair(k.wrapKey)) } }
   }
-  const res = await fetch("/api/sofreh/" + id + "/owner/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-  const data = await res.json().catch(() => null)
-  if (!res.ok) return { error: (data?.error as string) ?? "اینترنت قطع شد، دوباره امتحان کن." }
-  await saveKey(id, await unwrapPrivate(wrapKey, data.wrappedKey))
+  // Yalda-night login surge: the server bounds concurrent scrypt work
+  // and answers 429 {code:"busy"} when its queue is full. Retry the
+  // already-derived body with the server delay plus jitter instead of
+  // making the owner retype the password; busy attempts do not count
+  // toward the wrong-password lock.
+  let res: Response | null = null
+  let data: { error?: string; code?: string; retryAfterMs?: number; wrappedKey?: string } | null = null
+  for (let attempt = 0; attempt < 8; attempt++) {
+    res = await fetch("/api/sofreh/" + id + "/owner/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null)
+    data = await res?.json().catch(() => null)
+    if (!res || res.status !== 429 || data?.code !== "busy" || attempt === 7) break
+    const wait = (typeof data.retryAfterMs === "number" ? data.retryAfterMs : 3000) + Math.random() * 1500
+    await new Promise((r) => setTimeout(r, wait))
+  }
+  if (!res?.ok) return { error: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن." }
+  await saveKey(id, await unwrapPrivate(wrapKey, data!.wrappedKey!))
   return { error: null }
 }
 

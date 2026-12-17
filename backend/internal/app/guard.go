@@ -1,9 +1,14 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -48,6 +53,63 @@ func (t *hitTable) evictOldestLocked() {
 }
 
 var hits = newHitTable()
+
+// scrypt is memory-hard: each concurrent verification holds about
+// 16 MiB. An unbounded login burst can therefore exhaust the backend
+// container long before CPU becomes the limit. Bound both the work in
+// flight and the queue behind it; excess callers get a retryable 429
+// instead of piling up goroutines and connections.
+const (
+	scryptMaxConcurrent = 24
+	scryptMaxWaiters    = 192
+)
+
+var (
+	scryptSlots   = make(chan struct{}, scryptMaxConcurrent)
+	scryptWaiters atomic.Int64
+	scryptWait    = 12 * time.Second
+	errScryptBusy = errors.New("scrypt queue full")
+)
+
+func acquireScrypt(ctx context.Context) (func(), error) {
+	select {
+	case scryptSlots <- struct{}{}:
+		return func() { <-scryptSlots }, nil
+	default:
+	}
+	if scryptWaiters.Add(1) > scryptMaxWaiters {
+		scryptWaiters.Add(-1)
+		return nil, errScryptBusy
+	}
+	defer scryptWaiters.Add(-1)
+	timer := time.NewTimer(scryptWait)
+	defer timer.Stop()
+	select {
+	case scryptSlots <- struct{}{}:
+		return func() { <-scryptSlots }, nil
+	case <-timer.C:
+		return nil, errScryptBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// badScryptBusy answers a retryable overload response. Retry-After is
+// estimated from the bounded queue at the measured sustainable login
+// rate (about 12/s), with a small floor so clients do not spin.
+func badScryptBusy(w http.ResponseWriter) {
+	secs := int(scryptWaiters.Load())/12 + 2
+	if secs > 15 {
+		secs = 15
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 429, map[string]any{
+		"error":        "سرور شلوغه، چند ثانیه دیگه دوباره امتحان کن.",
+		"code":         "busy",
+		"retryAfterMs": secs * 1000,
+	})
+}
 
 // rateLimited mirrors guard.ts: sliding window keyed bucket:ip; a rejected
 // hit is NOT recorded (and the pruned list is not stored back), so rejected

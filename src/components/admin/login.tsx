@@ -27,13 +27,19 @@ export function AdminLogin({ slug }: { slug: string }) {
     submitting.current = true
     setBusy(true)
     setError("")
-    const res = await fetch("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug, username: username.trim().toLowerCase().replace(/^@/, ""), password }),
-    }).catch(() => null)
+    let res: Response | null = null
+    let data: { error?: string; code?: string; retryAfterMs?: number } | null = null
+    for (let attempt = 0; attempt < 8; attempt++) {
+      res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ slug, username: username.trim().toLowerCase().replace(/^@/, ""), password }),
+      }).catch(() => null)
+      data = await res?.json().catch(() => null)
+      if (!res || res.status !== 429 || data?.code !== "busy" || attempt === 7) break
+      await new Promise((r) => setTimeout(r, (data?.retryAfterMs ?? 3000) + Math.random() * 1500))
+    }
     if (!res?.ok) {
-      const data = await res?.json().catch(() => null)
       submitting.current = false
       setBusy(false)
       return setError(data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.")

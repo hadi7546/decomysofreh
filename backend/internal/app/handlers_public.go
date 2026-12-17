@@ -799,7 +799,13 @@ func handleOwnerDelete(w http.ResponseWriter, r *http.Request) {
 		bad(w, loginLockedMsg, 429)
 		return
 	}
-	if !checkPassword(id, authKey) {
+	okPass, passErr := checkPassword(r.Context(), id, authKey)
+	if errors.Is(passErr, errScryptBusy) {
+		clearLoginAttempt(r, id, stamp)
+		badScryptBusy(w)
+		return
+	}
+	if !okPass {
 		bad(w, wrongPass, 401)
 		return
 	}
@@ -872,7 +878,13 @@ func handleOwnerRestore(w http.ResponseWriter, r *http.Request) {
 		bad(w, loginLockedMsg, 429)
 		return
 	}
-	if !checkPassword(id, authKey) {
+	okPass, passErr := checkPassword(r.Context(), id, authKey)
+	if errors.Is(passErr, errScryptBusy) {
+		clearLoginAttempt(r, id, stamp)
+		badScryptBusy(w)
+		return
+	}
+	if !okPass {
 		bad(w, wrongPass, 401)
 		return
 	}

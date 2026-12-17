@@ -157,6 +157,10 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	creatorID, mintedContact := contactID(r)
 	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"), username)
 	if err != nil {
+		if errors.Is(err, errScryptBusy) {
+			badScryptBusy(w)
+			return
+		}
 		if errors.Is(err, errUsernameTaken) {
 			bad(w, "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن.", 409)
 			return
@@ -723,7 +727,13 @@ func handleOwnerLogin(w http.ResponseWriter, r *http.Request) {
 			bad(w, loginLockedMsg, 429)
 			return
 		}
-		if !checkPassword(id, authKey) {
+		okPass, passErr := checkPassword(r.Context(), id, authKey)
+		if errors.Is(passErr, errScryptBusy) {
+			clearLoginAttempt(r, id, stamp)
+			badScryptBusy(w)
+			return
+		}
+		if !okPass {
 			bad(w, wrongPass, 401)
 			return
 		}
@@ -743,7 +753,13 @@ func handleOwnerLogin(w http.ResponseWriter, r *http.Request) {
 			bad(w, loginLockedMsg, 429)
 			return
 		}
-		if !checkPassword(id, password) {
+		okPass, passErr := checkPassword(r.Context(), id, password)
+		if errors.Is(passErr, errScryptBusy) {
+			clearLoginAttempt(r, id, stamp)
+			badScryptBusy(w)
+			return
+		}
+		if !okPass {
 			bad(w, wrongPass, 401)
 			return
 		}
@@ -764,6 +780,10 @@ func handleOwnerLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := migrateSofreh(id, k); err != nil {
+			if errors.Is(err, errScryptBusy) {
+				badScryptBusy(w)
+				return
+			}
 			w.WriteHeader(500)
 			return
 		}
