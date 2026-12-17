@@ -25,9 +25,9 @@ export const ITEMS = {
   masghati: "مسقطی",
   pumpkin: "کدو حلوایی پخته",
   termeh: "پارچه ترمه",
-  chocolate: "قندون",
+  chocolate: "قندون شکلات",
   pinecone: "انار طلایی",
-  flowerpot: "گل",
+  flowerpot: "گل و گلدون",
 } as const
 
 export type CarpetKey = keyof typeof CARPETS

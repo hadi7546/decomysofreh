@@ -610,7 +610,7 @@ func handleItemArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/svg+xml")
-	// chocolate (قندون) and flowerpot (گل) are raster cutouts embedded as
+	// chocolate (قندون شکلات) and flowerpot (گل و گلدون) are raster cutouts embedded as
 	// data: URIs; the global API CSP (default-src 'none') would block them.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")

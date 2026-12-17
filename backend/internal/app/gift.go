@@ -7,7 +7,7 @@ import (
 )
 
 // Admin gift links for paid items. Hadi creates a one-time link for one
-// paid kind (chocolate قندون, flowerpot گل, pinecone انار طلایی) from the
+// paid kind (chocolate قندون شکلات, flowerpot گل و گلدون, pinecone انار طلایی) from the
 // admin paid page and sends it to someone. Whoever opens the link picks
 // any sofreh and places that item there without paying. One gift = one
 // item = one placement. The placed item carries item.gift_id so admin

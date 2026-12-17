@@ -69,9 +69,9 @@ var defaultItemCatalog = []struct {
 	{"masghati", "مسقطی"},
 	{"pumpkin", "کدو حلوایی پخته"},
 	{"termeh", "پارچه ترمه"},
-	{"chocolate", "قندون"},
+	{"chocolate", "قندون شکلات"},
 	{"pinecone", "انار طلایی"},
-	{"flowerpot", "گل"},
+	{"flowerpot", "گل و گلدون"},
 }
 
 func itemConfigOverrides() map[string]itemConfigOverride {
@@ -104,6 +104,12 @@ func itemCatalog() []itemConfigEntry {
 			}
 			if d.kind == "tangerine" && e.Name == "نارنگی" {
 				e.Name = "ظرف آجیل"
+			}
+			if d.kind == "chocolate" && e.Name == "قندون" {
+				e.Name = "قندون شکلات"
+			}
+			if d.kind == "flowerpot" && e.Name == "گل" {
+				e.Name = "گل و گلدون"
 			}
 			if ov.Enabled != nil {
 				e.Enabled = *ov.Enabled

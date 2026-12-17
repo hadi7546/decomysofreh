@@ -57,7 +57,7 @@ func TestItemConfigDefaultsAndAdminEdit(t *testing.T) {
 	body := `{"items":[
 		{"kind":"beetroot","name":"لبوی تازه","enabled":false,"order":0},
 		{"kind":"watermelon","name":"قاچ هندونه","enabled":true,"order":1},
-		{"kind":"chocolate","name":"قندون","enabled":true,"order":2,"price":61000},
+		{"kind":"chocolate","name":"قندون شکلات","enabled":true,"order":2,"price":61000},
 		{"kind":"nope","name":"x","enabled":true,"order":3}
 	]}`
 	rec = httptest.NewRecorder()
@@ -75,6 +75,25 @@ func TestItemConfigDefaultsAndAdminEdit(t *testing.T) {
 	if paidItemPrices()["chocolate"] != 61000 {
 		t.Fatalf("price edit not written through: %v", paidItemPrices())
 	}
+	// Renamed paid defaults; stored old names migrate.
+	if e, _ := itemConfigOf("chocolate"); e.Name != "قندون شکلات" {
+		t.Fatalf("chocolate name = %q", e.Name)
+	}
+	if e, _ := itemConfigOf("flowerpot"); e.Name != "گل و گلدون" {
+		t.Fatalf("flowerpot name = %q", e.Name)
+	}
+	oldChoc, oldFlower := "قندون", "گل"
+	saveItemConfigOverrides(map[string]itemConfigOverride{
+		"chocolate": {Name: &oldChoc},
+		"flowerpot": {Name: &oldFlower},
+	})
+	if e, _ := itemConfigOf("chocolate"); e.Name != "قندون شکلات" {
+		t.Fatalf("stored old chocolate name not migrated: %q", e.Name)
+	}
+	if e, _ := itemConfigOf("flowerpot"); e.Name != "گل و گلدون" {
+		t.Fatalf("stored old flowerpot name not migrated: %q", e.Name)
+	}
+
 	// Untouched kinds keep defaults.
 	if e, _ := itemConfigOf("teaglass"); !e.Enabled || e.Name != "چای کمرباریک" {
 		t.Fatalf("untouched kind changed: %+v", e)
@@ -83,7 +102,7 @@ func TestItemConfigDefaultsAndAdminEdit(t *testing.T) {
 	// Blank name and bad price reject the whole update.
 	for _, badBody := range []string{
 		`{"items":[{"kind":"ajil","name":"  ","enabled":true,"order":0}]}`,
-		`{"items":[{"kind":"chocolate","name":"قندون","enabled":true,"order":0,"price":0}]}`,
+		`{"items":[{"kind":"chocolate","name":"قندون شکلات","enabled":true,"order":0,"price":0}]}`,
 	} {
 		rec = httptest.NewRecorder()
 		handleAdminItemsSave(rec, adminReq("POST", "/api/admin/items", badBody))

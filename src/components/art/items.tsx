@@ -269,7 +269,7 @@ function AjilBowl() {
   return <image href={AJIL_BOWL_PNG} x="2.0" y="3.64" width="60.0" height="56.72" preserveAspectRatio="xMidYMid meet" />
 }
 
-// Paid gift "قندون": Hadi's crystal sugar-bowl artwork, cut out from its
+// Paid gift "قندون شکلات": Hadi's crystal sugar-bowl artwork, cut out from its
 // dark background and embedded as a PNG (the served SVG in
 // backend/internal/app/itemart/chocolate.svg embeds the same image).
 // The kind id stays "chocolate" so stored items and orders keep working.
@@ -297,7 +297,7 @@ function GoldenPomegranate() {
   )
 }
 
-// Paid gift "گل": Hadi's vase of red roses and pomegranates, cut out
+// Paid gift "گل و گلدون": Hadi's vase of red roses and pomegranates, cut out
 // from its dark background and embedded as a PNG (same image as
 // backend/internal/app/itemart/flowerpot.svg). Kind id stays "flowerpot".
 function Flowerpot() {
