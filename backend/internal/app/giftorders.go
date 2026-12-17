@@ -515,7 +515,10 @@ func verifyGiftOrderWithDaramet(ctx context.Context, o *giftOrder) bool {
 		return false
 	}
 	allowWeak := o.Status == "claimed" || o.Status == "manual_review"
-	terms := []string{o.Code}
+	// Plus purchases never carry our order code, so searching for it
+	// only burns Daramet rate budget and stalls the guest. Search
+	// only a typed ref; the recent-rows scan below does auto-match.
+	terms := []string{}
 	if o.DarametRef != "" {
 		terms = append(terms, o.DarametRef)
 	}
