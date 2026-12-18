@@ -138,7 +138,7 @@ export function ContactTicketPage({
     const data = await res?.json().catch(() => null)
     setBusyReply(false)
     if (!res?.ok) return setError(data?.error ?? "جواب ثبت نشد. دوباره امتحان کن.")
-    setDraft("")
+    if (drafts.get(c.id) === draft) setDraft("")
     const now = Date.now()
     const thread = c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]
     commit({
@@ -302,7 +302,7 @@ export function ContactTicketPage({
   )
 }
 
-export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number }) {
+export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number; inboxMore?: boolean }) {
   const { updateInbox, setUnread } = useAdminApp()
   const [markFailed, setMarkFailed] = useState(false)
   const [busyAll, setBusyAll] = useState(false)
@@ -337,7 +337,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
         setResults(old => offset ? merge(old) : data.rows)
         setMore(data.more)
       } else {
-        updateInbox(prev => ({ ...prev, contacts: merge(prev.contacts) }))
+        updateInbox(prev => ({ ...prev, contacts: merge(prev.contacts), inboxMore: data.more }))
       }
     } catch {
       if (!ctl.signal.aborted) setFailed(true)
@@ -359,7 +359,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
   }, [query, onlyUnread, unread])
 
   const shownContacts = filtered ? results : contacts
-  const hasMore = filtered ? more : contacts.length < totalContacts
+  const hasMore = filtered ? more : inboxMore ?? (contacts.length < totalContacts)
 
   async function markAllRead() {
     setBusyAll(true)

@@ -125,7 +125,7 @@ export type AdminSofrehsProps = { recent: AdminSofreh[]; totalSofrehs: number }
 
 export type AdminActivityProps = { hourly: HourlyData; series: AdminDay[]; items: AdminItem[]; totalItems: number }
 
-export type AdminContactsProps = { contacts: ContactMessage[]; totalContacts: number; unread: number }
+export type AdminContactsProps = { contacts: ContactMessage[]; totalContacts: number; unread: number; inboxMore?: boolean }
 
 export type CapacityStats = {
   hourlyCap: number
