@@ -22,6 +22,8 @@ export const rootMetadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   keywords: [
+    "سفره یلدا آنلاین",
+    "فال حافظ",
     "سایت سفره شب یلدا",
     "سفره شب یلدا",
     "سفره یلدا",
