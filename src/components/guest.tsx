@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
-import { DonateButton as DonateExplainButton } from "@/components/donate"
 import { Logo } from "@/components/logo"
 import { FalView } from "@/components/fal"
 import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
@@ -780,51 +779,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         </DrawerPopup>
       </Drawer>
 
-{desktop ? (
-        <Dialog open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
-          <DialogPopup className="max-w-md">
-            <DialogHeader className="items-center text-center">
-              <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
+      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader className="items-center text-center">
+            <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <AlertTriangleIcon className="size-7" />
             </span>
-              <DialogTitle className="text-xl">پرداخت تو دارمت</DialogTitle>
-              <DialogDescription className="text-[15px] font-normal leading-7 text-foreground">
-                صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-gold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-gold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-col">
-              <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
+            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
+            <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-gold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-gold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               ادامه و پرداخت تو دارمت
             </Button>
-              <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
+            <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
               بیخیال
             </Button>
-            </DialogFooter>
-          </DialogPopup>
-        </Dialog>
-      ) : (
-        <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
-          <DrawerPopup showBar className="mx-auto max-w-md">
-            <DrawerHeader className="items-center text-center">
-              <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
-              <AlertTriangleIcon className="size-7" />
-            </span>
-              <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
-              <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
-                صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-gold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-gold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
-              </DrawerDescription>
-            </DrawerHeader>
-            <DrawerFooter className="flex-col gap-2 sm:flex-col">
-              <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
-              ادامه و پرداخت تو دارمت
-            </Button>
-              <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
-              بیخیال
-            </Button>
-            </DrawerFooter>
-          </DrawerPopup>
-        </Drawer>
-      )}
+          </DrawerFooter>
+        </DrawerPopup>
+      </Drawer>
 
       {mineId && (
         <EditLetter
@@ -2098,14 +2073,17 @@ function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: ()
 
 function DonateButton({ compact = false }: { compact?: boolean }) {
   return (
-    <DonateExplainButton
-      className={compact ? "flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gold/50 bg-gold/10 px-3 text-sm font-medium text-gold hover:bg-gold/20" : "flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-gold/50 bg-gold/10 text-sm font-medium text-gold hover:bg-gold/20"}
+    <Button
+      size={compact ? "sm" : "xl"}
+      variant="outline"
+      className={compact ? "flex h-9 shrink-0 border-gold/50 bg-gold/10 px-3 text-sm text-gold hover:bg-gold/20 hover:text-gold" : "flex h-11 w-full border-gold/50 bg-gold/10 text-gold hover:bg-gold/20 hover:text-gold"}
+      render={<a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" />}
     >
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">
         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
       </svg>
       دونیت به سایت
-    </DonateExplainButton>
+    </Button>
   )
 }
 
