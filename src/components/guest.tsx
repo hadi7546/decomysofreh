@@ -727,13 +727,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، <strong className="font-bold text-gold">دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن</strong>، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>
+              <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، <strong className="font-bold text-[#e7b45a]">دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن</strong>، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
             {payStatus === "verified" && payOrder && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
-                <p className="font-bold">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
+                <p className="font-bold text-[#e7b45a]">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
                 {giftLink ? (
                   <>
                     <input readOnly dir="ltr" value={giftLink} onFocus={(e) => e.currentTarget.select()} className="mt-2 w-full rounded-lg border bg-background px-2 py-2 text-left font-mono text-xs" />
@@ -787,7 +787,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </span>
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-normal text-gold">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-normal text-gold">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-[#e7b45a]">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
