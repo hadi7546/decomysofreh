@@ -4,7 +4,7 @@ import { useVisiblePoll } from "@/hooks/use-visible-poll"
 
 import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState } from "react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
 import { Logo } from "@/components/logo"
@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, LIMITS, PAID_ITEMS, humanSize, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, ITEMS_EN, LIMITS, PAID_ITEMS, humanSize, humanSizeEn, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
@@ -28,6 +28,23 @@ import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import type { Ghazal } from "@/lib/types"
 
 type Step = "view" | "pick" | "place" | "write" | "done" | "move"
+
+// Guest language: the owner picks it in settings (Sofreh.language).
+// Persian is the default and every string below keeps its Persian
+// text first; t() only swaps in English for an English sofreh.
+const LangCtx = createContext(false)
+function useLang() {
+  const en = useContext(LangCtx)
+  return {
+    en,
+    t: (faText: string, enText: string) => (en ? enText : faText),
+    num: (n: number) => (en ? n.toLocaleString("en-US") : fa(n)),
+    size: (n: number) => (en ? humanSizeEn(n) : humanSize(n)),
+    // Server errors are Persian; an English guest gets a plain
+    // English fallback instead of a message they cannot read.
+    err: (serverError: string | undefined, faText: string, enText: string) => (en ? enText : (serverError ?? faText)),
+  }
+}
 
 
 type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean; channel?: "donation" | "plus"; productUrl?: string }
@@ -93,13 +110,17 @@ function darametOpenUrl(url: string) {
 
 export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
+  const en = sofreh.language === "en"
+  const t = (faText: string, enText: string) => (en ? enText : faText)
+  const num = (n: number) => (en ? n.toLocaleString("en-US") : fa(n))
+  const err = (serverError: string | undefined, faText: string, enText: string) => (en ? enText : (serverError ?? faText))
   // The server sends the effective prices; PAID_ITEMS is only the
   // fallback for a page rendered before the admin changed them.
   const paidPrices = prices ?? PAID_ITEMS
   // Admin-editable catalog (name/enabled/order/custom art) from /mine;
   // ITEMS stays the fallback for a page rendered without it.
   const configOf = (k: ItemKind) => itemConfig?.find((e) => e.kind === k)
-  const nameOf = (k: ItemKind) => configOf(k)?.name ?? ITEMS[k]
+  const nameOf = (k: ItemKind) => (en ? ITEMS_EN[k] : (configOf(k)?.name ?? ITEMS[k]))
   const artRevOf = (k: ItemKind) => configOf(k)?.artRev
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
@@ -195,21 +216,22 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("gift")
     if (!token) return
+    if (en) return setGiftNote("Paid items are not available on this sofreh.")
     let stop = false
     fetch("/api/gift/" + encodeURIComponent(token))
       .then(async (res) => {
         const d = await res.json().catch(() => null)
         if (stop) return
-        if (!res.ok || !d?.kind) return setGiftNote(d?.error ?? "این لینک هدیه معتبر نیست.")
-        if (d.status === "used") return setGiftNote("این هدیه قبلاً روی یه سفره چیده شده.")
-        if (d.status === "revoked") return setGiftNote("این لینک هدیه لغو شده.")
-        if (d.status === "expired") return setGiftNote("مهلت این لینک هدیه تموم شده.")
+        if (!res.ok || !d?.kind) return setGiftNote(err(d?.error, "این لینک هدیه معتبر نیست.", "This gift link is not valid."))
+        if (d.status === "used") return setGiftNote(t("این هدیه قبلاً روی یه سفره چیده شده.", "This gift was already placed on a sofreh."))
+        if (d.status === "revoked") return setGiftNote(t("این لینک هدیه لغو شده.", "This gift link was cancelled."))
+        if (d.status === "expired") return setGiftNote(t("مهلت این لینک هدیه تموم شده.", "This gift link has expired."))
         setGift({ token, kind: d.kind as ItemKind })
         setPaySheetOpen(false)
         setDraft({ kind: d.kind as ItemKind, x: 0.5, y: 0.5 })
         setStep("place")
       })
-      .catch(() => !stop && setGiftNote("اینترنت قطع شد، دوباره امتحان کن."))
+      .catch(() => !stop && setGiftNote(t("اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again.")))
     return () => {
       stop = true
     }
@@ -219,6 +241,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // Phone browsers often drop the page while the guest is on Daramet,
   // so the code lives in localStorage and is reused when they come back.
   useEffect(() => {
+    // Paid items are off on an English sofreh: never resume a saved
+    // payment there (it stays saved if the owner switches back).
+    if (en) return
     if (new URLSearchParams(window.location.search).get("gift")) return
     const saved = readSavedPayOrder(sofreh.id)
     if (!saved || unlocked[saved.kind]) return
@@ -241,13 +266,14 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   async function pickItem(k: ItemKind) {
     if (gift) return
+    if (en && paidPrices[k]) return
     if (paidPrices[k] && !unlocked[k] && !paidFree) {
       const saved = readSavedPayOrder(sofreh.id)
       // Saved order from before a price change / disable: never resume
       // it at the old price; start fresh at the current config.
       if (saved && saved.kind === k && !saved.verified && (saved.channel === "plus" || saved.amount !== paidPrices[k] || configOf(k)?.enabled === false)) {
         clearSavedPayOrder(sofreh.id)
-        toastManager.add({ title: "قیمت یا وضعیت این چیدنی عوض شده؛ دوباره انتخابش کن.", type: "error" })
+        toastManager.add({ title: t("قیمت یا وضعیت این چیدنی عوض شده؛ دوباره انتخابش کن.", "The price or availability of this item changed. Pick it again."), type: "error" })
       } else if (saved && saved.kind === k) {
         if (saved.verified) {
           setUnlocked((u) => ({ ...u, [k]: { id: saved.id, token: saved.token } }))
@@ -279,7 +305,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (!res?.ok || !data?.order) {
         setPayKind(null)
         setPaySheetOpen(false)
-        return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+        return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
       }
       const created = { id: data.order.id, code: data.order.code, amount: data.order.amount, token: data.token, darametUrl: data.darametUrl, channel: "donation" as const }
       setPayOrder(created)
@@ -355,7 +381,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     setUnlocked((u) => ({ ...u, [kind]: { id: order.id, token: order.token } }))
     if (link) setGiftLink(window.location.origin + link)
     setPaySheetOpen(true)
-    toastManager.add({ title: "پرداختت تأیید شد، لینک گیفتت آماده‌ست.", type: "success" })
+    toastManager.add({ title: t("پرداختت تأیید شد، لینک گیفتت آماده‌ست.", "Payment confirmed. Your gift link is ready."), type: "success" })
   }
 
   async function fetchGiftLink() {
@@ -369,7 +395,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     const data = await res?.json().catch(() => null)
     setGiftLinkBusy(false)
     if (res?.ok && data?.giftLink) setGiftLink(window.location.origin + data.giftLink)
-    else toastManager.add({ title: data?.error ?? "لینک گیفت ساخته نشد، دوباره امتحان کن.", type: "error" })
+    else toastManager.add({ title: err(data?.error, "لینک گیفت ساخته نشد، دوباره امتحان کن.", "The gift link could not be made. Try again."), type: "error" })
   }
 
   async function claimPaid() {
@@ -432,7 +458,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   function nudgeToast() {
     if (Date.now() - lastNudgeToast.current < 10_000) return
     lastNudgeToast.current = Date.now()
-    toastManager.add({ title: "اونجا جا نبود، یه کم جابه‌جاش کردم.", type: "info" })
+    toastManager.add({ title: t("اونجا جا نبود، یه کم جابه‌جاش کردم.", "There was no room there, so I nudged it a little."), type: "info" })
   }
 
   // dropped on an occupied spot: slide to the nearest free one (the server
@@ -482,7 +508,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
       else {
         if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
-        return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+        return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
       }
       setNow(Date.now())
     }
@@ -525,7 +551,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (!res?.ok) {
       setMovePos(null)
       setStep("view")
-      return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+      return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     }
     setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
     setMovePos(null)
@@ -549,25 +575,28 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }, [step])
 
   return (
+    <LangCtx.Provider value={en}>
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
-          سفره‌مو بچین
+          {t("سفره‌مو بچین", "DecoMySofreh")}
         </a>
         <DonateButton compact />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
       <section className="min-w-0 lg:order-2">
-      <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
+      <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">{en ? sofreh.name + "'s Yalda sofreh" : "سفره‌ی یلدای " + sofreh.name}</h1>
       <p className="mt-1 text-[15px] text-muted-foreground">
         {dragging
-          ? "بکشش و جایی که دوست داری بذارش."
+          ? t("بکشش و جایی که دوست داری بذارش.", "Drag it and put it where you like.")
           : total
-            ? fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (pages[0].sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
-            : "هنوز کسی چیزی نچیده. اولی تو باش."}
+            ? en
+              ? num(total) + (total === 1 ? " person" : " people") + " set this sofreh for " + sofreh.name + "." + (pages[0].sofreh.hideNames ? "" : " Their names are on the sofreh.")
+              : fa(total) + " نفر این سفره رو برای " + sofreh.name + " چیدن." + (pages[0].sofreh.hideNames ? "" : " اسم‌هاشون رو توی سفره می‌بینی.")
+            : t("هنوز کسی چیزی نچیده. اولی تو باش.", "No one has placed anything yet. Be the first.")}
       </p>
       {(gift || giftNote) && (
         <div role="status" className="mx-auto mt-4 flex max-w-[380px] items-center gap-3 rounded-2xl border border-gold/40 bg-gold/10 p-4 text-[15px] leading-7 lg:max-w-none">
@@ -575,8 +604,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           <div className="min-w-0 flex-1">
             {gift ? (
               <>
-                <p className="font-bold">یه {nameOf(gift.kind)} هدیه گرفتی 🎁</p>
-                <p className="text-muted-foreground">بکشش و جایی که دوست داری رو این سفره بذارش. لازم نیست پولی بدی.</p>
+                <p className="font-bold">{en ? "You got a " + nameOf(gift.kind) + " as a gift 🎁" : "یه " + nameOf(gift.kind) + " هدیه گرفتی 🎁"}</p>
+                <p className="text-muted-foreground">{t("بکشش و جایی که دوست داری رو این سفره بذارش. لازم نیست پولی بدی.", "Drag it onto this sofreh, wherever you like. It is free.")}</p>
               </>
             ) : (
               <p className="font-bold">{giftNote}</p>
@@ -607,29 +636,33 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           <div className="min-w-0 flex-1">
             <p className="font-bold">
               {payStatus === "verified"
-                ? "پرداختت تأیید شد"
+                ? t("پرداختت تأیید شد", "Your payment is confirmed")
                 : payStatus === "checking"
-                  ? "دارم پرداختت رو همین الان چک می‌کنم…"
+                  ? t("دارم پرداختت رو همین الان چک می‌کنم…", "Checking your payment right now…")
                   : payStatus === "mismatch"
-                    ? "کدت رو پیدا کردم، ولی مبلغش درست نیست"
+                    ? t("کدت رو پیدا کردم، ولی مبلغش درست نیست", "I found your code, but the amount is not right")
                     : payStatus === "error"
-                      ? "دارمت الان جواب نمی‌ده"
-                      : "پرداختت هنوز تو دارمت دیده نشد"}
+                      ? t("دارمت الان جواب نمی‌ده", "Daramet is not answering right now")
+                      : t("پرداختت هنوز تو دارمت دیده نشد", "Your payment has not shown up in Daramet yet")}
             </p>
             <p className="text-muted-foreground">
               {payStatus === "verified"
-                ? nameOf(payKind) + " باز شد؛ جاش رو رو سفره انتخاب کن."
+                ? nameOf(payKind) + t(" باز شد؛ جاش رو رو سفره انتخاب کن.", " is unlocked. Choose its spot on the sofreh.")
                 : payStatus === "checking"
-                  ? "چند ثانیه صبر کن، خودم دوباره چک می‌کنم." + (payChecks > 1 ? " (چک " + fa(payChecks) + ")" : "")
+                  ? t("چند ثانیه صبر کن، خودم دوباره چک می‌کنم.", "Wait a few seconds, I will check again.") + (payChecks > 1 ? t(" (چک ", " (check ") + num(payChecks) + ")" : "")
                   : payStatus === "mismatch"
-                    ? "مبلغ دقیقاً " + fa(paidPrices[payKind] ?? 0) + " تومان و کد " + (payOrder?.code ?? "") + " تو پیام دونیت باید باشه."
-                    : "کد " + (payOrder?.code ?? "") + " رو تو پیام دونیت نوشتی؟ دوباره چک کن."}
+                    ? en
+                      ? "The amount must be exactly " + num(paidPrices[payKind] ?? 0) + " Toman, with the code " + (payOrder?.code ?? "") + " in the donation message."
+                      : "مبلغ دقیقاً " + fa(paidPrices[payKind] ?? 0) + " تومان و کد " + (payOrder?.code ?? "") + " تو پیام دونیت باید باشه."
+                    : en
+                      ? "Did you write the code " + (payOrder?.code ?? "") + " in the donation message? Check again."
+                      : "کد " + (payOrder?.code ?? "") + " رو تو پیام دونیت نوشتی؟ دوباره چک کن."}
             </p>
             {payStatus !== "verified" && !payBusy && (
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button size="sm" onClick={claimPaid}>دوباره چک کن</Button>
-                <Button size="sm" variant="outline" onClick={() => setPaySheetOpen(true)}>کد و لینک پرداخت</Button>
-                <Button size="sm" variant="ghost" onClick={() => { claimRun.current++; setPayStatus("idle"); setPayKind(null); setPayOrder(null) }}>بیخیال</Button>
+                <Button size="sm" onClick={claimPaid}>{t("دوباره چک کن", "Check again")}</Button>
+                <Button size="sm" variant="outline" onClick={() => setPaySheetOpen(true)}>{t("کد و لینک پرداخت", "Payment code and link")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => { claimRun.current++; setPayStatus("idle"); setPayKind(null); setPayOrder(null) }}>{t("بیخیال", "Never mind")}</Button>
               </div>
             )}
           </div>
@@ -644,7 +677,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <div key={p.sofreh.id} ref={hasMine ? mineBoardRef : undefined} className="space-y-2">
               {pages.length > 1 && (
                 <p className={"text-center text-sm " + (newest ? "font-bold text-gold" : "text-muted-foreground")}>
-                  {newest ? "آخرین سفره" : "سفرهٔ " + fa(n) + " از " + fa(pages.length)}
+                  {newest ? t("آخرین سفره", "Latest sofreh") : en ? "Sofreh " + num(n) + " of " + num(pages.length) : "سفرهٔ " + fa(n) + " از " + fa(pages.length)}
                 </p>
               )}
               <Board
@@ -680,7 +713,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                       label={pages[0].sofreh.hideNames ? null : it.guest}
                       artRev={artRevOf(it.kind)}
                       compact={total > 15}
-                      aria-label={nameOf(it.kind) + (pages[0].sofreh.hideNames || !it.guest ? "" : " از " + it.guest)}
+                      aria-label={nameOf(it.kind) + (pages[0].sofreh.hideNames || !it.guest ? "" : t(" از ", " from ") + it.guest)}
                       className={(dim && !mp ? "pointer-events-none opacity-60 " : "") + (isMine ? "rounded-full ring-2 ring-offset-4 ring-offset-transparent " + (mp && moveOverlap ? "ring-red-400" : "ring-gold") : "") + (mp ? " z-10 cursor-grab" : "") + (mp && nudging ? " transition-[left,top] duration-300" : "")}
                     />
                   )
@@ -693,7 +726,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           )
         })}
       </div>
-      {pages.length > 1 && <p className="mt-4 text-center text-sm text-muted-foreground">صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.</p>}
+      {pages.length > 1 && <p className="mt-4 text-center text-sm text-muted-foreground">{t("صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.", "Earlier sofrehs are further down this page.")}</p>}
 
       </section>
 
@@ -701,7 +734,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       <Drawer open={step === "pick" && !desktop} onOpenChange={(o) => !o && setStep(draft ? "place" : "view")}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader>
-            <DrawerTitle className="text-xl">چی می‌ذاری؟</DrawerTitle>
+            <DrawerTitle className="text-xl">{t("چی می‌ذاری؟", "What will you place?")}</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel className="pb-6">
             <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />
@@ -717,24 +750,28 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
             <DrawerDescription className="text-[15px] leading-7">
-              <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، <strong className="font-bold text-[#e7b45a]">دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن</strong>، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>
+              {en ? (
+                <>This is a special item and costs {payKind ? num(paidPrices[payKind] ?? 0) : ""} Toman. Tap the payment button; the amount and code go with it, and the code is copied too. If Daramet does not fill them in, <strong className="font-bold text-[#e7b45a]">enter exactly this amount and paste the code into the donation message</strong>, then come back and tap “Check my payment”. I will check it here, and once it is confirmed you can place it.</>
+              ) : (
+                <>این چیدنی خاصه و {payKind ? fa(paidPrices[payKind] ?? 0) : ""} تومنه. دکمه پرداخت رو بزن؛ مبلغ و کد همراهش می‌رن و کد هم کپی می‌شه. اگه تو دارمت پر نشد، <strong className="font-bold text-[#e7b45a]">دقیقاً همین مبلغ رو بزن و کد رو تو پیام دونیت پیست کن</strong>، بعد برگرد و «پرداخت رو چک کن» رو بزن؛ همون‌جا چک می‌کنم و اگه تأیید شد می‌چینیش.</>
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerPanel className="pb-2">
             {payStatus === "verified" && payOrder && (
               <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-4 text-center">
-                <p className="font-bold text-[#e7b45a]">پرداختت تأیید شد 🎁 لینک گیفتت:</p>
+                <p className="font-bold text-[#e7b45a]">{t("پرداختت تأیید شد 🎁 لینک گیفتت:", "Payment confirmed 🎁 Your gift link:")}</p>
                 {giftLink ? (
                   <>
                     <input readOnly dir="ltr" value={giftLink} onFocus={(e) => e.currentTarget.select()} className="mt-2 w-full rounded-lg border bg-background px-2 py-2 text-left font-mono text-xs" />
                     <div className="mt-2 flex gap-2">
-                      <Button size="sm" className="flex-1" onClick={() => { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: "لینک گیفت کپی شد.", type: "success" }) }}>کپی لینک</Button>
-                      <Button size="sm" variant="outline" className="flex-1" onClick={() => { if (typeof navigator.share === "function") navigator.share({ title: "هدیه‌ی یلدایی", url: giftLink }).catch(() => {}); else { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: "لینک گیفت کپی شد.", type: "success" }) } }}>اشتراک‌گذاری</Button>
+                      <Button size="sm" className="flex-1" onClick={() => { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: t("لینک گیفت کپی شد.", "Gift link copied."), type: "success" }) }}>{t("کپی لینک", "Copy link")}</Button>
+                      <Button size="sm" variant="outline" className="flex-1" onClick={() => { if (typeof navigator.share === "function") navigator.share({ title: t("هدیه‌ی یلدایی", "A Yalda gift"), url: giftLink }).catch(() => {}); else { navigator.clipboard?.writeText(giftLink).catch(() => {}); toastManager.add({ title: t("لینک گیفت کپی شد.", "Gift link copied."), type: "success" }) } }}>{t("اشتراک‌گذاری", "Share")}</Button>
                     </div>
-                    <p className="mt-2 text-xs leading-5 text-muted-foreground">این لینک فقط یه بار و فقط روی همین سفره کار می‌کنه؛ بفرستش برای هرکی دوست داری تا هدیه رو بچینه.</p>
+                    <p className="mt-2 text-xs leading-5 text-muted-foreground">{t("این لینک فقط یه بار و فقط روی همین سفره کار می‌کنه؛ بفرستش برای هرکی دوست داری تا هدیه رو بچینه.", "This link works once, and only on this sofreh. Send it to whoever you like so they can place the gift.")}</p>
                   </>
                 ) : (
-                  <Button size="sm" className="mt-2 w-full" loading={giftLinkBusy} onClick={fetchGiftLink}>لینک گیفت رو بگیر</Button>
+                  <Button size="sm" className="mt-2 w-full" loading={giftLinkBusy} onClick={fetchGiftLink}>{t("لینک گیفت رو بگیر", "Get the gift link")}</Button>
                 )}
               </div>
             )}
@@ -742,27 +779,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
             {payStatus === "verified" && payOrder ? (
               <Button size="xl" className="w-full" onClick={() => { setPaySheetOpen(false); if (payKind) { setDraft((d) => ({ kind: payKind, x: d?.x ?? 0.5, y: d?.y ?? 0.5 })); setStep("place") } setPayOrder(null) }}>
-                خودم بچینمش
+                {t("خودم بچینمش", "I will place it myself")}
               </Button>
             ) : (<>
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { e.preventDefault(); setPayConfirmOpen(true) }} />}>
-              پرداخت تو دارمت
+              {t("پرداخت تو دارمت", "Pay on Daramet")}
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
               {payBusy
-                ? "دارم چک می‌کنم…"
+                ? t("دارم چک می‌کنم…", "Checking…")
                 : payStatus === "pending" || payStatus === "mismatch" || payStatus === "error"
-                  ? "دوباره چک کن"
-                  : "برگشتم، پرداخت رو چک کن"}
+                  ? t("دوباره چک کن", "Check again")
+                  : t("برگشتم، پرداخت رو چک کن", "I am back, check my payment")}
             </Button>
             </>)}
             {paySheetOpen && !payBusy && (payStatus === "pending" || payStatus === "mismatch" || payStatus === "error") && (
               <p className="text-center text-sm leading-6 text-muted-foreground">
                 {payStatus === "mismatch"
-                  ? "کد پیدا شد، ولی مبلغ درست نیست."
+                  ? t("کد پیدا شد، ولی مبلغ درست نیست.", "The code was found, but the amount is not right.")
                   : payStatus === "error"
-                    ? "دارمت الان جواب نمی‌ده."
-                    : "پرداخت هنوز تو دارمت دیده نشد."}
+                    ? t("دارمت الان جواب نمی‌ده.", "Daramet is not answering right now.")
+                    : t("پرداخت هنوز تو دارمت دیده نشد.", "The payment has not shown up in Daramet yet.")}
               </p>
             )}
           </DrawerFooter>
@@ -775,17 +812,21 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <AlertTriangleIcon className="size-7" />
             </span>
-            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
+            <DrawerTitle className="text-xl">{t("پرداخت تو دارمت", "Pay on Daramet")}</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-[#e7b45a]">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.
+              {en ? (
+                <>The page you are going to is the site donation page, <strong className="font-bold text-[#e7b45a]">so what you pay is not for the sofreh owner, it is for the site itself.</strong> Please keep that in mind. <strong className="font-bold text-[#e7b45a]">Do not change the donation amount or message, or automatic confirmation will fail.</strong> Your letter belongs on the sofreh, not on the donation page.</>
+              ) : (
+                <>صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.</strong> حواستون به این موضوع باشه لطفا. <strong className="font-bold text-[#e7b45a]">به هیچ عنوان هزینه دونیت و پیام دونیت رو تغییر ندید تا تایید خودکار به مشکل نخوره.</strong> نامه شما باید توی سفره نوشته بشه نه توی صفحه دونیت.</>
+              )}
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
             <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
-              ادامه و پرداخت تو دارمت
+              {t("ادامه و پرداخت تو دارمت", "Continue and pay on Daramet")}
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
-              بیخیال
+              {t("بیخیال", "Never mind")}
             </Button>
           </DrawerFooter>
         </DrawerPopup>
@@ -820,9 +861,9 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive-foreground">
                   <Trash2Icon className="size-6" />
                 </span>
-                <DrawerTitle className="text-xl">چیدنی‌ت حذف بشه؟</DrawerTitle>
+                <DrawerTitle className="text-xl">{t("چیدنی‌ت حذف بشه؟", "Delete your item?")}</DrawerTitle>
                 <DrawerDescription className="text-[15px] leading-7">
-                  چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.
+                  {t("چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.", "What you placed, together with your message, will be deleted for good. Afterwards you can place something else.")}
                 </DrawerDescription>
               </DrawerHeader>
               <DrawerFooter className="flex-col gap-2 sm:flex-col">
@@ -833,37 +874,37 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <>
               <DrawerHeader className="items-center text-center">
                 {draft && <ItemArt kind={draft.kind} artRev={artRevOf(draft.kind)} className="item-shadow mb-1 w-16" />}
-                <DrawerTitle className="text-xl">سفرهٔ {sofreh.name}</DrawerTitle>
+                <DrawerTitle className="text-xl">{en ? sofreh.name + "'s sofreh" : "سفرهٔ " + sofreh.name}</DrawerTitle>
                 <DrawerDescription className="text-[15px] leading-7">
-                  پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.
+                  {t("پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.", "Your message opens for them at sunset on Yalda night, December 21. Make your own sofreh so your friends can set it for you.")}
                 </DrawerDescription>
               </DrawerHeader>
               <DrawerFooter className="flex-col gap-2 sm:flex-col">
                 <Button size="xl" className="w-full" render={<Link href={createHref} />}>
-                  سفره خودتو بنداز
+                  {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
                 {canPlaceMore && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
-                    یه چیزی دیگه بذار
+                    {t("یه چیزی دیگه بذار", "Place something else")}
                   </Button>
                 )}
                 {mineId && !lettersUnlocked && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                     <PencilIcon />
-                    ویرایش نامه‌ام
+                    {t("ویرایش نامه‌ام", "Edit my letter")}
                   </Button>
                 )}
                 {(canMove || mineId) && (
                   <div className="grid grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
+                        {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
                       </Button>
                     )}
                     {mineId && (
                       <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
                         <Trash2Icon />
-                        حذف چیدنی‌ام
+                        {t("حذف چیدنی‌ام", "Delete my item")}
                       </Button>
                     )}
                   </div>
@@ -875,16 +916,16 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       </Drawer>
       <aside className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
         {(step === "pick" || step === "place") && (
-          <SidePanel title="چی می‌ذاری؟">
+          <SidePanel title={t("چی می‌ذاری؟", "What will you place?")}>
             <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />
             {step === "place" && (
               <div className="mt-5 flex gap-2">
                 <Button size="xl" className="flex-1" onClick={goWrite}>
-                  همین‌جا خوبه
+                  {t("همین‌جا خوبه", "This spot is good")}
                 </Button>
                 {!gift && (
                   <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
-                    عوضش کن
+                    {t("عوضش کن", "Change it")}
                   </Button>
                 )}
               </div>
@@ -899,12 +940,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         {step === "move" && (
           <SidePanel>
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} ثانیه</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{num(remainSec ?? 60)}{t(" ثانیه", " seconds")}</Button>
               <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
-                همین‌جا خوبه
+                {t("همین‌جا خوبه", "This spot is good")}
               </Button>
               <Button size="xl" variant="outline" className="w-full" onClick={cancelMove}>
-                بیخیال
+                {t("بیخیال", "Never mind")}
               </Button>
             </div>
           </SidePanel>
@@ -941,7 +982,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               setMineMoveStartedAt(null)
             } else {
               setGift(null)
-              setGiftNote("هدیه‌ات روی سفرهٔ " + sofreh.name + " چیده شد. مرسی!")
+              setGiftNote(en ? "Your gift was placed on " + sofreh.name + "'s sofreh. Thank you!" : "هدیه‌ات روی سفرهٔ " + sofreh.name + " چیده شد. مرسی!")
               window.history.replaceState(null, "", window.location.pathname)
             }
             setDoneDelete(false)
@@ -957,8 +998,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-destructive/10 text-destructive-foreground">
                   <Trash2Icon className="size-6" />
                 </span>
-                <h2 className="text-xl font-bold">چیدنی‌ت حذف بشه؟</h2>
-                <p className="text-[15px] leading-7 text-muted-foreground">چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.</p>
+                <h2 className="text-xl font-bold">{t("چیدنی‌ت حذف بشه؟", "Delete your item?")}</h2>
+                <p className="text-[15px] leading-7 text-muted-foreground">{t("چیزی که گذاشتی با پیامت برای همیشه پاک می‌شه و برنمی‌گرده. بعدش می‌تونی دوباره یه چیز دیگه بچینی.", "What you placed, together with your message, will be deleted for good. Afterwards you can place something else.")}</p>
                 <div className="mt-2 w-full">
                   <DeleteMineConfirm mineId={mineId} onDeleted={onMineDeleted} onCancel={() => setDoneDelete(false)} />
                 </div>
@@ -966,33 +1007,33 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             ) : (
               <div className="flex flex-col items-center gap-2 text-center">
                 {draft && <ItemArt kind={draft.kind} artRev={artRevOf(draft.kind)} className="item-shadow mb-1 w-16" />}
-                <h2 className="text-xl font-bold">سفرهٔ {sofreh.name}</h2>
-                <p className="text-[15px] leading-7 text-muted-foreground">پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.</p>
+                <h2 className="text-xl font-bold">{en ? sofreh.name + "'s sofreh" : "سفرهٔ " + sofreh.name}</h2>
+                <p className="text-[15px] leading-7 text-muted-foreground">{t("پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.", "Your message opens for them at sunset on Yalda night, December 21. Make your own sofreh so your friends can set it for you.")}</p>
                 <Button size="xl" className="mt-2 w-full" render={<Link href={createHref} />}>
-                  سفره خودتو بنداز
+                  {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
                 {canPlaceMore && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => (setDraft(null), setStep("pick"))}>
-                    یه چیزی دیگه بذار
+                    {t("یه چیزی دیگه بذار", "Place something else")}
                   </Button>
                 )}
                 {mineId && !lettersUnlocked && (
                   <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                     <PencilIcon />
-                    ویرایش نامه‌ام
+                    {t("ویرایش نامه‌ام", "Edit my letter")}
                   </Button>
                 )}
                 {(canMove || mineId) && (
                   <div className="grid w-full grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
+                        {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
                       </Button>
                     )}
                     {mineId && (
                       <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
                         <Trash2Icon />
-                        حذف چیدنی‌ام
+                        {t("حذف چیدنی‌ام", "Delete my item")}
                       </Button>
                     )}
                   </div>
@@ -1009,23 +1050,23 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           {step === "place" ? (
             <div className="flex gap-2">
               <Button size="xl" className="flex-1" onClick={goWrite}>
-                همین‌جا خوبه
+                {t("همین‌جا خوبه", "This spot is good")}
               </Button>
               {!gift && (
                 <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
-                  عوضش کن
+                  {t("عوضش کن", "Change it")}
                 </Button>
               )}
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} ثانیه</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{num(remainSec ?? 60)}{t(" ثانیه", " seconds")}</Button>
               <div className="flex gap-2">
                 <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
-                  همین‌جا خوبه
+                  {t("همین‌جا خوبه", "This spot is good")}
                 </Button>
                 <Button size="xl" variant="outline" onClick={cancelMove}>
-                  بیخیال
+                  {t("بیخیال", "Never mind")}
                 </Button>
               </div>
             </div>
@@ -1036,31 +1077,31 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               {canMove ? (
                 <MoveOffer remainSec={remainSec} onMove={startMove} />
               ) : canPlaceMore ? null : (
-                <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
+                <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", "You already helped set this sofreh! Find other sofrehs to set.")}</p>
               )}
               {canPlaceMore && (
                 <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
-                  یه چیزی بذار روی سفره
+                  {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
                 </Button>
               )}
               {!lettersUnlocked && (
                 <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
                   <PencilIcon />
-                  ویرایش نامه‌ام
+                  {t("ویرایش نامه‌ام", "Edit my letter")}
                 </Button>
               )}
               <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />
               <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
-                سفره خودتو بنداز
+                {t("سفره خودتو بنداز", "Make your own sofreh")}
               </Button>
             </>
           ) : (
             <>
               <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
-                یه چیزی بذار روی سفره
+                {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
               </Button>
               <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
-                سفره خودتو بنداز
+                {t("سفره خودتو بنداز", "Make your own sofreh")}
               </Button>
             </>
           )}
@@ -1069,6 +1110,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
     </main>
     </ThemeVarsProvider>
+    </LangCtx.Provider>
   )
 }
 
@@ -1101,6 +1143,7 @@ function WriteDrawer({
   expanded: boolean
   onExpandedChange: (v: boolean) => void
 }) {
+  const { en, t, num, size, err } = useLang()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [fal, setFal] = useState<Ghazal | null>(null)
@@ -1145,11 +1188,11 @@ function WriteDrawer({
 
   function pickFile(f: File | null) {
     if (f && !f.type.startsWith("image/")) {
-      toastManager.add({ title: "فقط عکس می‌تونی ضمیمه کنی.", type: "error" })
+      toastManager.add({ title: t("فقط عکس می‌تونی ضمیمه کنی.", "You can only attach a picture."), type: "error" })
       return
     }
     if (f && f.size > MAX_PIC) {
-      toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
+      toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
       return
     }
     setFile(f)
@@ -1158,7 +1201,7 @@ function WriteDrawer({
   function stopRec(tooBig: boolean) {
     if (tooBig) {
       recDiscard.current = true
-      toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
+      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
     }
     const rec = recRef.current
     if (rec && rec.state !== "inactive") {
@@ -1181,7 +1224,7 @@ function WriteDrawer({
 
   async function startRec() {
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
       return
     }
     let mime = ""
@@ -1192,7 +1235,7 @@ function WriteDrawer({
       }
     }
     if (!mime) {
-      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
       return
     }
     let stream: MediaStream
@@ -1200,9 +1243,9 @@ function WriteDrawer({
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (e) {
       const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: "دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: "میکروفونی پیدا نشد.", type: "error" })
-      else toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
+      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
+      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد.", "No microphone was found."), type: "error" })
+      else toastManager.add({ title: t("به میکروفون دسترسی ندادید.", "Microphone access was not granted."), type: "error" })
       return
     }
     recStream.current = stream
@@ -1241,7 +1284,7 @@ function WriteDrawer({
         setRecBlob(null)
         setRecMime("")
         setRecState("idle")
-        toastManager.add({ title: "صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", type: "error" })
+        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", "That recording is not valid. Record it again."), type: "error" })
         return
       }
       setRecMime(mime)
@@ -1278,15 +1321,15 @@ function WriteDrawer({
     const res = await fetch("/api/fal").catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(null)
-    if (!res?.ok) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     setFal(data)
     setFalOpen(true)
   }
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (file && file.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
-    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
+    if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
+    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
     setBusy("send")
     let res: Response | null
     const hasAudio = !!recBlob && !!sofreh.pubKey
@@ -1332,7 +1375,7 @@ function WriteDrawer({
     }
     const data = await res?.json().catch(() => null)
     setBusy(null)
-    if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    if (!res?.ok || !data?.id) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     writeSavedLetter(data.id, guest.trim(), message.trim())
     onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, hasAudio, !!(file && sofreh.pubKey))
   }
@@ -1341,7 +1384,7 @@ function WriteDrawer({
   // attachment is owner-only, like the letter
   const filePicker = !allowFile || !sofreh.pubKey ? null : (
     <div className="space-y-2">
-      <Label>یه عکس ضمیمه کن (اختیاری)</Label>
+      <Label>{t("یه عکس ضمیمه کن (اختیاری)", "Attach a picture (optional)")}</Label>
       <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
       {file ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
@@ -1350,12 +1393,12 @@ function WriteDrawer({
           )}
           <div className="flex items-center gap-3">
             <span className="min-w-0 flex-1 truncate text-sm font-bold">{file.name}</span>
-            <span className="shrink-0 text-sm text-muted-foreground">{humanSize(file.size)}</span>
+            <span className="shrink-0 text-sm text-muted-foreground">{size(file.size)}</span>
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="برداشتن عکس"
+              aria-label={t("برداشتن عکس", "Remove picture")}
               onClick={() => {
                 setFile(null)
                 if (imgRef.current) imgRef.current.value = ""
@@ -1368,56 +1411,56 @@ function WriteDrawer({
       ) : (
         <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => imgRef.current?.click()}>
           <ImageIcon />
-          انتخاب عکس
+          {t("انتخاب عکس", "Choose a picture")}
         </Button>
       )}
-      <p className="text-xs text-muted-foreground">فقط عکس، حداکثر ۱ مگابایت.</p>
+      <p className="text-xs text-muted-foreground">{t("فقط عکس، حداکثر ۱ مگابایت.", "Pictures only, up to 1 MB.")}</p>
     </div>
   )
 
   // optional voice note, only on E2E sofrehs and only while the admin toggle is on; sealed in this browser, heard only by the owner after Yalda night
   const recorder = !sofreh.pubKey || !allowAudio ? null : (
     <div className="space-y-2">
-      <Label>یه پیام صوتی هم بذار (اختیاری)</Label>
+      <Label>{t("یه پیام صوتی هم بذار (اختیاری)", "Add a voice message too (optional)")}</Label>
       {recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
-          <p className="text-sm font-bold tabular-nums">در حال ضبط · {fa(recSecs)} ثانیه · {humanSize(recBytes)}</p>
+          <p className="text-sm font-bold tabular-nums">{t("در حال ضبط", "Recording")} · {num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBytes)}</p>
           <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
             <SquareIcon />
-            توقف
+            {t("توقف", "Stop")}
           </Button>
         </div>
       ) : recState === "done" && recBlob && recUrl ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <audio controls src={recUrl} className="w-full" />
           <p className="text-xs text-muted-foreground">
-            {fa(recSecs)} ثانیه · {humanSize(recBlob.size)}
+            {num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBlob.size)}
           </p>
           <Button type="button" variant="outline" size="xl" className="w-full" onClick={discardRec}>
             <RotateCcwIcon />
-            دوباره ضبط کن
+            {t("دوباره ضبط کن", "Record again")}
           </Button>
         </div>
       ) : (
         <>
           <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
             <MicIcon />
-            ضبط صدا
+            {t("ضبط صدا", "Record a voice message")}
           </Button>
-          <p className="text-xs text-muted-foreground">حداکثر ۱ مگابایت، حدود ۸ دقیقه.</p>
+          <p className="text-xs text-muted-foreground">{t("حداکثر ۱ مگابایت، حدود ۸ دقیقه.", "Up to 1 MB, about 8 minutes.")}</p>
         </>
       )}
     </div>
   )
 
-  const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={"این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />
+  const falDrawer = <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={en ? "This fal stays with your message for " + sofreh.name + "." : "این فال کنار پیامت برای " + sofreh.name + " می‌مونه."} animate />
   const expandButton = (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       className="shrink-0"
-      aria-label={expanded ? "کوچک کردن فرم" : "بزرگ کردن فرم"}
+      aria-label={expanded ? t("کوچک کردن فرم", "Shrink the form") : t("بزرگ کردن فرم", "Expand the form")}
       aria-pressed={expanded}
       onClick={() => onExpandedChange(!expanded)}
     >
@@ -1433,21 +1476,21 @@ function WriteDrawer({
           <form onSubmit={send} >
             <div className="mb-4 flex items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="text-xl font-bold">یه پیام برای {sofreh.name}</h2>
-                <p className="text-sm text-muted-foreground">پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</p>
+                <h2 className="text-xl font-bold">{en ? "A message for " + sofreh.name : "یه پیام برای " + sofreh.name}</h2>
+                <p className="text-sm text-muted-foreground">{en ? "Your message stays sealed until sunset on Yalda night, December 21, and only " + sofreh.name + " will read it." : "پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود " + sofreh.name + " می‌خونه‌اش."}</p>
               </div>
               {expandButton}
             </div>
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="guest">اسمت</Label>
+                <Label htmlFor="guest">{t("اسمت", "Your name")}</Label>
                 <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 text-base" autoComplete="given-name" />
               </div>
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
-                  <Label htmlFor="message">پیامت</Label>
+                  <Label htmlFor="message">{t("پیامت", "Your message")}</Label>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {fa([...message].length)} / {fa(LIMITS.message)}
+                    {num([...message].length)} / {num(LIMITS.message)}
                   </span>
                 </div>
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
@@ -1459,23 +1502,23 @@ function WriteDrawer({
                 <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setFalOpen(true)}>
-                    <span className="block text-sm font-bold">فال حافظ برای {sofreh.name}</span>
+                    <span className="block text-sm font-bold">{en ? "A Hafez fal for " + sofreh.name : "فال حافظ برای " + sofreh.name}</span>
                     <span className="block truncate text-sm text-muted-foreground">{fal.couplets[0]?.[0]}</span>
                   </button>
-                  <Button type="button" variant="ghost" size="icon" aria-label="برداشتن فال" onClick={() => setFal(null)}>
+                  <Button type="button" variant="ghost" size="icon" aria-label={t("برداشتن فال", "Remove the fal")} onClick={() => setFal(null)}>
                     <XIcon />
                   </Button>
                 </div>
               ) : (
                 <Button type="button" variant="outline" size="xl" className="w-full" loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
-                  فال حافظ بگیر
+                  {t("فال حافظ بگیر", "Draw a Hafez fal")}
                 </Button>
               )}
             </div>
 
               <Button type="submit" size="xl" className="mt-3 w-full" loading={busy === "send"}>
-                بذار روی سفره
+                {t("بذار روی سفره", "Place it on the sofreh")}
               </Button>
           </form>
           </SidePanel>
@@ -1491,22 +1534,22 @@ function WriteDrawer({
             <DrawerHeader>
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-2">
-                  <DrawerTitle className="text-xl">یه پیام برای {sofreh.name}</DrawerTitle>
-                  <DrawerDescription>پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود {sofreh.name} می‌خونه‌اش.</DrawerDescription>
+                  <DrawerTitle className="text-xl">{en ? "A message for " + sofreh.name : "یه پیام برای " + sofreh.name}</DrawerTitle>
+                  <DrawerDescription>{en ? "Your message stays sealed until sunset on Yalda night, December 21, and only " + sofreh.name + " will read it." : "پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود " + sofreh.name + " می‌خونه‌اش."}</DrawerDescription>
                 </div>
                 {expandButton}
               </div>
             </DrawerHeader>
             <DrawerPanel className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="guest">اسمت</Label>
+                <Label htmlFor="guest">{t("اسمت", "Your name")}</Label>
                 <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 text-base" autoComplete="given-name" />
               </div>
               <div className="space-y-2">
                 <div className="flex items-baseline justify-between">
-                  <Label htmlFor="message">پیامت</Label>
+                  <Label htmlFor="message">{t("پیامت", "Your message")}</Label>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {fa([...message].length)} / {fa(LIMITS.message)}
+                    {num([...message].length)} / {num(LIMITS.message)}
                   </span>
                 </div>
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
@@ -1518,23 +1561,23 @@ function WriteDrawer({
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setFalOpen(true)}>
-                    <span className="block text-sm font-bold">فال حافظ برای {sofreh.name}</span>
+                    <span className="block text-sm font-bold">{en ? "A Hafez fal for " + sofreh.name : "فال حافظ برای " + sofreh.name}</span>
                     <span className="block truncate text-sm text-muted-foreground">{fal.couplets[0]?.[0]}</span>
                   </button>
-                  <Button type="button" variant="ghost" size="icon" aria-label="برداشتن فال" onClick={() => setFal(null)}>
+                  <Button type="button" variant="ghost" size="icon" aria-label={t("برداشتن فال", "Remove the fal")} onClick={() => setFal(null)}>
                     <XIcon />
                   </Button>
                 </div>
               ) : (
                 <Button type="button" variant="outline" size="xl" className="mb-3 w-full" loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
-                  فال حافظ بگیر
+                  {t("فال حافظ بگیر", "Draw a Hafez fal")}
                 </Button>
               )}
             </DrawerPanel>
             <DrawerFooter>
               <Button type="submit" size="xl" className="w-full" loading={busy === "send"}>
-                بذار روی سفره
+                {t("بذار روی سفره", "Place it on the sofreh")}
               </Button>
             </DrawerFooter>
           </form>
@@ -1546,16 +1589,17 @@ function WriteDrawer({
 }
 
 export function FalDrawer({ ghazal, open, onOpenChange, note, animate }: { ghazal: Ghazal | null; open: boolean; onOpenChange: (o: boolean) => void; note?: string; animate?: boolean }) {
+  const { en, t } = useLang()
   return (
     <Drawer open={open && !!ghazal} onOpenChange={onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-h-[88dvh] max-w-md lg:max-w-3xl">
         <DrawerHeader className="text-center">
-          <DrawerTitle className="text-xl">فال حافظ</DrawerTitle>
+          <DrawerTitle className="text-xl">{t("فال حافظ", "Hafez fal")}</DrawerTitle>
           {note && <DrawerDescription>{note}</DrawerDescription>}
         </DrawerHeader>
-        <DrawerPanel>{ghazal && <FalView key={ghazal.id + String(open)} ghazal={ghazal} animate={animate} />}</DrawerPanel>
+        <DrawerPanel>{ghazal && <FalView key={ghazal.id + String(open)} ghazal={ghazal} animate={animate} en={en} />}</DrawerPanel>
         <DrawerFooter>
-          <DrawerClose render={<Button size="xl" variant="secondary" className="w-full" />}>باشه</DrawerClose>
+          <DrawerClose render={<Button size="xl" variant="secondary" className="w-full" />}>{t("باشه", "OK")}</DrawerClose>
         </DrawerFooter>
       </DrawerPopup>
     </Drawer>
@@ -1572,6 +1616,7 @@ function SidePanel({ title, children, className }: { title?: string; children: R
 }
 
 function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices; itemConfig?: ItemConfigEntry[] }) {
+  const { en, t, num } = useLang()
   const [paidHelpOpen, setPaidHelpOpen] = useState(false)
   // Admin config decides order, names and which items show at all;
   // without it (old cached shell) fall back to the built-in catalog.
@@ -1581,12 +1626,12 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
     ? [...itemConfig].sort((a, b) => a.order - b.order)
     : (Object.keys(ITEMS) as ItemKind[]).map((kind, order) => ({ kind, name: ITEMS[kind], enabled: true, order }))
   const visible = entries.filter((e) => e.enabled || paidFree)
-  const nameOf = (k: ItemKind) => entries.find((e) => e.kind === k)?.name ?? ITEMS[k]
+  const nameOf = (k: ItemKind) => (en ? ITEMS_EN[k] : (entries.find((e) => e.kind === k)?.name ?? ITEMS[k]))
   const artRevOf = (k: ItemKind) => entries.find((e) => e.kind === k)?.artRev
   // Paid gifts first (when they are allowed), cheapest first: the RTL
   // grid lays them out right to left, so the lowest price sits rightmost.
   const paid = visible.filter((e) => prices[e.kind]).map((e) => e.kind).sort((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0))
-  const shownPaid = allowPaid ? paid : []
+  const shownPaid = allowPaid && !en ? paid : []
   const free = visible.filter((e) => !prices[e.kind]).map((e) => e.kind)
   const tile = (k: ItemKind) => (
     <button
@@ -1600,7 +1645,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
       {prices[k] && (
         <span className="mx-auto flex w-fit items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
           {!unlocked?.[k] && !paidFree && <LockIcon className="size-3" />}
-          {paidFree ? "رایگان برای تو" : `${fa(prices[k] ?? 0)} تومان`}
+          {paidFree ? t("رایگان برای تو", "Free for you") : num(prices[k] ?? 0) + t(" تومان", " Toman")}
         </span>
       )}
     </button>
@@ -1610,10 +1655,10 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
       {shownPaid.length > 0 && (
         <section>
           <div className="relative mb-2 flex items-center gap-1.5">
-            <h3 className="text-xs font-bold text-amber-600 dark:text-amber-400">چیدنی‌های خاص</h3>
+            <h3 className="text-xs font-bold text-amber-600 dark:text-amber-400">{t("چیدنی‌های خاص", "Special items")}</h3>
             <button
               type="button"
-              aria-label="توضیح هزینه چیدنی‌های خاص"
+              aria-label={t("توضیح هزینه چیدنی‌های خاص", "About the cost of special items")}
               aria-expanded={paidHelpOpen}
               className="grid size-5 place-items-center rounded-full text-amber-600/80 outline-none transition hover:bg-amber-500/15 hover:text-amber-600 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-400/80 dark:hover:text-amber-400"
               onClick={() => setPaidHelpOpen((o) => !o)}
@@ -1622,7 +1667,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
             </button>
             {paidHelpOpen && (
               <p role="tooltip" className="absolute start-0 top-full z-20 mt-1.5 w-64 max-w-[80vw] rounded-lg bg-foreground px-3 py-2 text-xs leading-5 text-background shadow-lg">
-                هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.
+                {t("هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.", "What you pay is not for the sofreh owner, it is for the site itself.")}
               </p>
             )}
           </div>
@@ -1630,7 +1675,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
         </section>
       )}
       <section>
-        {shownPaid.length > 0 && <h3 className="mb-2 text-xs font-bold text-muted-foreground">چیدنی‌های معمولی</h3>}
+        {shownPaid.length > 0 && <h3 className="mb-2 text-xs font-bold text-muted-foreground">{t("چیدنی‌های معمولی", "Regular items")}</h3>}
         <div className="grid grid-cols-3 gap-x-2 gap-y-4">{free.map(tile)}</div>
       </section>
     </div>
@@ -1644,6 +1689,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
 // kept on this device at placement; without it the guest appends a
 // new chunk instead of replacing a letter they cannot read back.
 function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowAudio, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowAudio?: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasAudio: boolean, hasFile: boolean) => void }) {
+  const { t, num, size, err } = useLang()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [hadSaved, setHadSaved] = useState(false)
@@ -1697,8 +1743,8 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   }, [newFile])
 
   function pickFile(f: File | null) {
-    if (f && !f.type.startsWith("image/")) return toastManager.add({ title: "فقط عکس می‌تونی ضمیمه کنی.", type: "error" })
-    if (f && f.size > MAX_PIC) return toastManager.add({ title: "عکس باید کمتر از ۱ مگابایت باشه.", type: "error" })
+    if (f && !f.type.startsWith("image/")) return toastManager.add({ title: t("فقط عکس می‌تونی ضمیمه کنی.", "You can only attach a picture."), type: "error" })
+    if (f && f.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
     setNewFile(f)
     if (f) setFileDelete(false)
   }
@@ -1706,7 +1752,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   function stopRec(tooBig: boolean) {
     if (tooBig) {
       recDiscard.current = true
-      toastManager.add({ title: "صدا بیشتر از ۱ مگابایت شد.", type: "error" })
+      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
     }
     const rec = recRef.current
     if (rec && rec.state !== "inactive") {
@@ -1726,7 +1772,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
 
   async function startRec() {
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
       return
     }
     let mime = ""
@@ -1736,15 +1782,15 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
         break
       }
     }
-    if (!mime) return toastManager.add({ title: "این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", type: "error" })
+    if (!mime) return toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (e) {
       const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: "دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: "میکروفونی پیدا نشد.", type: "error" })
-      else toastManager.add({ title: "به میکروفون دسترسی ندادید.", type: "error" })
+      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
+      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد.", "No microphone was found."), type: "error" })
+      else toastManager.add({ title: t("به میکروفون دسترسی ندادید.", "Microphone access was not granted."), type: "error" })
       return
     }
     recStream.current = stream
@@ -1779,7 +1825,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
         setRecBlob(null)
         setRecMime("")
         setRecState("idle")
-        toastManager.add({ title: "صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", type: "error" })
+        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", "That recording is not valid. Record it again."), type: "error" })
         return
       }
       setRecMime(mime)
@@ -1809,7 +1855,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   async function save(e: React.FormEvent) {
     e.preventDefault()
     if (busy) return
-    if (hadSaved && !message.trim()) return toastManager.add({ title: "یه پیام بنویس.", type: "error" })
+    if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس.", "Write a message."), type: "error" })
     setBusy(true)
     const form = new FormData()
     form.append("guest", guest.trim())
@@ -1839,66 +1885,66 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", body: form }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
+    if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
     onSaved(guest.trim(), !!data.hasAudio, !!data.hasFile)
     onOpenChange(false)
-    toastManager.add({ title: "نامه‌ات ویرایش شد.", type: "success" })
+    toastManager.add({ title: t("نامه‌ات ویرایش شد.", "Your letter was updated."), type: "success" })
   }
 
   const voiceBox = !sofreh.pubKey ? null : (
     <div className="space-y-2">
-      <Label>پیام صوتی</Label>
+      <Label>{t("پیام صوتی", "Voice message")}</Label>
       {recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
-          <p className="text-sm font-bold tabular-nums">در حال ضبط · {fa(recSecs)} ثانیه · {humanSize(recBytes)}</p>
+          <p className="text-sm font-bold tabular-nums">{t("در حال ضبط", "Recording")} · {num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBytes)}</p>
           <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
             <SquareIcon />
-            توقف
+            {t("توقف", "Stop")}
           </Button>
         </div>
       ) : recState === "done" && recBlob && recUrl ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <audio controls src={recUrl} className="w-full" />
-          <p className="text-xs text-muted-foreground">{fa(recSecs)} ثانیه · {humanSize(recBlob.size)}{hasAudio ? " · جای صدای قبلی رو می‌گیره" : ""}</p>
+          <p className="text-xs text-muted-foreground">{num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBlob.size)}{hasAudio ? t(" · جای صدای قبلی رو می‌گیره", " · replaces your previous voice message") : ""}</p>
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="xl" className="flex-1" onClick={discardRec}>
               <RotateCcwIcon />
-              دوباره ضبط کن
+              {t("دوباره ضبط کن", "Record again")}
             </Button>
             <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={discardRec}>
               <Trash2Icon />
-              حذف صدای تازه
+              {t("حذف صدای تازه", "Delete the new recording")}
             </Button>
           </div>
         </div>
       ) : hasAudio && audioDelete ? (
         <div className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-          <p className="min-w-0 flex-1 text-sm font-bold">پیام صوتی‌ات حذف می‌شه.</p>
+          <p className="min-w-0 flex-1 text-sm font-bold">{t("پیام صوتی‌ات حذف می‌شه.", "Your voice message will be deleted.")}</p>
           <Button type="button" variant="outline" size="xl" onClick={() => setAudioDelete(false)}>
-            نگهش دار
+            {t("نگهش دار", "Keep it")}
           </Button>
         </div>
       ) : hasAudio ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
-          <p className="text-sm font-bold">یه پیام صوتی گذاشتی.</p>
+          <p className="text-sm font-bold">{t("یه پیام صوتی گذاشتی.", "You added a voice message.")}</p>
           <div className="flex gap-2">
             {allowAudio && (
               <Button type="button" variant="outline" size="xl" className="flex-1" onClick={startRec}>
                 <MicIcon />
-                دوباره ضبط کن
+                {t("دوباره ضبط کن", "Record again")}
               </Button>
             )}
             <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={() => setAudioDelete(true)}>
               <Trash2Icon />
-              حذف صدا
+              {t("حذف صدا", "Delete voice message")}
             </Button>
           </div>
         </div>
       ) : allowAudio ? (
         <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
           <MicIcon />
-          ضبط صدا
+          {t("ضبط صدا", "Record a voice message")}
         </Button>
       ) : null}
     </div>
@@ -1906,47 +1952,47 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
 
   const picBox = !sofreh.pubKey ? null : (
     <div className="space-y-2">
-      <Label>عکس ضمیمه</Label>
+      <Label>{t("عکس ضمیمه", "Attached picture")}</Label>
       <input ref={imgRef} type="file" accept="image/*" className="hidden" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = "" }} />
       {newFile ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           {newFileUrl && <img src={newFileUrl} alt={newFile.name} className="mx-auto max-h-28 w-auto max-w-full rounded-lg border object-contain" />}
           <div className="flex items-center gap-3">
             <span className="min-w-0 flex-1 truncate text-sm font-bold">{newFile.name}</span>
-            <span className="shrink-0 text-sm text-muted-foreground">{humanSize(newFile.size)}</span>
-            <Button type="button" variant="ghost" size="icon" aria-label="برداشتن عکس" onClick={() => setNewFile(null)}>
+            <span className="shrink-0 text-sm text-muted-foreground">{size(newFile.size)}</span>
+            <Button type="button" variant="ghost" size="icon" aria-label={t("برداشتن عکس", "Remove picture")} onClick={() => setNewFile(null)}>
               <XIcon />
             </Button>
           </div>
-          {hasFile && <p className="text-xs text-muted-foreground">جای عکس قبلی رو می‌گیره.</p>}
+          {hasFile && <p className="text-xs text-muted-foreground">{t("جای عکس قبلی رو می‌گیره.", "It replaces your previous picture.")}</p>}
         </div>
       ) : hasFile && fileDelete ? (
         <div className="flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3">
-          <p className="min-w-0 flex-1 text-sm font-bold">عکس ضمیمه‌ات حذف می‌شه.</p>
+          <p className="min-w-0 flex-1 text-sm font-bold">{t("عکس ضمیمه‌ات حذف می‌شه.", "Your attached picture will be deleted.")}</p>
           <Button type="button" variant="outline" size="xl" onClick={() => setFileDelete(false)}>
-            نگهش دار
+            {t("نگهش دار", "Keep it")}
           </Button>
         </div>
       ) : hasFile ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
-          <p className="text-sm font-bold">یه عکس ضمیمه کردی.</p>
+          <p className="text-sm font-bold">{t("یه عکس ضمیمه کردی.", "You attached a picture.")}</p>
           <div className="flex gap-2">
             {allowFile && (
               <Button type="button" variant="outline" size="xl" className="flex-1" onClick={() => imgRef.current?.click()}>
                 <ImageIcon />
-                عوضش کن
+                {t("عوضش کن", "Change it")}
               </Button>
             )}
             <Button type="button" variant="ghost" size="xl" className="flex-1 text-destructive-foreground" onClick={() => setFileDelete(true)}>
               <Trash2Icon />
-              حذف عکس
+              {t("حذف عکس", "Delete picture")}
             </Button>
           </div>
         </div>
       ) : allowFile ? (
         <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => imgRef.current?.click()}>
           <ImageIcon />
-          انتخاب عکس
+          {t("انتخاب عکس", "Choose a picture")}
         </Button>
       ) : null}
     </div>
@@ -1955,28 +2001,28 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   const form = (
     <form onSubmit={save} className="space-y-4">
       <div className="space-y-2">
-        <Label htmlFor="edit-guest">اسمت</Label>
+        <Label htmlFor="edit-guest">{t("اسمت", "Your name")}</Label>
         <Input id="edit-guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 text-base" autoComplete="given-name" />
       </div>
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <Label htmlFor="edit-message">{hadSaved ? "پیامت" : "به نامه‌ات اضافه کن"}</Label>
+          <Label htmlFor="edit-message">{hadSaved ? t("پیامت", "Your message") : t("به نامه‌ات اضافه کن", "Add to your letter")}</Label>
           <span className="text-xs text-muted-foreground tabular-nums">
-            {fa([...message].length)} / {fa(LIMITS.message)}
+            {num([...message].length)} / {num(LIMITS.message)}
           </span>
         </div>
-        <Textarea id="edit-message" required={hadSaved} maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-36 text-base leading-7" placeholder={hadSaved ? undefined : "هرچی می‌خوای به نامه‌ات اضافه کن…"} />
+        <Textarea id="edit-message" required={hadSaved} maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className="min-h-36 text-base leading-7" placeholder={hadSaved ? undefined : t("هرچی می‌خوای به نامه‌ات اضافه کن…", "Anything you want to add to your letter…")} />
       </div>
-      {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">متن قبلی نامه‌ات روی این گوشی نیست؛ چیزی که اینجا بنویسی به آخر نامه‌ات اضافه می‌شه و قبلی پاک نمی‌شه.</p>}
+      {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">{t("متن قبلی نامه‌ات روی این گوشی نیست؛ چیزی که اینجا بنویسی به آخر نامه‌ات اضافه می‌شه و قبلی پاک نمی‌شه.", "Your earlier letter is not on this device. What you write here is added to the end of it, and the earlier part is not erased.")}</p>}
       {voiceBox}
       {picBox}
-      <p className="text-sm leading-6 text-muted-foreground">تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.</p>
+      <p className="text-sm leading-6 text-muted-foreground">{t("تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.", "You can edit it until the letters open on Yalda night.")}</p>
       <div className="flex gap-2">
         <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
-          بیخیال
+          {t("بیخیال", "Never mind")}
         </Button>
         <Button type="submit" size="xl" className="flex-1" loading={busy}>
-          ذخیره کن
+          {t("ذخیره کن", "Save")}
         </Button>
       </div>
     </form>
@@ -1987,7 +2033,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogPopup className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-xl">ویرایش نامه‌ام</DialogTitle>
+            <DialogTitle className="text-xl">{t("ویرایش نامه‌ام", "Edit my letter")}</DialogTitle>
           </DialogHeader>
           {form}
         </DialogPopup>
@@ -1997,7 +2043,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-w-md">
         <DrawerHeader>
-          <DrawerTitle className="text-xl">ویرایش نامه‌ام</DrawerTitle>
+          <DrawerTitle className="text-xl">{t("ویرایش نامه‌ام", "Edit my letter")}</DrawerTitle>
         </DrawerHeader>
         <div className="max-h-[78dvh] overflow-y-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{form}</div>
       </DrawerPopup>
@@ -2010,6 +2056,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
 // ever rendered for the caller's own item (mineId comes from the
 // guest-cookie bootstrap).
 function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; onDeleted: () => void; onCancel: () => void }) {
+  const { t, err } = useLang()
   const [busy, setBusy] = useState(false)
 
   async function confirm() {
@@ -2017,36 +2064,37 @@ function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; on
     const res = await fetch("/api/item/" + mineId, { method: "DELETE" }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: data?.error ?? "حذف نشد، دوباره امتحان کن.", type: "error" })
+    if (!res?.ok) return toastManager.add({ title: err(data?.error, "حذف نشد، دوباره امتحان کن.", "It was not deleted. Try again."), type: "error" })
     onDeleted()
-    toastManager.add({ title: "چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", type: "success" })
+    toastManager.add({ title: t("چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", "Your item was deleted. You can place another one."), type: "success" })
   }
 
   return (
     <div className="flex gap-2">
       <Button variant="outline" size="xl" className="flex-1" onClick={onCancel}>
-        نه، نگهش دار
+        {t("نه، نگهش دار", "No, keep it")}
       </Button>
       <Button variant="destructive" size="xl" className="flex-1" loading={busy} onClick={confirm}>
-        آره، حذف کن
+        {t("آره، حذف کن", "Yes, delete it")}
       </Button>
     </div>
   )
 }
 
 function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: () => void }) {
+  const { t } = useLang()
   const [open, setOpen] = useState(false)
   if (open)
     return (
       <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
-        <p className="text-center text-[15px] leading-7">چیدنی‌ت با پیامت برای همیشه پاک می‌شه و برنمی‌گرده.</p>
+        <p className="text-center text-[15px] leading-7">{t("چیدنی‌ت با پیامت برای همیشه پاک می‌شه و برنمی‌گرده.", "Your item and its message will be deleted for good.")}</p>
         <DeleteMineConfirm mineId={mineId} onDeleted={onDeleted} onCancel={() => setOpen(false)} />
       </div>
     )
   return (
     <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
       <Trash2Icon />
-      حذف چیدنی‌ام
+      {t("حذف چیدنی‌ام", "Delete my item")}
     </Button>
   )
 }
@@ -2054,14 +2102,16 @@ function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: ()
 // «جابه‌جاش کن»: no timer runs until it is pressed; remainSec is null
 // before the first press and counts down after it.
 function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: () => void }) {
+  const { t, num } = useLang()
   return (
     <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
-      {remainSec == null ? "جابه‌جاش کن" : fa(remainSec) + " ثانیه"}
+      {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
     </Button>
   )
 }
 
 function DonateButton({ compact = false }: { compact?: boolean }) {
+  const { t } = useLang()
   return (
     <Button
       size={compact ? "sm" : "xl"}
@@ -2072,37 +2122,38 @@ function DonateButton({ compact = false }: { compact?: boolean }) {
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">
         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
       </svg>
-      دونیت به سایت
+      {t("دونیت به سایت", "Donate to the site")}
     </Button>
   )
 }
 
 function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
+  const { t } = useLang()
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
         canMove ? (
           <MoveOffer remainSec={remainSec} onMove={onMove} />
         ) : (
-          <p className="py-2 text-center text-[15px] text-muted-foreground">تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.</p>
+          <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", "You already helped set this sofreh! Find other sofrehs to set.")}</p>
         )
       ) : (
         <>
           {mineId && canMove && <MoveOffer remainSec={remainSec} onMove={onMove} />}
           <Button size="xl" className="w-full" onClick={onPick}>
-            یه چیزی بذار روی سفره
+            {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
           </Button>
         </>
       )}
       {mineId && canEdit && (
         <Button size="xl" variant="outline" className="w-full" onClick={onEdit}>
           <PencilIcon />
-          ویرایش نامه‌ام
+          {t("ویرایش نامه‌ام", "Edit my letter")}
         </Button>
       )}
       {mineId && <DeleteMineButton mineId={mineId} onDeleted={onDeleted} />}
       <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
-        سفره خودتو بنداز
+        {t("سفره خودتو بنداز", "Make your own sofreh")}
       </Button>
     </div>
   )

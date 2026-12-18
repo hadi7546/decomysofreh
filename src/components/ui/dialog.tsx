@@ -25,7 +25,25 @@ const DialogDirContext = React.createContext<{
 }>({ dir: "ltr", setDir: () => {} })
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  const [dir, setDir] = React.useState<"ltr" | "rtl">("rtl")
+  const [dir, setDirState] = React.useState<"ltr" | "rtl">("rtl")
+  // A trigger measures the ambient direction and wins. Controlled
+  // drawers/dialogs may have no trigger (the guest page opens them
+  // from state); those follow the document direction, which an
+  // English sofreh flips to LTR.
+  const measuredRef = React.useRef(false)
+  const setDir = React.useCallback((d: "ltr" | "rtl") => {
+    measuredRef.current = true
+    setDirState(d)
+  }, [])
+  React.useEffect(() => {
+    const update = () => {
+      if (!measuredRef.current) setDirState(document.documentElement.dir === "ltr" ? "ltr" : "rtl")
+    }
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["dir"] })
+    return () => observer.disconnect()
+  }, [])
   const contextValue = React.useMemo(() => ({ dir, setDir }), [dir])
 
   return (

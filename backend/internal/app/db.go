@@ -211,6 +211,7 @@ func openDB() error {
 		"sofreh ADD COLUMN referral_code_id TEXT",
 		"sofreh ADD COLUMN username TEXT",
 		"sofreh ADD COLUMN username_share INTEGER NOT NULL DEFAULT 1",
+		"sofreh ADD COLUMN language TEXT NOT NULL DEFAULT 'fa'",
 		"admin_session ADD COLUMN username TEXT",
 		"paid_order ADD COLUMN pay_clicked_at INTEGER",
 		"paid_order ADD COLUMN channel TEXT NOT NULL DEFAULT 'donation'",
@@ -428,6 +429,7 @@ type Sofreh struct {
 	PubKey        *string `json:"pubKey"`
 	HideNames     bool    `json:"hideNames"`
 	UsernameShare bool    `json:"usernameShare"`
+	Language      string  `json:"language"`
 }
 
 // ── Settings + sofreh cap ──────────────────────────────────────────
@@ -854,7 +856,8 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var s Sofreh
 	var image, pub, username sql.NullString
 	var hide, share int
-	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share); err != nil {
+	var language sql.NullString
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &language); err != nil {
 		return nil, err
 	}
 	s.Username = nullStr(username)
@@ -862,10 +865,14 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	s.PubKey = nullStr(pub)
 	s.HideNames = hide != 0
 	s.UsernameShare = share != 0
+	s.Language = "fa"
+	if language.Valid && language.String == "en" {
+		s.Language = "en"
+	}
 	return &s, nil
 }
 
-const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, language"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -923,8 +930,9 @@ func createContinuation(s Sofreh) (string, error) {
 	var ownerSalt, ownerHash string
 	var kdf, pub, wrapped, group sql.NullString
 	var hide int
-	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names FROM sofreh WHERE id = ?", s.ID).
-		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide)
+	var language sql.NullString
+	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names, language FROM sofreh WHERE id = ?", s.ID).
+		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide, &language)
 	if err != nil {
 		return "", err
 	}
@@ -937,8 +945,12 @@ func createContinuation(s Sofreh) (string, error) {
 		return "", err
 	}
 	id := newID()
-	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide)
+	lang := "fa"
+	if language.Valid && language.String == "en" {
+		lang = "en"
+	}
+	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang)
 	return id, err
 }
 
@@ -1001,6 +1013,24 @@ func setUsernameShare(id string, on bool) bool {
 	}
 	_, err := sqldb.Exec("UPDATE sofreh SET username_share = ? WHERE group_id = ? OR id = ?", v, groupID, groupID)
 	return err == nil
+}
+
+// setSofrehLanguage: owner picks the language guests see the sofreh
+// in ("fa" or "en"), chain-wide so every page reads consistently.
+func setSofrehLanguage(id, language string) bool {
+	if language != "fa" && language != "en" {
+		return false
+	}
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET language = ? WHERE (group_id = ? OR id = ?) AND deleted_at IS NULL", language, groupID, groupID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
 }
 
 func renameSofreh(id, name string) bool {

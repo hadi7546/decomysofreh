@@ -4,13 +4,14 @@
 // the server image, then to link-only.
 import { ITEM_ART_BOX, itemSvg } from "@/components/art/items"
 import { LOGO_MARK_SVG } from "@/components/logo"
-import { CDN_BASE, designImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CDN_BASE, designImage, type CarpetKey, type ItemKind, type SofrehLanguage } from "@/lib/catalog"
 
 export type ShareCard = {
   design: CarpetKey | "upload"
   imageSrc?: string | null
   items: { kind: ItemKind; x: number; y: number }[]
   count: number
+  language?: SofrehLanguage
 }
 
 const W = 1200
@@ -18,6 +19,12 @@ const H = 630
 const PANEL = { x: 64, y: 75, width: 360, height: 480 }
 const GIFT_IMG = ((PANEL.width * 0.15) * ITEM_ART_BOX) / 64
 const fa = (n: number) => n.toLocaleString("fa-IR")
+// English cards mirror the page: Instrument Serif title, Google Sans Flex
+// body. The serif family name lives in the next/font CSS variable.
+function englishTitleFamily(bodyFamily: string): string {
+  const serif = getComputedStyle(document.documentElement).getPropertyValue("--font-instrument-serif").trim()
+  return serif || bodyFamily
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -71,8 +78,9 @@ export async function renderShareImage(name: string, card: ShareCard): Promise<F
     if (!ctx) return null
 
     const family = getComputedStyle(document.body).fontFamily.split(",")[0].trim() || "sans-serif"
+    const titleFamily = card.language === "en" ? englishTitleFamily(family) : family
     await Promise.race([
-      Promise.all([document.fonts.load(`800 74px ${family}`), document.fonts.load(`400 34px ${family}`)]),
+      Promise.all([document.fonts.load(`800 74px ${family}`), document.fonts.load(`400 74px ${titleFamily}`), document.fonts.load(`400 34px ${family}`)]),
       new Promise((r) => setTimeout(r, 1500)),
     ]).catch(() => null)
 
@@ -130,21 +138,22 @@ export async function renderShareImage(name: string, card: ShareCard): Promise<F
     const right = W - 64
     const colWidth = 656
     const pom = await svgImage(LOGO_MARK_SVG)
-    const title = "سفره‌ی یلدای " + name
+    const en = card.language === "en"
+    const title = en ? name + "'s Yalda sofreh" : "سفره‌ی یلدای " + name
     const titleSize = title.length > 34 ? 46 : title.length > 26 ? 54 : title.length > 19 ? 64 : 74
-    ctx.font = `800 ${titleSize}px ${family}`
+    ctx.font = `${en ? 400 : 800} ${titleSize}px ${titleFamily}`
     const titleLines = wrap(ctx, title, colWidth)
-    const line = card.count ? fa(card.count) + " نفر این سفره رو برای " + name + " چیدن" : "هنوز کسی چیزی نچیده. اولی تو باش."
+    const line = en ? (card.count ? card.count + (card.count === 1 ? " person" : " people") + " set this sofreh for " + name : "No one has placed anything yet. Be the first.") : card.count ? fa(card.count) + " نفر این سفره رو برای " + name + " چیدن" : "هنوز کسی چیزی نچیده. اولی تو باش."
     ctx.font = `400 34px ${family}`
     const lineLines = wrap(ctx, line, colWidth)
     const blockH = 92 + 26 + titleLines.length * titleSize * 1.35 + 16 + lineLines.length * 51 + 44 + 38
     let y = (H - blockH) / 2
-    ctx.direction = "rtl"
+    ctx.direction = en ? "ltr" : "rtl"
     ctx.textAlign = "right"
     ctx.textBaseline = "top"
     if (pom) ctx.drawImage(pom, right - 92, y, 92, 92)
     y += 92 + 26
-    ctx.font = `800 ${titleSize}px ${family}`
+    ctx.font = `${en ? 400 : 800} ${titleSize}px ${titleFamily}`
     ctx.fillStyle = "#f6eddd"
     for (const l of titleLines) {
       ctx.fillText(l, right, y)
@@ -160,7 +169,7 @@ export async function renderShareImage(name: string, card: ShareCard): Promise<F
     y += 44
     ctx.font = `800 30px ${family}`
     ctx.fillStyle = "#e7b45a"
-    const brand = "سفره‌مو بچین"
+    const brand = en ? "DecoMySofreh" : "سفره‌مو بچین"
     ctx.fillText(brand, right, y + 2)
     if (pom) ctx.drawImage(pom, right - ctx.measureText(brand).width - 10 - 38, y, 38, 38)
 
@@ -182,8 +191,9 @@ export async function renderStoryImage(name: string, card: ShareCard): Promise<F
     const ctx = canvas.getContext("2d")
     if (!ctx) return null
     const family = getComputedStyle(document.body).fontFamily.split(",")[0].trim() || "sans-serif"
+    const titleFamily = card.language === "en" ? englishTitleFamily(family) : family
     await Promise.race([
-      Promise.all([document.fonts.load(`800 92px ${family}`), document.fonts.load(`400 44px ${family}`)]),
+      Promise.all([document.fonts.load(`800 92px ${family}`), document.fonts.load(`400 92px ${titleFamily}`), document.fonts.load(`400 44px ${family}`)]),
       new Promise((r) => setTimeout(r, 1500)),
     ]).catch(() => null)
 
@@ -196,14 +206,15 @@ export async function renderStoryImage(name: string, card: ShareCard): Promise<F
     ctx.fillRect(0, 0, 1080, 1920)
 
     const pom = await svgImage(LOGO_MARK_SVG)
-    ctx.direction = "rtl"
+    const en = card.language === "en"
+    ctx.direction = en ? "ltr" : "rtl"
     ctx.textAlign = "center"
     ctx.textBaseline = "top"
     if (pom) ctx.drawImage(pom, 540 - 70, 210, 140, 140)
 
-    const title = "سفره‌ی یلدای " + name
+    const title = en ? name + "'s Yalda sofreh" : "سفره‌ی یلدای " + name
     const titleSize = title.length > 30 ? 64 : title.length > 22 ? 76 : 92
-    ctx.font = `800 ${titleSize}px ${family}`
+    ctx.font = `${en ? 400 : 800} ${titleSize}px ${titleFamily}`
     ctx.fillStyle = "#f6eddd"
     let y = 385
     for (const l of wrap(ctx, title, 920)) {
@@ -252,14 +263,14 @@ export async function renderStoryImage(name: string, card: ShareCard): Promise<F
     ctx.lineWidth = 3
     ctx.stroke()
 
-    const line = card.count ? fa(card.count) + " نفر این سفره رو برای " + name + " چیدن" : "هنوز کسی چیزی نچیده. اولی تو باش."
+    const line = en ? (card.count ? card.count + (card.count === 1 ? " person" : " people") + " set this sofreh for " + name : "No one has placed anything yet. Be the first.") : card.count ? fa(card.count) + " نفر این سفره رو برای " + name + " چیدن" : "هنوز کسی چیزی نچیده. اولی تو باش."
     ctx.font = `400 44px ${family}`
     ctx.fillStyle = "#cfbea6"
     ctx.fillText(line, 540, panel.y + panel.height + 36)
 
     ctx.font = `800 46px ${family}`
     ctx.fillStyle = "#e7b45a"
-    const brand = "سفره‌مو بچین"
+    const brand = en ? "DecoMySofreh" : "سفره‌مو بچین"
     const brandW = ctx.measureText(brand).width
     ctx.fillText(brand, 540 + 34, 1762)
     if (pom) ctx.drawImage(pom, 540 + 34 - brandW / 2 - 68, 1756, 56, 56)

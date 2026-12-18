@@ -24,6 +24,7 @@ export default async function SharePage({ params }: Props) {
   // Cached per request, so this is the same lookup generateMetadata
   // already did. Deciding here, before any shell streams, keeps the
   // status a real 404 with our Persian not-found page.
-  if (!(await getGuestMeta(id))) notFound()
-  return <Guest id={id} />
+  const meta = await getGuestMeta(id)
+  if (!meta) notFound()
+  return <Guest id={id} initialLanguage={meta.language === "en" ? "en" : "fa"} />
 }

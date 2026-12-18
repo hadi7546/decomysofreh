@@ -283,6 +283,29 @@ form input[type="password"] {
   direction: ltr;
   text-align: right;
 }
+/* English sofrehs: Instrument Serif headings over Google Sans Flex body
+   text; Vazirmatn stays as the Persian fallback for names and the Hafez
+   verses. The Persian home page is untouched. */
+html[lang="en"] body {
+  font-family: var(--font-google-sans-flex), var(--font-vazir), system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+html[lang="en"] :is(h1, h2) {
+  font-family: var(--font-instrument-serif), var(--font-vazir), Georgia, serif;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+/* An English sofreh flips the document to LTR; its forms follow. */
+html[dir="ltr"] form label,
+html[dir="ltr"] form input,
+html[dir="ltr"] form textarea,
+html[dir="ltr"] form p,
+html[dir="ltr"] form [data-slot="label"],
+html[dir="ltr"] form input::placeholder,
+html[dir="ltr"] form textarea::placeholder {
+  text-align: left;
+}
 
 /* Motion: directional slide + fade (RTL: start is right, end is left) */
 @keyframes slide-in-start {

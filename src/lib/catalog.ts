@@ -84,11 +84,45 @@ export type PaidPrices = Partial<Record<ItemKind, number>>
 export const LIMITS = { name: 40, message: 20000 }
 
 export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; guest: string; fileName?: string; fileSize?: number; admin?: boolean }
-export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean }
+// The language guests see this sofreh in, picked by the owner in
+// settings. "fa" is the default; "en" renders the shared guest page
+// (and its share text/card) in English. Home and owner stay Persian.
+export type SofrehLanguage = "fa" | "en"
+export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean; language?: SofrehLanguage }
+
+// English names for the same items, shown when the owner set the
+// sofreh language to English. Kind ids stay stable either way.
+export const ITEMS_EN: Record<ItemKind, string> = {
+  watermelon: "Watermelon slice",
+  pomegranate: "Pomegranate",
+  ajil: "Mixed nuts",
+  tangerine: "Bowl of nuts",
+  persimmon: "Persimmon",
+  beetroot: "Hot beetroot",
+  candle: "Candle",
+  tea: "Tea and samovar",
+  teaglass: "Tea glass",
+  divan: "Divan of Hafez (fal)",
+  shirini: "Sweets",
+  basloogh: "Baslogh",
+  masghati: "Masghati",
+  pumpkin: "Baked pumpkin",
+  termeh: "Termeh cloth",
+  chocolate: "Chocolate bowl",
+  pinecone: "Golden pomegranate",
+  flowerpot: "Flower pot",
+}
 
 // CSS variable overrides that theme a sofreh page after its design
 // (computed by the Go backend, applied to the page container)
 export type ThemeVars = Record<string, string>
+
+// English human file size; n is bytes
+export const humanSizeEn = (n: number) => {
+  if (n < 1024) return n + " bytes"
+  if (n < 1024 * 1024) return Math.round(n / 1024) + " KB"
+  return Math.round((n / (1024 * 1024)) * 10) / 10 + " MB"
+}
 
 // Persian human file size; n is bytes
 export const humanSize = (n: number) => {

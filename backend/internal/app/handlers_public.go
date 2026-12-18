@@ -325,12 +325,12 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 
 func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var name string
-	if hidden[id] || sqldbRead.QueryRowContext(r.Context(), "SELECT name FROM sofreh WHERE id=? AND deleted_at IS NULL", id).Scan(&name) != nil {
+	var name, language string
+	if hidden[id] || sqldbRead.QueryRowContext(r.Context(), "SELECT name, language FROM sofreh WHERE id=? AND deleted_at IS NULL", id).Scan(&name, &language) != nil {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	noStoreJSON(w, map[string]string{"id": id, "name": name})
+	noStoreJSON(w, map[string]string{"id": id, "name": name, "language": language})
 }
 
 // ── GET /api/sofreh/{id}/mine — guest bootstrap ────────────────────
@@ -388,6 +388,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		// the UI keeps the place button visible for them.
 		"canPlaceMore":      admin,
 		"name":              sofreh.Name,
+		"language":          sofreh.Language,
 		"pubKey":            sofreh.PubKey,
 		"allowFile":         fileUploadEnabled(),
 		"allowAudio":        audioEnabled(),
@@ -1438,6 +1439,41 @@ func handleOwnerUsernameShare(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"ok": true, "usernameShare": on})
+}
+
+// ── POST /api/sofreh/{id}/owner/language ───────────────────────────
+//
+// The owner picks the language guests see this sofreh in: "fa" (the
+// default) or "en" for sharing with English-speaking guests. The
+// home page and the owner page stay Persian either way.
+func handleOwnerLanguage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	v, _, ok := readJSONValue(r, maxJSONBody)
+	if !ok {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	b, isObj := jsonObject(v)
+	language, isStr := b["language"].(string)
+	if !isObj || !isStr || (language != "fa" && language != "en") {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if !setSofrehLanguage(id, language) {
+		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "language": language})
 }
 
 // GET /api/username/resolve?username= — @username link target. Only

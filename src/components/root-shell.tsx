@@ -11,6 +11,25 @@ import { VersionCheck } from "@/components/version-check"
 import { SITE_URL } from "@/lib/config"
 
 const vazir = localFont({ src: "../app/Vazirmatn.woff2", variable: "--font-vazir", weight: "100 900", display: "swap" })
+// English sofrehs only (html[lang="en"] in globals.css); preload off so the
+// Persian home page never downloads them. Instrument Serif carries the
+// headings, Google Sans Flex the body text.
+const instrumentSerif = localFont({
+  src: [
+    { path: "../app/fonts/InstrumentSerif-400.woff2", weight: "400", style: "normal" },
+    { path: "../app/fonts/InstrumentSerif-Italic.woff2", weight: "400", style: "italic" },
+  ],
+  variable: "--font-instrument-serif",
+  display: "swap",
+  preload: false,
+})
+const googleSansFlex = localFont({
+  src: "../app/fonts/GoogleSansFlex.woff2",
+  weight: "400 800",
+  variable: "--font-google-sans-flex",
+  display: "swap",
+  preload: false,
+})
 
 const TITLE = "سفره‌مو بچین | سفره شب یلدا"
 const DESCRIPTION = "سایت سفره شب یلدا. سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
@@ -52,7 +71,7 @@ export const rootViewport: Viewport = { themeColor: "#0d0a08", width: "device-wi
 export function RootShell({ children, nonce, canvas }: Readonly<{ children: React.ReactNode; nonce?: string; canvas?: { background: string; colorScheme: "light" | "dark" } }>) {
   const umamiId = process.env.UMAMI_WEBSITE_ID ?? "5bcb4c6c-78c9-43e4-8dfe-b404916d836f"
   return (
-    <html lang="fa" dir="rtl" className={"dark " + vazir.variable} style={canvas ? { backgroundColor: canvas.background, colorScheme: canvas.colorScheme } : undefined}>
+    <html lang="fa" dir="rtl" className={"dark " + vazir.variable + " " + instrumentSerif.variable + " " + googleSansFlex.variable} style={canvas ? { backgroundColor: canvas.background, colorScheme: canvas.colorScheme } : undefined}>
       <body className="min-h-dvh font-sans" style={canvas ? { backgroundColor: canvas.background } : undefined}>
         <CSPProvider nonce={nonce}>
           <ToastProvider position="top-center">

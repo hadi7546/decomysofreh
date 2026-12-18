@@ -61,7 +61,9 @@ export async function proxy(request: NextRequest) {
     const meta = resolved ? null : await fetch(backend + "/api/sofreh/" + id + "/meta", backendInit).catch(() => null)
     const data = resolved ?? (meta?.ok ? await meta.json().catch(() => null) : null)
     if (data?.id === id && typeof data.name === "string") {
-      rewriteTo = "/s/" + id + "/render/n" + Buffer.from(data.name).toString("base64url")
+      // Label prefix is the guest language (n = Persian, e = English),
+      // so the cached shell and its metadata follow the owner's setting.
+      rewriteTo = "/s/" + id + "/render/" + (data.language === "en" ? "e" : "n") + Buffer.from(data.name).toString("base64url")
     }
   }
   const cached = path === "/" || /^\/s\/[^/]+$/.test(path) || rewriteTo !== null

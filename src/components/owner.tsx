@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, EyeOffIcon, ImageUpIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
+import { AtSignIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -21,7 +21,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -280,6 +280,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
           }} />
         )}
+        <LanguagePicker id={id} initial={sofreh.language ?? "fa"} onChanged={(language) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, language }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language } })) } : d))
+        }} />
         <div className="lg:col-span-2">
           <DesignEditor id={id} initial={sofreh.design} onChanged={(design, image) => {
             setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, design, image }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, design, image } })) } : d))
@@ -370,7 +373,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             <LinkBox url={location.origin + "/@" + username} label="کپی لینک نام کاربری" />
           </>
         )}
-        <ShareButton name={sofreh.name} url={shareUrl} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length }} className="w-full" />
+        <ShareButton name={sofreh.name} url={shareUrl} language={sofreh.language ?? "fa"} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length, language: sofreh.language ?? "fa" }} className="w-full" />
         <InstallSofreh />
         <Button variant="outline" size="xl" className="w-full" onClick={() => setSettingsOpen(true)}>
           <SettingsIcon />
@@ -743,6 +746,70 @@ function UsernameShareToggle({ id, username, initial, onChanged }: { id: string;
           {busy && <Spinner className="size-3 text-neutral-700" />}
         </span>
       </button>
+    </div>
+  )
+}
+
+// The language guests see this sofreh in. English is for sharing with
+// English-speaking guests; the home page and this owner page stay
+// Persian either way.
+function LanguagePicker({ id, initial, onChanged }: { id: string; initial: SofrehLanguage; onChanged: (language: SofrehLanguage) => void }) {
+  const [language, setLanguage] = useState<SofrehLanguage>(initial)
+  const [busy, setBusy] = useState(false)
+
+  async function pick(next: SofrehLanguage) {
+    if (next === language || busy) return
+    const prev = language
+    setLanguage(next)
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/language", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) {
+      setLanguage(prev)
+      return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setLanguage(data.language)
+    onChanged(data.language)
+    toastManager.add({ title: data.language === "en" ? "سفره‌ت انگلیسی شد؛ لینک اشتراکی انگلیسی باز می‌شه." : "سفره‌ت فارسی شد.", type: "success" })
+  }
+
+  return (
+    <div className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", language === "en" ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
+        <LanguagesIcon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">زبان سفره</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">مهمون‌ها سفره رو با این زبان می‌بینن و لینک اشتراکی هم با همین زبان فرستاده می‌شه.</p>
+        <div className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl border bg-muted/40 p-1" role="radiogroup" aria-label="زبان سفره">
+          {(
+            [
+              ["fa", "فارسی"],
+              ["en", "English"],
+            ] as [SofrehLanguage, string][]
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={language === value}
+              disabled={busy}
+              onClick={() => pick(value)}
+              className={cn(
+                "h-9 cursor-pointer rounded-lg text-sm font-bold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+                language === value ? "bg-gold text-black shadow" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { useEffect, useState, type ComponentType } from "react"
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
-import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
+import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, SofrehLanguage, ThemeVars } from "@/lib/catalog"
 
 type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }[] }
 type MinePayload = {
@@ -21,6 +21,7 @@ type MinePayload = {
   unlocked?: boolean
   canPlaceMore?: boolean
   name: string
+  language?: SofrehLanguage
   pubKey: string | null
   allowFile: boolean
   allowAudio: boolean
@@ -73,10 +74,27 @@ type BoardProps = {
 // never pays for the drawers, art and crypto code. Until data and
 // chunk both land, the skeleton holds the board's frame so the page
 // never flashes empty.
-export function Guest({ id }: { id: string }) {
+export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLanguage?: SofrehLanguage }) {
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; data: GuestData } | { kind: "notfound" } | { kind: "error" }>({ kind: "loading" })
   const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null)
   const [retry, setRetry] = useState(0)
+  const language: SofrehLanguage = state.kind === "ready" ? (state.data.pages[0]?.sofreh.language ?? initialLanguage) : initialLanguage
+  const en = language === "en"
+  // The root shell is Persian RTL (home must not change); an English
+  // sofreh flips the document while it is open so portalled drawers
+  // and dialogs lay out LTR too, and restores it on the way out.
+  useEffect(() => {
+    if (!en) return
+    const html = document.documentElement
+    const prevLang = html.lang
+    const prevDir = html.dir
+    html.lang = "en"
+    html.dir = "ltr"
+    return () => {
+      html.lang = prevLang
+      html.dir = prevDir
+    }
+  }, [en])
   useEffect(() => {
     let stop = false
     import("@/components/guest")
@@ -104,7 +122,7 @@ export function Guest({ id }: { id: string }) {
           kind: "ready",
           data: {
             pages: board.pages.map((p) => ({
-              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames },
+              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames, language: mine.language === "en" ? "en" : "fa" },
               items: p.items,
             })),
             allowFile: mine.allowFile,
@@ -140,7 +158,7 @@ export function Guest({ id }: { id: string }) {
     if (signal.aborted || !res?.ok) return
     const mine = (await res.json().catch(() => null)) as MinePayload | null
     if (signal.aborted || !mine) return
-    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
+    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio, pages: s.data.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language: mine.language === "en" ? ("en" as const) : ("fa" as const) } })) } } : s))
   }, { immediate: false, onFocus: true })
 
   if (state.kind === "notfound") return <SofrehNotFound />
@@ -148,14 +166,14 @@ export function Guest({ id }: { id: string }) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <Logo className="size-24" />
-        <h1 className="text-xl font-bold">سفره بار نشد</h1>
-        <p className="text-muted-foreground">اینترنت قطع شد، دوباره امتحان کن.</p>
+        <h1 className="text-xl font-bold">{en ? "The sofreh didn't load" : "سفره بار نشد"}</h1>
+        <p className="text-muted-foreground">{en ? "The connection dropped. Try again." : "اینترنت قطع شد، دوباره امتحان کن."}</p>
         <button type="button" onClick={() => setRetry((n) => n + 1)} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
-          تلاش دوباره
+          {en ? "Try again" : "تلاش دوباره"}
         </button>
       </main>
     )
-  if (state.kind !== "ready" || !Board) return <GuestSkeleton />
+  if (state.kind !== "ready" || !Board) return <GuestSkeleton en={en} />
   const d = state.data
   return (
     <>
@@ -165,7 +183,7 @@ export function Guest({ id }: { id: string }) {
   )
 }
 
-function DonateLink({ compact = false }: { compact?: boolean }) {
+function DonateLink({ compact = false, en = false }: { compact?: boolean; en?: boolean }) {
   return (
     <a
       href="https://daramet.com/decomysofreh"
@@ -176,7 +194,7 @@ function DonateLink({ compact = false }: { compact?: boolean }) {
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">
         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
       </svg>
-      دونیت به سایت
+      {en ? "Donate to the site" : "دونیت به سایت"}
     </a>
   )
 }
@@ -184,15 +202,15 @@ function DonateLink({ compact = false }: { compact?: boolean }) {
 // Same frame as the loaded page (header, title, board, donate, bottom
 // bar) with the carpet replaced by a quiet placeholder, so first
 // paint is the page's shape and nothing jumps when the board lands.
-function GuestSkeleton() {
+function GuestSkeleton({ en = false }: { en?: boolean }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" aria-busy="true">
       <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
-          سفره‌مو بچین
+          {en ? "DecoMySofreh" : "سفره‌مو بچین"}
         </a>
-        <DonateLink compact />
+        <DonateLink compact en={en} />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
         <section className="min-w-0 lg:order-2">

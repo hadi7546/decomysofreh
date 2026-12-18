@@ -1,7 +1,7 @@
 import { cache } from "react"
 import { cookies } from "next/headers"
 
-import type { ThemeVars } from "@/lib/catalog"
+import type { SofrehLanguage, ThemeVars } from "@/lib/catalog"
 import type {
   AdminCounts,
   AdminRates,
@@ -60,7 +60,7 @@ async function fetchPage<T>(path: string, extraHeaders?: Record<string, string>)
 
 // ── Guest / owner / about ───────────────────────────────────
 
-export type GuestMeta = { id: string; name: string }
+export type GuestMeta = { id: string; name: string; language?: SofrehLanguage }
 
 // The guest page is a static shell; only its title/OG tags are
 // per-sofreh and they need just the name. A rename must reach the
