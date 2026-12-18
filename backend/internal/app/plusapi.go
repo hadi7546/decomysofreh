@@ -91,6 +91,13 @@ func approvePaymentClaim(c *paymentClaim) bool {
 	if c == nil || c.Status != "pending" {
 		return false
 	}
+	// Re-read under the caller's lock (admin action) or fresh here
+	// (auto-match): a claim decided in between must not mint twice.
+	if fresh := getPaymentClaim(c.ID); fresh == nil || fresh.Status != "pending" {
+		return false
+	} else {
+		c = fresh
+	}
 	giftToken := ""
 	if c.OrderID != "" {
 		res, err := sqldb.Exec(`UPDATE paid_order SET status='verified',
@@ -110,7 +117,7 @@ func approvePaymentClaim(c *paymentClaim) bool {
 		ensureGiftSchema()
 		giftToken = newHex(16)
 		if _, err := sqldb.Exec(`INSERT INTO gift_link (id, token, kind, note, created_at)
-			VALUES (?, ?, ?, ?, ?)`, newID(), giftToken, c.Kind, "تأیید پرداخت: "+c.Email, nowMs()); err != nil {
+			VALUES (?, ?, ?, ?, ?)`, newID(), giftToken, c.Kind, purchaseClaimNote(c), nowMs()); err != nil {
 			return false
 		}
 	}
@@ -205,4 +212,11 @@ func handleAdminPlusSales(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"sales": sales})
+}
+
+func purchaseClaimNote(c *paymentClaim) string {
+	if c.Name != "" {
+		return "ثبت خرید: " + c.Name + " (" + c.Email + ")"
+	}
+	return "تأیید پرداخت: " + c.Email
 }

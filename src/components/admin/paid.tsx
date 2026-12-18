@@ -14,6 +14,8 @@ type Order = { id: string; code: string; kind: string; amount: number; status: s
 type Stats = { total: number; claimed: number; verified: number; used: number; rejected: number; revenue: number }
 type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number; gift?: boolean }
 type Activity = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number; payClickedAt?: number; guest: string; nameKnown: boolean; sofrehId: string; sofrehName: string; placed: boolean }
+type PurchaseClaim = { id: string; name?: string; email: string; note?: string; amount?: number; kind?: string; sofrehName?: string; status: string; createdAt: number; decidedAt?: number }
+const CLAIM_STATUS: Record<string, string> = { pending: "منتظر بررسی", approved: "تأییدشده", rejected: "ردشده" }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده", redeemed: "چیده شده", expired: "منقضی", refunded: "برگشت‌خورده", manual_review: "بررسی دستی" }
 
 function kindsText(kinds: Record<string, number>) {
@@ -114,6 +116,47 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
 }
 
 
+function PurchaseClaims({ list, busyId, onAction }: { list: PurchaseClaim[] | null; busyId: string; onAction: (id: string, action: "approve" | "reject") => void }) {
+  const [showDecided, setShowDecided] = useState(false)
+  const pending = (list ?? []).filter((c) => c.status === "pending")
+  const rows = showDecided ? (list ?? []) : pending
+  return (
+    <SectionCard
+      title="ثبت خریدها"
+      description={list ? `${fa(pending.length)} خرید منتظر بررسیه. تأیید کنی لینک چیدن همون چیدنی برای خریدار تو صفحه تماس میاد.` : "خریدهایی که از صفحه تماس ثبت شدن."}
+      action={list && list.length > pending.length ? <Button size="sm" variant="outline" onClick={() => setShowDecided(!showDecided)}>{showDecided ? "فقط منتظرها" : "نمایش همه"}</Button> : undefined}
+    >
+      {list == null ? <Spinner /> : rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{showDecided ? "هنوز خریدی ثبت نشده." : "خرید منتظر بررسی نیست."}</p>
+      ) : (
+        <div className="divide-y">
+          {rows.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+              {c.kind && <ItemArt kind={c.kind as ItemKind} className="size-11 shrink-0" />}
+              <span className="min-w-52 flex-1">
+                <span className="block font-bold">{c.name || "بی‌نام"} · {c.kind ? (ITEMS[c.kind as ItemKind] ?? c.kind) : "چیدنی خاص"}{c.amount ? ` · ${fa(c.amount)} تومان` : ""}</span>
+                <span className="block text-xs text-muted-foreground" dir="ltr">{c.email}</span>
+                {c.sofrehName && <span className="block text-xs text-muted-foreground">سفره: {c.sofrehName}</span>}
+                {c.note && <span className="block whitespace-pre-wrap text-xs leading-6 text-muted-foreground">{c.note}</span>}
+                <span className="block text-xs text-muted-foreground">{new Date(c.createdAt).toLocaleString("fa-IR")}</span>
+              </span>
+              <span className="flex basis-full items-center justify-end gap-2 sm:basis-auto">
+              <Badge variant={c.status === "pending" ? "default" : c.status === "approved" ? "success" : "outline"}>{CLAIM_STATUS[c.status] ?? c.status}</Badge>
+              {c.status === "pending" && (
+                <span className="flex gap-1">
+                  <Button size="sm" disabled={busyId === c.id} onClick={() => onAction(c.id, "approve")}>تأیید</Button>
+                  <Button size="sm" variant="ghost" disabled={busyId === c.id} onClick={() => onAction(c.id, "reject")}>رد</Button>
+                </span>
+              )}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </SectionCard>
+  )
+}
+
 type ActivityFilter = "all" | "clicked" | "paid" | "placed"
 const ACTIVITY_FILTERS: [ActivityFilter, string][] = [["all", "همه"], ["clicked", "دکمه پرداخت رو زده"], ["paid", "پرداخت تأییدشده"], ["placed", "چیده شده"]]
 
@@ -207,14 +250,27 @@ export function PaidPage() {
   const [tokenSet, setTokenSet] = useState(false)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [activity, setActivity] = useState<Activity[] | null>(null)
+  const [claims, setClaims] = useState<PurchaseClaim[] | null>(null)
+  const [claimBusy, setClaimBusy] = useState("")
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   const [tab, setTab] = useState<PaidTab>("payments")
   async function load() {
-    const res = await fetch("/api/admin/paid-orders").catch(() => null)
+    const [res, claimRes] = await Promise.all([
+      fetch("/api/admin/paid-orders").catch(() => null),
+      fetch("/api/admin/payment-claims").catch(() => null),
+    ])
     const d = await res?.json().catch(() => null)
     if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
     else { setOrders([]); setPlacements([]); setActivity([]) }
+    const cd = await claimRes?.json().catch(() => null)
+    setClaims(claimRes?.ok ? (cd.claims ?? []) : [])
+  }
+  async function claimAction(id: string, action: "approve" | "reject") {
+    setClaimBusy(id)
+    await fetch("/api/admin/payment-claims", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action }) }).catch(() => null)
+    setClaimBusy("")
+    load()
   }
   useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [])
   async function toggle() {
@@ -241,6 +297,7 @@ export function PaidPage() {
   ] as const : []
   return (
     <div className="space-y-4">
+      <PurchaseClaims list={claims} busyId={claimBusy} onAction={claimAction} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {cards.map(([label, value]) => (
           <div key={label} className="rounded-2xl border bg-card p-4">
