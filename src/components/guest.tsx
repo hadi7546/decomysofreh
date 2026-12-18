@@ -755,7 +755,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 خودم بچینمش
               </Button>
             ) : (<>
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { let seen = false; try { seen = sessionStorage.getItem("pay-confirm-seen") === "1" } catch {} if (!seen) { e.preventDefault(); try { sessionStorage.setItem("pay-confirm-seen", "1") } catch {} setPayConfirmOpen(true); return } if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { e.preventDefault(); setPayConfirmOpen(true) }} />}>
               پرداخت تو دارمت
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
