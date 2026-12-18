@@ -218,6 +218,7 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/rename", handleOwnerRename)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/design", handleOwnerDesign)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/username-share", handleOwnerUsernameShare)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/language", handleOwnerLanguage)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/username", handleOwnerSetUsername)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/delete", handleOwnerDelete)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/restore", handleOwnerRestore)

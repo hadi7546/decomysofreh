@@ -7,17 +7,21 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
 import { renderShareImage, renderStoryImage, type ShareCard } from "@/lib/share-image"
+import type { SofrehLanguage } from "@/lib/catalog"
 
-export function ShareButton({ name, url, card, className }: { name: string; url: string; card?: ShareCard; className?: string }) {
+export function ShareButton({ name, url, card, className, language = "fa" }: { name: string; url: string; card?: ShareCard; className?: string; language?: SofrehLanguage }) {
   const [open, setOpen] = useState(false)
   const { copyToClipboard, isCopied } = useCopyToClipboard()
-  const title = "سفره‌ی یلدای " + name
-  const text = "سفره‌ی یلدای " + name + " رو بچین! یه چیزی روش بذار و یه پیام بنویس، شب یلدا باز می‌شه."
+  const en = language === "en"
+  const title = en ? name + "'s Yalda sofreh" : "سفره‌ی یلدای " + name
+  const text = en
+    ? "Set " + name + "'s Yalda sofreh! Place something on it and write a message. It opens on Yalda night."
+    : "سفره‌ی یلدای " + name + " رو بچین! یه چیزی روش بذار و یه پیام بنویس، شب یلدا باز می‌شه."
   const e = encodeURIComponent
   const links = [
-    { label: "تلگرام", href: "https://t.me/share/url?url=" + e(url) + "&text=" + e(text) },
-    { label: "واتس‌اپ", href: "https://wa.me/?text=" + e(text + "\n" + url) },
-    { label: "ایکس", href: "https://x.com/intent/post?text=" + e(text) + "&url=" + e(url) },
+    { label: en ? "Telegram" : "تلگرام", href: "https://t.me/share/url?url=" + e(url) + "&text=" + e(text) },
+    { label: en ? "WhatsApp" : "واتس‌اپ", href: "https://wa.me/?text=" + e(text + "\n" + url) },
+    { label: en ? "X" : "ایکس", href: "https://x.com/intent/post?text=" + e(text) + "&url=" + e(url) },
   ]
 
   // The share carries a picture of the sofreh too: the same 1200x630 card
@@ -30,7 +34,7 @@ export function ShareButton({ name, url, card, className }: { name: string; url:
   const fileRef = useRef<File | null>(null)
   const fetchRef = useRef<Promise<File | null> | null>(null)
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
-  const cardKey = card ? [name, card.design, card.imageSrc ?? "", card.count, card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
+  const cardKey = card ? [name, card.design, card.imageSrc ?? "", card.count, card.language ?? "fa", card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
 
   function fetchImage() {
     if (!fetchRef.current) {
@@ -105,13 +109,13 @@ export function ShareButton({ name, url, card, className }: { name: string; url:
     <>
       <Button size="xl" className={className} onClick={share} onPointerEnter={fetchImage} onTouchStart={fetchImage}>
         <Share2Icon />
-        اشتراک
+        {en ? "Share" : "اشتراک"}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="text-xl">اشتراک سفره</DialogTitle>
-            <DialogDescription>لینک سفره رو برای دوستات بفرست.</DialogDescription>
+            <DialogTitle className="text-xl">{en ? "Share the sofreh" : "اشتراک سفره"}</DialogTitle>
+            <DialogDescription>{en ? "Send the sofreh link to your friends." : "لینک سفره رو برای دوستات بفرست."}</DialogDescription>
           </DialogHeader>
           <DialogPanel className="stagger grid gap-2 pb-6">
             {links.map((l) => (
@@ -121,17 +125,17 @@ export function ShareButton({ name, url, card, className }: { name: string; url:
             ))}
             <Button variant="outline" size="xl" className="w-full justify-start" render={<a href={downloadUrl ?? imageUrl} download="sofreh.png" />}>
               <ImageDownIcon />
-              دانلود عکس سفره
+              {en ? "Download the sofreh picture" : "دانلود عکس سفره"}
             </Button>
             {card && (
               <Button variant="outline" size="xl" className="w-full justify-start" onClick={shareStory}>
                 <CameraIcon />
-                عکس استوری اینستاگرام
+                {en ? "Instagram story picture" : "عکس استوری اینستاگرام"}
               </Button>
             )}
             <Button variant="secondary" size="xl" className="w-full justify-start" onClick={() => copyToClipboard(url)}>
               {isCopied ? <CheckIcon /> : <CopyIcon />}
-              {isCopied ? "کپی شد" : "کپی لینک"}
+              {isCopied ? (en ? "Copied" : "کپی شد") : en ? "Copy link" : "کپی لینک"}
             </Button>
           </DialogPanel>
         </DialogPopup>

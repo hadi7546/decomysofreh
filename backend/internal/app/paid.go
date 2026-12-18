@@ -90,8 +90,15 @@ func sofrehOwnerUsername(id string) string {
 }
 
 // paidVisibleForSofreh: paid items show on the pilot sofreh, when the
-// public toggle is on, or for the admin's own session (unchanged).
+// public toggle is on, or for the admin's own session. An English
+// sofreh never offers them (Hadi's order, 2026-12-18): the Daramet
+// payment flow is Persian-only, so the whole paid section is off
+// there regardless of the toggle, pilot, or admin session. This also
+// blocks new paid orders and guest paid placements server-side.
 func paidVisibleForSofreh(r *http.Request, sofrehID string) bool {
+	if s := getSofreh(sofrehID); s != nil && s.Language == "en" {
+		return false
+	}
 	if adminSignedIn(r) || paidItemsEnabled() {
 		return true
 	}

@@ -343,6 +343,12 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "یه چیزی برای سفره‌ی یلدا انتخاب کن.", 400)
 		return
 	}
+	// Paid items are fully off on an English sofreh: no new placement
+	// by guest, gift link, or admin session while it is English.
+	if _, isPaid := paidItemPrices()[kind]; isPaid && sofreh.Language == "en" {
+		bad(w, "چیدنی‌های خاص روی سفره‌ی انگلیسی خاموشن.", 403)
+		return
+	}
 	// Admin-disabled چیدنی: guests cannot place it anymore (already
 	// placed ones stay). Admin session and gift links bypass, checked
 	// where those are resolved below via giftToken presence.

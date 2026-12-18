@@ -48,7 +48,7 @@ import (
 	"golang.org/x/text/unicode/bidi"
 )
 
-//go:embed assets/fonts/Vazirmatn-Regular.ttf assets/fonts/Vazirmatn-ExtraBold.ttf assets/pomegranate.png assets/logo.png assets/itemart-png/*.png
+//go:embed assets/fonts/Vazirmatn-Regular.ttf assets/fonts/Vazirmatn-ExtraBold.ttf assets/fonts/GoogleSansFlex-400.ttf assets/fonts/GoogleSansFlex-800.ttf assets/fonts/InstrumentSerif-400.ttf assets/pomegranate.png assets/logo.png assets/itemart-png/*.png
 var ogAssets embed.FS
 
 const (
@@ -78,16 +78,16 @@ var (
 // ── Fonts ──────────────────────────────────────────────────────────
 
 var (
-	ogFontsOnce            sync.Once
-	ogRegular, ogExtraBold *opentype.Font
-	ogPomegranate          image.Image
-	ogLogo                 image.Image
-	ogBackground           *image.RGBA
-	ogGiftMu               sync.Mutex
-	ogGiftCache            = map[string]image.Image{}
-	ogBoardMu              sync.Mutex
-	ogBoardCache           = map[string]image.Image{}
-	ogBoardOrder           []string
+	ogFontsOnce                                                  sync.Once
+	ogRegular, ogExtraBold, ogSansRegular, ogSansExtraBold, ogSerif *opentype.Font
+	ogPomegranate                                                image.Image
+	ogLogo                                                       image.Image
+	ogBackground                                                 *image.RGBA
+	ogGiftMu                                                     sync.Mutex
+	ogGiftCache                                                  = map[string]image.Image{}
+	ogBoardMu                                                    sync.Mutex
+	ogBoardCache                                                 = map[string]image.Image{}
+	ogBoardOrder                                                 []string
 )
 
 func ogLoadAssets() {
@@ -97,6 +97,15 @@ func ogLoadAssets() {
 		}
 		if b, err := ogAssets.ReadFile("assets/fonts/Vazirmatn-ExtraBold.ttf"); err == nil {
 			ogExtraBold, _ = opentype.Parse(b)
+		}
+		if b, err := ogAssets.ReadFile("assets/fonts/GoogleSansFlex-400.ttf"); err == nil {
+			ogSansRegular, _ = opentype.Parse(b)
+		}
+		if b, err := ogAssets.ReadFile("assets/fonts/GoogleSansFlex-800.ttf"); err == nil {
+			ogSansExtraBold, _ = opentype.Parse(b)
+		}
+		if b, err := ogAssets.ReadFile("assets/fonts/InstrumentSerif-400.ttf"); err == nil {
+			ogSerif, _ = opentype.Parse(b)
 		}
 		if b, err := ogAssets.ReadFile("assets/pomegranate.png"); err == nil {
 			ogPomegranate, _, _ = image.Decode(bytes.NewReader(b))
@@ -586,8 +595,22 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 	// Text column.
 	title := "سفره‌ی یلدای " + sofreh.Name
 	line := "هنوز کسی چیزی نچیده. اولی تو باش."
+	brand := "سفره‌مو بچین"
 	if total > 0 {
 		line = faNumber(total) + " نفر این سفره رو برای " + sofreh.Name + " چیدن"
+	}
+	if sofreh.Language == "en" {
+		title = sofreh.Name + "'s Yalda sofreh"
+		line = "No one has placed anything yet. Be the first."
+		brand = "DecoMySofreh"
+		if total > 0 {
+			line = "Friends are setting this sofreh for " + sofreh.Name
+		}
+	}
+	regular, extraBold, titleFont := ogRegular, ogExtraBold, ogExtraBold
+	if sofreh.Language == "en" && ogSansRegular != nil && ogSansExtraBold != nil && ogSerif != nil {
+		// English card: Instrument Serif title, Google Sans Flex elsewhere.
+		regular, extraBold, titleFont = ogSansRegular, ogSansExtraBold, ogSerif
 	}
 	titleSize := 74.0
 	switch n := utf16Len(title); {
@@ -602,7 +625,7 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 	var titleFace font.Face
 	var titleLines []string
 	for {
-		titleFace = ogFace(ogExtraBold, titleSize)
+		titleFace = ogFace(titleFont, titleSize)
 		titleLines = wrapText(titleFace, title, ogTextWidth)
 		wide := false
 		for _, l := range titleLines {
@@ -615,9 +638,9 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 		}
 		titleSize -= 4
 	}
-	lineFace := ogFace(ogRegular, 34)
+	lineFace := ogFace(regular, 34)
 	lineLines := wrapText(lineFace, line, ogTextWidth)
-	footerFace := ogFace(ogExtraBold, 30)
+	footerFace := ogFace(extraBold, 30)
 
 	titleLH := titleSize * 1.35
 	lineLH := 34 * 1.5
@@ -639,7 +662,7 @@ func renderOGCard(sofreh *Sofreh, total int, placed []ogPlaced) []byte {
 	y += 44
 	// Footer: logo + «سفره‌مو بچین», RTL row (icon rightmost).
 	drawScaled(img, ogLogo, ogTextRight-19, y+20, 38)
-	drawTextRight(img, footerFace, "سفره‌مو بچین", ogTextRight-38-10, y+30*0.92+5, ogGold)
+	drawTextRight(img, footerFace, brand, ogTextRight-38-10, y+30*0.92+5, ogGold)
 
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
@@ -790,7 +813,7 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 		imageName = *sofreh.Image
 	}
 	var sig strings.Builder
-	fmt.Fprintf(&sig, "%s|%s|%s|%s|%d|", id, sofreh.Name, sofreh.Design, imageName, total)
+	fmt.Fprintf(&sig, "%s|%s|%s|%s|%s|%d|", id, sofreh.Name, sofreh.Design, imageName, sofreh.Language, total)
 	for i, p := range placed {
 		if i > 0 {
 			sig.WriteByte(',')

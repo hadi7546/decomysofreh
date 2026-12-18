@@ -9,6 +9,7 @@ import { setTimeout as delay } from "node:timers/promises"
 const id = "abcde12345abcde12345"
 const path = "/s/" + id
 let name = "یلدا & Friends"
+let language = "fa"
 let resolveIp = null
 let metaIp = null
 const backend = createServer((req, res) => {
@@ -18,7 +19,7 @@ const backend = createServer((req, res) => {
   }
   if (name && req.url === "/api/sofreh/" + id + "/meta") {
     metaIp = req.headers["x-real-ip"]
-    return res.end(JSON.stringify({ id, name }))
+    return res.end(JSON.stringify({ id, name, language }))
   }
   res.writeHead(404).end("{}")
 })
@@ -60,6 +61,11 @@ try {
   name = "Renamed"
   await visit(path, name)
   await visit(path, name, true)
+  // Owner switched the sofreh to English: title follows, shell re-caches.
+  language = "en"
+  const enRes = await fetch(base + path)
+  assert.equal(enRes.status, 200)
+  assert.ok((await enRes.text()).includes("<title>Renamed's Yalda sofreh</title>"))
   name = null
   assert.equal((await fetch(base + path)).status, 404)
   assert.equal((await fetch(base + path + "/render/nZm9v")).status, 404)
