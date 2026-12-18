@@ -10,10 +10,10 @@ import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // Four places, that's the whole panel:
-//   خانه      خلاصه · فعالیت · بازدید
+//   خانه      خلاصه · پولی‌ها · فعالیت · بازدید
 //   پیام‌ها   تیکت‌ها
 //   سفره‌ها   سفره‌ها · کاربرها · گالری
-//   تنظیمات   تنظیمات · چیدنی‌ها · پولی‌ها · هدیه‌ها · دونیت‌ها · مرجع‌ها
+//   تنظیمات   تنظیمات · چیدنی‌ها · هدیه‌ها · دونیت‌ها · مرجع‌ها
 // Every old page keeps its URL and function; it just lives as a pill
 // inside its section instead of a top-level sidebar entry.
 export type NavItem = {
@@ -32,6 +32,7 @@ export function useGroups(slug: string, unread: number): NavGroup[] {
   return [
     { key: "summary", label: "خانه", icon: Home, items: [
       item("summary", "", "خلاصه", Home),
+      item("paid", "paid", "پولی‌ها", Gem),
       item("activity", "activity", "فعالیت", Activity),
       item("traffic", "traffic", "بازدید", BarChart3),
     ] },
@@ -46,7 +47,6 @@ export function useGroups(slug: string, unread: number): NavGroup[] {
     { key: "settings", label: "تنظیمات", icon: Settings, items: [
       item("settings", "settings", "تنظیمات", Settings),
       item("items", "items", "چیدنی‌ها", Shapes),
-      item("paid", "paid", "پولی‌ها", Gem),
       item("gifts", "gifts", "هدیه‌ها", Gift),
       item("donations", "donations", "دونیت‌ها", HandCoins),
       item("referrals", "referrals", "مرجع‌ها", Network),
