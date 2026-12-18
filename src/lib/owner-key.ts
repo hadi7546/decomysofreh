@@ -26,15 +26,17 @@ export const loadKey = (id: string) => tx<CryptoKey | undefined>("readonly", (s)
 export const saveKey = (id: string, key: CryptoKey) => tx("readwrite", (s) => s.put(key, id)).catch(() => {})
 export const forgetKey = (id: string) => tx("readwrite", (s) => s.delete(id)).catch(() => {})
 
-async function kdf(id: string) {
+export type KdfParams = { kdfSalt: string | null; iterations: number }
+
+export async function kdf(id: string) {
   const res = await fetch("/api/sofreh/" + id + "/owner/login", { cache: "no-store" })
   if (!res.ok) throw new Error("kdf")
-  return (await res.json()) as { kdfSalt: string | null; iterations: number }
+  return (await res.json()) as KdfParams
 }
 
 // Logs in with keys derived from the password. Legacy sofrehs get their keypair here (server seals old messages).
-export async function ownerLogin(id: string, password: string) {
-  const { kdfSalt, iterations } = await kdf(id)
+export async function ownerLogin(id: string, password: string, params?: KdfParams) {
+  const { kdfSalt, iterations } = params ?? await kdf(id)
   let body: object
   let wrapKey: CryptoKey
   if (kdfSalt) {

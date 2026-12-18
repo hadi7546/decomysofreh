@@ -2,7 +2,7 @@
 
 import { AtSignIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
@@ -25,7 +25,7 @@ import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem
 import { open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
-import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { forgetKey, kdf, type KdfParams, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { useDesktop } from "@/lib/desktop"
 import { cn } from "@/lib/utils"
 
@@ -920,11 +920,22 @@ function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDo
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const pending = useRef<{ id: string; params: Promise<KdfParams | undefined> } | null>(null)
+  useEffect(() => {
+    if (pending.current?.id !== id) {
+      pending.current = { id, params: kdf(id).catch(() => undefined) }
+    }
+  }, [id])
+
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
-    const r = await ownerLogin(id, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
+    // Keep the prefetched params for a retry after a wrong password;
+    // the salt does not change. A failed prefetch resolves undefined
+    // and ownerLogin falls back to fetching it itself.
+    const params = pending.current?.id === id ? await pending.current.params : undefined
+    const r = await ownerLogin(id, password, params).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
     setBusy(false)
     if (!r.error) return onDone()
     setError(r.error)

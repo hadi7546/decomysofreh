@@ -1,32 +1,68 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { parseSofrehId } from "@/lib/find"
-import { ownerLogin } from "@/lib/owner-key"
+import { kdf, type KdfParams, ownerLogin } from "@/lib/owner-key"
+
+type Lookup = { id: string; params?: KdfParams } | { error: string }
+
+async function resolveOwner(linkId: string | null, username: string): Promise<Lookup> {
+  if (linkId) return { id: linkId, params: await kdf(linkId) }
+  const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(username)).catch(() => null)
+  const data = await res?.json().catch(() => null)
+  if (!res?.ok || !data?.id) {
+    return { error: data?.error ?? "این نام کاربری پیدا نشد. اگه نام کاربری نداری، لینک سفره‌ت رو بچسبون." }
+  }
+  const params = (data.kdfSalt === null || typeof data.kdfSalt === "string") && typeof data.iterations === "number"
+    ? { kdfSalt: data.kdfSalt, iterations: data.iterations } : undefined
+  return { id: data.id, params }
+}
 
 export function UsernameLogin({ idPrefix = "find-", bare = false }: { idPrefix?: string; bare?: boolean }) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [busy, setBusy] = useState(false)
   const [loginError, setLoginError] = useState("")
+  const linkId = /\/s\//.test(username) ? parseSofrehId(username) : null
+  const normalized = linkId ? "" : username.trim().toLowerCase().replace(/^@/, "")
+  const key = linkId ? "id:" + linkId : "username:" + normalized
+  const pending = useRef<{ key: string; result: Promise<Lookup | null> } | null>(null)
+
+  useEffect(() => {
+    // Oldest usernames are 3 chars; shorter input cannot resolve, so
+    // don't spend the by-username rate limit (60/10min) on it.
+    if (busy || (!linkId && normalized.length < 3) || pending.current?.key === key) return
+    const timer = setTimeout(() => {
+      pending.current = { key, result: resolveOwner(linkId, normalized).catch(() => null) }
+    }, 600)
+    return () => clearTimeout(timer)
+  }, [busy, key, linkId, normalized])
+
   async function login(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setLoginError("")
-    const linkId = /\/s\//.test(username) ? parseSofrehId(username) : null
-    let d: { id?: string; error?: string } | null = linkId ? { id: linkId } : null
-    if (!d) {
-      const u = username.trim().toLowerCase().replace(/^@/, "")
-      const res = await fetch("/api/owner/by-username?username=" + encodeURIComponent(u)).catch(() => null)
-      d = await res?.json().catch(() => null)
-      if (!res?.ok || !d?.id) { setBusy(false); return setLoginError(d?.error ?? "این نام کاربری پیدا نشد. اگه نام کاربری نداری، لینک سفره‌ت رو بچسبون.") }
+    e.preventDefault()
+    setBusy(true)
+    setLoginError("")
+    try {
+      const cached = pending.current?.key === key ? await pending.current.result : null
+      let d = cached
+      if (!d || "error" in d) {
+        const result = resolveOwner(linkId, normalized)
+        pending.current = { key, result: result.catch(() => null) }
+        d = await result
+      }
+      if ("error" in d) return setLoginError(d.error)
+      const r = await ownerLogin(d.id, password, d.params)
+      if (r.error) return setLoginError(r.error)
+      location.href = "/s/" + d.id + "/owner"
+    } catch {
+      setLoginError("اینترنت قطع شد، دوباره امتحان کن.")
+    } finally {
+      setBusy(false)
     }
-    const r = await ownerLogin(d!.id!, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
-    setBusy(false)
-    if (r.error) return setLoginError(r.error)
-    location.href = "/s/" + d!.id + "/owner"
   }
   return (
     <form onSubmit={login} className={bare ? "space-y-3" : "mt-8 space-y-3 rounded-2xl border bg-card p-4"}>
