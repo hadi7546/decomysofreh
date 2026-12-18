@@ -129,14 +129,8 @@ func Run() {
 				purgeExpiredDeleted(nowMs())
 			}
 		}()
-		// Admin aggregates are SWR-cached but cold after every
-		// deploy; fill them off the request path so the first
-		// dashboard open never pays the full scan.
-		go func() { _ = adminRates() }()
-		go func() { _ = summaryCache.get(60_000, summaryAggregates) }()
-		go func() { _ = sofrehsProps() }()
-		go func() { _ = activityProps() }()
-		go func() { _ = referralGraphCache.get(300_000, referralGraph) }()
+		// Load admin reports on demand. Starting them together fills the
+		// SQLite read pool and competes with public requests at startup.
 		startDarametPoller()
 	}
 	mux := http.NewServeMux()

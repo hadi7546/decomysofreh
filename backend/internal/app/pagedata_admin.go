@@ -498,8 +498,7 @@ func orEmpty[T any](rows []T) []T {
 // GET /api/page/admin/sofrehs — SofrehsPage props:
 // recentSofrehs() (default 30) + adminCounts().sofrehs. The chain
 // aggregate behind recentSofrehs is the priciest admin query, so the
-// props ride a 30s stale-while-revalidate cache, warmed at startup
-// so the first click after a deploy does not pay it cold.
+// props use a 30s stale-while-revalidate cache populated on first access.
 var sofrehsCache swrCache[map[string]any]
 
 func sofrehsProps() map[string]any {

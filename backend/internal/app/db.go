@@ -2811,12 +2811,12 @@ func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
 		c.mu.Unlock()
 		return v
 	}
-	c.mu.Unlock()
+	// Only the first caller should run a cold query. This lock belongs
+	// to one cache entry, so unrelated reports can still run concurrently.
+	defer c.mu.Unlock()
 	v := fetch()
-	c.mu.Lock()
 	c.value = &v
 	c.at = nowMs()
-	c.mu.Unlock()
 	return v
 }
 

@@ -620,7 +620,7 @@ func handleAdminHour(w http.ResponseWriter, r *http.Request) {
 
 // One node per sofreh with chain gift counts: the heaviest admin
 // payload (~2.5MB JSON, ~0.66MB gzipped at 17k sofrehs), cached
-// stale-while-revalidate for five minutes and warmed at startup;
+// stale-while-revalidate for five minutes after first access;
 // the graph is analytical, a few minutes of staleness is fine.
 var referralGraphCache swrCache[[]ReferralNode]
 
