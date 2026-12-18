@@ -69,7 +69,7 @@ type BoardProps = {
 // board loads here from the Go API: /items (cached, ETag) for the
 // pages and /mine for the per-guest bootstrap. The board component
 // itself is a lazy chunk fetched in parallel, so the shell Next
-// renders (once a day per sofreh, for the metadata) stays tiny and
+// renders once per board and display name stays tiny and
 // never pays for the drawers, art and crypto code. Until data and
 // chunk both land, the skeleton holds the board's frame so the page
 // never flashes empty.

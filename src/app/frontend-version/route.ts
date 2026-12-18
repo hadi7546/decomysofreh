@@ -2,7 +2,7 @@
 // is deployed now. /api/status is served by the Go backend, whose commit
 // stays behind when only the frontend is deployed, and that mismatch
 // reloaded the sofreh when a guest came back from payment.
-export const dynamic = "force-dynamic"
+export const dynamic = "force-static"
 
 export function GET() {
   return Response.json(

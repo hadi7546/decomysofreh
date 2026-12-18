@@ -3,7 +3,10 @@ import type { NextConfig } from "next"
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Bound the on-demand guest shells, including old names after edits.
+  cacheMaxMemorySize: 32 * 1024 * 1024,
   experimental: {
+    isrFlushToDisk: false,
     // Client router cache: admin nav links prefetch fully, and a prefetched
     // (or just-visited) dynamic page is reused for 30s instead of paying a
     // fresh server render on every tap while the box is under traffic.

@@ -24,11 +24,30 @@ export async function proxy(request: NextRequest) {
   // switched-off usernames fall through to the plain 404.
   const at = /^\/@([A-Za-z0-9][A-Za-z0-9_.-]{2,29})$/.exec(path)
   let rewriteTo: string | null = null
+  const backend = (process.env.BACKEND_URL ?? "http://127.0.0.1:3748").replace(/\/+$/, "")
   if (at) {
-    const backend = (process.env.BACKEND_URL ?? "http://127.0.0.1:3748").replace(/\/+$/, "")
     const res = await fetch(backend + "/api/username/resolve?username=" + encodeURIComponent(at[1].toLowerCase()), { cache: "no-store" }).catch(() => null)
     const data = await res?.json().catch(() => null)
     if (res?.ok && typeof data?.id === "string") rewriteTo = "/s/" + data.id
+  }
+  // The internal route is only reachable by rewrite. Always check existence
+  // and name first so a cached page cannot outlive a deletion or rename.
+  if (/^\/s\/[^/]+\/render\//.test(path)) return new NextResponse(null, { status: 404 })
+  const guest = /^\/s\/([A-Za-z0-9_-]+)$/.exec(rewriteTo ?? path)
+  // Next normalizes loopback IPs to localhost. With an explicit loopback
+  // bind it can send a rewrite through the proxy a second time, so use
+  // the existing dynamic page in that configuration.
+  const host = process.env.HOSTNAME
+  const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost"
+  if (guest && !loopback && (request.method === "GET" || request.method === "HEAD")) {
+    const id = guest[1]
+    // A backend failure falls through to the dynamic page, which makes
+    // the same call and reports it as before, instead of the proxy 500ing.
+    const meta = await fetch(backend + "/api/sofreh/" + id + "/meta", { cache: "no-store" }).catch(() => null)
+    const data = meta?.ok ? await meta.json().catch(() => null) : null
+    if (data?.id === id && typeof data.name === "string") {
+      rewriteTo = "/s/" + id + "/render/n" + Buffer.from(data.name).toString("base64url")
+    }
   }
   const cached = path === "/" || /^\/s\/[^/]+$/.test(path) || rewriteTo !== null
   const nonce = cached ? null : btoa(crypto.randomUUID())
@@ -61,9 +80,10 @@ export async function proxy(request: NextRequest) {
   headers.set("x-pathname", path)
   headers.set("Content-Security-Policy", csp)
   const res = rewriteTo
-    ? NextResponse.rewrite(new URL(rewriteTo, request.url), { request: { headers } })
+    ? NextResponse.rewrite(new URL(rewriteTo + request.nextUrl.search, request.url), { request: { headers } })
     : NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)
+  if (guest) res.headers.set("Cache-Control", "private, no-store")
   if (path === "/") {
     // The home shell is ISR (revalidate=30), which Next labels
     // s-maxage=30 with a year of stale-while-revalidate and no browser
@@ -77,5 +97,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [{ source: "/((?!api|_next/static|_next/image|favicon.ico|og.jpg).*)" }],
+  matcher: [{ source: "/((?!api|_next/static|_next/image|frontend-version$|favicon[.]ico$|og[.]jpg$|icon[.]svg$|apple-touch-icon[.]png$|icons/|sw[.]js$|robots[.]txt$|sitemap[.]xml$).*)" }],
 }
