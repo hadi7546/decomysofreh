@@ -2111,19 +2111,19 @@ func adminStats() AdminStats {
 			(SELECT COUNT(*) FROM item),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
-			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(*) FROM sofreh),
 			(SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE page > 0),
 			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL),
 			(SELECT COUNT(*) FROM contact WHERE archived_at IS NULL)`,
-		today, today, today, week, week).Scan(
-		&s.Sofrehs, &s.Items, &s.SofrehsToday, &s.ItemsToday, &s.PeopleToday,
+		today, today, week, week).Scan(
+		&s.Sofrehs, &s.Items, &s.SofrehsToday, &s.ItemsToday,
 		&s.SofrehsWeek, &s.ItemsWeek, &s.Pages, &s.FullPages, &s.Unread, &s.Contacts)
 	if err != nil {
 		return s
 	}
+	s.PeopleToday = cachedGuestsToday()
 	if s.Sofrehs > 0 {
 		s.AvgItems = math.Round(float64(s.Items)/float64(s.Sofrehs)*10) / 10
 	}
@@ -2824,7 +2824,7 @@ func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
 // so the first dashboard load after a deploy never waits on an S3 listing.
 func warmStorageStats() { go storageStats() }
 
-// storageStats: 60s cache, stale-while-revalidate. Callers never
+// storageStats: 5min cache, stale-while-revalidate. Callers never
 // block on a listing: Parspack lists at roughly 8ms per object, so a
 // full refresh takes tens of seconds in the background. Until the
 // first refresh lands, the local scan is served as a placeholder.
@@ -2836,7 +2836,7 @@ func storageStats() StorageStats {
 		return localStorageStats()
 	}
 	stats := *storageCache
-	if nowMs()-storageCacheAt >= 60_000 {
+	if nowMs()-storageCacheAt >= 300_000 {
 		refreshStorageStatsLocked()
 	}
 	storageMu.Unlock()

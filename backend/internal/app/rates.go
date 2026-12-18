@@ -102,11 +102,12 @@ func etaSeconds(count, max int, perSec float64) *float64 {
 }
 
 // The summary page polls rates every 10s and every summary load
-// embeds them; the aggregate query scans item several ways
-// (~0.5s at 96k items, mostly the audio count before its partial
-// index). Cache stale-while-revalidate just under the poll
+// embeds them. Cache stale-while-revalidate just under the poll
 // interval: polls answer instantly, one background refresh per
-// cycle keeps the numbers a few seconds old at most.
+// cycle keeps the numbers a few seconds old at most. The query
+// itself is only indexed range counts; the unique-guest distinct
+// scans that used to ride it every 9s now come from their own
+// longer-lived caches (cachedTotalGuests/cachedGuestsToday).
 var ratesCache swrCache[AdminRates]
 
 func adminRates() AdminRates {
@@ -118,7 +119,7 @@ func computeAdminRates() AdminRates {
 	nowSec := now / 1000
 	today := dayStart(now)
 	var items1, items5, items60, sof1, sof5, sof60 int64
-	var itemsTotal, sofrehsToday, itemsToday, peopleToday, totalGuestsN, audioCount, unread int
+	var itemsTotal, sofrehsToday, itemsToday, audioCount, unread int
 	_ = sqldbRead.QueryRow(`
 		SELECT
 			(SELECT COUNT(*) FROM item WHERE created_at > ?),
@@ -130,15 +131,13 @@ func computeAdminRates() AdminRates {
 			(SELECT COUNT(*) FROM item),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
-			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
-			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL),
 			(SELECT COUNT(*) FROM item INDEXED BY item_audio WHERE audio_enc IS NOT NULL),
 			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL)`,
 		now-60_000, now-300_000, now-3_600_000,
 		now-60_000, now-300_000, now-3_600_000,
-		today, today, today).
+		today, today).
 		Scan(&items1, &items5, &items60, &sof1, &sof5, &sof60,
-			&itemsTotal, &sofrehsToday, &itemsToday, &peopleToday, &totalGuestsN, &audioCount, &unread)
+			&itemsTotal, &sofrehsToday, &itemsToday, &audioCount, &unread)
 	count := logicalSofrehCount()
 	max := maxSofrehs()
 	sofrehs := rateWindow(sof1, sof5, sof60)
@@ -160,7 +159,7 @@ func computeAdminRates() AdminRates {
 		EtaSeconds: etaSeconds(count, max, sofrehs.PerSec),
 		At:         now,
 		ItemsTotal: itemsTotal, SofrehsToday: sofrehsToday, ItemsToday: itemsToday,
-		PeopleToday: peopleToday, TotalGuests: totalGuestsN, AudioCount: audioCount, Unread: unread,
+		PeopleToday: cachedGuestsToday(), TotalGuests: cachedTotalGuests(), AudioCount: audioCount, Unread: unread,
 	}
 }
 

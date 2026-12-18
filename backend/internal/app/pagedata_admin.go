@@ -83,23 +83,45 @@ func adminExtraStats() AdminExtraStats {
 				WHERE s.page = 0 AND g.k IS NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND pub_key IS NOT NULL),
-			(SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL),
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ? AND created_at < ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ? AND created_at < ?),
 			(SELECT COUNT(DISTINCT COALESCE(s.group_id, s.id)) FROM item i JOIN sofreh s ON s.id = i.sofreh_id WHERE i.file_stored IS NOT NULL),
 			(SELECT COUNT(DISTINCT creator_hash) FROM sofreh WHERE page = 0 AND deleted_at IS NULL AND creator_hash IS NOT NULL),
 			(SELECT COUNT(DISTINCT creator_hash) FROM sofreh WHERE page = 0 AND deleted_at IS NULL AND creator_hash IS NOT NULL AND username IS NOT NULL AND username != '')`,
-		today, yesterday, today, yesterday, today).Scan(
-		&s.EmptySofrehs, &s.LegacySofrehs, &s.E2ESofrehs, &s.GuestsToday,
+		yesterday, today, yesterday, today).Scan(
+		&s.EmptySofrehs, &s.LegacySofrehs, &s.E2ESofrehs,
 		&s.SofrehsYesterday, &s.ItemsYesterday, &s.SofrehsWithFiles,
 		&s.UsersTotal, &s.UsersWithUsername)
+	s.GuestsToday = cachedGuestsToday()
 	return s
 }
 
-func totalGuests() int {
-	var n int
-	_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
-	return n
+// Unique-guest counts are full distinct scans over item (the single
+// priciest admin query cold: tens of seconds when the page cache is
+// thrashing). They change slowly, so they live in their own
+// stale-while-revalidate caches shared by the summary aggregates,
+// the headline stats and the 10s rates poll, instead of riding
+// every one of those queries.
+var totalGuestsCache swrCache[int]
+
+func cachedTotalGuests() int {
+	return totalGuestsCache.get(300_000, func() int {
+		var n int
+		_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
+		return n
+	})
+}
+
+var guestsTodayCache swrCache[int]
+
+func cachedGuestsToday() int {
+	return guestsTodayCache.get(60_000, func() int {
+		var n int
+		_ = sqldbRead.QueryRow(
+			"SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL",
+			dayStart(nowMs())).Scan(&n)
+		return n
+	})
 }
 
 // catalog.ts ITEMS / CARPETS labels, verbatim.
@@ -423,54 +445,35 @@ func handlePageAdminSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 // The analytical summary aggregates are the expensive part of the
-// dashboard: a dozen scans over item/sofreh (topSofrehs alone rides
-// the full chain aggregate, ~0.5s at 98k items live). They run in
-// parallel on the read pool and are cached stale-while-revalidate
-// for 60s, so repeat clicks and nav prefetch answer instantly and
-// the refresh happens off the request path. The headline stats and
-// recent items are cheap indexed reads and stay fresh on every
-// fetch; server metrics and storage stay outside too (storage has
-// its own 60s SWR).
+// dashboard: a dozen scans over item/sofreh. They run sequentially
+// on one read connection and are cached stale-while-revalidate for
+// 5 minutes: running them in parallel occupied the whole 4-conn
+// read pool, thrashed each connection's 8MB page cache and queued
+// every other admin and public read behind the refresh, which is
+// what made the panel feel stuck. Sequentially the refresh is one
+// background scan at a time and repeat clicks answer instantly.
+// The headline stats and recent items are cheap indexed reads and
+// stay fresh on every fetch (the live numbers also ride the 10s
+// rates poll); server metrics and storage stay outside too
+// (storage has its own 5min SWR).
 var summaryCache swrCache[map[string]any]
 
 func summaryAggregates() map[string]any {
-	var extra AdminExtraStats
-	var guests int
-	var itemTypes []ItemKindCount
-	var designs []DesignCount
-	var top []AdminTopSofreh
-	var guestsTop []TopGuest
-	var referrals ReferralStats
-	var series []AdminDay
-	var wg sync.WaitGroup
-	run := func(f func()) {
-		wg.Add(1)
-		go func() { defer wg.Done(); f() }()
-	}
-	run(func() { extra = adminExtraStats() })
-	run(func() { guests = totalGuests() })
-	run(func() { itemTypes = itemTypeDistribution() })
-	run(func() { designs = designDistribution() })
-	run(func() { top = topSofrehs(5) })
-	run(func() { guestsTop = topGuests(5) })
-	run(func() { referrals = referralStats(5) })
-	run(func() { series = adminActivity(30) })
-	wg.Wait()
 	return map[string]any{
-		"extra":       extra,
-		"totalGuests": guests,
-		"itemTypes":   itemTypes,
-		"designs":     designs,
-		"top":         orEmpty(top),
-		"topGuests":   guestsTop,
-		"referrals":   referrals,
-		"series":      series,
+		"extra":       adminExtraStats(),
+		"totalGuests": cachedTotalGuests(),
+		"itemTypes":   itemTypeDistribution(),
+		"designs":     designDistribution(),
+		"top":         orEmpty(topSofrehs(5)),
+		"topGuests":   topGuests(5),
+		"referrals":   referralStats(5),
+		"series":      adminActivity(30),
 	}
 }
 
 func summaryProps(slug string) map[string]any {
 	props := map[string]any{"slug": slug}
-	for k, v := range summaryCache.get(60_000, summaryAggregates) {
+	for k, v := range summaryCache.get(300_000, summaryAggregates) {
 		props[k] = v
 	}
 	var stats AdminStats
@@ -498,11 +501,11 @@ func orEmpty[T any](rows []T) []T {
 // GET /api/page/admin/sofrehs — SofrehsPage props:
 // recentSofrehs() (default 30) + adminCounts().sofrehs. The chain
 // aggregate behind recentSofrehs is the priciest admin query, so the
-// props use a 30s stale-while-revalidate cache populated on first access.
+// props use a 2min stale-while-revalidate cache populated on first access.
 var sofrehsCache swrCache[map[string]any]
 
 func sofrehsProps() map[string]any {
-	return sofrehsCache.get(30_000, func() map[string]any {
+	return sofrehsCache.get(120_000, func() map[string]any {
 		return map[string]any{
 			"recent":       orEmpty(recentSofrehs(30)),
 			"totalSofrehs": liveSofrehCount(),

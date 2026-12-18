@@ -156,7 +156,7 @@ func handleAdminData(w http.ResponseWriter, r *http.Request) {
 		"stats":              adminStats(),
 		"extra":              adminExtraStats(),
 		"counts":             adminCounts(),
-		"totalGuests":        totalGuests(),
+		"totalGuests":        cachedTotalGuests(),
 		"itemTypes":          itemTypeDistribution(),
 		"designs":            designDistribution(),
 		"topGuests":          topGuests(5),
