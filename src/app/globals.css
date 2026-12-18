@@ -34,69 +34,80 @@
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Admin panel themes: standard shadcn neutral tokens, light and dark.
-   Public site theme untouched. --gold is the legacy accent token name;
-   in admin it maps to the neutral primary so active states stay neutral. */
+/* Scoped to the admin shell, including its native dialogs. */
 .admin-light {
   color-scheme: light;
-  --admin-shell: oklch(0.97 0 0);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --gold: oklch(0.205 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0); --sidebar-foreground: oklch(0.145 0 0); --sidebar-primary: oklch(0.205 0 0); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.97 0 0); --sidebar-accent-foreground: oklch(0.205 0 0); --sidebar-border: oklch(0.922 0 0); --sidebar-ring: oklch(0.708 0 0);
+  --background: #f5f6fa;
+  --foreground: #202338;
+  --card: white;
+  --primary: #6350cd;
+  --primary-foreground: white;
+  --muted: #eff1f7;
+  --muted-foreground: #626881;
+  --accent: #eeebff;
+  --destructive: #bd3047;
+  --border: #e2e5ef;
+  --input: #d3d8e6;
+  --gold: #624acd;
+  --chart-1: #7457ec;
+  --chart-2: #098779;
+  --chart-3: #ce761d;
+  --chart-4: #d75489;
+  --chart-5: #4085e5;
 }
 .admin-dark {
   color-scheme: dark;
-  --admin-shell: oklch(0.145 0 0);
-  --background: oklch(0.205 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.269 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.269 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --gold: oklch(0.922 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0); --sidebar-foreground: oklch(0.985 0 0); --sidebar-primary: oklch(0.488 0.243 264.376); --sidebar-primary-foreground: oklch(0.985 0 0); --sidebar-accent: oklch(0.269 0 0); --sidebar-accent-foreground: oklch(0.985 0 0); --sidebar-border: oklch(1 0 0 / 10%); --sidebar-ring: oklch(0.556 0 0);
+  --background: #10121b;
+  --foreground: #f4f4fb;
+  --card: #191c29;
+  --primary: #b7a7ff;
+  --primary-foreground: #211b42;
+  --muted: #262a3b;
+  --muted-foreground: #abb1c9;
+  --accent: #302952;
+  --destructive: #ff8599;
+  --border: #2b3042;
+  --input: #393f55;
+  --gold: #b7a7ff;
+  --chart-1: #a38aff;
+  --chart-2: #47d6be;
+  --chart-3: #ffb861;
+  --chart-4: #f98bb9;
+  --chart-5: #6eaafa;
 }
+:is(.admin-dark, .admin-light) {
+  --admin-shell: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--gold);
+  --destructive-foreground: var(--destructive);
+  --ring: var(--gold);
+  scrollbar-color: var(--input) transparent;
+}
+:is(.admin-dark, .admin-light) [data-slot="card"] {
+  border-radius: 1rem;
+  box-shadow: 0 2px 6px #10142b05;
+}
+:is(.admin-dark, .admin-light) [data-slot="table-head"] {
+  background: var(--muted);
+  font-weight: 600;
+  height: 2.85rem;
+}
+:is(.admin-dark, .admin-light) [data-slot="input"] {
+  background: var(--background);
+  min-height: 2.375rem;
+}
+:is(.admin-dark, .admin-light) button:enabled { cursor: pointer; }
+:is(.admin-dark, .admin-light) :is(a,button):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.admin-light :is(.text-emerald-300,.text-emerald-400) { color: #067257; }
+.admin-light :is(.text-red-400,.text-rose-400) { color: var(--destructive); }
+.admin-light :is(.text-amber-300,.text-amber-400) { color: #975408; }
 
 @theme inline {
   --font-sans: var(--font-vazir), system-ui, sans-serif;
@@ -356,8 +367,8 @@ html[data-admin]::view-transition-new(.page) {
    panel on every click, which read as a black flash. The document
    canvas also follows the admin theme class directly, so no frame can
    show the public near-black background behind the panel. */
-body:has(.admin-light) { background-color: oklch(0.97 0 0); }
-body:has(.admin-dark) { background-color: oklch(0.145 0 0); }
+body:has(.admin-light) { background-color: #f5f6fa; }
+body:has(.admin-dark) { background-color: #10121b; }
 
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {

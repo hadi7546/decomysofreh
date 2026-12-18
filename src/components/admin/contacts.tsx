@@ -1,8 +1,9 @@
 "use client"
 
-import { memo, useDeferredValue, useEffect, useState } from "react"
+import { memo, useDeferredValue, useEffect, useMemo, useState } from "react"
 import { ArrowRight, Ban, CheckCheck, ChevronLeft, Lock, LockOpen, Mail, MailOpen, Search } from "lucide-react"
 
+import { useAdminApp } from "./app"
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -24,33 +25,28 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
   const name = contactName(c)
   return (
     <li>
-      <Card
-        className={cn(
-          "overflow-hidden rounded-xl border bg-card p-0 shadow-sm",
-          !c.read && "border-gold/70 ring-1 ring-gold/25",
-        )}
-      >
-        <a
-          href={`/${slug}/contacts/${encodeURIComponent(c.id)}`}
-          className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start transition-colors hover:bg-muted/40 sm:px-4"
-        >
-          <span className="grid size-8 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-sm font-extrabold text-gold">
-            {[...name.trim()][0] ?? "؟"}
+      <a href={`/${slug}/contacts/${encodeURIComponent(c.id)}`}
+        className={cn("flex items-center gap-3 px-3 py-3.5 hover:bg-muted/60 sm:px-5", !c.read && "bg-gold/5")}>
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-full font-extrabold",
+          c.read ? "bg-muted text-muted-foreground" : "bg-accent text-gold")}>
+          {Array.from(name.replace(/^@/, "").trim())[0] ?? "؟"}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-sm">
+            <span dir={c.telegram ? "ltr" : "auto"} className={cn("truncate", !c.read && "font-extrabold")}>{name}</span>
+            {c.username && <span dir="ltr" className="truncate text-xs text-gold">@{c.username}</span>}
+            {!c.read && <span className="size-2 shrink-0 rounded-full bg-gold" aria-label="خوانده نشده" />}
           </span>
-          <span dir={c.telegram ? "ltr" : "auto"} className={cn("min-w-0 flex-1 truncate text-sm", !c.read ? "font-extrabold" : "font-medium")}>
-            {name}
-            {c.username && <span dir="ltr" className="ms-2 text-xs font-medium text-gold">@{c.username}</span>}
-          </span>
-          {!c.read && <Badge variant="gold">نخونده</Badge>}
+          <span className="mt-1 block truncate text-xs text-muted-foreground">{c.thread?.at(-1)?.message || c.reply || c.message}</span>
+        </span>
+        <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
           {c.closed && <Badge variant="outline">بسته</Badge>}
-          {c.blocked && <Badge variant="destructive">دسترسی بسته</Badge>}
-          {c.reply && !c.closed && <Badge variant="success">جواب داده‌شده</Badge>}
-          <span className="hidden shrink-0 text-xs text-muted-foreground sm:block" title={when(c.created_at)}>
-            {relativeTime(c.created_at)}
-          </span>
-          <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
-        </a>
-      </Card>
+          {c.blocked && <Badge variant="destructive">مسدود</Badge>}
+          {c.reply && !c.closed && <Badge variant="success">پاسخ داده شده</Badge>}
+          <span className="text-[11px] text-muted-foreground sm:w-24 sm:text-end" title={when(c.created_at)}>{relativeTime(c.created_at)}</span>
+        </span>
+        <ChevronLeft className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+      </a>
     </li>
   )
 })
@@ -67,7 +63,12 @@ export function ContactTicketPage({
   totalContacts: number
   contactId: string | null
 }) {
-  const [found, setFound] = useState<ContactMessage | null>(() => contacts.find((c) => c.id === contactId) ?? null)
+  const { updateInbox, setUnread, counts } = useAdminApp()
+  // A background refresh can replace a paged list with the first page.
+  // Keep the opened conversation available even when it leaves that page.
+  const current = contacts.find(c => c.id === contactId)
+  const [older, setOlder] = useState<ContactMessage | null>(current ?? null)
+  const found = current ?? older
   const [searching, setSearching] = useState(!found)
   const [draft, setDraft] = useState("")
   const [busyReply, setBusyReply] = useState(false)
@@ -75,29 +76,25 @@ export function ContactTicketPage({
   const [busyModerate, setBusyModerate] = useState("")
   const [error, setError] = useState("")
 
-  // The list props hold only the newest page; an older ticket (opened
-  // after «نمایش بیشتر», or by direct link) is paged in until found.
+  // Only direct links to older conversations need to page through history.
   useEffect(() => {
     if (found || !contactId) return
-    let cancelled = false
-    ;(async () => {
-      for (let offset = contacts.length; offset < totalContacts && !cancelled; offset += 30) {
-        const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${offset}`).catch(() => null)
+    const ctl = new AbortController()
+    void (async () => {
+      for (let offset = contacts.length; offset < totalContacts && !ctl.signal.aborted; offset += 30) {
+        const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${offset}`, { signal: ctl.signal }).catch(() => null)
         const data = await res?.json().catch(() => null)
         if (!res?.ok || !data?.rows?.length) break
         const hit = (data.rows as ContactMessage[]).find((c) => c.id === contactId)
         if (hit) {
-          if (!cancelled) setFound(hit)
+          if (!ctl.signal.aborted) setOlder(hit)
           break
         }
       }
-      if (!cancelled) setSearching(false)
+      if (!ctl.signal.aborted) setSearching(false)
     })()
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contactId])
+    return () => ctl.abort()
+  }, [contactId, contacts.length, totalContacts, found])
 
   const back = (
     <a href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
@@ -121,6 +118,22 @@ export function ContactTicketPage({
   const name = contactName(c)
   const usernameSofreh = (c.sofrehs ?? []).find((s) => s.username && s.username === c.username) ?? (c.sofrehs ?? []).find((s) => s.username)
 
+  // Keep the list, open ticket and header in sync after a successful write.
+  function commit(change: Partial<ContactMessage>) {
+    const delta = change.read === undefined ? 0 : Number(c.read) - change.read
+    if (delta) setUnread(Math.max(0, counts.unread + delta))
+    setOlder({ ...c, ...change })
+    updateInbox(data => ({
+      ...data,
+      unread: Math.max(0, data.unread + delta),
+      contacts: data.contacts.map(row => {
+        if (row.id === c.id) return { ...row, ...change }
+        if (change.blocked !== undefined && c.sender_id && c.sender_id === row.sender_id) return { ...row, blocked: change.blocked }
+        return row
+      }),
+    }))
+  }
+
   async function saveReply() {
     const reply = draft.trim()
     if (!reply) return
@@ -135,24 +148,23 @@ export function ContactTicketPage({
     setBusyReply(false)
     if (!res?.ok) return setError(data?.error ?? "جواب ثبت نشد. دوباره امتحان کن.")
     setDraft("")
-    setFound((prev) =>
-      prev
-        ? {
-            ...prev,
-            reply: data?.reply ?? reply,
-            reply_at: Date.now(),
-            read: 1,
-            thread: [...(prev.thread ?? [{ id: prev.id, sender: "user" as const, message: prev.message, created_at: prev.created_at }]), { id: prev.id + ":" + Date.now(), sender: "admin" as const, message: reply, created_at: Date.now() }],
-          }
-        : prev,
-    )
+    const now = Date.now()
+    const thread = c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]
+    commit({
+      reply: data?.reply ?? reply,
+      reply_at: now,
+      read: 1,
+      thread: [...thread, { id: c.id + ":" + now, sender: "admin", message: reply, created_at: now }],
+    })
   }
 
   async function markRead(read: boolean) {
     setBusyRead(true)
+    setError("")
     const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, read }) }).catch(() => null)
     setBusyRead(false)
-    if (res?.ok) setFound((prev) => (prev ? { ...prev, read: read ? 1 : 0 } : prev))
+    if (res?.ok) commit({ read: read ? 1 : 0 })
+    else setError("وضعیت پیام تغییر نکرد. دوباره تلاش کنید.")
   }
 
   async function moderate(action: "close" | "reopen" | "block" | "unblock") {
@@ -172,27 +184,20 @@ export function ContactTicketPage({
     }).catch(() => null)
     setBusyModerate("")
     if (!res?.ok) return setError("انجام نشد. دوباره امتحان کن.")
-    setFound((prev) =>
-      prev
-        ? {
-            ...prev,
-            closed: action === "close" ? true : action === "reopen" ? false : prev.closed,
-            blocked: action === "block" ? true : action === "unblock" ? false : prev.blocked,
-            read: action === "close" ? 1 : prev.read,
-          }
-        : prev,
-    )
+    if (action === "close") commit({ closed: true, read: 1 })
+    else if (action === "reopen") commit({ closed: false })
+    else commit({ blocked: action === "block" })
   }
 
   return (
     <div className="space-y-4">
       {back}
       <Card className={cn("overflow-hidden rounded-xl border bg-card p-0 shadow-sm", !c.read && "border-gold/70 ring-1 ring-gold/25")}>
-        <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
           <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/25 bg-gold/10 text-base font-extrabold text-gold">
             {[...name.trim()][0] ?? "؟"}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-24 flex-1">
             <p dir={c.telegram ? "ltr" : "auto"} className="truncate text-base font-extrabold">
               {name}
               {c.username && <span dir="ltr" className="ms-2 text-xs font-medium text-gold">@{c.username}</span>}
@@ -249,7 +254,7 @@ export function ContactTicketPage({
             <div key={m.id} className={cn("flex", m.sender === "admin" ? "justify-start" : "justify-end")}>
               <div className={cn("max-w-[85%] rounded-2xl px-3.5 py-2.5", m.sender === "admin" ? "rounded-br-md border border-gold/40 bg-gold/10" : "rounded-bl-md bg-muted")}>
                 {m.sender === "admin" && <p className="mb-1 text-xs font-bold text-gold">جواب تو</p>}
-                <p className="text-[15px] leading-7 whitespace-pre-wrap">{m.message}</p>
+                <p className="text-[15px] leading-7 whitespace-pre-wrap wrap-anywhere">{m.message}</p>
                 <p className="mt-1 text-[11px] text-muted-foreground">{when(m.created_at)}</p>
               </div>
             </div>
@@ -299,7 +304,7 @@ export function ContactTicketPage({
               بستن دسترسی تیکت
             </Button>
           )}
-          {error && c.closed && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p role="alert" className="w-full text-sm text-destructive">{error}</p>}
         </div>
       </Card>
     </div>
@@ -307,23 +312,24 @@ export function ContactTicketPage({
 }
 
 export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number }) {
-  const [readOverrides, setReadOverrides] = useState<Record<string, boolean>>({})
-  const [replyOverrides] = useState<Record<string, { reply: string | null; reply_at: number | null }>>({})
-  const [threadAppends] = useState<Record<string, ContactMessage["thread"]>>({})
-  const [modOverrides] = useState<Record<string, { closed?: boolean; blocked?: boolean }>>({})
+  const { updateInbox, setUnread } = useAdminApp()
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
-  const [moreContacts, setMoreContacts] = useState<ContactMessage[]>([])
+  const [failed, setFailed] = useState(false)
   const [busyMoreContacts, setBusyMoreContacts] = useState(false)
 
   async function loadMoreContacts() {
     setBusyMoreContacts(true)
-    const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${contacts.length + moreContacts.length}`).catch(() => null)
+    const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${contacts.length}`).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusyMoreContacts(false)
+    setFailed(!res?.ok || !data)
     if (!res?.ok || !data) return
-    setMoreContacts([...moreContacts, ...data.rows])
+    updateInbox(prev => {
+      const known = new Set(prev.contacts.map(row => row.id))
+      return { ...prev, contacts: [...prev.contacts, ...data.rows.filter((row: ContactMessage) => !known.has(row.id))] }
+    })
   }
 
 
@@ -331,44 +337,27 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
     setBusyAll(true)
     const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
     setBusyAll(false)
+    setFailed(!res?.ok)
     if (res?.ok) {
-      setReadOverrides((o) => {
-        const next = { ...o }
-        for (const c of [...contacts, ...moreContacts]) next[c.id] = true
-        return next
-      })
+      setUnread(0)
+      updateInbox(prev => ({ ...prev, unread: 0, contacts: prev.contacts.map(c => c.read ? c : { ...c, read: 1 }) }))
     }
   }
 
-
-
-  const allContacts = [...contacts, ...moreContacts].map((c) => {
-    const ro = replyOverrides[c.id]
-    const read = readOverrides[c.id]
-    const appends = threadAppends[c.id]
-    const mod = modOverrides[c.id]
-    const blocked = mod?.blocked ?? c.blocked
-    if (!ro && read === undefined && !appends && !mod) return c
-    // Blocking is per sender: every ticket from that sender shows it.
-    const senderBlocked = blocked || (c.sender_id != null && [...contacts, ...moreContacts].some((o) => o.sender_id === c.sender_id && (modOverrides[o.id]?.blocked ?? o.blocked)))
-    // Drop optimistic appends the server thread already contains (same
-    // admin text around the same time), so a refetch never doubles them.
-    const freshAppends = appends?.filter(
-      (a) => !(c.thread ?? []).some((m) => m.sender === "admin" && m.message === a.message && Math.abs(m.created_at - a.created_at) < 10 * 60 * 1000),
-    )
-    return { ...c, ...(ro ?? {}), read: read === undefined ? c.read : read ? 1 : 0, thread: freshAppends?.length ? [...(c.thread ?? []), ...freshAppends] : c.thread, closed: mod?.closed ?? c.closed, blocked: senderBlocked }
-  })
-  const unreadNow = Math.max(0, unread - Object.entries(readOverrides).filter(([id, r]) => r && contacts.concat(moreContacts).find((c) => c.id === id && !c.read)).length)
-  const cq = useDeferredValue(contactQuery).trim()
-  const shownContacts = allContacts.filter(
-    (c) => (!onlyUnread || !c.read) && (cq === "" || c.contact.includes(cq) || (c.telegram ?? "").includes(cq.replace(/^@/, "")) || c.message.includes(cq) || (c.reply ?? "").includes(cq) || (c.thread ?? []).some((m) => m.message.includes(cq)) || (c.sender_id ?? "").includes(cq) || (c.username ?? "").includes(cq.replace(/^@/, "")) || (c.sofrehs ?? []).some((s) => s.name.includes(cq))),
-  )
+  const cq = useDeferredValue(contactQuery).trim().toLowerCase().replace(/^@/, "")
+  const shownContacts = useMemo(() => contacts.filter(c => {
+    if (onlyUnread && c.read) return false
+    if (!cq) return true
+    return [c.contact, c.telegram, c.message, c.reply, c.sender_id, c.username].some(t => t?.toLowerCase().includes(cq))
+      || c.thread?.some(m => m.message.toLowerCase().includes(cq))
+      || c.sofrehs?.some(s => s.name.toLowerCase().includes(cq))
+  }), [contacts, onlyUnread, cq])
 
   return (
     <div className="space-y-4">
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative min-w-0 flex-1 sm:min-w-56">
+          <div className="relative w-full sm:min-w-56 sm:flex-1">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={contactQuery}
@@ -387,9 +376,9 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
           >
             <Mail />
             فقط نخونده‌ها
-            {unreadNow > 0 && <Badge variant="gold">{fa(unreadNow)}</Badge>}
+            {unread > 0 && <Badge variant="gold">{fa(unread)}</Badge>}
           </Button>
-          {unreadNow > 0 && (
+          {unread > 0 && (
             <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
               <CheckCheck />
               همه خوانده شد
@@ -399,28 +388,29 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
             {fa(shownContacts.length)} از {fa(totalContacts)} پیام
           </span>
         </div>
-        {allContacts.length < totalContacts && (
+        {contacts.length < totalContacts && (
           <p className="mt-2.5 text-xs text-muted-foreground">
-            نمایش {fa(allContacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
+            نمایش و جست‌وجو در {fa(contacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
           </p>
         )}
       </Card>
 
+      {failed && <p role="alert" className="text-sm text-destructive">عملیات انجام نشد. دوباره تلاش کنید.</p>}
       {shownContacts.length === 0 ? (
         <Card className="p-4">
           <EmptyState
-            title={allContacts.length === 0 ? "هنوز پیامی نیومده" : "پیامی پیدا نشد"}
-            hint={allContacts.length === 0 ? "پیام‌های فرم ارتباط اینجا میان." : "جست‌وجو یا فیلتر رو عوض کن."}
+            title={contacts.length === 0 ? "هنوز پیامی نیومده" : "پیامی پیدا نشد"}
+            hint={contacts.length === 0 ? "پیام‌های فرم ارتباط اینجا میان." : "جست‌وجو یا فیلتر رو عوض کن."}
           />
         </Card>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y overflow-hidden rounded-2xl border bg-card">
           {shownContacts.map((c) => (
-            <ContactCard key={c.id + ":" + (c.reply_at ?? 0)} slug={slug} contact={c} />
+            <ContactCard key={c.id} slug={slug} contact={c} />
           ))}
         </ul>
       )}
-      {cq === "" && allContacts.length < totalContacts && (
+      {contacts.length < totalContacts && (
         <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="w-full">
           نمایش بیشتر
         </Button>

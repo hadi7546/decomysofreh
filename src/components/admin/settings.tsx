@@ -98,7 +98,7 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
 
   const full = max > 0 && count >= max
   return (
-    <div className="flex items-center gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
+    <div className="flex flex-wrap items-center gap-3.5 py-4 first:pt-0 last:pb-0 sm:gap-4">
       <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", full ? "border-destructive/40 bg-destructive/10 text-destructive" : "border-gold/35 bg-gold/10 text-gold")}>
         <Layers className="size-5" />
       </span>
@@ -109,7 +109,7 @@ function CapRow({ initialMax, initialCount }: { initialMax: number; initialCount
         </div>
         <p className="mt-0.5 text-xs leading-5 text-muted-foreground">وقتی به سقف برسه، سفره‌ی تازه ساخته نمی‌شه. صفر یعنی بدون محدودیت.</p>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 max-sm:ps-[58px] max-sm:basis-full">
         <Input
           type="number"
           inputMode="numeric"
@@ -161,6 +161,7 @@ function CapacityRow({ initial }: { initial: CapacityStats }) {
   }
 
   async function resetHourly() {
+    if (!window.confirm("شمارنده ساخت سفره در ساعت اخیر صفر شود؟")) return
     setResetBusy(true)
     setResetDone(false)
     const res = await fetch("/api/admin/capacity/reset", { method: "POST" }).catch(() => null)
@@ -253,8 +254,8 @@ function BlockedReferrersRow({ initial }: { initial: BlockedEntry[] }) {
         <p className="mt-0.5 text-xs leading-5 text-muted-foreground">بازدیدکننده‌ای که از سایت فعال بیاد نمی‌تونه سفره بسازه. خاموشش کنی تو لیست می‌مونه ولی دیگه مسدود نیست.</p>
         <div className="mt-2.5 max-w-md space-y-1.5">
           {entries.map((e) => (
-            <div key={e.host} className="flex items-center gap-2.5 rounded-xl border px-3 py-2">
-              <span dir="ltr" className={cn("min-w-0 flex-1 truncate text-left text-sm tabular-nums", !e.enabled && "text-muted-foreground line-through")}>{e.host}</span>
+            <div key={e.host} className="flex flex-wrap items-center gap-2.5 rounded-xl border px-3 py-2">
+              <span dir="ltr" className={cn("min-w-24 flex-1 truncate text-left text-sm tabular-nums", !e.enabled && "text-muted-foreground line-through")}>{e.host}</span>
               <Badge variant={e.enabled ? "destructive" : "outline"}>{e.enabled ? "مسدود" : "آزاد"}</Badge>
               <button
                 type="button"
@@ -322,6 +323,7 @@ function AdminAccounts() {
     setUsername(""); setPassword(""); load()
   }
   async function remove(u:string) {
+    if (!window.confirm(`دسترسی مدیر @${u} حذف شود؟`)) return
     await fetch("/api/admin/accounts", { method:"DELETE", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username:u}) }).catch(()=>null); load()
   }
   return (
@@ -392,46 +394,56 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
   }
 
   return (
-    <div className="max-w-3xl space-y-4">
-      <SectionCard
-        title="قابلیت‌های سفره"
-        description="این کلیدها بلافاصله روی همه‌ی سفره‌ها اعمال می‌شن."
-        action={<SlidersHorizontal className="size-5 text-muted-foreground" />}
-      >
-        <div className="divide-y">
-          <SettingRow
-            icon={Paperclip}
-            title="ضمیمه کردن فایل روی سفره"
-            description="مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن."
-            enabled={fileUpload}
-            busy={busyFile}
-            onToggle={toggleFileUpload}
-          />
-          <SettingRow
-            icon={AudioLines}
-            title="ضبط پیام صوتی روی سفره"
-            description="مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن."
-            enabled={audio}
-            busy={busyAudio}
-            onToggle={toggleAudio}
-          />
-          <CapRow initialMax={maxSofrehs} initialCount={sofrehCount} />
-          <CapacityRow initial={capacity} />
+    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+      <div className="min-w-0 space-y-5">
+        <SectionCard
+          title="قابلیت‌های سفره"
+          description="این کلیدها بلافاصله روی همه‌ی سفره‌ها اعمال می‌شن."
+          action={<SlidersHorizontal className="size-5 text-muted-foreground" />}
+        >
+          <div className="divide-y">
+            <SettingRow
+              icon={Paperclip}
+              title="ضمیمه کردن فایل روی سفره"
+              description="مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن."
+              enabled={fileUpload}
+              busy={busyFile}
+              onToggle={toggleFileUpload}
+            />
+            <SettingRow
+              icon={AudioLines}
+              title="ضبط پیام صوتی روی سفره"
+              description="مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن."
+              enabled={audio}
+              busy={busyAudio}
+              onToggle={toggleAudio}
+            />
+            <SettingRow
+              icon={Palette}
+              title="پس‌زمینهٔ هماهنگ با فرش"
+              description="پس‌زمینهٔ صفحهٔ مهمون و صاحب سفره با رنگ فرش هر سفره هماهنگ بشه. پیش‌فرض خاموشه و پس‌زمینه ثابت می‌مونه."
+              enabled={carpetTheme}
+              busy={busyTheme}
+              onToggle={toggleCarpetTheme}
+            />
+          </div>
+        </SectionCard>
+        <p className="px-1 text-xs leading-5 text-muted-foreground">
+          خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
+        </p>
+        <AdminAccounts />
+      </div>
+      <div className="min-w-0 space-y-5">
+        <SectionCard title="ظرفیت ساخت سفره" description="محدودیت کلی و ساعتی را جداگانه تنظیم کنید.">
+          <div className="divide-y">
+            <CapRow initialMax={maxSofrehs} initialCount={sofrehCount} />
+            <CapacityRow initial={capacity} />
+          </div>
+        </SectionCard>
+        <SectionCard title="محدودیت ارجاع">
           <BlockedReferrersRow initial={blockedReferrers} />
-          <SettingRow
-            icon={Palette}
-            title="پس‌زمینهٔ هماهنگ با فرش"
-            description="پس‌زمینهٔ صفحهٔ مهمون و صاحب سفره با رنگ فرش هر سفره هماهنگ بشه. پیش‌فرض خاموشه و پس‌زمینه ثابت می‌مونه."
-            enabled={carpetTheme}
-            busy={busyTheme}
-            onToggle={toggleCarpetTheme}
-          />
-        </div>
-      </SectionCard>
-      <AdminAccounts />
-      <p className="px-1 text-xs leading-5 text-muted-foreground">
-        خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
-      </p>
+        </SectionCard>
+      </div>
     </div>
   )
 }

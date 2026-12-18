@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useRef, useState } from "react"
+import { useId, useMemo, useRef, useState } from "react"
 
 import { fa } from "@/lib/format"
 import type { AdminDay, DesignCount, HourlyCount, ItemKindCount } from "@/lib/types"
@@ -13,13 +13,13 @@ import { hourTime, shortDay } from "@/components/admin/common"
 
 // Standard shadcn chart palette (chart-1..5 tokens, defined per admin
 // theme in globals.css), so series colors follow light and dark mode.
-const AMBER = "var(--chart-1)"
+const PRIMARY_SERIES = "var(--chart-1)"
 const TEAL_SERIES = "var(--chart-2)"
-const PALETTE = [AMBER, TEAL_SERIES, "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
+const PALETTE = [PRIMARY_SERIES, TEAL_SERIES, "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"]
 
 // ── Sparkline (stat cards) ──────────────────────────────────
 
-export function Sparkline({ values, color = AMBER, className }: { values: number[]; color?: string; className?: string }) {
+export function Sparkline({ values, color = PRIMARY_SERIES, className }: { values: number[]; color?: string; className?: string }) {
   if (values.length < 2) return null
   const W = 160
   const H = 36
@@ -42,6 +42,13 @@ export function Sparkline({ values, color = AMBER, className }: { values: number
 // hover crosshair + tooltip. Y axis ticks step exactly 200 once the peak
 // passes 200 (0, 200, 400, ... first multiple of 200 above the max);
 // smaller peaks subdivide (50 / 10) so the plot stays readable.
+
+function axisLabels<T>(rows: T[]) {
+  const count = Math.min(5, rows.length)
+  return Array.from({ length: count }, (_, i) =>
+    rows[Math.round(i * (rows.length - 1) / Math.max(1, count - 1))],
+  )
+}
 
 const RANGES = [
   { days: 7, label: "۷ روز" },
@@ -82,6 +89,7 @@ export function ActivityChart({
   height?: number
   showRange?: boolean
 }) {
+  const id = useId()
   const [range, setRange] = useState<number>(showRange ? 30 : series.length)
   const [hover, setHover] = useState<number | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -94,7 +102,7 @@ export function ActivityChart({
 
   const W = 900
   const H = 300
-  const pad = { top: 12, right: 12, bottom: 8, left: 44 }
+  const pad = { top: 12, right: 8, bottom: 8, left: 0 }
   const plotW = W - pad.left - pad.right
   const plotH = H - pad.top - pad.bottom
   const peak = Math.max(1, ...data.map((d) => Math.max(d.items, d.sofrehs)))
@@ -123,13 +131,13 @@ export function ActivityChart({
   }
 
   const hoverDay = hover !== null ? data[hover] : null
-  const labelEvery = data.length > 14 ? 5 : data.length > 7 ? 2 : 1
+  const labels = axisLabels(data)
 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[3px]" style={{ background: AMBER }} />
+          <span className="size-2.5 rounded-[3px]" style={{ background: PRIMARY_SERIES }} />
           چیدنی‌ها
           <span className="font-bold tabular-nums">{fa(totalItems)}</span>
         </span>
@@ -138,7 +146,7 @@ export function ActivityChart({
           سفره‌ها
           <span className="font-bold tabular-nums">{fa(totalSofrehs)}</span>
         </span>
-        <span className="text-muted-foreground tabular-nums">{fa(data.length)} روز اخیر</span>
+
         {showRange && (
           <div
             role="group"
@@ -155,8 +163,8 @@ export function ActivityChart({
                   setHover(null)
                 }}
                 className={cn(
-                  "inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2.5 text-sm font-medium whitespace-nowrap transition-[color,box-shadow] hover:text-foreground",
-                  range === r.days && "bg-background text-foreground shadow-sm",
+                  "inline-flex h-7 cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] hover:text-foreground",
+                  range === r.days && "bg-card font-bold text-gold shadow-sm",
                 )}
               >
                 {r.label}
@@ -168,20 +176,21 @@ export function ActivityChart({
       <div
         ref={wrapRef}
         dir="ltr"
-        className="relative w-full"
+        className="relative ml-11 max-sm:max-h-44"
         style={{ height }}
-        onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        onPointerMove={onMove}
+        onPointerDown={onMove}
+        onPointerLeave={() => setHover(null)}
       >
         <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="نمودار فعالیت">
           <defs>
-            <linearGradient id="admin-fill-items" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={AMBER} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={AMBER} stopOpacity={0.05} />
+            <linearGradient id={id + "-items"} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={PRIMARY_SERIES} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={PRIMARY_SERIES} stopOpacity={0.01} />
             </linearGradient>
-            <linearGradient id="admin-fill-sofrehs" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={TEAL} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={TEAL} stopOpacity={0.05} />
+            <linearGradient id={id + "-sofrehs"} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor={TEAL} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={TEAL} stopOpacity={0.01} />
             </linearGradient>
           </defs>
           {ticks.map((v) => (
@@ -196,19 +205,19 @@ export function ActivityChart({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <path d={area(itemPoints)} fill="url(#admin-fill-items)" />
-          <path d={area(sofrehPoints)} fill="url(#admin-fill-sofrehs)" />
-          <path d={smoothPath(itemPoints)} fill="none" stroke={AMBER} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={area(itemPoints)} fill={`url(#${id}-items)`} />
+          <path d={area(sofrehPoints)} fill={`url(#${id}-sofrehs)`} />
+          <path d={smoothPath(itemPoints)} fill="none" stroke={PRIMARY_SERIES} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           <path d={smoothPath(sofrehPoints)} fill="none" stroke={TEAL} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {hover !== null && hoverDay && (
             <g>
               <line x1={x(hover)} y1={pad.top} x2={x(hover)} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-              <circle cx={x(hover)} cy={y(hoverDay.items)} r={5} fill={AMBER} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.items)} r={5} fill={PRIMARY_SERIES} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
               <circle cx={x(hover)} cy={y(hoverDay.sofrehs)} r={5} fill={TEAL} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
             </g>
           )}
         </svg>
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-10 text-xs text-muted-foreground tabular-nums" data-y-ticks>
+        <div className="pointer-events-none absolute inset-y-0 -left-11 w-11 text-xs text-muted-foreground tabular-nums" data-y-ticks>
           {ticks.map((v) => (
             <span key={v} className="absolute right-2 -translate-y-1/2" style={{ top: `${(y(v) / H) * 100}%` }}>
               {fa(v)}
@@ -218,16 +227,15 @@ export function ActivityChart({
         {hover !== null && hoverDay && (
           <div
             dir="rtl"
-            className="pointer-events-none absolute top-2 z-10 grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
+            className="pointer-events-none absolute top-2 z-10 grid w-40 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
             style={{
-              left: `${(x(hover) / W) * 100}%`,
-              transform: hover > data.length * 0.75 ? "translateX(-110%)" : "translateX(10%)",
+              left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 5rem), 100% - 10rem)`,
             }}
           >
             <p className="font-medium">{shortDay(hoverDay.day)}</p>
             <div className="grid gap-1.5">
               <div className="flex w-full items-center gap-2">
-                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: AMBER }} />
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: PRIMARY_SERIES }} />
                 <span className="text-muted-foreground">چیدنی‌ها</span>
                 <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.items)}</span>
               </div>
@@ -240,10 +248,8 @@ export function ActivityChart({
           </div>
         )}
       </div>
-      <div dir="ltr" className="mt-2 flex justify-between px-1 text-xs text-muted-foreground tabular-nums">
-        {data.map((d, i) =>
-          i % labelEvery === 0 || i === data.length - 1 ? <span key={d.day}>{shortDay(d.day)}</span> : null,
-        )}
+      <div dir="ltr" className="mt-2 ml-6 flex justify-between text-[11px] text-muted-foreground tabular-nums">
+        {labels.map((d, i) => <span className={i % 2 && i !== labels.length - 1 ? "hidden sm:block" : ""} key={d.day}>{shortDay(d.day)}</span>)}
       </div>
     </div>
   )
@@ -262,7 +268,7 @@ export function DonutChart({ data, total }: { data: ItemKindCount[]; total: numb
   const shown = active !== null ? data[active] : null
 
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+    <div className="flex flex-col items-center gap-2 sm:flex-row xl:flex-col">
       <div className="relative shrink-0">
         <svg viewBox="0 0 100 100" className="size-36 -rotate-90">
           <circle cx="50" cy="50" r={radius} fill="none" stroke="currentColor" className="text-border/40" strokeWidth={strokeWidth} />
@@ -298,7 +304,7 @@ export function DonutChart({ data, total }: { data: ItemKindCount[]; total: numb
           </div>
         </div>
       </div>
-      <ul className="min-w-0 flex-1 basis-44 space-y-1">
+      <ul className="max-h-[128px] w-full min-w-0 space-y-0.5 overflow-y-auto [scrollbar-width:thin]">
         {data.map((d, i) => (
           <li
             key={d.kind}
@@ -309,7 +315,7 @@ export function DonutChart({ data, total }: { data: ItemKindCount[]; total: numb
             <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="min-w-0 flex-1 truncate text-muted-foreground">{d.label}</span>
             <span className="font-medium tabular-nums">{fa(d.n)}</span>
-            <span className="w-9 text-end text-muted-foreground/70 tabular-nums">{fa(Math.round((d.n / total) * 100))}٪</span>
+            <span className="w-9 text-end text-muted-foreground tabular-nums">{fa(Math.round((d.n / total) * 100))}٪</span>
           </li>
         ))}
       </ul>
@@ -438,7 +444,7 @@ export function TrafficChart({
 
   const W = 900
   const H = 300
-  const pad = { top: 12, right: 12, bottom: 8, left: 44 }
+  const pad = { top: 12, right: 8, bottom: 8, left: 0 }
   const plotW = W - pad.left - pad.right
   const plotH = H - pad.top - pad.bottom
   const peak = Math.max(1, ...series.map((d) => Math.max(d.pageviews, d.visitors)))
@@ -452,7 +458,7 @@ export function TrafficChart({
   const vsPoints = series.map((d, i) => ({ x: x(i), y: y(d.visitors) }))
   const area = (pts: { x: number; y: number }[]) =>
     pts.length ? `${smoothPath(pts)} L ${pts[pts.length - 1].x} ${baseline} L ${pts[0].x} ${baseline} Z` : ""
-  const labelEvery = series.length > 14 ? 5 : series.length > 7 ? 2 : 1
+  const labels = axisLabels(series)
   const bucketLabel = (t: number) => (unit === "hour" ? "ساعت " + hourTime(t) : shortDay(t))
   const hoverDay = hover !== null ? series[hover] : null
 
@@ -470,20 +476,21 @@ export function TrafficChart({
       <div
         ref={wrapRef}
         dir="ltr"
-        className="relative w-full"
+        className="relative ml-11 max-sm:max-h-44"
         style={{ height }}
-        onMouseMove={onMove}
-        onMouseLeave={() => setHover(null)}
+        onPointerMove={onMove}
+        onPointerDown={onMove}
+        onPointerLeave={() => setHover(null)}
       >
         <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full" preserveAspectRatio="none" role="img" aria-label="نمودار بازدید">
           <defs>
             <linearGradient id="admin-fill-pageviews" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={AMBER} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={AMBER} stopOpacity={0.05} />
+              <stop offset="5%" stopColor={PRIMARY_SERIES} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={PRIMARY_SERIES} stopOpacity={0.01} />
             </linearGradient>
             <linearGradient id="admin-fill-visitors" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor={TEAL} stopOpacity={0.55} />
-              <stop offset="95%" stopColor={TEAL} stopOpacity={0.05} />
+              <stop offset="5%" stopColor={TEAL} stopOpacity={0.3} />
+              <stop offset="95%" stopColor={TEAL} stopOpacity={0.01} />
             </linearGradient>
           </defs>
           {ticks.map((v) => (
@@ -500,17 +507,17 @@ export function TrafficChart({
           ))}
           <path d={area(pvPoints)} fill="url(#admin-fill-pageviews)" />
           <path d={area(vsPoints)} fill="url(#admin-fill-visitors)" />
-          <path d={smoothPath(pvPoints)} fill="none" stroke={AMBER} strokeWidth={2} vectorEffect="non-scaling-stroke" />
+          <path d={smoothPath(pvPoints)} fill="none" stroke={PRIMARY_SERIES} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           <path d={smoothPath(vsPoints)} fill="none" stroke={TEAL} strokeWidth={2} vectorEffect="non-scaling-stroke" />
           {hover !== null && hoverDay && (
             <g>
               <line x1={x(hover)} y1={pad.top} x2={x(hover)} y2={baseline} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
-              <circle cx={x(hover)} cy={y(hoverDay.pageviews)} r={5} fill={AMBER} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <circle cx={x(hover)} cy={y(hoverDay.pageviews)} r={5} fill={PRIMARY_SERIES} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
               <circle cx={x(hover)} cy={y(hoverDay.visitors)} r={5} fill={TEAL} stroke="var(--background)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
             </g>
           )}
         </svg>
-        <div className="pointer-events-none absolute inset-y-0 left-0 w-10 text-xs text-muted-foreground tabular-nums" data-y-ticks>
+        <div className="pointer-events-none absolute inset-y-0 -left-11 w-11 text-xs text-muted-foreground tabular-nums" data-y-ticks>
           {ticks.map((v) => (
             <span key={v} className="absolute right-2 -translate-y-1/2" style={{ top: `${(y(v) / H) * 100}%` }}>
               {fa(v)}
@@ -520,16 +527,15 @@ export function TrafficChart({
         {hover !== null && hoverDay && (
           <div
             dir="rtl"
-            className="pointer-events-none absolute top-2 z-10 grid min-w-32 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
+            className="pointer-events-none absolute top-2 z-10 grid w-40 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl"
             style={{
-              left: `${(x(hover) / W) * 100}%`,
-              transform: hover > series.length * 0.75 ? "translateX(-110%)" : "translateX(10%)",
+              left: `clamp(0px, calc(${(x(hover) / W) * 100}% - 5rem), 100% - 10rem)`,
             }}
           >
             <p className="font-medium">{bucketLabel(hoverDay.t)}</p>
             <div className="grid gap-1.5">
               <div className="flex w-full items-center gap-2">
-                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: AMBER }} />
+                <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: PRIMARY_SERIES }} />
                 <span className="text-muted-foreground">بازدید صفحه</span>
                 <span className="ms-auto font-medium tabular-nums">{fa(hoverDay.pageviews)}</span>
               </div>
@@ -542,10 +548,12 @@ export function TrafficChart({
           </div>
         )}
       </div>
-      <div dir="ltr" className="mt-2 flex justify-between px-1 text-xs text-muted-foreground tabular-nums">
-        {series.map((d, i) =>
-          i % labelEvery === 0 || i === series.length - 1 ? <span key={d.t}>{unit === "hour" ? hourTime(d.t) : shortDay(d.t)}</span> : null,
-        )}
+      <div dir="ltr" className="mt-2 ml-6 flex justify-between text-[11px] text-muted-foreground tabular-nums">
+        {labels.map((d, i) => (
+          <span key={d.t} className={i % 2 && i !== labels.length - 1 ? "hidden sm:block" : ""}>
+            {unit === "hour" ? hourTime(d.t) : shortDay(d.t)}
+          </span>
+        ))}
       </div>
     </div>
   )

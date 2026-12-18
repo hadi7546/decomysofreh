@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Logo } from "@/components/logo"
 import { Label } from "@/components/ui/label"
 
 export function AdminLogin({ slug }: { slug: string }) {
@@ -51,18 +52,25 @@ export function AdminLogin({ slug }: { slug: string }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5">
-      <form onSubmit={submit} className="space-y-4 rounded-2xl border bg-card p-5">
-        <h1 className="text-xl font-bold">ورود مدیر</h1>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5">
+      <form onSubmit={submit} className="space-y-5 rounded-3xl border bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
+        <div className="flex items-center gap-3 border-b pb-5">
+          <Logo className="size-14" />
+          <div>
+            <h1 className="text-xl font-extrabold">ورود به پنل مدیریت</h1>
+            <p className="mt-1 text-sm text-muted-foreground">سفره‌مو بچین</p>
+          </div>
+        </div>
         <div className="space-y-2">
-          <Label htmlFor="admin-username">نام کاربری (ادمین اصلی خالی بذاره)</Label>
+          <Label htmlFor="admin-username">نام کاربری</Label>
+          <p className="text-xs text-muted-foreground">برای ورود مدیر اصلی این قسمت را خالی بگذارید.</p>
           <Input id="admin-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} className="h-11 text-left text-base" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="admin-password">رمز</Label>
+          <Label htmlFor="admin-password">رمز عبور</Label>
           <Input id="admin-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
         </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!ready}>
           ورود
         </Button>

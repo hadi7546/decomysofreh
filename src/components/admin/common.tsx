@@ -54,7 +54,7 @@ export const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empt
 // Signed today-vs-yesterday delta, for stat-card chips.
 export function deltaOf(today: number, yesterday: number) {
   const d = today - yesterday
-  if (d > 0) return { dir: "up" as const, text: "+" + fa(d) + " نسبت به دیروز" }
+  if (d > 0) return { dir: "up" as const, text: fa(d) + " بیشتر از دیروز" }
   if (d < 0) return { dir: "down" as const, text: fa(-d) + " کمتر از دیروز" }
   return { dir: "flat" as const, text: "مثل دیروز" }
 }

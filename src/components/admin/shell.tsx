@@ -1,49 +1,53 @@
 "use client"
-import { useState, type ReactNode } from "react"
-import { AdminHeader } from "@/components/admin/header"
-import { AdminNav } from "@/components/admin/nav"
-import { AdminAppProvider, useAdminApp } from "@/components/admin/app"
-import { cn } from "@/lib/utils"
 
-// Simple shell: top bar with four sections, pills for the pages
-// inside the current section, bottom bar with the same four on
-// mobile. No sidebar.
+import { useEffect, useState, type ReactNode } from "react"
+import { AdminHeader } from "./header"
+import { MobileNav, PagePicker, Sidebar } from "./nav"
+import { AdminAppProvider, type AdminCounts } from "./app"
+
 export type AdminTheme = "dark" | "light"
 
-function AdminShellInner({ slug, counts, initialTheme = "dark", children }: {
+export function AdminShell({ slug, counts, initialTheme = "dark", children }: {
   slug: string
-  counts: { sofrehs: number; items: number; unread: number }
+  counts: AdminCounts
   initialTheme?: AdminTheme
   children: ReactNode
 }) {
-  const [theme, setTheme] = useState<AdminTheme>(initialTheme)
-  const toggleTheme = () => setTheme((t) => {
-    const next = t === "dark" ? "light" : "dark"
-    try {
-      localStorage.setItem("admin-theme", next)
-      document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
-      const bg = next === "light" ? "oklch(0.97 0 0)" : "oklch(0.145 0 0)"
-      document.documentElement.style.backgroundColor = bg
-      document.documentElement.style.colorScheme = next
-      document.body.style.backgroundColor = bg
-    } catch {}
-    return next
-  })
-  const { counts: liveCounts } = useAdminApp()
-  counts = liveCounts
-
+  const [theme, setTheme] = useState(initialTheme)
+  const [picker, setPicker] = useState<"search" | "menu" | null>(null)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.code === "KeyK") {
+        e.preventDefault()
+        setPicker(value => value ? null : "search")
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+  function toggle() {
+    const next = theme === "dark" ? "light" : "dark"
+    setTheme(next)
+    document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
+    const bg = next === "light" ? "#f5f6fa" : "#10121b"
+    document.documentElement.style.backgroundColor = bg
+    document.documentElement.style.colorScheme = next
+    document.body.style.backgroundColor = bg
+    try { localStorage.setItem("admin-theme", next) } catch {}
+  }
   return (
-    <div className={cn(theme === "dark" ? "admin-dark" : "admin-light", "min-h-dvh bg-background text-foreground")}>
-      <AdminHeader slug={slug} theme={theme} onToggleTheme={toggleTheme} unread={counts.unread} counts={counts} />
-      <main className="mx-auto w-full min-w-0 max-w-[1200px] px-3 pt-4 pb-24 sm:px-6 lg:py-6">
-        <AdminNav slug={slug} unread={counts.unread} variant="sub" />
-        {children}
-      </main>
-      <AdminNav slug={slug} unread={counts.unread} variant="bottom" />
-    </div>
+    <AdminAppProvider slug={slug} initialCounts={counts}>
+      <div className={`admin-${theme} flex min-h-dvh bg-background text-foreground`}>
+        <Sidebar />
+        <div className="min-w-0 flex-1">
+          <AdminHeader theme={theme} toggle={toggle} search={() => setPicker("search")} />
+          <main className="mx-auto w-full max-w-[1500px] px-3 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-10 xl:px-8">
+            {children}
+          </main>
+        </div>
+        <MobileNav open={() => setPicker("menu")} />
+        {picker && <PagePicker close={() => setPicker(null)} focusSearch={picker === "search"} />}
+      </div>
+    </AdminAppProvider>
   )
-}
-
-export function AdminShell(props: { slug: string; counts: { sofrehs: number; items: number; unread: number }; initialTheme?: AdminTheme; children: ReactNode }) {
-  return (<AdminAppProvider slug={props.slug} initialCounts={props.counts}><AdminShellInner {...props} /></AdminAppProvider>)
 }

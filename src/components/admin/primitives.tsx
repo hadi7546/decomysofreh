@@ -4,7 +4,7 @@ import Link from "next/link"
 import type { ComponentType, ReactNode } from "react"
 import { Inbox, Minus, TrendingDown, TrendingUp } from "lucide-react"
 
-import { ItemArt } from "@/components/art/items"
+import { ItemArt } from "./item-art"
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -33,7 +33,7 @@ export function StatCard({
   hint,
   spark,
   sparkColor,
-  footer,
+  tone = 1,
 }: {
   label: string
   value: string
@@ -43,27 +43,26 @@ export function StatCard({
   hint?: string
   spark?: number[]
   sparkColor?: string
-  footer?: ReactNode
+  tone?: number
 }) {
   return (
-    <Card className="min-w-0 overflow-hidden transition-colors hover:border-gold/30">
-      <CardContent className="px-3.5 pt-4 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-          <p className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-medium text-muted-foreground">
-            <Icon className={cn("size-4 shrink-0 text-gold", iconClassName)} />
-            {label}
-          </p>
-          {delta && <DeltaChip {...delta} />}
+    <Card className="min-w-0 overflow-hidden">
+      <div className="@container p-3.5 sm:p-5">
+        <div className="flex items-center gap-2 text-[13px] font-medium text-muted-foreground">
+          <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-current/10 sm:size-9" style={{ color: `var(--chart-${tone})` }}>
+            <Icon className={cn("size-[18px]", iconClassName)} />
+          </span>
+          {label}
         </div>
-        <p className="mt-2 text-[26px] leading-9 font-extrabold tracking-tight break-words tabular-nums sm:text-[30px]">{value}</p>
-        {hint && <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>}
-        {spark && spark.length > 1 && (
-          <div className="-mx-1 mt-2">
-            <Sparkline values={spark} color={sparkColor} />
-          </div>
-        )}
-        {footer}
-      </CardContent>
+        <div className="my-2 flex items-center justify-between gap-2">
+          <p className="shrink-0 text-[clamp(20px,16cqw,30px)] leading-9 font-extrabold whitespace-nowrap tabular-nums">{value}</p>
+          {spark && spark.length > 1 && <Sparkline values={spark} color={sparkColor} className="hidden min-w-0 max-w-[38%] @[175px]:block" />}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
+          {hint}
+          {delta && <span className={cn("text-[11px] font-semibold", delta.dir === "up" ? "text-(--chart-2)" : delta.dir === "down" && "text-destructive")}>{delta.text}</span>}
+        </div>
+      </div>
     </Card>
   )
 }
@@ -144,7 +143,7 @@ export function RankBadge({ rank }: { rank: number }) {
 }
 
 export function ProgressBar({ value, max, className }: { value: number; max: number; className?: string }) {
-  const pct = max > 0 ? Math.min(100, Math.max(2, (value / max) * 100)) : 0
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
   return (
     <div className={cn("h-1.5 overflow-hidden rounded-full bg-muted", className)} dir="ltr">
       <div className="h-full rounded-full bg-(--chart-2) transition-[width] duration-500" style={{ width: pct + "%" }} />

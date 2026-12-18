@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
 import { RefreshCw, Search } from "lucide-react"
-import { ItemArt } from "@/components/art/items"
+import { ItemArt } from "./item-art"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,11 +13,10 @@ import { SectionCard } from "@/components/admin/primitives"
 type Donation = { id: string; donator: string; username?: string; message: string; amount: number; timestamp: number; orderCode?: string; orderKind?: string; orderStatus?: string }
 type Resp = { tokenSet: boolean; page: number; donations: Donation[]; hasMore?: boolean; error?: string }
 type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number; gift?: boolean }
-type Activity = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number; payClickedAt?: number; guest: string; nameKnown: boolean; sofrehId: string; sofrehName: string; placed: boolean }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده" }
 
 type Tab = "donations" | "sofrehs" | "placed"
-const TABS: [Tab, string][] = [["donations", "دونیت‌ها و پیام‌هاشون"], ["sofrehs", "سفره‌هایی که چیدنی پولی روشون گذاشته شده"], ["placed", "چیدنی‌های پولی که گذاشته شده"]]
+const TABS: [Tab, string][] = [["donations", "دونیت‌ها"], ["sofrehs", "سفره‌ها"], ["placed", "چیدنی‌های پولی"]]
 
 // Persian/Arabic digits -> ASCII, Arabic letters -> Persian, lowercase.
 function norm(s: string) {
@@ -52,7 +51,6 @@ export function DonationsPage() {
   const [busy, setBusy] = useState(false)
   const [onlyMsg, setOnlyMsg] = useState(false)
   const [placements, setPlacements] = useState<Placement[] | null>(null)
-  const [activity, setActivity] = useState<Activity[] | null>(null)
 
   async function load(n: number, reset = false) {
     setBusy(true)
@@ -66,22 +64,27 @@ export function DonationsPage() {
     setPage(n)
     setHasMore(!!d.hasMore)
   }
-  async function loadPaid() {
-    const res = await fetch("/api/admin/paid-orders").catch(() => null)
-    const d = await res?.json().catch(() => null)
-    if (res?.ok && d) { setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
-    else { setPlacements([]); setActivity([]) }
-  }
-  useEffect(() => { load(1, true); loadPaid() }, [])
+  useEffect(() => { load(1, true) }, [])
+
+  const showPaid = tab !== "donations"
+  useEffect(() => {
+    if (!showPaid || placements) return
+    const ctl = new AbortController()
+    fetch("/api/admin/paid-orders", { signal: ctl.signal })
+      .then(res => res.ok ? res.json() : null)
+      .catch(() => null)
+      .then(data => {
+        if (!ctl.signal.aborted) setPlacements(data?.placements ?? [])
+      })
+    return () => ctl.abort()
+  }, [showPaid, placements])
 
   const all = pages.flat()
   const donations = all.filter((d) => (!onlyMsg || d.message.trim()) && hit(q, d.donator, d.username, d.message, d.amount, d.orderCode, kindName(d.orderKind)))
   const withMsg = all.filter((d) => d.message.trim()).length
-  // Purchases = paid orders on our side, matched to donations by the order code.
-  const purchases = (activity ?? []).filter((a) => hit(q, a.guest, a.code, a.sofrehName, kindName(a.kind), a.amount, STATUS[a.status] ?? a.status))
 
   const sofrehGroups = new Map<string, { id: string; name: string; username?: string | null; deleted: boolean; count: number; gifts: number; kinds: Record<string, number>; guests: string[]; lastAt: number }>()
-  for (const p of placements ?? []) {
+  for (const p of tab === "sofrehs" ? placements ?? [] : []) {
     const g = sofrehGroups.get(p.sofrehId) ?? { id: p.sofrehId, name: p.sofrehName, username: p.username, deleted: p.deleted, count: 0, gifts: 0, kinds: {}, guests: [], lastAt: 0 }
     if (p.gift) g.gifts++
     g.count++; g.kinds[p.kind] = (g.kinds[p.kind] ?? 0) + 1
@@ -92,9 +95,9 @@ export function DonationsPage() {
   }
   const sofrehRows = [...sofrehGroups.values()].sort((a, b) => b.count - a.count || b.lastAt - a.lastAt)
     .filter((g) => hit(q, g.name, g.username, g.guests.join(" "), Object.keys(g.kinds).map(kindName).join(" ")))
-  const placedRows = (placements ?? []).filter((p) => hit(q, p.guest, p.sofrehName, p.username, kindName(p.kind), p.orderCode, p.amount))
+  const placedRows = (tab === "placed" ? placements ?? [] : []).filter((p) => hit(q, p.guest, p.sofrehName, p.username, kindName(p.kind), p.orderCode, p.amount))
 
-  const placeholder = tab === "donations" ? "جست‌وجو: اسم دونیت‌کننده، پیام، کد سفارش، مبلغ…" : tab === "sofrehs" ? "جست‌وجو: اسم سفره، نام کاربری، اسم کسی که گذاشته…" : "جست‌وجو: اسم، سفره، چیدنی، کد سفارش…"
+  const placeholder = tab === "donations" ? "نام، پیام، کد سفارش یا مبلغ…" : tab === "sofrehs" ? "نام سفره، کاربر یا مهمان…" : "نام، سفره، چیدنی یا کد سفارش…"
 
   return (
     <div className="space-y-4">
@@ -115,7 +118,7 @@ export function DonationsPage() {
         <>
           <SectionCard title="دونیت‌های دارمت"
             description={tokenSet ? `${fa(all.length)} دونیت بارگیری شده · ${fa(withMsg)} تا پیام دارن. مستقیم از دارمت خونده می‌شه، از جدیدترین به قدیمی‌ترین.` : "دونیت‌های دریافتی دارمت همراه پیامشون."}
-            action={<Button size="sm" variant="outline" disabled={busy} onClick={() => { load(1, true); loadPaid() }}><RefreshCw className="size-4" /> تازه کن</Button>}>
+            action={<Button size="sm" variant="outline" disabled={busy} onClick={() => { load(1, true); setPlacements(null) }}><RefreshCw className="size-4" /> تازه کن</Button>}>
             {tokenSet === false ? (
               <p className="text-sm text-muted-foreground">توکن API دارمت روی سرور تنظیم نشده، برای همین لیست دونیت‌ها خونده نمی‌شه.</p>
             ) : tokenSet === null && !error ? <Spinner /> : (

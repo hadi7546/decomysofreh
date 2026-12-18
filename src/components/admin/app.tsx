@@ -1,6 +1,8 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import { usePathname } from "next/navigation"
+import type { AdminContactsProps } from "@/lib/backend"
 import {
   Activity,
   createContext,
@@ -61,16 +63,16 @@ export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
 }
 
 const TITLES: Record<AdminPageKey, string> = {
-  summary: "مدیریت",
+  summary: "مدیریت · داشبورد",
   activity: "مدیریت · فعالیت",
   traffic: "مدیریت · آمار بازدید",
   sofrehs: "مدیریت · سفره‌ها",
   gallery: "مدیریت · گالری",
-  referrals: "مدیریت · مرجع‌ها",
+  referrals: "مدیریت · ارجاع‌ها",
   contacts: "مدیریت · پیام‌ها",
   contact: "مدیریت · پیام‌ها",
   settings: "مدیریت · تنظیمات",
-  paid: "مدیریت · چیدنی‌های پولی",
+  paid: "مدیریت · پرداخت‌ها",
   items: "مدیریت · چیدنی‌ها",
   gifts: "مدیریت · هدیه‌ها",
   users: "مدیریت · کاربرها",
@@ -99,7 +101,9 @@ type AdminApp = {
   slug: string
   route: AdminPageKey
   contactId: string | null
-  pending: AdminPageKey | null
+  failed: Partial<Record<AdminPageKey, boolean>>
+  setUnread: (n: number) => void
+  updateInbox: (change: (data: AdminContactsProps) => AdminContactsProps) => void
   counts: AdminCounts
   entries: Partial<Record<AdminPageKey, Entry>>
   visited: AdminPageKey[]
@@ -119,9 +123,16 @@ export function useAdminApp(): AdminApp {
 
 // A ticket lives on its own page under the list: /<slug>/contacts/<id>.
 function parsePath(slug: string, pathname: string): { key: AdminPageKey; contactId: string | null } | null {
-  const seg = pathname.replace(`/${slug}`, "").replace(/^\//, "").replace(/\/$/, "")
+  if (pathname !== `/${slug}` && !pathname.startsWith(`/${slug}/`)) return null
+  const seg = pathname.slice(slug.length + 1).replace(/^\//, "").replace(/\/$/, "")
   const ticket = seg.match(/^contacts\/(.+)$/)
-  if (ticket) return { key: "contact", contactId: decodeURIComponent(ticket[1]) }
+  if (ticket) {
+    try {
+      return { key: "contact", contactId: decodeURIComponent(ticket[1]) }
+    } catch {
+      return null
+    }
+  }
   const found = (Object.keys(ADMIN_SEGMENTS) as AdminPageKey[]).find((k) => k !== "contact" && ADMIN_SEGMENTS[k] === seg)
   return found ? { key: found, contactId: null } : null
 }
@@ -135,45 +146,45 @@ export function AdminAppProvider({
   initialCounts: AdminCounts
   children: ReactNode
 }) {
-  const [route, setRoute] = useState<AdminPageKey>(() =>
-    typeof window === "undefined" ? "summary" : (parsePath(slug, window.location.pathname)?.key ?? "summary"),
-  )
-  const [contactId, setContactId] = useState<string | null>(() =>
-    typeof window === "undefined" ? null : (parsePath(slug, window.location.pathname)?.contactId ?? null),
-  )
-  const [pending, setPending] = useState<AdminPageKey | null>(null)
-  // The server render has no window, so its route is "summary"; on a direct
-  // load of a sub-page React keeps that hydrated state. Sync from the URL
-  // once on mount so e.g. /<admin>/donations opens the right page.
-  useEffect(() => {
-    const parsed = parsePath(slug, window.location.pathname)
-    if (parsed) {
-      setRoute(parsed.key)
-      setContactId(parsed.contactId)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  // The initial route is available during SSR too, including ticket IDs.
+  const path = usePathname()
+  const [initial] = useState(() => parsePath(slug, path))
+  const [route, setRoute] = useState<AdminPageKey>(initial?.key ?? "summary")
+  const [contactId, setContactId] = useState<string | null>(initial?.contactId ?? null)
+  const [failed, setFailed] = useState<AdminApp["failed"]>({})
   const [counts, setCounts] = useState(initialCounts)
   const [entries, setEntries] = useState<Partial<Record<AdminPageKey, Entry>>>({})
   const [visited, setVisited] = useState<AdminPageKey[]>([route])
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const inflight = useRef(new Map<AdminPageKey, Promise<boolean>>())
-  const loadedChunks = useRef(new Set<AdminPageKey>())
-  const loadChunk = useCallback((key: AdminPageKey) => {
-    const p = PAGE_IMPORTS[key]?.() ?? Promise.resolve()
-    void p.then(() => loadedChunks.current.add(key)).catch(() => {})
-    return p
+  const setUnread = useCallback((unread: number) => {
+    setCounts(old => old.unread === unread ? old : { ...old, unread })
   }, [])
+  const updateInbox = useCallback<AdminApp["updateInbox"]>(change => {
+    setEntries(prev => {
+      const current = prev.contacts
+      if (!current) return prev
+      const props = change(current.props as AdminContactsProps)
+      return { ...prev, contacts: { ...current, props, at: Date.now() } }
+    })
+  }, [])
+  const loadChunk = useCallback((key: AdminPageKey) => PAGE_IMPORTS[key]().catch(() => null), [])
 
   const fetchPage = useCallback(
-    (key: AdminPageKey, force = false): Promise<boolean> => {
+    (page: AdminPageKey, force = false): Promise<boolean> => {
+      const key = page === "contact" ? "contacts" : page
       const endpoint = DATA_ENDPOINT[key]
-      if (!endpoint) return Promise.resolve(true)
+      if (!endpoint) {
+        // Client-fetched screens reload their own data when explicitly refreshed.
+        if (force) setEntries(prev => ({ ...prev, [key]: { props: EMPTY_PROPS, at: Date.now(), version: (prev[key]?.version ?? 0) + 1 } }))
+        return Promise.resolve(true)
+      }
       const entry = entriesRef.current[key]
       if (!force && entry && Date.now() - entry.at < STALE_MS) return Promise.resolve(true)
       const existing = inflight.current.get(key)
       if (existing) return existing
+      setFailed(old => old[key] ? { ...old, [key]: false } : old)
       const p = fetch(`/api/page/admin/${endpoint}`, { headers: { "x-admin-slug": slug } })
         .then(async (res) => {
           if (res.status === 404) {
@@ -184,6 +195,7 @@ export function AdminAppProvider({
           }
           if (!res.ok) return false
           const props = (await res.json()) as Record<string, unknown>
+          if (key === "contacts" && typeof props.unread === "number") setUnread(props.unread)
           setEntries((prev) => ({
             ...prev,
             [key]: { props, at: Date.now(), version: (prev[key]?.version ?? 0) + (force ? 1 : 0) },
@@ -191,20 +203,23 @@ export function AdminAppProvider({
           return true
         })
         .catch(() => false)
+        .then(ok => {
+          if (!ok) setFailed(old => ({ ...old, [key]: true }))
+          return ok
+        })
         .finally(() => inflight.current.delete(key))
       inflight.current.set(key, p)
       return p
     },
-    [slug],
+    [slug, setUnread],
   )
 
   const show = useCallback((key: AdminPageKey, nextContactId: string | null = null) => {
     setRoute(key)
     setContactId(nextContactId)
-    setPending(null)
     // Bounded keep-alive: only the most recent pages stay mounted.
     // Evicted pages keep their cached data, so returning is still a
-    // fetch-free remount, but the DOM never accumulates all 8 pages
+    // fetch-free remount, but the DOM never accumulates every page
     // (charts, gallery images, the referral graph) at once.
     setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-8))
     document.title = TITLES[key]
@@ -216,22 +231,16 @@ export function AdminAppProvider({
       const seg = ADMIN_SEGMENTS[key]
       const url = key === "contact" && nextContactId ? `/${slug}/contacts/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
       if (window.location.pathname !== url) window.history.pushState(null, "", url)
-      if (key === route && nextContactId === contactId && !pending) return
-      // The ticket page reads the same props as the list; seed it from
-      // the list cache so opening a ticket is a paint, not a fetch.
-      if (key === "contact" && !entriesRef.current.contact && entriesRef.current.contacts) {
-        entriesRef.current = { ...entriesRef.current, contact: entriesRef.current.contacts }
-        setEntries(entriesRef.current)
-      }
+      if (key === route && nextContactId === contactId) return
       // Switch this frame, always. A cold page shows its skeleton
       // while chunk+data land; staying on the old page until both
       // arrived read as the tap being ignored, worst on mobile
       // where there is no hover prefetch before the tap.
       show(key, nextContactId)
-      void loadChunk(key).catch(() => null)
+      void loadChunk(key)
       void fetchPage(key)
     },
-    [slug, route, contactId, pending, show, fetchPage, loadChunk],
+    [slug, route, contactId, show, fetchPage, loadChunk],
   )
 
   const prefetch = useCallback(
@@ -253,11 +262,10 @@ export function AdminAppProvider({
   }, [route, slug, fetchPage])
 
   const seed = useCallback((key: AdminPageKey, props: Record<string, unknown> | null) => {
-    loadedChunks.current.add(key)
-    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key].slice(-8)))
     if (!props) return
+    const cacheKey = key === "contact" ? "contacts" : key
     setEntries((prev) =>
-      prev[key] ? prev : { ...prev, [key]: { props, at: Date.now(), version: 0 } },
+      prev[cacheKey] ? prev : { ...prev, [cacheKey]: { props, at: Date.now(), version: 0 } },
     )
   }, [])
 
@@ -268,37 +276,13 @@ export function AdminAppProvider({
       if (!parsed) return
       const { key, contactId: nextContactId } = parsed
       show(key, nextContactId)
-      void loadChunk(key).catch(() => null)
+      void loadChunk(key)
       void fetchPage(key)
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
   }, [slug, show, fetchPage, loadChunk])
 
-
-  // Warm every page chunk + data endpoint one at a time while idle,
-  // so the first tap on any nav item is a paint, not a download.
-  // Sequential on purpose: parallel warming was the old request
-  // storm. Data endpoints are server-cached SWR, so this is cheap.
-  useEffect(() => {
-    let cancelled = false
-    const order: AdminPageKey[] = ["contacts", "sofrehs", "activity", "settings", "gallery", "items", "paid", "users", "donations", "gifts", "referrals", "summary"]
-    const idle = (cb: () => void) => {
-      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
-      if (ric) ric(cb, { timeout: 4000 })
-      else setTimeout(cb, 1500)
-    }
-    const step = (i: number) => {
-      if (cancelled || i >= order.length) return
-      idle(() => {
-        if (cancelled) return
-        void Promise.all([loadChunk(order[i]).catch(() => null), fetchPage(order[i])]).then(() => step(i + 1))
-      })
-    }
-    const t = setTimeout(() => step(0), 2500)
-    return () => { cancelled = true; clearTimeout(t) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // Intercept in-panel links (nav, summary shortcuts, sidebar) so they
   // switch client-side instead of triggering an RSC navigation.
@@ -322,14 +306,14 @@ export function AdminAppProvider({
   }, [slug, navigate])
 
   const value = useMemo<AdminApp>(
-    () => ({ slug, route, contactId, pending, counts, entries, visited, navigate, prefetch, refresh, seed }),
-    [slug, route, contactId, pending, counts, entries, visited, navigate, prefetch, refresh, seed],
+    () => ({ slug, route, contactId, failed, setUnread, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed }),
+    [slug, route, contactId, failed, setUnread, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
 // Page components, code-split per page. The import functions double as
-// chunk prefetchers for hover/idle warming.
+// chunk prefetchers for intent-based prefetching.
 const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   summary: () => import("@/components/admin/summary"),
   activity: () => import("@/components/admin/activity"),
@@ -406,23 +390,34 @@ export function AdminHost({
   initial: AdminPageKey
   initialProps: Record<string, unknown> | null
 }) {
-  const { slug, route, contactId, entries, visited, seed } = useAdminApp()
+  const { slug, route, contactId, entries, visited, seed, failed, refresh } = useAdminApp()
+  const activeKey = route === "contact" ? "contacts" : route
   useEffect(() => {
     seed(initial, initialProps)
     // Seed once; initialProps identity is the SSR payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const keys = visited.includes(initial) ? visited : [initial, ...visited]
   return (
     <>
-      {keys.map((key) => {
+      {failed[activeKey] && entries[activeKey] && <p role="alert" className="mb-4 text-sm text-destructive">
+        اطلاعات به‌روز نشد. آخرین اطلاعات دریافتی نمایش داده می‌شود.
+        <button className="ms-3 font-bold text-gold" onClick={refresh}>تلاش دوباره</button>
+      </p>}
+      {visited.map((key) => {
         // The referral graph alone is ~9k SVG nodes and the gallery
         // holds dozens of decoded images; keeping either mounted
         // behind the current page taxes every style/layout pass.
         // They unmount on leave and remount from cache on return.
-        if ((key === "referrals" || key === "gallery") && key !== route) return null
-        const entry = entries[key]
+        if ((key === "referrals" || key === "gallery" || key === "contact") && key !== route) return null
+        const cacheKey = key === "contact" ? "contacts" : key
+        const entry = entries[cacheKey]
         const props = entry?.props ?? (key === initial ? initialProps : null)
+        if (failed[cacheKey] && key === route && !props) {
+          return <div key={key} role="alert" className="rounded-2xl border bg-card p-8 text-center text-sm">
+            دریافت اطلاعات انجام نشد.
+            <button className="ms-3 font-bold text-gold" onClick={refresh}>تلاش دوباره</button>
+          </div>
+        }
         if (DATA_ENDPOINT[key] && !props) {
           return key === route ? (
             <div key={key} aria-busy="true" className="space-y-4">
@@ -434,7 +429,7 @@ export function AdminHost({
         }
         return (
           <Activity key={key} mode={key === route ? "visible" : "hidden"}>
-            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={contactId} />
+            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={key === "contact" ? contactId : null} />
           </Activity>
         )
       })}

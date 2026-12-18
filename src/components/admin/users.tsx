@@ -18,51 +18,75 @@ export function UsersPage() {
   const [open, setOpen] = useState<string | null>(null)
   const [detail, setDetail] = useState<Detail | null>(null)
 
-  useEffect(() => {
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/admin/users?limit=50&q=" + encodeURIComponent(q.trim())).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      if (res?.ok) { setUsers(d.users ?? []); setTotal(d.total ?? 0) } else setUsers([])
-    }, 300)
-    return () => clearTimeout(t)
-  }, [q])
+  const [searchFailed, setSearchFailed] = useState(false)
+  const [detailFailed, setDetailFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
 
-  async function toggle(u: User) {
-    if (open === u.id) { setOpen(null); return }
-    setOpen(u.id); setDetail(null)
-    const res = await fetch("/api/admin/users?id=" + u.id).catch(() => null)
-    const d = await res?.json().catch(() => null)
-    if (res?.ok) setDetail(d)
+  useEffect(() => {
+    const ctl = new AbortController()
+    const timer = setTimeout(async () => {
+      const res = await fetch("/api/admin/users?limit=50&q=" + encodeURIComponent(q.trim()), { signal: ctl.signal }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (ctl.signal.aborted) return
+      setSearchFailed(!res?.ok || !data)
+      if (res?.ok && data) {
+        setUsers(data.users ?? [])
+        setTotal(data.total ?? 0)
+      }
+    }, q.trim() ? 150 : 0)
+    return () => { clearTimeout(timer); ctl.abort() }
+  }, [q, retry])
+
+  useEffect(() => {
+    if (!open) return
+    const ctl = new AbortController()
+    fetch("/api/admin/users?id=" + encodeURIComponent(open), { signal: ctl.signal })
+      .then(res => res.ok ? res.json() : null)
+      .catch(() => null)
+      .then(data => {
+        if (ctl.signal.aborted) return
+        setDetailFailed(!data)
+        setDetail(data)
+      })
+    return () => ctl.abort()
+  }, [open])
+
+  function toggle(u: User) {
+    setOpen(open === u.id ? null : u.id)
+    setDetail(null)
+    setDetailFailed(false)
   }
 
   return (
     <div className="space-y-4">
-      <SectionCard title="کاربرها" description="هر کاربر یعنی یه مرورگر؛ سفره‌هاش، چیدنی‌های دریافتی و پیام‌های پشتیبانی‌ش کنار همن.">
+      <SectionCard title="فهرست کاربران" description="هر مرورگر یک کاربر است. برای دیدن سفره‌ها و پیام‌های پشتیبانی روی نام کاربر بزنید.">
         <div className="relative mb-4">
           <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="جست‌وجوی اسم یا نام کاربری…" className="ps-9" />
+          <Input value={q} type="search" aria-label="جست‌وجوی کاربر" onChange={(e) => { setQ(e.target.value); setOpen(null) }} placeholder="جست‌وجوی اسم یا نام کاربری…" className="ps-9" />
         </div>
         <p className="mb-3 text-xs text-muted-foreground">{fa(total)} کاربر{q.trim() ? " با این اسم" : ""}</p>
-        {users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (
+        {searchFailed ? <button className="text-sm text-destructive" onClick={() => setRetry(n => n + 1)}>دریافت کاربران انجام نشد. تلاش دوباره</button> : users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (
           <div className="divide-y">
             {users.map((u) => (
               <div key={u.id} className="py-3">
-                <button type="button" onClick={() => toggle(u)} className="flex w-full flex-wrap items-center gap-2 text-start text-sm">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full border bg-muted/40"><Users className="size-4" /></span>
-                  <span className="min-w-0 flex-1">
+                <button type="button" aria-expanded={open === u.id} onClick={() => toggle(u)} className="flex w-full flex-wrap items-center gap-2 text-start text-sm">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent font-bold text-gold">{u.names[0]?.[0] || <Users className="size-4" />}</span>
+                  <span className="min-w-28 flex-1">
                     <span className="block truncate font-bold">{u.names.join("، ")}{!!u.usernames?.length && <span dir="ltr" className="ms-2 text-xs font-normal text-muted-foreground">@{u.usernames.join(", @")}</span>}</span>
                     <span className="block text-xs text-muted-foreground">آخرین سفره: {new Date(u.lastAt).toLocaleDateString("fa-IR")}</span>
                   </span>
+                  <ChevronDown className={`size-4 transition sm:order-last ${open === u.id ? "rotate-180" : ""}`} />
+                  <span className="flex flex-wrap gap-1.5 max-sm:w-full max-sm:ps-11">
                   <Badge variant="outline">{fa(u.sofrehs)} سفره</Badge>
                   <Badge variant="outline">{fa(u.items)} چیدنی</Badge>
                   {!!u.voice && <Badge variant="outline">{fa(u.voice)} ویس</Badge>}
                   {!!u.support && <Badge>{fa(u.support)} پیام پشتیبانی</Badge>}
                   {!!u.deleted && <Badge variant="destructive">{fa(u.deleted)} حذف‌شده</Badge>}
-                  <ChevronDown className={`size-4 transition ${open === u.id ? "rotate-180" : ""}`} />
+                  </span>
                 </button>
                 {open === u.id && (
                   <div className="mt-3 space-y-3 rounded-xl border bg-muted/20 p-3 text-sm">
-                    {!detail ? <Spinner /> : (<>
+                    {detailFailed ? <p className="text-destructive">دریافت جزئیات انجام نشد.</p> : !detail ? <Spinner /> : (<>
                       <div className="space-y-1.5">
                         {detail.sofrehs.map((s) => (
                           <div key={s.id} className="flex flex-wrap items-center gap-2">

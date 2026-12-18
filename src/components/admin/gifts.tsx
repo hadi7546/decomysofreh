@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { ItemArt } from "@/components/art/items"
+import { ItemArt } from "./item-art"
 import { fa } from "@/lib/format"
 import { ITEMS, PAID_ITEMS, type ItemKind } from "@/lib/catalog"
 import { SectionCard } from "@/components/admin/primitives"
@@ -45,7 +45,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
   return (
     <SectionCard title="هدیه با لینک" description="یه چیدنی پولی رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ هر کسی لینک رو باز کنه می‌تونه اون چیدنی رو رایگان روی سفره‌ای که دوست داره بذاره.">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex gap-1">
+        <div className="grid w-full grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-3">
           {(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => (
             <button key={k} type="button" onClick={() => setKind(k)} aria-pressed={kind === k}
               className={"flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-xs " + (kind === k ? "border-primary bg-primary/10 font-bold" : "bg-muted/30")}>
@@ -125,7 +125,7 @@ function GroupGifts() {
   return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
     <div className="space-y-3">
       <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان، مثلاً هدیه شب یلدا" />
-      <div className="grid grid-cols-2 gap-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span>{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16" /></label>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span className="flex-1">{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>)}</div>
       <div className="flex items-center gap-2"><Button disabled={busy || total === 0} onClick={create}><Gift className="size-4" /> ساخت هدیه گروهی ({fa(total)} تا)</Button>{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div>
     </div>
     <div className="mt-4 border-t pt-2">{list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
@@ -149,5 +149,5 @@ export function GiftsPage() {
       .catch(() => !stop && setGifts([]))
     return () => { stop = true }
   }, [])
-  return <div className="space-y-4"><GroupGifts /><GiftLinks list={gifts} onChange={setGifts} /></div>
+  return <div className="grid items-start gap-5 xl:grid-cols-2"><GroupGifts /><GiftLinks list={gifts} onChange={setGifts} /></div>
 }

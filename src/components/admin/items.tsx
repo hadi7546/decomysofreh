@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, ImageUp, RotateCcw } from "lucide-react"
 import { Input } from "@/components/ui/input"
-import { ItemArt } from "@/components/art/items"
+import { ItemArt } from "./item-art"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -19,17 +19,31 @@ export function ItemsPage() {
   const [items, setItems] = useState<ItemConfigEntry[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
+  const [filter, setFilter] = useState("all")
+  const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string>("")
   const fileRef = useRef<HTMLInputElement>(null)
   const artKind = useRef<string>("")
 
-  async function load() {
-    const res = await fetch("/api/admin/items").catch(() => null)
-    const d = await res?.json().catch(() => null)
-    if (res?.ok && Array.isArray(d.items)) setItems(d.items)
-    else setItems([])
+  useEffect(() => {
+    // Activity reconnects effects on return. Keep unsaved edits intact.
+    if (items || failed) return
+    const ctl = new AbortController()
+    fetch("/api/admin/items", { signal: ctl.signal })
+      .then(res => res.ok ? res.json() : null)
+      .catch(() => null)
+      .then(data => {
+        if (ctl.signal.aborted) return
+        if (Array.isArray(data?.items)) setItems(data.items)
+        else setFailed(true)
+      })
+    return () => ctl.abort()
+  }, [items, failed])
+
+  function updateArt(kind: string, saved: ItemConfigEntry[]) {
+    const artRev = saved.find(item => item.kind === kind)?.artRev
+    patch(kind, { artRev })
   }
-  useEffect(() => { load() }, [])
 
   const patch = (kind: string, p: Partial<ItemConfigEntry>) =>
     setItems((prev) => prev?.map((e) => (e.kind === kind ? { ...e, ...p } : e)) ?? prev)
@@ -69,7 +83,7 @@ export function ItemsPage() {
     const d = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok || !d?.ok) return setMsg(d?.error ?? "هنر آپلود نشد، دوباره امتحان کن.")
-    setItems(d.items)
+    updateArt(kind, d.items)
     setMsg("هنر تازه ذخیره شد.")
   }
 
@@ -79,15 +93,21 @@ export function ItemsPage() {
     const d = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok || !d?.ok) return setMsg(d?.error ?? "برنگشت، دوباره امتحان کن.")
-    setItems(d.items)
+    updateArt(kind, d.items)
     setMsg("هنر اصلی برگشت.")
   }
 
   const sorted = items ? [...items].sort((a, b) => a.order - b.order) : null
+  const visible = sorted?.filter(item => {
+    if (filter === "paid") return item.paid
+    if (filter === "free") return !item.paid
+    if (filter === "off") return !item.enabled
+    return true
+  })
   return (
     <SectionCard
-      title="چیدنی‌ها"
-      description="روشن و خاموششون کن، یا «ویرایش» رو بزن برای اسم، قیمت، ترتیب و هنر."
+      title="فهرست چیدنی‌ها"
+      description="نام، قیمت، تصویر و ترتیب نمایش را ویرایش کنید."
       action={<Button size="sm" disabled={busy || !items} onClick={save}>{busy ? "دارم ذخیره می‌کنم…" : "ذخیره"}</Button>}
     >
       <input
@@ -101,9 +121,17 @@ export function ItemsPage() {
           if (f && artKind.current) uploadArt(artKind.current, f)
         }}
       />
-      {sorted == null ? <Spinner /> : (
+      <div className="mb-2 flex flex-wrap gap-1 border-b pb-3">
+        {[["all", "همه"], ["paid", "پولی"], ["free", "معمولی"], ["off", "خاموش"]].map(([key, label]) => (
+          <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}
+            className="rounded-lg px-3 py-2 text-xs text-muted-foreground hover:bg-muted aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-gold">{label}</button>
+        ))}
+      </div>
+      {failed ? <button className="text-sm text-destructive" onClick={() => setFailed(false)}>دریافت چیدنی‌ها انجام نشد. تلاش دوباره</button> : !sorted || !visible ? <Spinner /> : visible.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">موردی پیدا نشد.</p>
+      ) : (
         <div className="divide-y">
-          {sorted.map((e, i) => (
+          {visible.map(e => (
             <div key={e.kind} className={e.enabled ? "" : "opacity-55"}>
               <div className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:gap-3 sm:py-2.5">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -157,8 +185,8 @@ export function ItemsPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">ترتیب تو انتخاب‌گر:</span>
-                    <Button size="icon-sm" variant="outline" aria-label="بالا" disabled={i === 0} onClick={() => move(e.kind, -1)}><ArrowUp className="size-4" /></Button>
-                    <Button size="icon-sm" variant="outline" aria-label="پایین" disabled={i === sorted.length - 1} onClick={() => move(e.kind, 1)}><ArrowDown className="size-4" /></Button>
+                    <Button size="icon-sm" variant="outline" aria-label="بالا" disabled={e === sorted[0]} onClick={() => move(e.kind, -1)}><ArrowUp className="size-4" /></Button>
+                    <Button size="icon-sm" variant="outline" aria-label="پایین" disabled={e === sorted.at(-1)} onClick={() => move(e.kind, 1)}><ArrowDown className="size-4" /></Button>
                     <span className="mx-1 h-5 w-px bg-border" />
                     <Button size="sm" variant="outline" disabled={busy} onClick={() => { artKind.current = e.kind; fileRef.current?.click() }}>
                       <ImageUp className="size-4" /> تعویض هنر

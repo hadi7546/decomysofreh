@@ -24,8 +24,8 @@ export default async function SiteLayout({ children }: Readonly<{ children: Reac
   if (segment && !PUBLIC_SEGMENTS.has(segment)) {
     const light = (await cookies()).get("admin-theme")?.value === "light"
     canvas = light
-      ? { background: "oklch(0.97 0 0)", colorScheme: "light" }
-      : { background: "oklch(0.145 0 0)", colorScheme: "dark" }
+      ? { background: "#f5f6fa", colorScheme: "light" }
+      : { background: "#10121b", colorScheme: "dark" }
   }
   return (
     <RootShell nonce={nonce} canvas={canvas}>

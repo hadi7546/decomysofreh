@@ -1,58 +1,42 @@
 "use client"
-import Link from "next/link"
-import { useRouter } from "next/navigation"
+
 import { useTransition } from "react"
-import { ExternalLink, LogOut, Moon, RefreshCw, Sun } from "lucide-react"
-import { Logo } from "@/components/logo"
-import { AdminNav } from "@/components/admin/nav"
-import { useAdminApp } from "@/components/admin/app"
-import { Button } from "@/components/ui/button"
+import { CalendarDays, Mail, Moon, RefreshCw, Search, Sun } from "lucide-react"
+import { useAdminApp } from "./app"
+import { pageTitle } from "./nav"
+import { fa } from "@/lib/format"
 
-// One bar: logo, the four sections, and icon actions. No sidebar,
-// no breadcrumb, no command palette.
-export function AdminHeader({ slug, theme, onToggleTheme, unread = 0, counts }: {
-  slug: string
-  theme?: "dark" | "light"
-  onToggleTheme?: () => void
-  unread?: number
-  counts?: { sofrehs: number; items: number }
-}) {
-  const router = useRouter()
-  const { refresh } = useAdminApp()
+const dateFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "full", timeZone: "Asia/Tehran" })
+const iconButton = "relative grid size-10 place-items-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+
+export function AdminHeader({ theme, toggle, search }: { theme: string; toggle: () => void; search: () => void }) {
+  const { route, refresh, slug, counts } = useAdminApp()
   const [refreshing, startRefresh] = useTransition()
-
-  async function logout() {
-    await fetch("/api/admin/logout", { method: "POST" }).catch(() => null)
-    router.refresh()
-  }
-
+  const themeLabel = theme === "dark" ? "حالت روشن" : "حالت تیره"
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-[1200px] items-center gap-3 px-3 sm:px-6">
-        <Link href={`/${slug}`} prefetch={false} className="flex shrink-0 items-center gap-2" aria-label="مدیریت سفره‌مو بچین">
-          <Logo className="size-8" />
-          <span className="leading-tight">
-            <span className="block text-sm font-extrabold">سفره‌مو بچین</span>
-            {counts && (
-              <span className="hidden text-[11px] text-muted-foreground tabular-nums sm:block">
-                {counts.sofrehs.toLocaleString("fa-IR")} سفره · {counts.items.toLocaleString("fa-IR")} چیدنی
-              </span>
-            )}
-          </span>
-        </Link>
-        <div className="flex flex-1 justify-center">
-          <AdminNav slug={slug} unread={unread} variant="top" />
+    <header className="sticky top-0 z-20 border-b bg-card">
+      <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-1 px-3 sm:h-20 sm:px-6 xl:px-8">
+        <div className="me-auto">
+          <h1 className="text-lg font-extrabold sm:text-xl">{pageTitle(route)}</h1>
+          <p suppressHydrationWarning className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground sm:text-xs">
+            <CalendarDays className="hidden size-3.5 sm:block" />{dateFormat.format(Date.now())}
+          </p>
         </div>
-        <div className="flex shrink-0 items-center">
-          {onToggleTheme && (
-            <Button variant="ghost" size="icon-sm" onClick={onToggleTheme} aria-label={theme === "dark" ? "حالت روشن" : "حالت تیره"} title={theme === "dark" ? "حالت روشن" : "حالت تیره"}>
-              {theme === "dark" ? <Sun /> : <Moon />}
-            </Button>
-          )}
-          <Button variant="ghost" size="icon-sm" render={<Link href="/" prefetch={false} target="_blank" />} aria-label="مشاهده‌ی سایت" title="مشاهده‌ی سایت"><ExternalLink /></Button>
-          <Button variant="ghost" size="icon-sm" loading={refreshing} onClick={() => startRefresh(() => refresh())} aria-label="به‌روزرسانی" title="به‌روزرسانی">{!refreshing && <RefreshCw />}</Button>
-          <Button variant="ghost" size="icon-sm" onClick={logout} aria-label="خروج" title="خروج"><LogOut /></Button>
-        </div>
+        <button onClick={search} aria-label="جست‌وجوی بخش‌ها" className="flex h-10 w-10 items-center justify-center gap-2 rounded-xl text-sm text-muted-foreground hover:bg-muted sm:me-3 sm:w-56 sm:justify-start sm:border sm:bg-background sm:px-3">
+          <Search className="size-[18px]" />
+          <span className="hidden sm:block">رفتن به بخش…</span>
+          <kbd dir="ltr" className="ms-auto hidden rounded-md border bg-card px-1.5 py-0.5 text-[11px] sm:block">Ctrl K</kbd>
+        </button>
+        <button className={iconButton} onClick={() => startRefresh(refresh)} disabled={refreshing} aria-label="به‌روزرسانی" title="به‌روزرسانی">
+          <RefreshCw className={refreshing ? "size-[18px] animate-spin" : "size-[18px]"} />
+        </button>
+        <button className={iconButton} onClick={toggle} aria-label={themeLabel} title={themeLabel}>
+          {theme === "dark" ? <Sun className="size-5" /> : <Moon className="size-5" />}
+        </button>
+        <a className={iconButton + " hidden sm:grid"} href={`/${slug}/contacts`} title="پیام‌ها" aria-label="پیام‌ها">
+          <Mail className="size-5" />
+          {counts.unread > 0 && <span className="absolute -end-1 top-0 min-w-4 rounded-full bg-rose-600 px-1 text-[10px] leading-4 font-bold text-white">{fa(counts.unread)}</span>}
+        </a>
       </div>
     </header>
   )

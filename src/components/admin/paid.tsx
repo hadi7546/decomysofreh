@@ -1,8 +1,9 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useRef, useState } from "react"
+import { useVisiblePoll } from "./use-visible-poll"
 import { Gem, RefreshCw, Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
-import { ItemArt } from "@/components/art/items"
+import { ItemArt } from "./item-art"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -186,7 +187,7 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
     <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="جست‌وجو: کد سفارش، اسم، سفره، چیدنی، مبلغ…" className="h-11 ps-9" />
+        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="کد سفارش، نام، سفره یا مبلغ…" className="h-11 ps-9" />
       </div>
       <div className="mb-2 flex flex-wrap gap-1">
         {ACTIVITY_FILTERS.map(([k, label]) => (
@@ -240,7 +241,7 @@ function tomanOf(s: string) {
 }
 
 type PaidTab = "sofrehs" | "guests" | "payments"
-const PAID_TABS: [PaidTab, string][] = [["sofrehs", "سفره‌هایی که چیدنی پولی روشون گذاشته شده"], ["guests", "کسایی که چیدنی پولی گذاشتن"], ["payments", "پرداخت‌ها"]]
+const PAID_TABS: [PaidTab, string][] = [["payments", "پرداخت‌ها"], ["sofrehs", "سفره‌ها"], ["guests", "خریداران"]]
 
 export function PaidPage() {
   const [enabled, setEnabled] = useState<boolean | null>(null)
@@ -255,16 +256,20 @@ export function PaidPage() {
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   const [tab, setTab] = useState<PaidTab>("payments")
-  async function load() {
+  const latest = useRef(0)
+  const [loadError, setLoadError] = useState(false)
+  async function load(signal?: AbortSignal) {
+    const id = ++latest.current
     const [res, claimRes] = await Promise.all([
-      fetch("/api/admin/paid-orders").catch(() => null),
-      fetch("/api/admin/payment-claims").catch(() => null),
+      fetch("/api/admin/paid-orders", { signal }).catch(() => null),
+      fetch("/api/admin/payment-claims", { signal }).catch(() => null),
     ])
     const d = await res?.json().catch(() => null)
-    if (res?.ok) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
-    else { setOrders([]); setPlacements([]); setActivity([]) }
     const cd = await claimRes?.json().catch(() => null)
-    setClaims(claimRes?.ok ? (cd.claims ?? []) : [])
+    if (signal?.aborted || latest.current !== id) return
+    setLoadError(!res?.ok || !d || !claimRes?.ok || !cd)
+    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
+    if (claimRes?.ok && cd) setClaims(cd.claims ?? [])
   }
   async function claimAction(id: string, action: "approve" | "reject") {
     setClaimBusy(id)
@@ -272,7 +277,7 @@ export function PaidPage() {
     setClaimBusy("")
     load()
   }
-  useEffect(() => { load(); const t = setInterval(load, 5000); return () => clearInterval(t) }, [])
+  useVisiblePoll(load, 5000, true)
   async function toggle() {
     if (enabled == null) return
     const next = !enabled; setEnabled(next); setBusy(true)
@@ -297,36 +302,41 @@ export function PaidPage() {
   ] as const : []
   return (
     <div className="space-y-4">
-      <PurchaseClaims list={claims} busyId={claimBusy} onAction={claimAction} />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      {loadError && <p role="alert" className="text-sm text-destructive">اطلاعات پرداخت به‌روز نشد. تا چند ثانیه دیگر دوباره تلاش می‌شود.</p>}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-6">
         {cards.map(([label, value]) => (
           <div key={label} className="rounded-2xl border bg-card p-4">
             <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="mt-1 text-xl font-black">{typeof value === "number" ? fa(value) : value}</p>
+            <p className="mt-1 text-lg font-black">{typeof value === "number" ? fa(value) : value}</p>
           </div>
         ))}
       </div>
-      <SectionCard title="چیدنی‌های خاص پولی" description="پرداخت با دارمت؛ پیش‌فرض خاموشه و خاموش باشه تو انتخاب‌گر نشون داده نمی‌شن.">
-        <div className="flex items-center gap-3">
+      <PurchaseClaims list={claims} busyId={claimBusy} onAction={claimAction} />
+      <details className="rounded-2xl border bg-card px-4">
+        <summary className="cursor-pointer py-4 text-sm font-bold">
+          تنظیمات چیدنی‌های پولی
+          <span className="ms-2 text-xs font-medium text-gold">{enabled == null ? "…" : enabled ? "فعال" : "غیرفعال"}</span>
+        </summary>
+        <div className="flex flex-wrap items-center gap-3">
           <span className="grid size-11 place-items-center rounded-xl border bg-muted/40"><Gem className="size-5" /></span>
-          <div className="flex-1">
+          <div className="min-w-36 flex-1">
             <p className="text-sm font-bold">فعال بودن آیتم‌های پولی</p>
             <p className="text-xs text-muted-foreground">{tokenSet ? "توکن دارمت روی سروره؛ تأیید پرداخت خودکاره." : "توکن دارمت روی سرور نیست؛ سفارش‌ها رو اینجا دستی تطبیق و تأیید کن."}</p>
           </div>
           <Badge variant={enabled ? "success" : "outline"}>{enabled == null ? "…" : enabled ? "فعال" : "غیرفعال"}</Badge>
           <Button size="sm" disabled={busy || enabled == null} onClick={toggle}>{enabled ? "خاموش کن" : "روشن کن"}</Button>
         </div>
-        <div className="mt-4 flex items-center gap-3 border-t pt-4">
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t pt-4">
           <span className="grid size-11 place-items-center rounded-xl border bg-muted/40"><Gem className="size-5" /></span>
-          <div className="flex-1">
+          <div className="min-w-36 flex-1">
             <p className="text-sm font-bold">برای خودت رایگانه</p>
             <p className="text-xs text-muted-foreground">با نشست ادمین آیتم‌های پولی رو همیشه می‌بینی و بدون پرداخت می‌چینی. این کلید دیگه اثری نداره.</p>
           </div>
           <Badge variant={testEnabled ? "success" : "outline"}>{testEnabled == null ? "…" : testEnabled ? "فعال" : "غیرفعال"}</Badge>
           <Button size="sm" variant="outline" disabled={busyTest || testEnabled == null} onClick={toggleTest}>{testEnabled ? "خاموش کن" : "روشن کن"}</Button>
         </div>
-        <p className="mt-4 border-t pt-4 text-xs text-muted-foreground">قیمت چیدنی‌های پولی تو بخش «چیدنی‌ها» ویرایش می‌شه.</p>
-      </SectionCard>
+        <p className="my-4 border-t pt-4 text-xs text-muted-foreground">قیمت چیدنی‌های پولی تو بخش «چیدنی‌ها» ویرایش می‌شه.</p>
+      </details>
       <div className="flex flex-wrap gap-1 rounded-2xl border bg-card p-1" role="tablist" aria-label="بخش‌های پولی‌ها">
         {PAID_TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" id={"paid-tab-" + k} aria-selected={tab === k} aria-controls={"paid-panel-" + k} onClick={() => setTab(k)}
@@ -342,7 +352,7 @@ export function PaidPage() {
       )}
       {tab === "sofrehs" && <div role="tabpanel" id="paid-panel-sofrehs" aria-labelledby="paid-tab-sofrehs"><PaidSofrehs list={placements} /></div>}
       {tab === "guests" && <div role="tabpanel" id="paid-panel-guests" aria-labelledby="paid-tab-guests"><PaidGuests list={placements} /></div>}
-      <OrdersList orders={orders} onStatus={setStatus} onReload={load} />
+      <OrdersList orders={orders} onStatus={setStatus} onReload={() => load()} />
     </div>
   )
 }

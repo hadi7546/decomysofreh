@@ -20,17 +20,17 @@ type GuestsState = { rows: AdminGuest[]; total: number } | "loading" | "error"
 
 const SearchBox = memo(function SearchBox({ onQuery }: { onQuery: (q: string) => void }) {
   const [value, setValue] = useState("")
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    const timer = setTimeout(() => onQuery(value), value ? 140 : 0)
+    return () => clearTimeout(timer)
+  }, [value, onQuery])
   return (
-    <div className="relative min-w-0 flex-1 sm:min-w-56">
+    <div className="relative w-full sm:min-w-56 sm:flex-1">
       <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}
-        onChange={(e) => {
-          setValue(e.target.value)
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => onQuery(e.target.value), 180)
-        }}
+        onChange={e => setValue(e.target.value)}
+        type="search"
         placeholder="جست‌وجوی اسم سفره"
         className="h-10 ps-9"
         aria-label="جست‌وجوی اسم سفره"
@@ -75,6 +75,8 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   // Server-side sofreh search (debounced). Empty query + "all" filter shows the
   // initial recent list as before; anything else searches all sofrehs.
   useEffect(() => {
+    searchAbort.current?.abort()
+    setSearching(false)
     const qq = query.trim()
     if (qq === "" && filter === "all" && !showDeleted) {
       setResults(null)
@@ -91,10 +93,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
     }
     let cancelled = false
     setSearching(true)
-    // SearchBox already debounces typing by 180ms; this shorter
-    // pause only coalesces filter clicks.
-    const t = setTimeout(async () => {
-      searchAbort.current?.abort()
+    void (async () => {
       const ctl = new AbortController()
       searchAbort.current = ctl
       const res = await fetch(`/api/admin/search?q=${encodeURIComponent(qq)}&filter=${filter}&deleted=${showDeleted ? 1 : 0}&limit=30&offset=0`, { signal: ctl.signal }).catch(() => null)
@@ -102,13 +101,14 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       if (cancelled) return
       setSearching(false)
       if (!res?.ok || !data) return
+      if (searchCache.current.size >= 50) searchCache.current.clear()
       searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
       setResults(data.rows)
       setSearchTotal(data.total)
-    }, 120)
+    })()
     return () => {
       cancelled = true
-      clearTimeout(t)
+      searchAbort.current?.abort()
     }
   }, [query, filter, showDeleted])
 
@@ -127,6 +127,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
     searchAbort.current = ctl
     const res = await fetch(`/api/admin/search?q=${encodeURIComponent(query.trim())}&filter=${filter}&deleted=${showDeleted ? 1 : 0}&limit=30&offset=${shown.length}`, { signal: ctl.signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
+    if (ctl.signal.aborted) return
     setSearching(false)
     if (!res?.ok || !data) return
     searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
@@ -285,9 +286,9 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
                         {s.hideNames && <HiddenNamesBadge />}
                         {s.deleted && <DeletedBadge />}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={when(s.last)}>
+                      <span className="mt-0.5 block text-xs text-muted-foreground" title={when(s.last)}>
                         {fa(s.items)} چیدنی
-                        {s.pages > 1 && " · " + fa(s.pages) + " صفحه"} · آخرین فعالیت {relativeTime(s.last)}
+                        {s.pages > 1 && " · " + fa(s.pages) + " صفحه"} · {relativeTime(s.last)}
                       </span>
                     </span>
                     <ChevronLeft className="size-4 shrink-0 text-muted-foreground" />
