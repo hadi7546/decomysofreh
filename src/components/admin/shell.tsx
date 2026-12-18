@@ -29,7 +29,7 @@ export function AdminShell({ slug, counts, initialTheme = "dark", children }: {
     const next = theme === "dark" ? "light" : "dark"
     setTheme(next)
     document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
-    const bg = next === "light" ? "#f5f6fa" : "#10121b"
+    const bg = next === "light" ? "#f5f6fa" : "#101010"
     document.documentElement.style.backgroundColor = bg
     document.documentElement.style.colorScheme = next
     document.body.style.backgroundColor = bg

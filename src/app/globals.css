@@ -57,23 +57,23 @@
 }
 .admin-dark {
   color-scheme: dark;
-  --background: #10121b;
-  --foreground: #f4f4fb;
-  --card: #191c29;
-  --primary: #b7a7ff;
-  --primary-foreground: #211b42;
-  --muted: #262a3b;
-  --muted-foreground: #abb1c9;
-  --accent: #302952;
-  --destructive: #ff8599;
-  --border: #2b3042;
-  --input: #393f55;
-  --gold: #b7a7ff;
-  --chart-1: #a38aff;
-  --chart-2: #47d6be;
+  --background: #101010;
+  --foreground: #f5f5f5;
+  --card: #1a1a1a;
+  --primary: #5edac4;
+  --primary-foreground: #092a24;
+  --muted: #282828;
+  --muted-foreground: #b3b3b3;
+  --accent: #16352f;
+  --destructive: #ff897d;
+  --border: #303030;
+  --input: #424242;
+  --gold: #5edac4;
+  --chart-1: #63b4fa;
+  --chart-2: #46d5b9;
   --chart-3: #ffb861;
-  --chart-4: #f98bb9;
-  --chart-5: #6eaafa;
+  --chart-4: #ff8b75;
+  --chart-5: #c3cd74;
 }
 :is(.admin-dark, .admin-light) {
   --admin-shell: var(--background);
@@ -368,7 +368,7 @@ html[data-admin]::view-transition-new(.page) {
    canvas also follows the admin theme class directly, so no frame can
    show the public near-black background behind the panel. */
 body:has(.admin-light) { background-color: #f5f6fa; }
-body:has(.admin-dark) { background-color: #10121b; }
+body:has(.admin-dark) { background-color: #101010; }
 
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {
