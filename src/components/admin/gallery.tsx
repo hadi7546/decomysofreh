@@ -25,7 +25,11 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
     const data = await res?.json().catch(() => null)
     setLoading(false)
     if (!res?.ok || !data) return setFailed(true)
-    setItems((prev) => [...prev, ...data.items])
+    setItems(prev => {
+      const byId = new Map(prev.map(item => [item.id, item]))
+      for (const item of data.items) byId.set(item.id, item)
+      return Array.from(byId.values())
+    })
   }
 
   return (
@@ -68,11 +72,11 @@ export function GalleryPage({ total, items: initial }: { total: number; items: A
             ))}
           </ul>
         )}
-        {failed && <p className="mt-3 text-center text-sm text-destructive">نشد بیارمش، دوباره امتحان کن.</p>}
+        {failed && <p role="alert" className="mt-3 text-center text-sm text-destructive">نشد بیارمش، دوباره امتحان کن.</p>}
         {items.length < total && (
           <div className="mt-4 border-t pt-3">
             <Button variant="outline" size="sm" loading={loading} onClick={loadMore} className="w-full">
-              نمایش بیشتر
+              {failed ? "تلاش دوباره" : "نمایش بیشتر"}
             </Button>
           </div>
         )}

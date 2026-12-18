@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { CalendarDays, Clock3, Flame, Gift } from "lucide-react"
 
 import { fa } from "@/lib/format"
@@ -23,56 +23,65 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
   const [moreItems, setMoreItems] = useState<AdminItem[]>([])
   const [busyMoreItems, setBusyMoreItems] = useState(false)
 
+  const pending = useRef<AbortController | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  function beginRequest() {
+    pending.current?.abort()
+    const ctl = new AbortController()
+    pending.current = ctl
+    setFailed(false)
+    return ctl.signal
+  }
+
   async function changeHourScope(scope: HourlyScope) {
-    if (scope === hourScope) return
-    setHourScope(scope)
+    if (scope === hourScope && !busyHour) return
+    const signal = beginRequest()
     setSelHour(null)
-    setHourRows([])
-    setHourTotal(0)
+    setBusyHourItems(false)
     setBusyHour(true)
-    const res = await fetch(`/api/admin/hourly?scope=${scope}`).catch(() => null)
+    const res = await fetch(`/api/admin/hourly?scope=${scope}`, { signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
+    if (signal.aborted) return
     setBusyHour(false)
-    if (!res?.ok || !data) return
+    if (!res?.ok || !data) return setFailed(true)
+    setHourScope(scope)
     setHourData(data)
   }
 
   async function selectHour(h: number) {
+    if (busyHour) return
     if (h === selHour) {
+      pending.current?.abort()
+      setBusyHourItems(false)
       setSelHour(null)
-      setHourRows([])
-      setHourTotal(0)
       return
     }
     setSelHour(h)
     setHourRows([])
     setHourTotal(0)
-    setBusyHourItems(true)
-    const res = await fetch(`/api/admin/hour?scope=${hourScope}&hour=${h}&limit=20&offset=0`).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyHourItems(false)
-    if (!res?.ok || !data) return
-    setHourRows(data.rows)
-    setHourTotal(data.total)
+    await loadHour(h, 0)
   }
 
-  async function loadMoreHourItems() {
-    if (selHour === null) return
+  async function loadHour(hour: number, offset: number) {
+    const signal = beginRequest()
     setBusyHourItems(true)
-    const res = await fetch(`/api/admin/hour?scope=${hourScope}&hour=${selHour}&limit=20&offset=${hourRows.length}`).catch(() => null)
+    const res = await fetch(`/api/admin/hour?scope=${hourScope}&hour=${hour}&limit=20&offset=${offset}`, { signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
+    if (signal.aborted) return
     setBusyHourItems(false)
-    if (!res?.ok || !data) return
-    setHourRows([...hourRows, ...data.rows])
+    if (!res?.ok || !data) return setFailed(true)
+    setHourRows(old => offset ? [...old, ...data.rows] : data.rows)
     setHourTotal(data.total)
   }
 
   async function loadMoreItems() {
+    setFailed(false)
     setBusyMoreItems(true)
     const res = await fetch(`/api/admin/more?kind=items&limit=30&offset=${items.length + moreItems.length}`).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusyMoreItems(false)
-    if (!res?.ok || !data) return
+    if (!res?.ok || !data) return setFailed(true)
     setMoreItems([...moreItems, ...data.rows])
   }
 
@@ -83,6 +92,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
 
   return (
     <div className="space-y-4 lg:space-y-5">
+      {failed && <p role="alert" className="text-sm text-destructive">دریافت فعالیت‌ها انجام نشد. دوباره تلاش کنید.</p>}
       <section className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3 lg:gap-4 xl:grid-cols-4" aria-label="شاخص‌های فعالیت">
         <StatCard label={"چیدنی " + HOUR_SCOPE_NOUN[hourScope]} value={fa(hourData.total)} icon={Gift} hint="بر اساس بازه‌ی انتخابی پایین" />
         <StatCard
@@ -168,7 +178,7 @@ export function ActivityPage({ hourly, series, items, totalItems }: { hourly: Ho
               </div>
             )}
             {hourRows.length < hourTotal && (
-              <Button variant="outline" size="sm" loading={busyHourItems} onClick={loadMoreHourItems} className="mt-3 w-full">
+              <Button variant="outline" size="sm" loading={busyHourItems} onClick={() => selHour !== null && loadHour(selHour, hourRows.length)} className="mt-3 w-full">
                 نمایش بیشتر
               </Button>
             )}

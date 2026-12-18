@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from "react"
 
 // Schedule the next poll only after the previous one settles. A hidden tab
 // or a page parked in Activity should have no outstanding polling work.
-export function useVisiblePoll(run: (signal: AbortSignal) => Promise<void>, delay: number, immediate = false) {
+export function useVisiblePoll(run: (signal: AbortSignal) => Promise<void>, delay: number, immediate = false, resource = "") {
   const poll = useEffectEvent(run)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -33,5 +33,5 @@ export function useVisiblePoll(run: (signal: AbortSignal) => Promise<void>, dela
       stop()
       document.removeEventListener("visibilitychange", onVisibility)
     }
-  }, [delay, immediate])
+  }, [delay, immediate, resource])
 }

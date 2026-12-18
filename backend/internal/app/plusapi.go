@@ -114,7 +114,7 @@ func approvePaymentClaim(c *paymentClaim) bool {
 			giftToken = token
 		}
 	} else if c.Kind != "" {
-		ensureGiftSchema()
+
 		giftToken = newHex(16)
 		if _, err := sqldb.Exec(`INSERT INTO gift_link (id, token, kind, note, created_at)
 			VALUES (?, ?, ?, ?, ?)`, newID(), giftToken, c.Kind, purchaseClaimNote(c), nowMs()); err != nil {
@@ -135,7 +135,6 @@ func approvePaymentClaim(c *paymentClaim) bool {
 // empty), amount at/above the item price. Sale is claimed
 // atomically via matched_order_id (claim id when no order).
 func autoApproveClaims() int {
-	ensurePaymentClaimSchema()
 	rows, err := sqldbRead.Query("SELECT " + paymentClaimCols + ` FROM payment_claim c
 		LEFT JOIN sofreh s ON s.id=c.sofreh_id WHERE c.status='pending' ORDER BY c.created_at LIMIT 200`)
 	if err != nil {

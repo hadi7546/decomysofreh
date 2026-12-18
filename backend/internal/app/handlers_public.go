@@ -324,13 +324,13 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 // title/OG tags on the very next request.
 
 func handleSofrehMeta(w http.ResponseWriter, r *http.Request) {
-	sofreh := getSofreh(r.PathValue("id"))
-	if sofreh == nil {
+	id := r.PathValue("id")
+	var name string
+	if hidden[id] || sqldbRead.QueryRowContext(r.Context(), "SELECT name FROM sofreh WHERE id=? AND deleted_at IS NULL", id).Scan(&name) != nil {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"id": sofreh.ID, "name": sofreh.Name})
+	noStoreJSON(w, map[string]string{"id": id, "name": name})
 }
 
 // ── GET /api/sofreh/{id}/mine — guest bootstrap ────────────────────
@@ -360,17 +360,16 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		if groupID == "" {
 			groupID = id
 		}
-		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
-			mineID = &mid
-			minePlacedAt = &at
-			mineMoveStartedAt = started
-			var g string
-			var hasA, hasF int
-			if sqldbRead.QueryRow("SELECT guest, audio_stored IS NOT NULL, file_stored IS NOT NULL FROM item WHERE id = ?", mid).Scan(&g, &hasA, &hasF) == nil {
-				mineGuest = &g
-				mineHasAudio = hasA != 0
-				mineHasFile = hasF != 0
-			}
+		// Read ownership and attachment flags from the same SQLite snapshot.
+		err := sqldbRead.QueryRowContext(r.Context(), `SELECT i.id,i.created_at,i.move_started_at,i.guest,
+			i.audio_stored IS NOT NULL,i.file_stored IS NOT NULL
+			FROM item i JOIN sofreh s ON s.id=i.sofreh_id
+			WHERE (s.group_id=? OR s.id=?) AND i.guest_hash=?
+			ORDER BY i.created_at DESC LIMIT 1`, groupID, groupID, hashToken(guest)).
+			Scan(&mineID, &minePlacedAt, &mineMoveStartedAt, &mineGuest, &mineHasAudio, &mineHasFile)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			w.WriteHeader(500)
+			return
 		}
 	}
 	prices := paidItemPrices()
@@ -1454,10 +1453,10 @@ func handleUsernameResolve(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	id := sofrehIDByUsername(u)
+	id, name := sharedSofrehMeta(u)
 	if id == "" {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	writeJSON(w, 200, map[string]string{"id": id})
+	writeJSON(w, 200, map[string]string{"id": id, "name": name})
 }

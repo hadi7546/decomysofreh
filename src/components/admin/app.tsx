@@ -16,6 +16,9 @@ import {
   type ReactNode,
 } from "react"
 
+import { dataEndpoint, pages, pageTitle, segment, type AdminPageKey } from "./pages"
+export type { AdminPageKey } from "./pages"
+
 // Client-side admin app. The first page still arrives server-rendered
 // with its props (fast first paint, real 404/login gate in the layout),
 // but navigation after that never touches Next routing again: the shell
@@ -29,68 +32,6 @@ import {
 // Auth is unchanged: the Go endpoints answer an empty 404 without a
 // valid admin session cookie, and no admin data is in any public HTML.
 
-export type AdminPageKey =
-  | "summary"
-  | "activity"
-  | "traffic"
-  | "sofrehs"
-  | "gallery"
-  | "referrals"
-  | "contacts"
-  | "contact"
-  | "settings"
-  | "paid"
-  | "items"
-  | "gifts"
-  | "users"
-  | "donations"
-
-export const ADMIN_SEGMENTS: Record<AdminPageKey, string> = {
-  summary: "",
-  activity: "activity",
-  traffic: "traffic",
-  sofrehs: "sofrehs",
-  gallery: "gallery",
-  referrals: "referrals",
-  contacts: "contacts",
-  contact: "contacts",
-  settings: "settings",
-  paid: "paid",
-  items: "items",
-  gifts: "gifts",
-  users: "users",
-  donations: "donations",
-}
-
-const TITLES: Record<AdminPageKey, string> = {
-  summary: "مدیریت · داشبورد",
-  activity: "مدیریت · فعالیت",
-  traffic: "مدیریت · آمار بازدید",
-  sofrehs: "مدیریت · سفره‌ها",
-  gallery: "مدیریت · گالری",
-  referrals: "مدیریت · ارجاع‌ها",
-  contacts: "مدیریت · پیام‌ها",
-  contact: "مدیریت · پیام‌ها",
-  settings: "مدیریت · تنظیمات",
-  paid: "مدیریت · پرداخت‌ها",
-  items: "مدیریت · چیدنی‌ها",
-  gifts: "مدیریت · هدیه‌ها",
-  users: "مدیریت · کاربرها",
-  donations: "مدیریت · دونیت‌ها",
-}
-
-// Pages whose props come from a Go page-data endpoint. Traffic and
-// referrals fetch their own data client-side already.
-const DATA_ENDPOINT: Partial<Record<AdminPageKey, string>> = {
-  summary: "summary",
-  activity: "activity",
-  sofrehs: "sofrehs",
-  gallery: "gallery",
-  contacts: "contacts",
-  contact: "contacts",
-  settings: "settings",
-}
-
 const STALE_MS = 20_000
 const EMPTY_PROPS: Record<string, unknown> = {}
 
@@ -103,6 +44,7 @@ type AdminApp = {
   contactId: string | null
   failed: Partial<Record<AdminPageKey, boolean>>
   setUnread: (n: number) => void
+  drafts: Map<string, string>
   updateInbox: (change: (data: AdminContactsProps) => AdminContactsProps) => void
   counts: AdminCounts
   entries: Partial<Record<AdminPageKey, Entry>>
@@ -133,7 +75,7 @@ function parsePath(slug: string, pathname: string): { key: AdminPageKey; contact
       return null
     }
   }
-  const found = (Object.keys(ADMIN_SEGMENTS) as AdminPageKey[]).find((k) => k !== "contact" && ADMIN_SEGMENTS[k] === seg)
+  const found = (Object.keys(pages) as AdminPageKey[]).find(k => segment(k) === seg)
   return found ? { key: found, contactId: null } : null
 }
 
@@ -155,6 +97,7 @@ export function AdminAppProvider({
   const [counts, setCounts] = useState(initialCounts)
   const [entries, setEntries] = useState<Partial<Record<AdminPageKey, Entry>>>({})
   const [visited, setVisited] = useState<AdminPageKey[]>([route])
+  const [drafts] = useState(() => new Map<string, string>())
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const inflight = useRef(new Map<AdminPageKey, Promise<boolean>>())
@@ -172,9 +115,8 @@ export function AdminAppProvider({
   const loadChunk = useCallback((key: AdminPageKey) => PAGE_IMPORTS[key]().catch(() => null), [])
 
   const fetchPage = useCallback(
-    (page: AdminPageKey, force = false): Promise<boolean> => {
-      const key = page === "contact" ? "contacts" : page
-      const endpoint = DATA_ENDPOINT[key]
+    (key: AdminPageKey, force = false): Promise<boolean> => {
+      const endpoint = dataEndpoint(key)
       if (!endpoint) {
         // Client-fetched screens reload their own data when explicitly refreshed.
         if (force) setEntries(prev => ({ ...prev, [key]: { props: EMPTY_PROPS, at: Date.now(), version: (prev[key]?.version ?? 0) + 1 } }))
@@ -214,6 +156,8 @@ export function AdminAppProvider({
     [slug, setUnread],
   )
 
+  const positions = useRef(new Map<AdminPageKey, number>())
+  const currentPage = useRef(route)
   const show = useCallback((key: AdminPageKey, nextContactId: string | null = null) => {
     setRoute(key)
     setContactId(nextContactId)
@@ -222,13 +166,17 @@ export function AdminAppProvider({
     // fetch-free remount, but the DOM never accumulates every page
     // (charts, gallery images, the referral graph) at once.
     setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-8))
-    document.title = TITLES[key]
-    window.scrollTo({ top: 0 })
+    document.title = "مدیریت · " + pageTitle(key)
+    positions.current.set(currentPage.current, window.scrollY)
+    currentPage.current = key
+    requestAnimationFrame(() => {
+      if (currentPage.current === key) window.scrollTo({ top: key === "contact" ? 0 : positions.current.get(key) ?? 0 })
+    })
   }, [])
 
   const navigate = useCallback(
     (key: AdminPageKey, nextContactId: string | null = null) => {
-      const seg = ADMIN_SEGMENTS[key]
+      const seg = segment(key)
       const url = key === "contact" && nextContactId ? `/${slug}/contacts/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
       if (window.location.pathname !== url) window.history.pushState(null, "", url)
       if (key === route && nextContactId === contactId) return
@@ -263,7 +211,7 @@ export function AdminAppProvider({
 
   const seed = useCallback((key: AdminPageKey, props: Record<string, unknown> | null) => {
     if (!props) return
-    const cacheKey = key === "contact" ? "contacts" : key
+    const cacheKey = key
     setEntries((prev) =>
       prev[cacheKey] ? prev : { ...prev, [cacheKey]: { props, at: Date.now(), version: 0 } },
     )
@@ -306,8 +254,8 @@ export function AdminAppProvider({
   }, [slug, navigate])
 
   const value = useMemo<AdminApp>(
-    () => ({ slug, route, contactId, failed, setUnread, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed }),
-    [slug, route, contactId, failed, setUnread, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed],
+    () => ({ slug, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed }),
+    [slug, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -391,7 +339,7 @@ export function AdminHost({
   initialProps: Record<string, unknown> | null
 }) {
   const { slug, route, contactId, entries, visited, seed, failed, refresh } = useAdminApp()
-  const activeKey = route === "contact" ? "contacts" : route
+  const activeKey = route
   useEffect(() => {
     seed(initial, initialProps)
     // Seed once; initialProps identity is the SSR payload.
@@ -409,7 +357,7 @@ export function AdminHost({
         // behind the current page taxes every style/layout pass.
         // They unmount on leave and remount from cache on return.
         if ((key === "referrals" || key === "gallery" || key === "contact") && key !== route) return null
-        const cacheKey = key === "contact" ? "contacts" : key
+        const cacheKey = key
         const entry = entries[cacheKey]
         const props = entry?.props ?? (key === initial ? initialProps : null)
         if (failed[cacheKey] && key === route && !props) {
@@ -418,7 +366,7 @@ export function AdminHost({
             <button className="ms-3 font-bold text-gold" onClick={refresh}>تلاش دوباره</button>
           </div>
         }
-        if (DATA_ENDPOINT[key] && !props) {
+        if (dataEndpoint(key) && !props) {
           return key === route ? (
             <div key={key} aria-busy="true" className="space-y-4">
               <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />

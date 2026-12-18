@@ -47,6 +47,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   const [showDeleted, setShowDeleted] = useState(false)
   const [results, setResults] = useState<AdminSofreh[] | null>(null)
   const [searchTotal, setSearchTotal] = useState(0)
+  const [failed, setFailed] = useState(false)
   const [searching, setSearching] = useState(false)
   // Expanded guest list per sofreh (names stay visible here even when the
   // owner hid them on the guest page)
@@ -77,6 +78,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   useEffect(() => {
     searchAbort.current?.abort()
     setSearching(false)
+    setFailed(false)
     const qq = query.trim()
     if (qq === "" && filter === "all" && !showDeleted) {
       setResults(null)
@@ -100,7 +102,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       const data = await res?.json().catch(() => null)
       if (cancelled) return
       setSearching(false)
-      if (!res?.ok || !data) return
+      if (!res?.ok || !data) return setFailed(true)
       if (searchCache.current.size >= 50) searchCache.current.clear()
       searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
       setResults(data.rows)
@@ -113,6 +115,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
   }, [query, filter, showDeleted])
 
   async function loadMoreSofrehs() {
+    setFailed(false)
     const shown = results ?? recent
     const key = `${query.trim()}\x00${filter}\x00${showDeleted ? 1 : 0}\x00${shown.length}`
     const hit = cachedSearch(key)
@@ -129,7 +132,8 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
     const data = await res?.json().catch(() => null)
     if (ctl.signal.aborted) return
     setSearching(false)
-    if (!res?.ok || !data) return
+    if (!res?.ok || !data) return setFailed(true)
+    if (searchCache.current.size >= 50) searchCache.current.clear()
     searchCache.current.set(key, { at: Date.now(), total: data.total, rows: data.rows })
     setResults([...shown, ...data.rows])
     setSearchTotal(data.total)
@@ -141,6 +145,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
 
   return (
     <div className="space-y-4">
+      {failed && <p role="alert" className="text-sm text-destructive">جست‌وجو انجام نشد. نتایج قبلی نمایش داده می‌شوند.</p>}
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
           <SearchBox onQuery={setQuery} />

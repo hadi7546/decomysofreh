@@ -1,5 +1,6 @@
 "use client"
-import { useEffect, useRef, useState } from "react"
+import { useAdminList } from "./use-admin-list"
+import { useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ChevronDown, ImageUp, RotateCcw } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { ItemArt } from "./item-art"
@@ -16,29 +17,14 @@ import { SectionCard } from "@/components/admin/primitives"
 // Everything saves to the backend settings and reaches the guest
 // picker without a deploy; already-placed items keep their kind id.
 export function ItemsPage() {
-  const [items, setItems] = useState<ItemConfigEntry[] | null>(null)
+  const { list: items, setList: setItems, failed, retry } = useAdminList<ItemConfigEntry>("/api/admin/items", "items")
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState("")
   const [filter, setFilter] = useState("all")
-  const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string>("")
   const fileRef = useRef<HTMLInputElement>(null)
   const artKind = useRef<string>("")
 
-  useEffect(() => {
-    // Activity reconnects effects on return. Keep unsaved edits intact.
-    if (items || failed) return
-    const ctl = new AbortController()
-    fetch("/api/admin/items", { signal: ctl.signal })
-      .then(res => res.ok ? res.json() : null)
-      .catch(() => null)
-      .then(data => {
-        if (ctl.signal.aborted) return
-        if (Array.isArray(data?.items)) setItems(data.items)
-        else setFailed(true)
-      })
-    return () => ctl.abort()
-  }, [items, failed])
 
   function updateArt(kind: string, saved: ItemConfigEntry[]) {
     const artRev = saved.find(item => item.kind === kind)?.artRev
@@ -127,7 +113,7 @@ export function ItemsPage() {
             className="rounded-lg px-3 py-2 text-xs text-muted-foreground hover:bg-muted aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-gold">{label}</button>
         ))}
       </div>
-      {failed ? <button className="text-sm text-destructive" onClick={() => setFailed(false)}>دریافت چیدنی‌ها انجام نشد. تلاش دوباره</button> : !sorted || !visible ? <Spinner /> : visible.length === 0 ? (
+      {failed ? <button className="text-sm text-destructive" onClick={retry}>دریافت چیدنی‌ها انجام نشد. تلاش دوباره</button> : !sorted || !visible ? <Spinner /> : visible.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">موردی پیدا نشد.</p>
       ) : (
         <div className="divide-y">

@@ -1,43 +1,12 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import {
-  Activity, ChartNoAxesCombined, ExternalLink, Gift, HandCoins, Images, Layers,
-  LayoutDashboard, LogOut, Mail, Menu, Network, Search, Settings, Shapes,
-  Users, WalletCards, X, type LucideIcon,
-} from "lucide-react"
+import { ExternalLink, LogOut, Menu, Search, X } from "lucide-react"
+import { groups, pages, segment, shortcuts, type Destination } from "./pages"
 import { Logo } from "@/components/logo"
-import { ADMIN_SEGMENTS, useAdminApp, type AdminPageKey } from "./app"
+import { useAdminApp } from "./app"
 import { fa } from "@/lib/format"
 import { cn } from "@/lib/utils"
-
-type Destination = Exclude<AdminPageKey, "contact">
-const pages: Record<Destination, [string, LucideIcon]> = {
-  summary: ["داشبورد", LayoutDashboard],
-  activity: ["فعالیت‌ها", Activity],
-  traffic: ["آمار بازدید", ChartNoAxesCombined],
-  referrals: ["ارجاع‌ها", Network],
-  contacts: ["پیام‌ها", Mail],
-  sofrehs: ["سفره‌ها", Layers],
-  users: ["کاربران", Users],
-  gallery: ["گالری", Images],
-  items: ["چیدنی‌ها", Shapes],
-  paid: ["پرداخت‌ها", WalletCards],
-  donations: ["دونیت‌ها", HandCoins],
-  gifts: ["هدیه‌ها", Gift],
-  settings: ["تنظیمات", Settings],
-}
-
-const groups: [string, Destination[]][] = [
-  ["گزارش‌ها", ["summary", "activity", "traffic", "referrals"]],
-  ["مدیریت", ["contacts", "sofrehs", "users", "gallery", "items"]],
-  ["امور مالی", ["paid", "donations", "gifts"]],
-]
-const shortcuts: Destination[] = ["summary", "contacts", "sofrehs", "paid"]
-
-export function pageTitle(key: AdminPageKey) {
-  return key === "contact" ? "گفتگو" : pages[key][0]
-}
 
 function NavLink({ id, compact }: { id: Destination; compact?: boolean }) {
   const { slug, counts, route, prefetch } = useAdminApp()
@@ -49,7 +18,7 @@ function NavLink({ id, compact }: { id: Destination; compact?: boolean }) {
   const warm = () => { if (!active) prefetch(id) }
   return (
     <a
-      href={id === "summary" ? `/${slug}` : `/${slug}/${ADMIN_SEGMENTS[id]}`}
+      href={id === "summary" ? `/${slug}` : `/${slug}/${segment(id)}`}
       onMouseEnter={() => { timer.current = setTimeout(warm, 100) }}
       onMouseLeave={cancel}
       onFocus={warm}
@@ -154,7 +123,7 @@ export function PagePicker({ close, focusSearch }: { close: () => void; focusSea
       className="fixed inset-x-0 top-[8dvh] mx-auto max-h-[84dvh] w-[min(30rem,94vw)] rounded-2xl border bg-popover text-foreground shadow-xl backdrop:bg-black/50">
       <div>
         <div className="sticky top-0 flex items-center gap-3 border-b bg-popover px-4 py-3">
-          <button onClick={close} aria-label="بستن"><X className="size-5" /></button>
+          <button className="grid size-11 place-items-center rounded-xl hover:bg-muted" onClick={close} aria-label="بستن"><X className="size-5" /></button>
           <input role="combobox" aria-controls="admin-options" aria-expanded="true" aria-activedescendant={results[index] && "go-" + results[index]}
             className="min-w-0 flex-1 outline-none" placeholder="جست‌وجو در بخش‌ها…" aria-label="جست‌وجو در بخش‌ها" value={query}
             onChange={e => { setQuery(e.target.value); setIndex(0) }}
@@ -171,10 +140,14 @@ export function PagePicker({ close, focusSearch }: { close: () => void; focusSea
         <div id="admin-options" role="listbox" className="p-2">
           {results.map((id, i) => {
             const [label, Icon] = pages[id]
-            return <button key={id} id={"go-" + id} role="option" aria-selected={i === index} onClick={() => choose(id)}
+            const group = groups.find(([, ids]) => ids[0] === id)?.[0]
+            return <div key={id} role="presentation">
+              {!query && group && <div role="presentation" className="px-3 pt-3 pb-1 text-xs font-bold text-muted-foreground">{group}</div>}
+              <button id={"go-" + id} role="option" aria-selected={i === index} onClick={() => choose(id)}
               className="flex w-full scroll-mt-14 items-center gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-muted aria-selected:bg-accent aria-selected:text-gold">
               <Icon className="size-4" />{label}{id === route && <span className="ms-auto text-xs">صفحه فعلی</span>}
-            </button>
+              </button>
+            </div>
           })}
           {!results.length && <p className="py-6 text-center text-sm text-muted-foreground">بخشی پیدا نشد.</p>}
         </div>

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -129,5 +131,33 @@ func TestPaidPilotSofrehOnly(t *testing.T) {
 	}
 	if paidVisibleForSofreh(guest, "s-nodot") {
 		t.Fatal("paid pilot username is taha. with the dot, not taha")
+	}
+}
+
+func TestPaidAdminViews(t *testing.T) {
+	setupTicketTest(t)
+	session := newAdminSession()
+	for _, tc := range []struct {
+		view                                string
+		orders, activity, placements, gifts bool
+	}{
+		{"", true, true, true, true},
+		{"payments", true, true, false, false},
+		{"buyers", true, false, true, false},
+		{"placements", false, false, true, false},
+	} {
+		req := httptest.NewRequest("GET", "/api/admin/paid-orders?view="+tc.view, nil)
+		req.AddCookie(&http.Cookie{Name: adminCookie, Value: session})
+		rec := httptest.NewRecorder()
+		handleAdminPaidOrders(rec, req)
+		var fields map[string]json.RawMessage
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &fields) != nil {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+		for key, want := range map[string]bool{"orders": tc.orders, "activity": tc.activity, "placements": tc.placements, "gifts": tc.gifts} {
+			if _, got := fields[key]; got != want {
+				t.Errorf("%q %s present=%v", tc.view, key, got)
+			}
+		}
 	}
 }

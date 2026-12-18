@@ -11,10 +11,11 @@ const path = "/s/" + id
 let name = "یلدا & Friends"
 let resolveIp = null
 let metaIp = null
+let includeName = false
 const backend = createServer((req, res) => {
   if (req.url === "/api/username/resolve?username=example") {
     resolveIp = req.headers["x-real-ip"]
-    return res.end(JSON.stringify({ id }))
+    return res.end(JSON.stringify(includeName ? { id, name } : { id }))
   }
   if (name && req.url === "/api/sofreh/" + id + "/meta") {
     metaIp = req.headers["x-real-ip"]
@@ -22,12 +23,13 @@ const backend = createServer((req, res) => {
   }
   res.writeHead(404).end("{}")
 })
-backend.listen(3748, "127.0.0.1")
+backend.listen(0, "127.0.0.1")
 await once(backend, "listening")
-const base = "http://127.0.0.1:3000"
+const port = process.env.TEST_PORT ?? "3000"
+const base = "http://127.0.0.1:" + port
 const server = spawn(process.execPath, ["server.js"], {
   stdio: "inherit",
-  env: { ...process.env, HOSTNAME: process.env.TEST_BIND || "0.0.0.0", PORT: "3000", BACKEND_URL: "http://127.0.0.1:3748" },
+  env: { ...process.env, HOSTNAME: process.env.TEST_BIND || "0.0.0.0", PORT: port, BACKEND_URL: "http://127.0.0.1:" + backend.address().port },
 })
 async function visit(url, title, hit = false, headers) {
   const res = await fetch(base + url, { headers })
@@ -50,6 +52,13 @@ try {
   await visit("/@example", "یلدا &amp; Friends", true, { "x-real-ip": "203.0.113.7" })
   assert.equal(resolveIp, "203.0.113.7")
   assert.equal(metaIp, "203.0.113.7")
+  if (!process.env.TEST_BIND) {
+    includeName = true
+    metaIp = null
+    await visit("/@example", "یلدا &amp; Friends", true, { "x-real-ip": "203.0.113.8" })
+    assert.equal(resolveIp, "203.0.113.8")
+    assert.equal(metaIp, null)
+  }
   // Client-side navigation asks for the RSC payload; it must arrive
   // (through Next's redirect) from the same cached shell.
   const rsc = await fetch(base + path, { headers: { RSC: "1", "Next-Router-Prefetch": "1" } })

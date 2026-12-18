@@ -261,14 +261,14 @@ export function PaidPage() {
   async function load(signal?: AbortSignal) {
     const id = ++latest.current
     const [res, claimRes] = await Promise.all([
-      fetch("/api/admin/paid-orders", { signal }).catch(() => null),
+      fetch("/api/admin/paid-orders?view=" + (tab === "payments" ? "payments" : "buyers"), { signal }).catch(() => null),
       fetch("/api/admin/payment-claims", { signal }).catch(() => null),
     ])
     const d = await res?.json().catch(() => null)
     const cd = await claimRes?.json().catch(() => null)
     if (signal?.aborted || latest.current !== id) return
     setLoadError(!res?.ok || !d || !claimRes?.ok || !cd)
-    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); setPlacements(d.placements ?? []); setActivity(d.activity ?? []) }
+    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); if (d.placements) setPlacements(d.placements); if (d.activity) setActivity(d.activity) }
     if (claimRes?.ok && cd) setClaims(cd.claims ?? [])
   }
   async function claimAction(id: string, action: "approve" | "reject") {
@@ -277,7 +277,7 @@ export function PaidPage() {
     setClaimBusy("")
     load()
   }
-  useVisiblePoll(load, 5000, true)
+  useVisiblePoll(load, 5000, true, tab === "payments" ? "payments" : "buyers")
   async function toggle() {
     if (enabled == null) return
     const next = !enabled; setEnabled(next); setBusy(true)

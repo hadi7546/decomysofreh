@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useDeferredValue, useEffect, useMemo, useState } from "react"
+import { memo, useEffect, useRef, useState } from "react"
 import { ArrowRight, Ban, CheckCheck, ChevronLeft, Lock, LockOpen, Mail, MailOpen, Search } from "lucide-react"
 
 import { useAdminApp } from "./app"
@@ -37,7 +37,7 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
             {c.username && <span dir="ltr" className="truncate text-xs text-gold">@{c.username}</span>}
             {!c.read && <span className="size-2 shrink-0 rounded-full bg-gold" aria-label="خوانده نشده" />}
           </span>
-          <span className="mt-1 block truncate text-xs text-muted-foreground">{c.thread?.at(-1)?.message || c.reply || c.message}</span>
+          <span className="mt-1 block truncate text-xs text-muted-foreground">{c.preview || c.reply || c.message}</span>
         </span>
         <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
           {c.closed && <Badge variant="outline">بسته</Badge>}
@@ -54,47 +54,38 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
 // The ticket's own page: full chat, reply, read state and moderation.
 export function ContactTicketPage({
   slug,
-  contacts,
-  totalContacts,
   contactId,
-}: {
-  slug: string
-  contacts: ContactMessage[]
-  totalContacts: number
-  contactId: string | null
-}) {
-  const { updateInbox, setUnread, counts } = useAdminApp()
-  // A background refresh can replace a paged list with the first page.
-  // Keep the opened conversation available even when it leaves that page.
-  const current = contacts.find(c => c.id === contactId)
-  const [older, setOlder] = useState<ContactMessage | null>(current ?? null)
-  const found = current ?? older
-  const [searching, setSearching] = useState(!found)
-  const [draft, setDraft] = useState("")
+}: { slug: string; contactId: string | null }) {
+  const { updateInbox, setUnread, counts, drafts } = useAdminApp()
+  const [found, setOlder] = useState<ContactMessage | null>(null)
+  const [searching, setSearching] = useState(true)
+  const [lookupFailed, setLookupFailed] = useState(false)
+  const [draft, setText] = useState(() => drafts.get(contactId ?? "") ?? "")
+  function setDraft(text: string) {
+    setText(text)
+    if (!contactId) return
+    if (text) drafts.set(contactId, text)
+    else drafts.delete(contactId)
+  }
   const [busyReply, setBusyReply] = useState(false)
   const [busyRead, setBusyRead] = useState(false)
   const [busyModerate, setBusyModerate] = useState("")
   const [error, setError] = useState("")
 
-  // Only direct links to older conversations need to page through history.
   useEffect(() => {
-    if (found || !contactId) return
+    if (!contactId) return
     const ctl = new AbortController()
-    void (async () => {
-      for (let offset = contacts.length; offset < totalContacts && !ctl.signal.aborted; offset += 30) {
-        const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${offset}`, { signal: ctl.signal }).catch(() => null)
-        const data = await res?.json().catch(() => null)
-        if (!res?.ok || !data?.rows?.length) break
-        const hit = (data.rows as ContactMessage[]).find((c) => c.id === contactId)
-        if (hit) {
-          if (!ctl.signal.aborted) setOlder(hit)
-          break
-        }
-      }
-      if (!ctl.signal.aborted) setSearching(false)
-    })()
+    fetch("/api/admin/inbox?id=" + encodeURIComponent(contactId), { signal: ctl.signal })
+      .then(async res => {
+        if (res.status === 404) return null
+        if (!res.ok) throw new Error()
+        return res.json()
+      })
+      .then(ticket => { if (!ctl.signal.aborted) setOlder(ticket) })
+      .catch(() => { if (!ctl.signal.aborted) setLookupFailed(true) })
+      .finally(() => { if (!ctl.signal.aborted) setSearching(false) })
     return () => ctl.abort()
-  }, [contactId, contacts.length, totalContacts, found])
+  }, [contactId])
 
   const back = (
     <a href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
@@ -108,7 +99,7 @@ export function ContactTicketPage({
       <div className="space-y-4">
         {back}
         <Card className="p-4">
-          <EmptyState title={searching ? "در حال پیدا کردن تیکت…" : "این تیکت پیدا نشد"} hint={searching ? undefined : "شاید پاک شده باشه؛ از لیست پیام‌ها دوباره بازش کن."} />
+          {lookupFailed ? <Button onClick={() => location.reload()}>تلاش دوباره</Button> : <EmptyState title={searching ? "در حال پیدا کردن تیکت…" : "این تیکت پیدا نشد"} hint={searching ? undefined : "شاید پاک شده باشه؛ از لیست پیام‌ها دوباره بازش کن."} />}
         </Card>
       </div>
     )
@@ -127,7 +118,7 @@ export function ContactTicketPage({
       ...data,
       unread: Math.max(0, data.unread + delta),
       contacts: data.contacts.map(row => {
-        if (row.id === c.id) return { ...row, ...change }
+        if (row.id === c.id) return { ...row, ...change, preview: change.reply ?? row.preview, thread: [] }
         if (change.blocked !== undefined && c.sender_id && c.sender_id === row.sender_id) return { ...row, blocked: change.blocked }
         return row
       }),
@@ -267,7 +258,7 @@ export function ContactTicketPage({
             <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
               جواب توی همین تیکت
             </label>
-            <Textarea id={"contact-reply-" + c.id} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} rows={4} className="mt-2 text-base" placeholder="جوابت رو اینجا بنویس" />
+            <Textarea disabled={busyReply} id={"contact-reply-" + c.id} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} rows={4} className="mt-2 text-base" placeholder="جوابت رو اینجا بنویس" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button size="sm" loading={busyReply} disabled={!draft.trim()} onClick={saveReply}>
                 فرستادن جواب
@@ -313,45 +304,73 @@ export function ContactTicketPage({
 
 export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number }) {
   const { updateInbox, setUnread } = useAdminApp()
+  const [markFailed, setMarkFailed] = useState(false)
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
   const [failed, setFailed] = useState(false)
-  const [busyMoreContacts, setBusyMoreContacts] = useState(false)
+  const query = contactQuery.trim()
+  const filtered = Boolean(query || onlyUnread)
+  const [results, setResults] = useState<ContactMessage[]>([])
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const pending = useRef<AbortController | null>(null)
 
-  async function loadMoreContacts() {
-    setBusyMoreContacts(true)
-    const res = await fetch(`/api/admin/more?kind=contacts&limit=30&offset=${contacts.length}`).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyMoreContacts(false)
-    setFailed(!res?.ok || !data)
-    if (!res?.ok || !data) return
-    updateInbox(prev => {
-      const known = new Set(prev.contacts.map(row => row.id))
-      return { ...prev, contacts: [...prev.contacts, ...data.rows.filter((row: ContactMessage) => !known.has(row.id))] }
-    })
+  async function loadPage(offset: number) {
+    pending.current?.abort()
+    const ctl = new AbortController()
+    pending.current = ctl
+    setLoading(true)
+    setFailed(false)
+    try {
+      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", offset: String(offset) })
+      const res = await fetch("/api/admin/inbox?" + params, { signal: ctl.signal })
+      if (!res.ok) throw new Error()
+      const data: { rows: ContactMessage[]; more: boolean } = await res.json()
+      if (ctl.signal.aborted) return
+      function merge(old: ContactMessage[]) {
+        const rows = new Map(old.map(c => [c.id, c]))
+        for (const row of data.rows) rows.set(row.id, row)
+        return Array.from(rows.values())
+      }
+      if (filtered) {
+        setResults(old => offset ? merge(old) : data.rows)
+        setMore(data.more)
+      } else {
+        updateInbox(prev => ({ ...prev, contacts: merge(prev.contacts) }))
+      }
+    } catch {
+      if (!ctl.signal.aborted) setFailed(true)
+    } finally {
+      if (!ctl.signal.aborted) setLoading(false)
+    }
   }
 
+  useEffect(() => {
+    setFailed(false)
+    setResults([])
+    setMore(false)
+    setLoading(filtered)
+    const timer = filtered ? setTimeout(() => void loadPage(0), 350) : undefined
+    return () => {
+      clearTimeout(timer)
+      pending.current?.abort()
+    }
+  }, [query, onlyUnread, unread])
+
+  const shownContacts = filtered ? results : contacts
+  const hasMore = filtered ? more : contacts.length < totalContacts
 
   async function markAllRead() {
     setBusyAll(true)
     const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
     setBusyAll(false)
-    setFailed(!res?.ok)
+    setMarkFailed(!res?.ok)
     if (res?.ok) {
       setUnread(0)
       updateInbox(prev => ({ ...prev, unread: 0, contacts: prev.contacts.map(c => c.read ? c : { ...c, read: 1 }) }))
     }
   }
-
-  const cq = useDeferredValue(contactQuery).trim().toLowerCase().replace(/^@/, "")
-  const shownContacts = useMemo(() => contacts.filter(c => {
-    if (onlyUnread && c.read) return false
-    if (!cq) return true
-    return [c.contact, c.telegram, c.message, c.reply, c.sender_id, c.username].some(t => t?.toLowerCase().includes(cq))
-      || c.thread?.some(m => m.message.toLowerCase().includes(cq))
-      || c.sofrehs?.some(s => s.name.toLowerCase().includes(cq))
-  }), [contacts, onlyUnread, cq])
 
   return (
     <div className="space-y-4">
@@ -360,11 +379,11 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
           <div className="relative w-full sm:min-w-56 sm:flex-1">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              value={contactQuery}
+              type="search" maxLength={128} value={contactQuery}
               onChange={(e) => setContactQuery(e.target.value)}
-              placeholder="جست‌وجوی اسم، نام کاربری یا متن پیام"
+              placeholder="جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"
               className="h-10 ps-9"
-              aria-label="جست‌وجوی اسم، نام کاربری یا متن پیام"
+              aria-label="جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"
             />
           </div>
           <Button
@@ -388,15 +407,12 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
             {fa(shownContacts.length)} از {fa(totalContacts)} پیام
           </span>
         </div>
-        {contacts.length < totalContacts && (
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            نمایش و جست‌وجو در {fa(contacts.length)} پیام آخر از مجموع {fa(totalContacts)} پیام
-          </p>
-        )}
+        {loading && <p role="status" className="mt-2 text-sm">در حال دریافت پیام‌ها…</p>}
       </Card>
 
-      {failed && <p role="alert" className="text-sm text-destructive">عملیات انجام نشد. دوباره تلاش کنید.</p>}
-      {shownContacts.length === 0 ? (
+      {markFailed && <p role="alert" className="text-sm text-destructive">وضعیت خواندن پیام‌ها تغییر نکرد.</p>}
+      {failed && <p role="alert" className="text-sm text-destructive">عملیات انجام نشد. دوباره تلاش کنید. <button className="text-gold" onClick={() => void loadPage(shownContacts.length)}>تلاش دوباره</button></p>}
+      {shownContacts.length === 0 && (loading || failed) ? null : shownContacts.length === 0 ? (
         <Card className="p-4">
           <EmptyState
             title={contacts.length === 0 ? "هنوز پیامی نیومده" : "پیامی پیدا نشد"}
@@ -410,8 +426,8 @@ export function ContactsPage({ slug, contacts, totalContacts, unread }: { slug: 
           ))}
         </ul>
       )}
-      {contacts.length < totalContacts && (
-        <Button variant="outline" size="sm" loading={busyMoreContacts} onClick={loadMoreContacts} className="w-full">
+      {hasMore && (
+        <Button variant="outline" size="sm" loading={loading} onClick={() => void loadPage(shownContacts.length)} className="w-full">
           نمایش بیشتر
         </Button>
       )}

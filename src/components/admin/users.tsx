@@ -13,6 +13,8 @@ type Detail = { sofrehs: { id: string; name: string; username?: string | null; c
 
 export function UsersPage() {
   const [q, setQ] = useState("")
+  const [offset, setOffset] = useState(0)
+  const [loading, setLoading] = useState(false)
   const [users, setUsers] = useState<User[] | null>(null)
   const [total, setTotal] = useState(0)
   const [open, setOpen] = useState<string | null>(null)
@@ -24,18 +26,20 @@ export function UsersPage() {
 
   useEffect(() => {
     const ctl = new AbortController()
+    setLoading(true)
     const timer = setTimeout(async () => {
-      const res = await fetch("/api/admin/users?limit=50&q=" + encodeURIComponent(q.trim()), { signal: ctl.signal }).catch(() => null)
+      const res = await fetch("/api/admin/users?limit=50&offset=" + offset + "&q=" + encodeURIComponent(q.trim()), { signal: ctl.signal }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (ctl.signal.aborted) return
+      setLoading(false)
       setSearchFailed(!res?.ok || !data)
       if (res?.ok && data) {
         setUsers(data.users ?? [])
         setTotal(data.total ?? 0)
       }
-    }, q.trim() ? 150 : 0)
+    }, q.trim() && !offset ? 300 : 0)
     return () => { clearTimeout(timer); ctl.abort() }
-  }, [q, retry])
+  }, [q, retry, offset])
 
   useEffect(() => {
     if (!open) return
@@ -62,10 +66,10 @@ export function UsersPage() {
       <SectionCard title="فهرست کاربران" description="هر مرورگر یک کاربر است. برای دیدن سفره‌ها و پیام‌های پشتیبانی روی نام کاربر بزنید.">
         <div className="relative mb-4">
           <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} type="search" aria-label="جست‌وجوی کاربر" onChange={(e) => { setQ(e.target.value); setOpen(null) }} placeholder="جست‌وجوی اسم یا نام کاربری…" className="ps-9" />
+          <Input value={q} type="search" aria-label="جست‌وجوی کاربر" onChange={(e) => { setQ(e.target.value); setOffset(0); setOpen(null) }} placeholder="جست‌وجوی اسم یا نام کاربری…" className="ps-9" />
         </div>
         <p className="mb-3 text-xs text-muted-foreground">{fa(total)} کاربر{q.trim() ? " با این اسم" : ""}</p>
-        {searchFailed ? <button className="text-sm text-destructive" onClick={() => setRetry(n => n + 1)}>دریافت کاربران انجام نشد. تلاش دوباره</button> : users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (
+        {loading ? <Spinner /> : searchFailed ? <button className="text-sm text-destructive" onClick={() => setRetry(n => n + 1)}>دریافت کاربران انجام نشد. تلاش دوباره</button> : users == null ? <Spinner /> : users.length === 0 ? <p className="text-sm text-muted-foreground">کاربری پیدا نشد.</p> : (
           <div className="divide-y">
             {users.map((u) => (
               <div key={u.id} className="py-3">
@@ -109,6 +113,13 @@ export function UsersPage() {
                 )}
               </div>
             ))}
+          </div>
+        )}
+        {total > 50 && (
+          <div className="mt-4 flex items-center justify-between gap-2 border-t pt-3">
+            <Button variant="outline" disabled={loading || offset === 0} onClick={() => { setOpen(null); setOffset(offset - 50) }}>قبلی</Button>
+            <span className="text-sm" role="status">صفحهٔ {fa(offset / 50 + 1)} از {fa(Math.ceil(total / 50))}</span>
+            <Button variant="outline" disabled={loading || offset + 50 >= total} onClick={() => { setOpen(null); setOffset(offset + 50) }}>بعدی</Button>
           </div>
         )}
       </SectionCard>

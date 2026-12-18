@@ -346,52 +346,38 @@ function AdminAccounts() {
   )
 }
 
+function useFeatureToggle(feature: "file-upload" | "audio" | "carpet-theme", initial: boolean) {
+  const [enabled, setEnabled] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  async function toggle() {
+    if (busy) return
+    setBusy(true)
+    setFailed(false)
+    setEnabled(!enabled)
+    try {
+      const response = await fetch("/api/admin/" + feature, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !enabled }),
+      })
+      const data = await response.json()
+      if (!response.ok || !data.ok || typeof data.enabled !== "boolean") throw new Error()
+      setEnabled(data.enabled)
+    } catch {
+      setEnabled(enabled)
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { enabled, busy, onToggle: toggle, failed }
+}
+
 export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, paidItemsEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; paidItemsEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
-  const [fileUpload, setFileUpload] = useState(fileUploadEnabled)
-  const [busyFile, setBusyFile] = useState(false)
-  const [audio, setAudio] = useState(audioEnabled)
-  const [busyAudio, setBusyAudio] = useState(false)
-  const [carpetTheme, setCarpetTheme] = useState(carpetThemeEnabled)
-  const [busyTheme, setBusyTheme] = useState(false)
-
-  async function toggleFileUpload() {
-    // Optimistic: switch flips instantly, rolls back on failure. No
-    // router.refresh() — local state is already the truth.
-    const next = !fileUpload
-    setFileUpload(next)
-    setBusyFile(true)
-    const res = await fetch("/api/admin/file-upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyFile(false)
-    if (!res?.ok || !data?.ok) setFileUpload(!next)
-    else setFileUpload(data.enabled)
-  }
-
-  async function toggleAudio() {
-    // Optimistic: switch flips instantly, rolls back on failure. No
-    // router.refresh() — local state is already the truth.
-    const next = !audio
-    setAudio(next)
-    setBusyAudio(true)
-    const res = await fetch("/api/admin/audio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyAudio(false)
-    if (!res?.ok || !data?.ok) setAudio(!next)
-    else setAudio(data.enabled)
-  }
-
-  async function toggleCarpetTheme() {
-    // Optimistic: switch flips instantly, rolls back on failure. No
-    // router.refresh() — local state is already the truth.
-    const next = !carpetTheme
-    setCarpetTheme(next)
-    setBusyTheme(true)
-    const res = await fetch("/api/admin/carpet-theme", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusyTheme(false)
-    if (!res?.ok || !data?.ok) setCarpetTheme(!next)
-    else setCarpetTheme(data.enabled)
-  }
+  const files = useFeatureToggle("file-upload", fileUploadEnabled)
+  const audio = useFeatureToggle("audio", audioEnabled)
+  const theme = useFeatureToggle("carpet-theme", carpetThemeEnabled)
 
   return (
     <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
@@ -401,30 +387,25 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
           description="این کلیدها بلافاصله روی همه‌ی سفره‌ها اعمال می‌شن."
           action={<SlidersHorizontal className="size-5 text-muted-foreground" />}
         >
+          {(files.failed || audio.failed || theme.failed) && <p role="alert" className="text-sm text-destructive">ذخیره نشد. دوباره تلاش کنید.</p>}
           <div className="divide-y">
             <SettingRow
               icon={Paperclip}
               title="ضمیمه کردن فایل روی سفره"
               description="مهمون‌ها موقع چیدن، روی سفره‌ی خودت فایل ضمیمه کنن."
-              enabled={fileUpload}
-              busy={busyFile}
-              onToggle={toggleFileUpload}
+              {...files}
             />
             <SettingRow
               icon={AudioLines}
               title="ضبط پیام صوتی روی سفره"
               description="مهمون‌ها موقع چیدن، کنار هدیه‌شون یه پیام صوتی بذارن."
-              enabled={audio}
-              busy={busyAudio}
-              onToggle={toggleAudio}
+              {...audio}
             />
             <SettingRow
               icon={Palette}
               title="پس‌زمینهٔ هماهنگ با فرش"
               description="پس‌زمینهٔ صفحهٔ مهمون و صاحب سفره با رنگ فرش هر سفره هماهنگ بشه. پیش‌فرض خاموشه و پس‌زمینه ثابت می‌مونه."
-              enabled={carpetTheme}
-              busy={busyTheme}
-              onToggle={toggleCarpetTheme}
+              {...theme}
             />
           </div>
         </SectionCard>

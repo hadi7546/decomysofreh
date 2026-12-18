@@ -3,7 +3,7 @@
 import { useTransition } from "react"
 import { CalendarDays, Mail, Moon, RefreshCw, Search, Sun } from "lucide-react"
 import { useAdminApp } from "./app"
-import { pageTitle } from "./nav"
+import { pageTitle } from "./pages"
 import { fa } from "@/lib/format"
 
 const dateFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "full", timeZone: "Asia/Tehran" })

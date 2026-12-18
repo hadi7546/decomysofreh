@@ -1,5 +1,6 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useAdminList } from "./use-admin-list"
+import { useState } from "react"
 import { Gift } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -99,13 +100,12 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
 type Campaign = { id: string; code: string; title: string; createdAt: number; closed: boolean; total: number; claimed: number; remaining: number; kinds: Record<string, number> }
 
 function GroupGifts() {
-  const [list, setList] = useState<Campaign[] | null>(null)
+  const { list, setList, failed, retry } = useAdminList<Campaign>("/api/admin/group-gifts", "campaigns")
   const [title, setTitle] = useState("")
   const [counts, setCounts] = useState<Record<string, number>>({ chocolate: 2, flowerpot: 2, pinecone: 2 })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [copied, setCopied] = useState<string | null>(null)
-  useEffect(() => { fetch("/api/admin/group-gifts").then((r) => r.ok ? r.json() : null).then((d) => setList(d?.campaigns ?? [])).catch(() => setList([])) }, [])
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const linkOf = (c: Campaign) => window.location.origin + "/group-gift/" + c.code
   async function create() {
@@ -128,7 +128,7 @@ function GroupGifts() {
       <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span className="flex-1">{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>)}</div>
       <div className="flex items-center gap-2"><Button disabled={busy || total === 0} onClick={create}><Gift className="size-4" /> ساخت هدیه گروهی ({fa(total)} تا)</Button>{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div>
     </div>
-    <div className="mt-4 border-t pt-2">{list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+    <div className="mt-4 border-t pt-2">{failed ? <Button variant="outline" onClick={retry}>تلاش دوباره برای دریافت گروه‌ها</Button> : list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
       <span className="min-w-0 flex-1"><span className="block truncate font-bold">{c.title || "هدیه گروهی"}</span>
       <span className="block text-xs text-muted-foreground">{fa(c.claimed)} از {fa(c.total)} گرفته شده · {fa(c.remaining)} مونده · {Object.entries(c.kinds).map(([k, n]) => ITEMS[k as ItemKind] + " " + fa(n)).join("، ")}</span>
       <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(c)}</span></span>
@@ -140,14 +140,11 @@ function GroupGifts() {
 }
 
 export function GiftsPage() {
-  const [gifts, setGifts] = useState<GiftLink[] | null>(null)
-  useEffect(() => {
-    let stop = false
-    fetch("/api/admin/gifts")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => !stop && setGifts(d?.gifts ?? []))
-      .catch(() => !stop && setGifts([]))
-    return () => { stop = true }
-  }, [])
-  return <div className="grid items-start gap-5 xl:grid-cols-2"><GroupGifts /><GiftLinks list={gifts} onChange={setGifts} /></div>
+  const { list: gifts, setList: setGifts, failed, retry } = useAdminList<GiftLink>("/api/admin/gifts", "gifts")
+  return (
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <GroupGifts />
+      {failed ? <Button variant="outline" onClick={retry}>تلاش دوباره برای دریافت هدیه‌ها</Button> : <GiftLinks list={gifts} onChange={setGifts} />}
+    </div>
+  )
 }

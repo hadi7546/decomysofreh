@@ -140,7 +140,7 @@ export function Guest({ id }: { id: string }) {
     if (signal.aborted || !res?.ok) return
     const mine = (await res.json().catch(() => null)) as MinePayload | null
     if (signal.aborted || !mine) return
-    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
+    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
   }, { immediate: false, onFocus: true })
 
   if (state.kind === "notfound") return <SofrehNotFound />
@@ -160,7 +160,7 @@ export function Guest({ id }: { id: string }) {
   return (
     <>
       <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
-      <AdminSofrehPanel id={id} />
+      {d.canPlaceMore && <AdminSofrehPanel id={id} />}
     </>
   )
 }

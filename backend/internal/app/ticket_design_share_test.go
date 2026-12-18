@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func setupTicketTest(t *testing.T) {
+func setupTicketTest(t testing.TB) {
 	t.Helper()
 	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
 	t.Cleanup(func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead })

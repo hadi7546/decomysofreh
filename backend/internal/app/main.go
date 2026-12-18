@@ -116,9 +116,7 @@ func Run() {
 	if err := openDB(); err != nil {
 		log.Fatalf("db: %v", err)
 	}
-	ensureGiftSchema()
-	ensurePaymentClaimSchema()
-	ensureGroupGiftSchema()
+
 	warmStorageStats()
 	if !readOnly {
 		// Purge sofrehs whose one-day restore grace has passed:
@@ -237,6 +235,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/capacity", handleAdminCapacity)
 	mux.HandleFunc("POST /api/admin/capacity/reset", handleAdminCapacityReset)
 	mux.HandleFunc("POST /api/admin/blocked-referrers", handleAdminBlockedReferrers)
+	mux.HandleFunc("GET /api/admin/inbox", handleInbox)
 	mux.HandleFunc("POST /api/admin/contact-reply", handleAdminContactReply)
 	mux.HandleFunc("POST /api/admin/contact-moderate", handleAdminContactModerate)
 	mux.HandleFunc("GET /api/admin/guests", handleAdminGuests)

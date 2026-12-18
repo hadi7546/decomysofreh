@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 export function AdminLogin({ slug }: { slug: string }) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
+  const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const submitting = useRef(false)
@@ -53,7 +54,7 @@ export function AdminLogin({ slug }: { slug: string }) {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5">
-      <form onSubmit={submit} className="space-y-5 rounded-3xl border bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
+      <form aria-busy={busy} onSubmit={submit} className="space-y-5 rounded-3xl border bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
         <div className="flex items-center gap-3 border-b pb-5">
           <Logo className="size-14" />
           <div>
@@ -67,8 +68,13 @@ export function AdminLogin({ slug }: { slug: string }) {
           <Input id="admin-username" dir="ltr" autoComplete="username" autoCapitalize="none" spellCheck={false} value={username} onChange={(e) => setUsername(e.target.value)} className="h-11 text-left text-base" />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="admin-password">رمز عبور</Label>
-          <Input id="admin-password" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
+          <div className="flex items-center justify-between">
+            <Label htmlFor="admin-password">رمز عبور</Label>
+            <button type="button" className="min-h-10 text-sm text-gold" aria-controls="admin-password" aria-pressed={visible} onClick={() => setVisible(v => !v)}>
+              {visible ? "پنهان کردن رمز" : "نمایش رمز"}
+            </button>
+          </div>
+          <Input id="admin-password" type={visible ? "text" : "password"} required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
         </div>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!ready}>

@@ -70,7 +70,7 @@ export function DonationsPage() {
   useEffect(() => {
     if (!showPaid || placements) return
     const ctl = new AbortController()
-    fetch("/api/admin/paid-orders", { signal: ctl.signal })
+    fetch("/api/admin/paid-orders?view=placements", { signal: ctl.signal })
       .then(res => res.ok ? res.json() : null)
       .catch(() => null)
       .then(data => {

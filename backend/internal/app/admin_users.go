@@ -46,8 +46,8 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		args = append(args, "%"+q+"%", "%"+q+"%")
 	}
 	var total int64
-	_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT s.creator_hash) FROM sofreh s WHERE "+where, args...).Scan(&total)
-	rows, err := sqldbRead.Query(`
+	_ = sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(DISTINCT s.creator_hash) FROM sofreh s WHERE "+where, args...).Scan(&total)
+	rows, err := sqldbRead.QueryContext(r.Context(), `
 		SELECT substr(s.creator_hash,1,8),
 		  group_concat(DISTINCT s.name), group_concat(DISTINCT s.username),
 		  COUNT(DISTINCT s.group_id),
@@ -57,7 +57,7 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 		  MIN(s.created_at), MAX(s.created_at),
 		  SUM(CASE WHEN s.deleted_at IS NOT NULL THEN 1 ELSE 0 END)
 		FROM sofreh s WHERE `+where+`
-		GROUP BY s.creator_hash ORDER BY MAX(s.created_at) DESC LIMIT ? OFFSET ?`,
+		GROUP BY s.creator_hash ORDER BY MAX(s.created_at) DESC, s.creator_hash LIMIT ? OFFSET ?`,
 		append(args, limit, offset)...)
 	if err != nil {
 		w.WriteHeader(500)

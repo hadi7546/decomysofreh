@@ -242,6 +242,7 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS contact_message_ticket ON contact_message (contact_id, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
+		"CREATE INDEX IF NOT EXISTS sofreh_owner_username ON sofreh(COALESCE(group_id,id),page) WHERE username IS NOT NULL AND deleted_at IS NULL",
 		"CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)",
 		"CREATE INDEX IF NOT EXISTS item_created ON item (created_at)",
 		// Covering indexes for the admin aggregates: without them every
@@ -258,6 +259,8 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS item_audio ON item (sofreh_id) WHERE audio_enc IS NOT NULL",
 		"CREATE UNIQUE INDEX IF NOT EXISTS paid_order_idem ON paid_order (guest_hash, idempotency_key) WHERE idempotency_key IS NOT NULL",
 		"CREATE UNIQUE INDEX IF NOT EXISTS paid_order_daramet_ref ON paid_order (daramet_ref) WHERE daramet_ref IS NOT NULL AND daramet_ref <> ''",
+		"CREATE INDEX IF NOT EXISTS paid_order_item ON paid_order(item_id) WHERE item_id IS NOT NULL",
+		"CREATE INDEX IF NOT EXISTS paid_order_created ON paid_order(created_at)",
 		"CREATE INDEX IF NOT EXISTS paid_order_channel_status ON paid_order (channel, status, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
@@ -343,6 +346,10 @@ func openDB() error {
 		return err
 	}
 	sqldbRead = rdb
+	// Migrate once on writable startup, never on a polling request.
+	ensureGiftSchema()
+	ensurePaymentClaimSchema()
+	ensureGroupGiftSchema()
 	return nil
 }
 
@@ -970,12 +977,17 @@ func setSofrehDesign(id, design string, image *string) bool {
 // of the sofreh carrying that username, only while the owner keeps
 // username sharing on (default on).
 func sofrehIDByUsername(username string) string {
-	var id string
-	err := sqldbRead.QueryRow("SELECT id FROM sofreh WHERE username = ? AND page = 0 AND username_share = 1 AND deleted_at IS NULL", username).Scan(&id)
-	if err != nil || hidden[id] {
-		return ""
-	}
+	id, _ := sharedSofrehMeta(username)
 	return id
+}
+
+func sharedSofrehMeta(username string) (string, string) {
+	var id, name string
+	err := sqldbRead.QueryRow("SELECT id,name FROM sofreh WHERE username=? AND page=0 AND username_share=1 AND deleted_at IS NULL", username).Scan(&id, &name)
+	if err != nil || hidden[id] {
+		return "", ""
+	}
+	return id, name
 }
 
 func setUsernameShare(id string, on bool) bool {
@@ -1743,6 +1755,7 @@ func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 // ── Contact / support replies ──────────────────────────────────────
 
 type ContactMessage struct {
+	Preview    *string         `json:"preview,omitempty"`
 	ID         string          `json:"id"`
 	Contact    string          `json:"contact"`
 	Telegram   *string         `json:"telegram"`

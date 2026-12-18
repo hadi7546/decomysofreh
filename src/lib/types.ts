@@ -8,6 +8,7 @@ import type { PublicItem } from "@/lib/catalog"
 export type Ghazal = { id: number; title: string; couplets: [string, string][]; summary: string | null }
 
 export type ContactMessage = {
+  preview?: string
   id: string
   contact: string
   telegram: string | null

@@ -325,6 +325,11 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
+	view := r.URL.Query().Get("view")
+	if view == "placements" {
+		noStoreJSON(w, map[string]any{"placements": listPaidPlacements()})
+		return
+	}
 	rows, err := sqldbRead.Query("SELECT " + paidOrderCols + " FROM paid_order ORDER BY created_at DESC LIMIT 200")
 	if err != nil {
 		w.WriteHeader(500)
@@ -343,7 +348,18 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	writeJSON(w, 200, map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "prices": paidItemPrices(), "stats": stats, "placements": listPaidPlacements(), "activity": listPaidActivity(), "gifts": listGiftLinks()})
+	data := map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "stats": stats}
+	if view != "buyers" {
+		data["activity"] = listPaidActivity()
+	}
+	if view != "payments" {
+		data["placements"] = listPaidPlacements()
+	}
+	if view == "" {
+		data["prices"] = paidItemPrices()
+		data["gifts"] = listGiftLinks()
+	}
+	noStoreJSON(w, data)
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}

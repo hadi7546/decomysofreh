@@ -12,7 +12,6 @@ import (
 // single-use gift link. One claim per browser (guest cookie hash).
 
 func ensureGroupGiftSchema() {
-	ensureGiftSchema()
 	_, _ = sqldb.Exec(`CREATE TABLE IF NOT EXISTS group_gift_campaign (
 		id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, title TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL, closed_at INTEGER)`)
@@ -39,10 +38,12 @@ type groupGiftCampaign struct {
 
 func listGroupGiftCampaigns() []groupGiftCampaign {
 	out := []groupGiftCampaign{}
-	rows, err := sqldbRead.Query(`SELECT c.id,c.code,c.title,c.created_at,c.closed_at,
-		COUNT(s.id), COALESCE(SUM(CASE WHEN s.claimed_at IS NOT NULL THEN 1 ELSE 0 END),0)
-		FROM group_gift_campaign c LEFT JOIN group_gift_slot s ON s.campaign_id=c.id
-		GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100`)
+	rows, err := sqldbRead.Query(`WITH recent AS (
+ SELECT id,code,title,created_at,closed_at FROM group_gift_campaign ORDER BY created_at DESC,id DESC LIMIT 100
+ )
+ SELECT c.id,c.code,c.title,c.created_at,c.closed_at,COALESCE(s.kind,''),COUNT(s.id),COUNT(s.claimed_at)
+ FROM recent c LEFT JOIN group_gift_slot s ON s.campaign_id=c.id
+ GROUP BY c.id,s.kind ORDER BY c.created_at DESC,c.id DESC`)
 	if err != nil {
 		return out
 	}
@@ -50,24 +51,23 @@ func listGroupGiftCampaigns() []groupGiftCampaign {
 	for rows.Next() {
 		var c groupGiftCampaign
 		var closed sql.NullInt64
-		if rows.Scan(&c.ID, &c.Code, &c.Title, &c.CreatedAt, &closed, &c.Total, &c.Claimed) != nil {
+		var kind string
+		var total, claimed int
+		if rows.Scan(&c.ID, &c.Code, &c.Title, &c.CreatedAt, &closed, &kind, &total, &claimed) != nil {
 			continue
 		}
-		c.Closed = closed.Valid
-		c.Remaining = c.Total - c.Claimed
-		c.Kinds = map[string]int{}
-		krows, err := sqldbRead.Query("SELECT kind,COUNT(*) FROM group_gift_slot WHERE campaign_id=? GROUP BY kind", c.ID)
-		if err == nil {
-			for krows.Next() {
-				var k string
-				var n int
-				if krows.Scan(&k, &n) == nil {
-					c.Kinds[k] = n
-				}
-			}
-			krows.Close()
+		if len(out) == 0 || out[len(out)-1].ID != c.ID {
+			c.Closed = closed.Valid
+			c.Kinds = map[string]int{}
+			out = append(out, c)
 		}
-		out = append(out, c)
+		campaign := &out[len(out)-1]
+		if total > 0 {
+			campaign.Kinds[kind] = total
+		}
+		campaign.Total += total
+		campaign.Claimed += claimed
+		campaign.Remaining += total - claimed
 	}
 	return out
 }
@@ -77,7 +77,7 @@ func handleAdminGroupGiftList(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	ensureGroupGiftSchema()
+
 	noStoreJSON(w, map[string]any{"campaigns": listGroupGiftCampaigns()})
 }
 
@@ -87,7 +87,7 @@ func handleAdminGroupGiftCreate(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	ensureGroupGiftSchema()
+
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	title, _ := body["title"].(string)
 	title = strings.TrimSpace(title)
@@ -145,7 +145,7 @@ func handleAdminGroupGiftClose(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	ensureGroupGiftSchema()
+
 	res, err := sqldb.Exec("UPDATE group_gift_campaign SET closed_at=? WHERE id=? AND closed_at IS NULL", nowMs(), r.PathValue("id"))
 	if err != nil {
 		w.WriteHeader(500)
@@ -178,7 +178,6 @@ func groupGiftPublic(code, guestHash string) (map[string]any, int) {
 }
 
 func handleGroupGiftStatus(w http.ResponseWriter, r *http.Request) {
-	ensureGroupGiftSchema()
 	guestHash := ""
 	if guest := readCookie(r, guestCookie); guest != "" {
 		guestHash = hashToken(guest)
@@ -197,7 +196,7 @@ func handleGroupGiftClaim(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	ensureGroupGiftSchema()
+
 	guest, minted := guestID(r)
 	guestHash := hashToken(guest)
 	code := r.PathValue("code")

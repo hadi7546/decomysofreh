@@ -46,7 +46,7 @@ export function SummaryPage({
   server: ServerMetrics
   rates: AdminRates
 }) {
-  const { setUnread, counts } = useAdminApp()
+  const { setUnread, counts, refresh } = useAdminApp()
   const [tab, setTab] = useState("overview")
   const [update, setUpdate] = useState<AdminRates | null>(null)
   const [offline, setOffline] = useState(false)
@@ -112,9 +112,10 @@ export function SummaryPage({
             </button>
           ))}
         </div>
-        {tab === "overview" && <span className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
+        {tab === "overview" && <span role="status" className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
           <span className={cn("size-2 rounded-full", offline ? "bg-destructive" : "bg-(--chart-2)")} />
           {offline ? "به‌روزرسانی ناموفق" : "به‌روزرسانی هر ۱۰ ثانیه"}
+          {offline && <button className="font-bold text-gold" onClick={refresh}>تلاش دوباره</button>}
         </span>}
       </div>
       {tab === "overview" && <>

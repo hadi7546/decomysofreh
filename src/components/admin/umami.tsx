@@ -92,24 +92,24 @@ export function UmamiSection() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    let live = true
+    const ctl = new AbortController()
     // Keep the previous range on screen (dimmed) instead of flashing the
     // skeleton on every toggle; only the first load shows the skeleton.
     setLoading(true)
-    fetch("/api/admin/umami?range=" + range)
+    fetch("/api/admin/umami?range=" + range, { signal: ctl.signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
-        if (!live) return
+        if (ctl.signal.aborted) return
         setData(body?.data ?? null)
         setLoading(false)
       })
       .catch(() => {
-        if (!live) return
+        if (ctl.signal.aborted) return
         setData(null)
         setLoading(false)
       })
     return () => {
-      live = false
+      ctl.abort()
     }
   }, [range, attempt])
 

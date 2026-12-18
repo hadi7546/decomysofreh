@@ -86,7 +86,6 @@ func scanPaymentClaim(row interface{ Scan(...any) error }) (*paymentClaim, error
 }
 
 func getPaymentClaim(id string) *paymentClaim {
-	ensurePaymentClaimSchema()
 	c, err := scanPaymentClaim(sqldbRead.QueryRow(
 		"SELECT "+paymentClaimCols+" FROM payment_claim c LEFT JOIN sofreh s ON s.id=c.sofreh_id WHERE c.id=?", id))
 	if err != nil {
@@ -99,7 +98,6 @@ var claimEmailRe = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 
 // POST /api/payment-claims {email, orderId?, token?, kind?, sofrehId?}
 func handlePaymentClaimCreate(w http.ResponseWriter, r *http.Request) {
-	ensurePaymentClaimSchema()
 	if rateLimited(r, "payment-claim", 10, 60*60*1000) {
 		bad(w, "چند بار فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
 		return
@@ -226,7 +224,6 @@ func purchaseItems() []purchaseItem {
 }
 
 func ownPurchaseClaims(senderHash string) []paymentClaim {
-	ensurePaymentClaimSchema()
 	out := []paymentClaim{}
 	rows, err := sqldbRead.Query("SELECT "+paymentClaimCols+` FROM payment_claim c
 		LEFT JOIN sofreh s ON s.id=c.sofreh_id
@@ -260,7 +257,6 @@ func handlePurchaseClaims(w http.ResponseWriter, r *http.Request) {
 // POST /api/purchase-claims {name, email, kind, note?} — register a
 // purchase for manual verification in the admin queue.
 func handlePurchaseClaimCreate(w http.ResponseWriter, r *http.Request) {
-	ensurePaymentClaimSchema()
 	if rateLimited(r, "purchase-claim", 5, 60*60*1000) {
 		bad(w, "چند بار فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
 		return
@@ -348,7 +344,7 @@ func handleAdminPaymentClaims(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	ensurePaymentClaimSchema()
+
 	claims := []paymentClaim{}
 	rows, err := sqldbRead.Query("SELECT " + paymentClaimCols + ` FROM payment_claim c
 		LEFT JOIN sofreh s ON s.id=c.sofreh_id

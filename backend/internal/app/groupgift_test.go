@@ -53,6 +53,10 @@ func TestGroupGiftClaimCapacityAndRepeat(t *testing.T) {
 	if code, _ := claim(g3); code != 409 {
 		t.Fatalf("over capacity = %d", code)
 	}
+	campaigns := listGroupGiftCampaigns()
+	if len(campaigns) != 1 || campaigns[0].Total != 2 || campaigns[0].Claimed != 2 || campaigns[0].Remaining != 0 || campaigns[0].Kinds["pinecone"] != 1 {
+		t.Fatal(campaigns)
+	}
 	token := strings.TrimPrefix(first["giftLink"].(string), "/gift/")
 	if g := lookupGift(token); g == nil || g.Status != "open" {
 		t.Fatalf("gift link lookup = %+v", g)

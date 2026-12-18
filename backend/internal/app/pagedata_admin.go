@@ -544,7 +544,7 @@ func activityProps() map[string]any {
 		run(func() { hourly = hourlyActivity("today") })
 		run(func() { series = adminActivity(14) })
 		run(func() { items = recentItems(20) })
-		run(func() { counts = adminCounts() })
+		run(func() { _ = sqldbRead.QueryRow("SELECT COUNT(*) FROM item").Scan(&counts.Items) })
 		wg.Wait()
 		return map[string]any{
 			"hourly":     hourly,
@@ -560,16 +560,22 @@ func handlePageAdminActivity(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/page/admin/contacts — ContactsPage props:
-// listContacts(20), adminCounts().contacts / .unread.
 func handlePageAdminContacts(w http.ResponseWriter, r *http.Request) {
-	adminPageData(w, r, func() map[string]any {
-		counts := adminCounts()
-		return map[string]any{
-			"contacts":      orEmpty(listContacts(20)),
-			"totalContacts": counts.Contacts,
-			"unread":        counts.Unread,
-		}
-	})
+	if !adminSignedIn(r) {
+		w.WriteHeader(404)
+		return
+	}
+	contacts, err := inboxPage(r.Context(), "", false, 20, 0)
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	var total, unread int
+	if err := sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE read=0) FROM contact WHERE archived_at IS NULL").Scan(&total, &unread); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	noStoreJSON(w, map[string]any{"contacts": contacts, "totalContacts": total, "unread": unread})
 }
 
 // GET /api/page/admin/settings — SettingsPage props.

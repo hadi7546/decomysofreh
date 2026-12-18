@@ -36,10 +36,14 @@ export async function proxy(request: NextRequest) {
     signal: AbortSignal.timeout(5000),
     ...(realIp ? { headers: { "x-real-ip": realIp } } : {}),
   }
+  let resolved: { id: string; name: string } | undefined
   if (at) {
     const res = await fetch(backend + "/api/username/resolve?username=" + encodeURIComponent(at[1].toLowerCase()), backendInit).catch(() => null)
     const data = await res?.json().catch(() => null)
-    if (res?.ok && typeof data?.id === "string") rewriteTo = "/s/" + data.id
+    if (res?.ok && typeof data?.id === "string") {
+      rewriteTo = "/s/" + data.id
+      if (typeof data.name === "string") resolved = data
+    }
   }
   // The internal route is only reachable by rewrite. Always check existence
   // and name first so a cached page cannot outlive a deletion or rename.
@@ -54,8 +58,8 @@ export async function proxy(request: NextRequest) {
     const id = guest[1]
     // A backend failure falls through to the dynamic page, which makes
     // the same call and reports it as before, instead of the proxy 500ing.
-    const meta = await fetch(backend + "/api/sofreh/" + id + "/meta", backendInit).catch(() => null)
-    const data = meta?.ok ? await meta.json().catch(() => null) : null
+    const meta = resolved ? null : await fetch(backend + "/api/sofreh/" + id + "/meta", backendInit).catch(() => null)
+    const data = resolved ?? (meta?.ok ? await meta.json().catch(() => null) : null)
     if (data?.id === id && typeof data.name === "string") {
       rewriteTo = "/s/" + id + "/render/n" + Buffer.from(data.name).toString("base64url")
     }

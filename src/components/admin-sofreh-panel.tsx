@@ -47,16 +47,17 @@ export function AdminSofrehPanel({ id }: { id: string }) {
   const [open, setOpen] = useState(true)
 
   useEffect(() => {
-    let stop = false
-    fetch("/api/admin/sofreh-data?id=" + encodeURIComponent(id), { cache: "no-store" })
+    setData(null)
+    const ctl = new AbortController()
+    fetch("/api/admin/sofreh-data?id=" + encodeURIComponent(id), { cache: "no-store", signal: ctl.signal })
       .then(async (res) => {
         if (!res.ok) return
         const d = (await res.json().catch(() => null)) as AdminData | null
-        if (!stop && d) setData(d)
+        if (!ctl.signal.aborted && d) setData(d)
       })
       .catch(() => {})
     return () => {
-      stop = true
+      ctl.abort()
     }
   }, [id])
 

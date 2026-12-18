@@ -586,13 +586,16 @@ export function ReferralsPage() {
 
   useEffect(() => {
     if (nodesCache && Date.now() - nodesCache.at < 300_000) return
-    fetch("/api/admin/referral-graph")
+    const ctl = new AbortController()
+    fetch("/api/admin/referral-graph", { signal: ctl.signal })
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
       .then((d) => {
+        if (ctl.signal.aborted) return
         nodesCache = { at: Date.now(), nodes: d.nodes }
         setNodes(d.nodes)
       })
-      .catch(() => setError(true))
+      .catch(() => { if (!ctl.signal.aborted) setError(true) })
+    return () => ctl.abort()
   }, [])
 
   const pick = (v: "graph" | "list") => {
