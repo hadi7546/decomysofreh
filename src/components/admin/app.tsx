@@ -206,7 +206,7 @@ export function AdminAppProvider({
     // Evicted pages keep their cached data, so returning is still a
     // fetch-free remount, but the DOM never accumulates all 8 pages
     // (charts, gallery images, the referral graph) at once.
-    setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-4))
+    setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-8))
     document.title = TITLES[key]
     window.scrollTo({ top: 0 })
   }, [])
@@ -223,23 +223,13 @@ export function AdminAppProvider({
         entriesRef.current = { ...entriesRef.current, contact: entriesRef.current.contacts }
         setEntries(entriesRef.current)
       }
-      const warm = (entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)
-      if (warm) {
-        // Warm cache and chunk: switch this frame, revalidate in the
-        // background if the data is stale.
-        show(key, nextContactId)
-        void fetchPage(key)
-      } else {
-        // Cold page: keep the current page fully on screen until both
-        // the data and the JS chunk have landed. Switching earlier
-        // painted an empty panel (next/dynamic renders nothing while
-        // its chunk loads), which read as the whole screen going dark.
-        setPending(key)
-        void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) => {
-          if (ok) show(key, nextContactId)
-          else setPending(null)
-        })
-      }
+      // Switch this frame, always. A cold page shows its skeleton
+      // while chunk+data land; staying on the old page until both
+      // arrived read as the tap being ignored, worst on mobile
+      // where there is no hover prefetch before the tap.
+      show(key, nextContactId)
+      void loadChunk(key).catch(() => null)
+      void fetchPage(key)
     },
     [slug, route, contactId, pending, show, fetchPage, loadChunk],
   )
@@ -264,7 +254,7 @@ export function AdminAppProvider({
 
   const seed = useCallback((key: AdminPageKey, props: Record<string, unknown> | null) => {
     loadedChunks.current.add(key)
-    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key].slice(-4)))
+    setVisited((prev) => (prev.includes(key) ? prev : [...prev, key].slice(-8)))
     if (!props) return
     setEntries((prev) =>
       prev[key] ? prev : { ...prev, [key]: { props, at: Date.now(), version: 0 } },
@@ -277,19 +267,38 @@ export function AdminAppProvider({
       const parsed = parsePath(slug, window.location.pathname)
       if (!parsed) return
       const { key, contactId: nextContactId } = parsed
-      if ((entriesRef.current[key] || !DATA_ENDPOINT[key]) && loadedChunks.current.has(key)) {
-        show(key, nextContactId)
-        void fetchPage(key)
-      } else {
-        setPending(key)
-        void Promise.all([fetchPage(key), loadChunk(key).catch(() => null)]).then(([ok]) =>
-          ok ? show(key, nextContactId) : setPending(null),
-        )
-      }
+      show(key, nextContactId)
+      void loadChunk(key).catch(() => null)
+      void fetchPage(key)
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
   }, [slug, show, fetchPage, loadChunk])
+
+
+  // Warm every page chunk + data endpoint one at a time while idle,
+  // so the first tap on any nav item is a paint, not a download.
+  // Sequential on purpose: parallel warming was the old request
+  // storm. Data endpoints are server-cached SWR, so this is cheap.
+  useEffect(() => {
+    let cancelled = false
+    const order: AdminPageKey[] = ["contacts", "sofrehs", "activity", "settings", "gallery", "items", "paid", "users", "donations", "gifts", "referrals", "summary"]
+    const idle = (cb: () => void) => {
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback
+      if (ric) ric(cb, { timeout: 4000 })
+      else setTimeout(cb, 1500)
+    }
+    const step = (i: number) => {
+      if (cancelled || i >= order.length) return
+      idle(() => {
+        if (cancelled) return
+        void Promise.all([loadChunk(order[i]).catch(() => null), fetchPage(order[i])]).then(() => step(i + 1))
+      })
+    }
+    const t = setTimeout(() => step(0), 2500)
+    return () => { cancelled = true; clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Intercept in-panel links (nav, summary shortcuts, sidebar) so they
   // switch client-side instead of triggering an RSC navigation.
@@ -340,21 +349,28 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type PageComponent = React.ComponentType<any>
+const ChunkLoading = () => (
+  <div aria-busy="true" className="space-y-4">
+    <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />
+    <div className="h-64 animate-pulse rounded-xl bg-muted" />
+  </div>
+)
+const dyn = (load: () => Promise<{ default: PageComponent }>) => dynamic(load, { loading: ChunkLoading })
 const PAGES: Record<AdminPageKey, PageComponent> = {
-  summary: dynamic(() => import("@/components/admin/summary").then((m) => m.SummaryPage)),
-  activity: dynamic(() => import("@/components/admin/activity").then((m) => m.ActivityPage)),
-  traffic: dynamic(() => import("@/components/admin/umami").then((m) => m.UmamiSection)),
-  sofrehs: dynamic(() => import("@/components/admin/sofrehs").then((m) => m.SofrehsPage)),
-  gallery: dynamic(() => import("@/components/admin/gallery").then((m) => m.GalleryPage)),
-  referrals: dynamic(() => import("@/components/admin/referral-graph").then((m) => m.ReferralsPage)),
-  contacts: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactsPage)),
-  contact: dynamic(() => import("@/components/admin/contacts").then((m) => m.ContactTicketPage)),
-  settings: dynamic(() => import("@/components/admin/settings").then((m) => m.SettingsPage)),
-  paid: dynamic(() => import("@/components/admin/paid").then((m) => m.PaidPage)),
-  items: dynamic(() => import("@/components/admin/items").then((m) => m.ItemsPage)),
-  gifts: dynamic(() => import("@/components/admin/gifts").then((m) => m.GiftsPage)),
-  donations: dynamic(() => import("@/components/admin/donations").then((m) => m.DonationsPage)),
-  users: dynamic(() => import("@/components/admin/users").then((m) => m.UsersPage)),
+  summary: dyn(async () => ({ default: (await import("@/components/admin/summary")).SummaryPage })),
+  activity: dyn(async () => ({ default: (await import("@/components/admin/activity")).ActivityPage })),
+  traffic: dyn(async () => ({ default: (await import("@/components/admin/umami")).UmamiSection })),
+  sofrehs: dyn(async () => ({ default: (await import("@/components/admin/sofrehs")).SofrehsPage })),
+  gallery: dyn(async () => ({ default: (await import("@/components/admin/gallery")).GalleryPage })),
+  referrals: dyn(async () => ({ default: (await import("@/components/admin/referral-graph")).ReferralsPage })),
+  contacts: dyn(async () => ({ default: (await import("@/components/admin/contacts")).ContactsPage })),
+  contact: dyn(async () => ({ default: (await import("@/components/admin/contacts")).ContactTicketPage })),
+  settings: dyn(async () => ({ default: (await import("@/components/admin/settings")).SettingsPage })),
+  paid: dyn(async () => ({ default: (await import("@/components/admin/paid")).PaidPage })),
+  items: dyn(async () => ({ default: (await import("@/components/admin/items")).ItemsPage })),
+  gifts: dyn(async () => ({ default: (await import("@/components/admin/gifts")).GiftsPage })),
+  donations: dyn(async () => ({ default: (await import("@/components/admin/donations")).DonationsPage })),
+  users: dyn(async () => ({ default: (await import("@/components/admin/users")).UsersPage })),
 }
 
 // One mounted page, memoized on its cached props identity: a data
@@ -407,7 +423,15 @@ export function AdminHost({
         if ((key === "referrals" || key === "gallery") && key !== route) return null
         const entry = entries[key]
         const props = entry?.props ?? (key === initial ? initialProps : null)
-        if (DATA_ENDPOINT[key] && !props) return null
+        if (DATA_ENDPOINT[key] && !props) {
+          return key === route ? (
+            <div key={key} aria-busy="true" className="space-y-4">
+              <div className="h-8 w-44 animate-pulse rounded-lg bg-muted" />
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0,1,2,3].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>
+              <div className="h-64 animate-pulse rounded-xl bg-muted" />
+            </div>
+          ) : null
+        }
         return (
           <Activity key={key} mode={key === route ? "visible" : "hidden"}>
             <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={contactId} />

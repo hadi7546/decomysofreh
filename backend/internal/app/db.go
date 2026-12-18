@@ -262,6 +262,11 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referral_code ON sofreh (referral_code_id)",
+		// Admin gallery list: without it the planner walks every
+		// page-0 sofreh checking image (~0.7s at 45k sofrehs).
+		"CREATE INDEX IF NOT EXISTS sofreh_gallery ON sofreh (created_at DESC) WHERE image IS NOT NULL AND page = 0",
+		// Admin users list groups page-0 rows by creator.
+		"CREATE INDEX IF NOT EXISTS sofreh_page_creator ON sofreh (page, creator_hash, created_at)",
 		"CREATE UNIQUE INDEX IF NOT EXISTS sofreh_username ON sofreh (username) WHERE username IS NOT NULL AND page = 0",
 	} {
 		if _, err := db.Exec(idx); err != nil {
