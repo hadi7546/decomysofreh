@@ -286,22 +286,14 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 	key := boardCacheKey(id, sofreh.HideNames)
 	body, etag, hit := boardCacheGet(key)
 	if !hit {
-		type boardPage struct {
-			ID        string       `json:"id"`
-			Design    string       `json:"design"`
-			Image     *string      `json:"image"`
-			HideNames bool         `json:"hideNames"`
-			Items     []PublicItem `json:"items"`
+		out, err := loadBoardPages(r.Context(), id)
+		if err != nil {
+			http.Error(w, "board unavailable", http.StatusServiceUnavailable)
+			return
 		}
-		pages := sofrehPages(id)
-		out := make([]boardPage, 0, len(pages))
-		pageIDs := make([]string, 0, len(pages))
-		for _, p := range pages {
-			out = append(out, boardPage{
-				ID: p.ID, Design: p.Design, Image: p.Image,
-				HideNames: p.HideNames, Items: publicItems(p.ID, p.HideNames),
-			})
-			pageIDs = append(pageIDs, p.ID)
+		pageIDs := make([]string, len(out))
+		for i := range out {
+			pageIDs[i] = out[i].ID
 		}
 		var buf bytes.Buffer
 		enc := json.NewEncoder(&buf)
@@ -358,16 +350,16 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	groupID := groupIDOf(id)
-	if groupID == "" {
-		groupID = id
-	}
 	var mineID *string
 	var minePlacedAt *int64
 	var mineMoveStartedAt *int64
 	var mineGuest *string
 	mineHasAudio, mineHasFile := false, false
 	if guest := readCookie(r, guestCookie); guest != "" {
+		groupID := groupIDOf(id)
+		if groupID == "" {
+			groupID = id
+		}
 		if mid, at, started, ok := guestItemPlacedAt(groupID, hashToken(guest)); ok {
 			mineID = &mid
 			minePlacedAt = &at
@@ -381,6 +373,9 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	prices := paidItemPrices()
+	catalog := itemCatalogWithPrices(prices)
+	admin := adminSignedIn(r)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{
 		"mineId":            mineID,
@@ -392,16 +387,16 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"unlocked":          nowMs() >= unlockAtMs,
 		// Only ever true for the caller's own valid admin session;
 		// the UI keeps the place button visible for them.
-		"canPlaceMore":      adminSignedIn(r),
+		"canPlaceMore":      admin,
 		"name":              sofreh.Name,
 		"pubKey":            sofreh.PubKey,
 		"allowFile":         fileUploadEnabled(),
 		"allowAudio":        audioEnabled(),
 		"allowPaid":         paidVisibleForSofreh(r, id),
-		"paidFree":          adminSignedIn(r),
-		"prices":            paidItemPrices(),
-		"itemConfig":        itemCatalog(),
-		"itemConfigVersion": itemConfigVersion(),
+		"paidFree":          admin,
+		"prices":            prices,
+		"itemConfig":        catalog,
+		"itemConfigVersion": itemConfigVersion(catalog),
 		"themeVars":         pageThemeVars(sofreh),
 	})
 }

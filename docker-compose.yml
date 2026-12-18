@@ -26,9 +26,10 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
-      # ISR cache: capped so thousands of cached guest pages cannot eat
-      # the container memory limit (tmpfs counts against mem_limit)
-      - /app/.next/cache:size=128m
+      # Next stores regenerated pages separately from the fetch/image cache.
+      # Both count against the container memory limit.
+      - /app/.next/cache:size=64m
+      - /app/.next/server/route-cache:size=64m,uid=1000,gid=1000,mode=0700
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 768m

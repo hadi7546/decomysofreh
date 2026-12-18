@@ -89,8 +89,11 @@ func saveItemConfigOverrides(m map[string]itemConfigOverride) {
 
 // itemCatalog is the effective config, sorted for the picker.
 func itemCatalog() []itemConfigEntry {
+	return itemCatalogWithPrices(paidItemPrices())
+}
+
+func itemCatalogWithPrices(prices map[string]int64) []itemConfigEntry {
 	overrides := itemConfigOverrides()
-	prices := paidItemPrices()
 	out := make([]itemConfigEntry, 0, len(defaultItemCatalog))
 	for i, d := range defaultItemCatalog {
 		e := itemConfigEntry{Kind: d.kind, Name: d.name, Enabled: true, Order: i}
@@ -139,8 +142,8 @@ func itemConfigOf(kind string) (itemConfigEntry, bool) {
 // the caller), so Hadi can still test a disabled item himself.
 // itemConfigVersion fingerprints the effective catalog + prices so a
 // long-open page can tell its picker is stale.
-func itemConfigVersion() string {
-	encoded, _ := json.Marshal(itemCatalog())
+func itemConfigVersion(catalog []itemConfigEntry) string {
+	encoded, _ := json.Marshal(catalog)
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:])[:16]
 }

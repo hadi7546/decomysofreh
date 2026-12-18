@@ -1,5 +1,7 @@
 "use client"
 
+import { useVisiblePoll } from "@/hooks/use-visible-poll"
+
 import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
@@ -154,13 +156,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const remainSec = mineMoveStartedAt == null ? null : Math.max(0, Math.ceil((mineMoveStartedAt + MOVE_WINDOW_MS - now) / 1000))
   const canMove = mineId != null && (remainSec == null || remainSec > 0)
 
+  const countingDown = remainSec != null && remainSec > 0
   useEffect(() => {
-    if (mineMoveStartedAt == null || (remainSec != null && remainSec <= 0)) return
+    if (!countingDown) return
     setNow(Date.now())
     const t = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mineMoveStartedAt])
+  }, [mineMoveStartedAt, countingDown])
 
   useEffect(() => {
     if (!canMove && step === "move") {
@@ -174,33 +176,21 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // moment appear (and names the owner just hid do not linger). The
   // initial board just came from the same endpoint, so plain viewing
   // does not fetch again. The draft/drag is untouched.
-  useEffect(() => {
-    if (step !== "pick" && step !== "place" && step !== "write" && step !== "move") return
-    let stop = false
-    const load = async () => {
-      if (document.hidden) return
-      const res = await fetch("/api/sofreh/" + sofreh.id + "/items").catch(() => null)
-      const data = await res?.json().catch(() => null)
-      if (stop || !res?.ok || !Array.isArray(data?.pages)) return
-      setPages((ps) => {
-        const known = new Map(ps.map((p) => [p.sofreh.id, p]))
-        return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }) => {
-          const old = known.get(p.id)
-          return old
-            ? { sofreh: { ...old.sofreh, hideNames: p.hideNames }, items: p.items }
-            : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames }, items: p.items }
-        })
+  const editing = step === "pick" || step === "place" || step === "write" || step === "move"
+  useVisiblePoll(editing ? sofreh.id : null, 5000, async (signal) => {
+    const res = await fetch("/api/sofreh/" + sofreh.id + "/items", { signal }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
+    setPages((ps) => {
+      const known = new Map(ps.map((p) => [p.sofreh.id, p]))
+      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }) => {
+        const old = known.get(p.id)
+        return old
+          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames }, items: p.items }
+          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames }, items: p.items }
       })
-    }
-    load()
-    const t = setInterval(load, 5000)
-    return () => {
-      stop = true
-      clearInterval(t)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step])
-
+    })
+  })
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("gift")

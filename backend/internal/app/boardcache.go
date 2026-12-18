@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"database/sql"
 	"strconv"
 	"sync"
 )
@@ -103,4 +105,50 @@ func boardCacheDeleteLocked(key string) {
 			break
 		}
 	}
+}
+
+type boardPage struct {
+	ID        string       `json:"id"`
+	Design    string       `json:"design"`
+	Image     *string      `json:"image"`
+	HideNames bool         `json:"hideNames"`
+	Items     []PublicItem `json:"items"`
+}
+
+// Read all pages and visible items in one SQLite snapshot. Keep the report
+// filter in the join so pages with no visible items still appear.
+func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
+	rows, err := sqldbRead.QueryContext(ctx, `
+		SELECT s.id, s.design, s.image, s.hide_names,
+		       i.id, i.kind, i.x, i.y, CASE WHEN s.hide_names THEN '' ELSE i.guest END, i.admin_item
+		FROM sofreh root
+		JOIN sofreh s ON s.group_id = COALESCE(NULLIF(root.group_id,''),root.id)
+		              OR s.id = COALESCE(NULLIF(root.group_id,''),root.id)
+		LEFT JOIN item i ON i.sofreh_id = s.id AND i.reported = 0
+		WHERE root.id = ? AND root.deleted_at IS NULL AND s.deleted_at IS NULL
+		ORDER BY s.page, s.created_at, s.id, i.created_at, i.rowid`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	pages := []boardPage{}
+	for rows.Next() {
+		var p boardPage
+		var itemID sql.NullString
+		var kind, guest sql.NullString
+		var x, y sql.NullFloat64
+		var admin sql.NullBool
+		if err := rows.Scan(&p.ID, &p.Design, &p.Image, &p.HideNames, &itemID, &kind, &x, &y, &guest, &admin); err != nil {
+			return nil, err
+		}
+		if len(pages) == 0 || pages[len(pages)-1].ID != p.ID {
+			p.Items = []PublicItem{}
+			pages = append(pages, p)
+		}
+		if itemID.Valid {
+			page := &pages[len(pages)-1]
+			page.Items = append(page.Items, PublicItem{ID: itemID.String, Kind: kind.String, X: x.Float64, Y: y.Float64, Guest: guest.String, Admin: admin.Bool})
+		}
+	}
+	return pages, rows.Err()
 }

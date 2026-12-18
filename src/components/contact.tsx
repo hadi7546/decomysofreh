@@ -1,5 +1,7 @@
 "use client"
 
+import { useVisiblePoll } from "@/hooks/use-visible-poll"
+
 import { ArrowRightIcon, CheckIcon, ChevronDownIcon, CopyIcon, PlusIcon, SendIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -34,20 +36,16 @@ export function ContactForm({ messages = [] }: { messages?: SenderContactMessage
   const [error, setError] = useState("")
   const [blocked, setBlocked] = useState(false)
 
-  const load = useCallback(async () => {
-    const res = await fetch("/api/tickets", { cache: "no-store" }).catch(() => null)
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const res = await fetch("/api/tickets", { signal, cache: "no-store" }).catch(() => null)
     const data = await res?.json().catch(() => null)
-    if (res?.ok && Array.isArray(data?.tickets)) {
+    if (!signal?.aborted && res?.ok && Array.isArray(data?.tickets)) {
       setTickets(data.tickets)
       setBlocked(data.blocked === true)
     }
   }, [])
 
-  useEffect(() => {
-    void load()
-    const t = setInterval(() => void load(), 20000)
-    return () => clearInterval(t)
-  }, [load])
+  useVisiblePoll("tickets", 20000, load)
 
   async function submitNew(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -210,10 +208,10 @@ function PurchaseSection() {
   const [copied, setCopied] = useState("")
   const toggled = useRef(false)
 
-  const load = useCallback(async () => {
-    const res = await fetch("/api/purchase-claims", { cache: "no-store" }).catch(() => null)
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const res = await fetch("/api/purchase-claims", { signal, cache: "no-store" }).catch(() => null)
     const data = await res?.json().catch(() => null)
-    if (res?.ok) {
+    if (!signal?.aborted && res?.ok) {
       if (Array.isArray(data?.items) && data.items.length > 0) setItems(data.items)
       if (Array.isArray(data?.claims)) {
         setClaims(data.claims)
@@ -224,11 +222,7 @@ function PurchaseSection() {
     }
   }, [])
 
-  useEffect(() => {
-    void load()
-    const t = setInterval(() => void load(), 20000)
-    return () => clearInterval(t)
-  }, [load])
+  useVisiblePoll("purchase-claims", 20000, load)
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()

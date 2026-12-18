@@ -23,6 +23,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -37,6 +38,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
@@ -50,16 +52,17 @@ import (
 var ogAssets embed.FS
 
 const (
-	ogW, ogH       = 1200, 630
-	ogPanelW       = 360
-	ogPanelH       = 480
-	ogPanelX       = 64
-	ogPanelY       = (ogH - ogPanelH) / 2
-	ogTextRight    = ogW - 64 // text column right edge (656 wide)
-	ogTextWidth    = 656
-	ogGiftPx       = ogPanelW * 0.15    // gift is 15% of board width
-	ogGiftImg      = ogGiftPx * 72 / 64 // ITEM_ART_BOX=72 units of art
-	ogCardCacheMax = 120
+	ogW, ogH         = 1200, 630
+	ogPanelW         = 360
+	ogPanelH         = 480
+	ogPanelX         = 64
+	ogPanelY         = (ogH - ogPanelH) / 2
+	ogTextRight      = ogW - 64 // text column right edge (656 wide)
+	ogTextWidth      = 656
+	ogGiftPx         = ogPanelW * 0.15    // gift is 15% of board width
+	ogGiftImg        = ogGiftPx * 72 / 64 // ITEM_ART_BOX=72 units of art
+	ogCardCacheMax   = 120
+	ogCardCacheBytes = 32 << 20
 )
 
 var (
@@ -700,13 +703,16 @@ type ogCall struct {
 }
 
 var (
-	ogCacheMu    sync.Mutex
-	ogCache      = map[string][]byte{}
-	ogCacheOrder []string
-	ogInflight   = map[string]*ogCall{}
+	ogCacheMu   sync.Mutex
+	ogCacheSize int
+	// A single uploaded photo can decode to tens of MiB before resizing.
+	ogRenderSlots = make(chan struct{}, 2)
+	ogCache       = map[string][]byte{}
+	ogCacheOrder  []string
+	ogInflight    = map[string]*ogCall{}
 )
 
-func ogCard(signature string, render func() []byte) []byte {
+func ogCard(ctx context.Context, signature string, render func() []byte) []byte {
 	ogCacheMu.Lock()
 	if png, ok := ogCache[signature]; ok {
 		// Refresh recency so hot sofrehs survive eviction.
@@ -721,27 +727,48 @@ func ogCard(signature string, render func() []byte) []byte {
 	}
 	if call, ok := ogInflight[signature]; ok {
 		ogCacheMu.Unlock()
-		<-call.done
-		return call.png
+		select {
+		case <-call.done:
+			return call.png
+		case <-ctx.Done():
+			return nil
+		}
 	}
 	call := &ogCall{done: make(chan struct{})}
 	ogInflight[signature] = call
 	ogCacheMu.Unlock()
 
+	// Always wake followers, even when net/http recovers a render panic.
+	defer func() {
+		ogCacheMu.Lock()
+		delete(ogInflight, signature)
+		close(call.done)
+		ogCacheMu.Unlock()
+	}()
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	select {
+	case ogRenderSlots <- struct{}{}:
+		defer func() { <-ogRenderSlots }()
+	case <-ctx.Done():
+		return nil
+	case <-timer.C:
+		return nil
+	}
 	call.png = render()
-
-	ogCacheMu.Lock()
-	delete(ogInflight, signature)
-	if call.png != nil {
-		for len(ogCache) >= ogCardCacheMax && len(ogCacheOrder) > 0 {
-			delete(ogCache, ogCacheOrder[0])
+	if call.png != nil && cap(call.png) <= ogCardCacheBytes {
+		ogCacheMu.Lock()
+		for len(ogCache) >= ogCardCacheMax || ogCacheSize+cap(call.png) > ogCardCacheBytes {
+			old := ogCacheOrder[0]
+			ogCacheSize -= cap(ogCache[old])
+			delete(ogCache, old)
 			ogCacheOrder = ogCacheOrder[1:]
 		}
 		ogCache[signature] = call.png
+		ogCacheSize += cap(call.png)
 		ogCacheOrder = append(ogCacheOrder, signature)
+		ogCacheMu.Unlock()
 	}
-	ogCacheMu.Unlock()
-	close(call.done)
 	return call.png
 }
 
@@ -778,11 +805,14 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(304)
 		return
 	}
-	png := ogCard(sig.String(), func() []byte {
+	png := ogCard(r.Context(), string(sum[:]), func() []byte {
 		return renderOGCard(sofreh, total, placed)
 	})
 	if png == nil {
-		w.WriteHeader(500)
+		w.Header().Del("ETag")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Retry-After", "3")
+		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")

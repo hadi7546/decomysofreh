@@ -1,5 +1,7 @@
 "use client"
 
+import { useVisiblePoll } from "@/hooks/use-visible-poll"
+
 import Link from "next/link"
 import { useEffect, useState, type ComponentType } from "react"
 
@@ -86,8 +88,10 @@ export function Guest({ id }: { id: string }) {
   }, [retry])
   useEffect(() => {
     let stop = false
+    const controller = new AbortController()
+    const signal = controller.signal
     setState({ kind: "loading" })
-    Promise.all([fetch("/api/sofreh/" + id + "/items"), fetch("/api/sofreh/" + id + "/mine", { cache: "no-store" })])
+    Promise.all([fetch("/api/sofreh/" + id + "/items", { signal }), fetch("/api/sofreh/" + id + "/mine", { signal, cache: "no-store" })])
       .then(async ([boardRes, mineRes]) => {
         if (stop) return
         if (boardRes.status === 404 || mineRes.status === 404) return setState({ kind: "notfound" })
@@ -123,6 +127,7 @@ export function Guest({ id }: { id: string }) {
       .catch(() => !stop && setState({ kind: "error" }))
     return () => {
       stop = true
+      controller.abort()
     }
   }, [id, retry])
 
@@ -130,22 +135,13 @@ export function Guest({ id }: { id: string }) {
   // keeps showing disabled items and old prices from first load.
   // Refetch /mine (no-store) on focus/return and every minute, and
   // push fresh prices/config/allowPaid into the board.
-  useEffect(() => {
-    let stop = false
-    const refresh = async () => {
-      if (document.hidden) return
-      const res = await fetch("/api/sofreh/" + id + "/mine", { cache: "no-store" }).catch(() => null)
-      if (stop || !res?.ok) return
-      const mine = (await res.json().catch(() => null)) as MinePayload | null
-      if (stop || !mine) return
-      setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
-    }
-    const onVis = () => { if (!document.hidden) void refresh() }
-    document.addEventListener("visibilitychange", onVis)
-    window.addEventListener("focus", onVis)
-    const t = setInterval(() => void refresh(), 60000)
-    return () => { stop = true; document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); clearInterval(t) }
-  }, [id])
+  useVisiblePoll(state.kind === "ready" ? id : null, 60000, async (signal) => {
+    const res = await fetch("/api/sofreh/" + id + "/mine", { signal, cache: "no-store" }).catch(() => null)
+    if (signal.aborted || !res?.ok) return
+    const mine = (await res.json().catch(() => null)) as MinePayload | null
+    if (signal.aborted || !mine) return
+    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
+  }, { immediate: false, onFocus: true })
 
   if (state.kind === "notfound") return <SofrehNotFound />
   if (state.kind === "error")

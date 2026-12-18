@@ -18,7 +18,6 @@ package app
 // dashboard shows «آمار در دسترس نیست» instead of breaking.
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"math"
@@ -132,20 +131,13 @@ func handleUmamiScript(w http.ResponseWriter, r *http.Request) {
 // verbatim with no size cap, and the upstream status and body come
 // back as-is. Network error/timeout is an empty 502.
 func handleUmamiSend(w http.ResponseWriter, r *http.Request) {
-	var body []byte
-	var err error
-	if r.Body != nil {
-		body, err = io.ReadAll(r.Body)
-	}
+	// Stream events instead of retaining a full copy per concurrent visitor.
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, umamiURL+"/api/send", r.Body)
 	if err != nil {
 		w.WriteHeader(http.StatusBadGateway)
 		return
 	}
-	req, err := http.NewRequest(http.MethodPost, umamiURL+"/api/send", bytes.NewReader(body))
-	if err != nil {
-		w.WriteHeader(http.StatusBadGateway)
-		return
-	}
+	req.ContentLength = r.ContentLength
 	req.Header = umamiForwardHeaders(r)
 	client := &http.Client{Timeout: umamiProxyTimeout}
 	res, err := client.Do(req)
