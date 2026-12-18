@@ -69,6 +69,13 @@ var (
 	scryptWaiters atomic.Int64
 	scryptWait    = 12 * time.Second
 	errScryptBusy = errors.New("scrypt queue full")
+	// Admin login gets its own tiny lane: it must never queue behind
+	// an owner-login burst (24 running + up to 192 waiting, each
+	// scrypt ~1-2s wall under the CPU cap), which made admin entry
+	// take many seconds exactly when the site was busiest. Two slots
+	// cost ~32 MiB worst case; admin attempts are already bounded by
+	// the secret slug and the login lockout reservation.
+	adminScryptSlots = make(chan struct{}, 2)
 )
 
 func acquireScrypt(ctx context.Context) (func(), error) {
@@ -87,6 +94,27 @@ func acquireScrypt(ctx context.Context) (func(), error) {
 	select {
 	case scryptSlots <- struct{}{}:
 		return func() { <-scryptSlots }, nil
+	case <-timer.C:
+		return nil, errScryptBusy
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// acquireAdminScrypt takes a slot from the admin-only lane. It never
+// waits behind owner logins; it only waits if two admin verifications
+// are already running.
+func acquireAdminScrypt(ctx context.Context) (func(), error) {
+	select {
+	case adminScryptSlots <- struct{}{}:
+		return func() { <-adminScryptSlots }, nil
+	default:
+	}
+	timer := time.NewTimer(scryptWait)
+	defer timer.Stop()
+	select {
+	case adminScryptSlots <- struct{}{}:
+		return func() { <-adminScryptSlots }, nil
 	case <-timer.C:
 		return nil, errScryptBusy
 	case <-ctx.Done():

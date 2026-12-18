@@ -26,7 +26,7 @@ func checkAdminPasswordHash(ctx context.Context, stored, password string) (bool,
 	if err1 != nil || err2 != nil || len(want) == 0 {
 		return false, nil
 	}
-	got, err := scryptKeyCtx(ctx, password, salt, len(want))
+	got, err := scryptKeyCtxAdmin(ctx, password, salt, len(want))
 	if err != nil {
 		return false, err
 	}

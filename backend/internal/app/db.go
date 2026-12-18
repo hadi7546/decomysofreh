@@ -389,6 +389,17 @@ func scryptKeyCtx(ctx context.Context, secret string, salt []byte, keyLen int) (
 	return scrypt.Key([]byte(secret), salt, 16384, 8, 1, keyLen)
 }
 
+// scryptKeyCtxAdmin is scryptKeyCtx on the admin-only lane (guard.go),
+// used solely for admin password verification.
+func scryptKeyCtxAdmin(ctx context.Context, secret string, salt []byte, keyLen int) ([]byte, error) {
+	release, err := acquireAdminScrypt(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return scrypt.Key([]byte(secret), salt, 16384, 8, 1, keyLen)
+}
+
 type Keys struct {
 	KdfSalt    string `json:"kdfSalt"`
 	AuthKey    string `json:"authKey"`

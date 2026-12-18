@@ -53,6 +53,31 @@ func TestScryptSemaphoreBoundsWorkAndQueue(t *testing.T) {
 	}
 }
 
+// Admin verification must not queue behind a full owner-login
+// semaphore: its lane stays available while every owner slot is busy.
+func TestAdminScryptLaneBypassesOwnerQueue(t *testing.T) {
+	oldSlots, oldAdmin := scryptSlots, adminScryptSlots
+	scryptSlots = make(chan struct{}, 1)
+	adminScryptSlots = make(chan struct{}, 1)
+	defer func() { scryptSlots, adminScryptSlots = oldSlots, oldAdmin }()
+
+	ctx := context.Background()
+	owner, err := acquireScrypt(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner()
+	start := time.Now()
+	admin, err := acquireAdminScrypt(ctx)
+	if err != nil {
+		t.Fatalf("admin lane must stay open: %v", err)
+	}
+	if time.Since(start) > 100*time.Millisecond {
+		t.Fatal("admin lane waited behind owner queue")
+	}
+	admin()
+}
+
 func TestBadScryptBusyRetryAfter(t *testing.T) {
 	rec := httptest.NewRecorder()
 	badScryptBusy(rec)
