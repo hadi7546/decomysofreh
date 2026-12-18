@@ -65,7 +65,7 @@ try {
   language = "en"
   const enRes = await fetch(base + path)
   assert.equal(enRes.status, 200)
-  assert.ok((await enRes.text()).includes("<title>Renamed's Yalda sofreh</title>"))
+  assert.match(await enRes.text(), /<title>Renamed(?:'|&#x27;)s Yalda sofreh<\/title>/)
   name = null
   assert.equal((await fetch(base + path)).status, 404)
   assert.equal((await fetch(base + path + "/render/nZm9v")).status, 404)
