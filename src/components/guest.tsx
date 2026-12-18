@@ -149,6 +149,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [payBusy, setPayBusy] = useState(false)
   const [paySheetOpen, setPaySheetOpen] = useState(false)
   const [payConfirmOpen, setPayConfirmOpen] = useState(false)
+  const [payConfirmChecked, setPayConfirmChecked] = useState(false)
   // Live payment status, shown on the sofreh page itself the moment
   // the guest presses «پرداخت کردم» (not only inside the sheet/toast).
   const [payStatus, setPayStatus] = useState<"idle" | "checking" | "verified" | "pending" | "mismatch" | "error">("idle")
@@ -782,7 +783,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {t("خودم بچینمش", "I will place it myself")}
               </Button>
             ) : (<>
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { e.preventDefault(); setPayConfirmOpen(true) }} />}>
+            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { e.preventDefault(); setPayConfirmChecked(false); setPayConfirmOpen(true) }} />}>
               {t("پرداخت تو دارمت", "Pay on Daramet")}
             </Button>
             <Button size="xl" variant="outline" className="w-full" loading={payBusy} disabled={!payOrder || payBusy} onClick={claimPaid}>
@@ -806,7 +807,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         </DrawerPopup>
       </Drawer>
 
-      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => setPayConfirmOpen(o)}>
+      <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => { setPayConfirmOpen(o); if (!o) setPayConfirmChecked(false) }}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
@@ -822,10 +823,19 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">
-            <Button size="xl" className={"w-full " + (payOrder ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder} onClick={(e) => { setPayConfirmOpen(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
+            <label className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start text-[15px] font-medium leading-7">
+              <input
+                type="checkbox"
+                checked={payConfirmChecked}
+                onChange={(e) => setPayConfirmChecked(e.target.checked)}
+                className="mt-1.5 size-5 shrink-0 accent-[#e7b45a]"
+              />
+              <span>{t("تایید می‌کنم که هزینه برای سایت است و مبلغ و متن دونیت را تغییر نمی‌دهم", "I confirm that this payment is for the site and I will not change the donation amount or message")}</span>
+            </label>
+            <Button size="xl" className={"w-full " + (payOrder && payConfirmChecked ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder || !payConfirmChecked} onClick={(e) => { if (!payConfirmChecked) { e.preventDefault(); return } setPayConfirmOpen(false); setPayConfirmChecked(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
               {t("ادامه و پرداخت تو دارمت", "Continue and pay on Daramet")}
             </Button>
-            <Button size="xl" variant="outline" className="w-full" onClick={() => setPayConfirmOpen(false)}>
+            <Button size="xl" variant="outline" className="w-full" onClick={() => { setPayConfirmOpen(false); setPayConfirmChecked(false) }}>
               {t("بیخیال", "Never mind")}
             </Button>
           </DrawerFooter>
