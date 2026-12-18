@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 
@@ -1582,6 +1582,7 @@ function SidePanel({ title, children, className }: { title?: string; children: R
 }
 
 function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }: { onPick: (k: ItemKind) => void; unlocked?: Partial<Record<ItemKind, unknown>>; allowPaid?: boolean; paidFree?: boolean; prices: PaidPrices; itemConfig?: ItemConfigEntry[] }) {
+  const [paidHelpOpen, setPaidHelpOpen] = useState(false)
   // Admin config decides order, names and which items show at all;
   // without it (old cached shell) fall back to the built-in catalog.
   // Disabled items never reach the picker, paid or free; the admin
@@ -1618,7 +1619,23 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
     <div className="space-y-4">
       {shownPaid.length > 0 && (
         <section>
-          <h3 className="mb-2 text-xs font-bold text-amber-600 dark:text-amber-400">چیدنی‌های خاص</h3>
+          <div className="relative mb-2 flex items-center gap-1.5">
+            <h3 className="text-xs font-bold text-amber-600 dark:text-amber-400">چیدنی‌های خاص</h3>
+            <button
+              type="button"
+              aria-label="توضیح هزینه چیدنی‌های خاص"
+              aria-expanded={paidHelpOpen}
+              className="grid size-5 place-items-center rounded-full text-amber-600/80 outline-none transition hover:bg-amber-500/15 hover:text-amber-600 focus-visible:ring-2 focus-visible:ring-ring dark:text-amber-400/80 dark:hover:text-amber-400"
+              onClick={() => setPaidHelpOpen((o) => !o)}
+            >
+              <CircleHelpIcon className="size-4" />
+            </button>
+            {paidHelpOpen && (
+              <p role="tooltip" className="absolute start-0 top-full z-20 mt-1.5 w-64 max-w-[80vw] rounded-lg bg-foreground px-3 py-2 text-xs leading-5 text-background shadow-lg">
+                هزینه‌ای که پرداخت می‌کنید برای صاحب سفره نیست، برای خود سایته.
+              </p>
+            )}
+          </div>
           <div className="grid grid-cols-3 gap-x-2 gap-y-4">{shownPaid.map(tile)}</div>
         </section>
       )}
