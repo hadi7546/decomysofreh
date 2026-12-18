@@ -413,6 +413,10 @@ func handlePageAdminSession(w http.ResponseWriter, r *http.Request) {
 	if signedIn {
 		c := adminCounts()
 		counts = map[string]int{"unread": c.Unread, "sofrehs": c.Sofrehs, "items": c.Items}
+	} else if isPath {
+		// Overlap cold scans with password entry. Only launching the
+		// goroutine runs under Once, so repeat visits never wait for it.
+		summaryWarmOnce.Do(func() { go cachedSummary() })
 	}
 	noStoreJSON(w, map[string]any{
 		"isAdminPath": isPath,
@@ -458,6 +462,13 @@ func handlePageAdminSummary(w http.ResponseWriter, r *http.Request) {
 // (storage has its own 5min SWR).
 var summaryCache swrCache[map[string]any]
 
+var summaryWarmOnce sync.Once
+
+// The sequential aggregates also prime both distinct guest counters.
+func cachedSummary() map[string]any {
+	return summaryCache.get(300_000, summaryAggregates)
+}
+
 func summaryAggregates() map[string]any {
 	return map[string]any{
 		"extra":       adminExtraStats(),
@@ -473,7 +484,7 @@ func summaryAggregates() map[string]any {
 
 func summaryProps(slug string) map[string]any {
 	props := map[string]any{"slug": slug}
-	for k, v := range summaryCache.get(300_000, summaryAggregates) {
+	for k, v := range cachedSummary() {
 		props[k] = v
 	}
 	var stats AdminStats
