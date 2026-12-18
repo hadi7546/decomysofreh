@@ -34,10 +34,11 @@ type gzipWriter struct {
 }
 
 func compressible(ct string) bool {
+	// image/svg+xml is deliberately excluded: gzipping strips
+	// Content-Length and the CDN then refuses to cache item art.
 	return strings.HasPrefix(ct, "application/json") ||
 		strings.HasPrefix(ct, "text/") ||
-		strings.HasPrefix(ct, "application/javascript") ||
-		strings.HasPrefix(ct, "image/svg+xml")
+		strings.HasPrefix(ct, "application/javascript")
 }
 
 func (g *gzipWriter) WriteHeader(status int) {

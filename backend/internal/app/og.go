@@ -786,6 +786,5 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	w.WriteHeader(200)
-	_, _ = w.Write(png)
+	writeImage(w, png)
 }

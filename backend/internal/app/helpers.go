@@ -10,6 +10,17 @@ import (
 	"unicode/utf8"
 )
 
+// writeImage sends a complete image body with Content-Length set.
+// Without it Go falls back to chunked transfer encoding and the
+// Parspack CDN refuses to cache the response (wcdn-status: NFC,
+// ContentLength_ResponseHeader), so every carpet/item/OG image was
+// fetched from origin on every view.
+func writeImage(w http.ResponseWriter, body []byte) {
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(200)
+	_, _ = w.Write(body)
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

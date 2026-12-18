@@ -916,15 +916,13 @@ func handleSofrehImage(w http.ResponseWriter, r *http.Request) {
 		if thumb, ok := sofrehThumb(name, body); ok {
 			w.Header().Set("Content-Type", "image/jpeg")
 			w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
-			w.WriteHeader(200)
-			_, _ = w.Write(thumb)
+			writeImage(w, thumb)
 			return
 		}
 	}
 	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.WriteHeader(200)
-	_, _ = w.Write(body)
+	writeImage(w, body)
 }
 
 var fileStoredRe = regexp.MustCompile(`^[a-f0-9]{32}$`)

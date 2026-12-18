@@ -72,3 +72,37 @@ func TestGzipMiddleware(t *testing.T) {
 		t.Fatal("image should pass through")
 	}
 }
+
+// Image responses must carry Content-Length or the CDN will not cache
+// them (chunked origin responses get wcdn-status: NFC).
+func TestImageContentLength(t *testing.T) {
+	for _, tc := range []struct {
+		path    string
+		name    string
+		value   string
+		handler http.HandlerFunc
+	}{
+		{"/api/design/toranj?w=540", "key", "toranj", handleDesign},
+		{"/api/item-art/candle", "kind", "candle", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "image/svg+xml")
+			writeImage(w, []byte(strings.Repeat("<svg/>", 500)))
+		}},
+	} {
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.Header.Set("Accept-Encoding", "gzip")
+		// PathValue is set by the mux in production; emulate it.
+		req.SetPathValue(tc.name, tc.value)
+		rec := httptest.NewRecorder()
+		gzipMiddleware(tc.handler).ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Fatalf("%s: status %d", tc.path, rec.Code)
+		}
+		cl := rec.Header().Get("Content-Length")
+		if cl == "" || cl != itoa(rec.Body.Len()) {
+			t.Fatalf("%s: Content-Length %q, body %d bytes", tc.path, cl, rec.Body.Len())
+		}
+		if rec.Header().Get("Content-Encoding") != "" {
+			t.Fatalf("%s: image must not be gzipped", tc.path)
+		}
+	}
+}

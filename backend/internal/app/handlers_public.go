@@ -860,8 +860,7 @@ func handleDesign(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
-	w.WriteHeader(200)
-	_, _ = w.Write(body)
+	writeImage(w, body)
 }
 
 // ── GET /api/item-art/{kind} — gift art SVG ────────────────────────
@@ -893,8 +892,7 @@ func handleItemArt(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", ct)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; frame-ancestors 'none'")
 		w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
-		w.WriteHeader(200)
-		_, _ = w.Write(body)
+		writeImage(w, body)
 		return
 	}
 	body, err := itemArtFS.ReadFile("itemart/" + kind + ".svg")
@@ -907,8 +905,7 @@ func handleItemArt(w http.ResponseWriter, r *http.Request) {
 	// data: URIs; the global API CSP (default-src 'none') would block them.
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800")
-	w.WriteHeader(200)
-	_, _ = w.Write(body)
+	writeImage(w, body)
 }
 
 // ── GET /manifest.webmanifest ──────────────────────────────────────
