@@ -70,6 +70,9 @@ export type GuestMeta = { id: string; name: string }
 export const getGuestMeta = cache(async (id: string): Promise<GuestMeta | null> => {
   const res = await fetch(backendUrl() + "/api/sofreh/" + encodeURIComponent(id) + "/meta", {
     cache: "no-store",
+    // A hung backend should surface as the error page, not a page that
+    // never answers (the proxy's own meta lookup times out the same way).
+    signal: AbortSignal.timeout(5000),
     headers: { accept: "application/json" },
   })
   if (res.status === 404) return null

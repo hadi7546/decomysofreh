@@ -9,9 +9,17 @@ import { setTimeout as delay } from "node:timers/promises"
 const id = "abcde12345abcde12345"
 const path = "/s/" + id
 let name = "یلدا & Friends"
+let resolveIp = null
+let metaIp = null
 const backend = createServer((req, res) => {
-  if (req.url === "/api/username/resolve?username=example") return res.end(JSON.stringify({ id }))
-  if (name && req.url === "/api/sofreh/" + id + "/meta") return res.end(JSON.stringify({ id, name }))
+  if (req.url === "/api/username/resolve?username=example") {
+    resolveIp = req.headers["x-real-ip"]
+    return res.end(JSON.stringify({ id }))
+  }
+  if (name && req.url === "/api/sofreh/" + id + "/meta") {
+    metaIp = req.headers["x-real-ip"]
+    return res.end(JSON.stringify({ id, name }))
+  }
   res.writeHead(404).end("{}")
 })
 backend.listen(3748, "127.0.0.1")
@@ -19,30 +27,43 @@ await once(backend, "listening")
 const base = "http://127.0.0.1:3000"
 const server = spawn(process.execPath, ["server.js"], {
   stdio: "inherit",
-  env: { ...process.env, HOSTNAME: process.env.TEST_BIND || "0.0.0.0", BACKEND_URL: "http://127.0.0.1:3748" },
+  env: { ...process.env, HOSTNAME: process.env.TEST_BIND || "0.0.0.0", PORT: "3000", BACKEND_URL: "http://127.0.0.1:3748" },
 })
-async function visit(url, title, hit = false) {
-  const res = await fetch(base + url)
+async function visit(url, title, hit = false, headers) {
+  const res = await fetch(base + url, { headers })
   assert.equal(res.status, 200)
   assert.match(res.headers.get("cache-control"), /no-store/)
   if (hit && !process.env.TEST_BIND) assert.equal(res.headers.get("x-nextjs-cache"), "HIT")
   assert.ok((await res.text()).includes("<title>سفره‌ی یلدای " + title + "</title>"))
 }
 try {
-  for (let i = 0; i < 50; i++) {
-    const ready = await fetch(base + "/frontend-version").catch(() => null)
-    if (ready?.ok) break
-    await delay(100)
+  let ready = null
+  for (let i = 0; i < 50 && !ready?.ok; i++) {
+    ready = await fetch(base + "/frontend-version").catch(() => null)
+    if (!ready?.ok) await delay(100)
   }
+  assert.ok(ready?.ok, "frontend did not become ready")
   await visit(path, "یلدا &amp; Friends")
   await visit(path + "?ref=example", "یلدا &amp; Friends", true)
-  await visit("/@example", "یلدا &amp; Friends", true)
+  // The visitor IP must reach the backend, or its per-IP rate limit on
+  // username resolution collapses into one bucket for everyone.
+  await visit("/@example", "یلدا &amp; Friends", true, { "x-real-ip": "203.0.113.7" })
+  assert.equal(resolveIp, "203.0.113.7")
+  assert.equal(metaIp, "203.0.113.7")
+  // Client-side navigation asks for the RSC payload; it must arrive
+  // (through Next's redirect) from the same cached shell.
+  const rsc = await fetch(base + path, { headers: { RSC: "1", "Next-Router-Prefetch": "1" } })
+  assert.equal(rsc.status, 200)
+  assert.match(rsc.headers.get("content-type"), /text\/x-component/)
+  if (!process.env.TEST_BIND) assert.equal(rsc.headers.get("x-nextjs-cache"), "HIT")
+  await rsc.text()
   name = "Renamed"
   await visit(path, name)
   await visit(path, name, true)
   name = null
   assert.equal((await fetch(base + path)).status, 404)
   assert.equal((await fetch(base + path + "/render/nZm9v")).status, 404)
+  assert.equal((await fetch(base + path + "/%72ender/nZm9v")).status, 404)
 } finally {
   server.kill()
   backend.close()

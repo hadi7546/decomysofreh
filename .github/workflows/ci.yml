@@ -66,6 +66,13 @@ jobs:
           docker cp "$CID:/app/.next/static" ./image-static
           docker rm "$CID"
 
+      # Before the manifest is published, so a broken guest-shell cache
+      # never becomes the deployable build.
+      - name: Guest shell cache test
+        run: |
+          IMAGE="ghcr.io/hadi7546/decomysofreh@${{ steps.build.outputs.digest }}"
+          docker run --rm -i --network none "$IMAGE" node --input-type=module < scripts/guest-cache-test.mjs
+
       - name: Generate manifest
         run: |
           node scripts/manifest \

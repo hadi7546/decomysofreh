@@ -25,8 +25,19 @@ export async function proxy(request: NextRequest) {
   const at = /^\/@([A-Za-z0-9][A-Za-z0-9_.-]{2,29})$/.exec(path)
   let rewriteTo: string | null = null
   const backend = (process.env.BACKEND_URL ?? "http://127.0.0.1:3748").replace(/\/+$/, "")
+  // nginx overwrites x-real-ip before the request reaches Next, and the
+  // Go backend rate-limits username resolution by it. Forward it, or
+  // every visitor shares the backend's single "local" bucket and
+  // @username links start 404ing once that bucket fills. The timeout
+  // keeps a hung backend from piling up proxy requests.
+  const realIp = request.headers.get("x-real-ip")
+  const backendInit: RequestInit = {
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+    ...(realIp ? { headers: { "x-real-ip": realIp } } : {}),
+  }
   if (at) {
-    const res = await fetch(backend + "/api/username/resolve?username=" + encodeURIComponent(at[1].toLowerCase()), { cache: "no-store" }).catch(() => null)
+    const res = await fetch(backend + "/api/username/resolve?username=" + encodeURIComponent(at[1].toLowerCase()), backendInit).catch(() => null)
     const data = await res?.json().catch(() => null)
     if (res?.ok && typeof data?.id === "string") rewriteTo = "/s/" + data.id
   }
@@ -43,7 +54,7 @@ export async function proxy(request: NextRequest) {
     const id = guest[1]
     // A backend failure falls through to the dynamic page, which makes
     // the same call and reports it as before, instead of the proxy 500ing.
-    const meta = await fetch(backend + "/api/sofreh/" + id + "/meta", { cache: "no-store" }).catch(() => null)
+    const meta = await fetch(backend + "/api/sofreh/" + id + "/meta", backendInit).catch(() => null)
     const data = meta?.ok ? await meta.json().catch(() => null) : null
     if (data?.id === id && typeof data.name === "string") {
       rewriteTo = "/s/" + id + "/render/n" + Buffer.from(data.name).toString("base64url")
