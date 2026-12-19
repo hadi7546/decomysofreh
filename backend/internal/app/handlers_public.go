@@ -1531,7 +1531,13 @@ func carpetJSON() ([]byte, error) {
 	return body, err
 }
 
+// Giant sofreh canvas is disabled for now; servePublicSofrehs is kept for later.
 func handlePublicSofrehs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	bad(w, "پیدا نشد.", 404)
+}
+
+func servePublicSofrehs(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if rateLimited(r, "public-sofrehs", 120, 60000) {
 		bad(w, "کمی بعد دوباره امتحان کن.", 429)

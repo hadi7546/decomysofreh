@@ -1,7 +1,6 @@
-import PublicCanvas from "./canvas"
+import { notFound } from "next/navigation"
 
-export const metadata = { title: "همه سفره‌ها، یک سفره" }
-
+// Giant sofreh canvas is disabled for now; canvas.tsx is kept for later.
 export default function PublicPage() {
-  return <PublicCanvas />
+  notFound()
 }

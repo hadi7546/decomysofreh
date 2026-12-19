@@ -166,6 +166,11 @@ func TestTicketCloseAndSenderBlock(t *testing.T) {
 
 func TestPublicSofrehs(t *testing.T) {
 	setupTicketTest(t)
+	disabled := httptest.NewRecorder()
+	handlePublicSofrehs(disabled, httptest.NewRequest("GET", "/api/public-sofrehs", nil))
+	if disabled.Code != 404 {
+		t.Fatalf("disabled public canvas %d %s", disabled.Code, disabled.Body.String())
+	}
 	_, err := sqldb.Exec(`INSERT INTO sofreh (id,owner_salt,owner_hash,name,design,created_at,group_id,page)
  VALUES ('root','s','h','هادی','toranj',1,'root',0),('private','s','h','hidden','toranj',2,'private',0),('gone','s','h','deleted','toranj',3,'gone',0);
  UPDATE sofreh SET deleted_at=4,is_public=1 WHERE id='gone'`)
@@ -179,7 +184,7 @@ func TestPublicSofrehs(t *testing.T) {
 	check := func(want string) {
 		t.Helper()
 		rec := httptest.NewRecorder()
-		handlePublicSofrehs(rec, httptest.NewRequest("GET", "/api/public-sofrehs", nil))
+		servePublicSofrehs(rec, httptest.NewRequest("GET", "/api/public-sofrehs", nil))
 		if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
 			t.Fatalf("list %d %s", rec.Code, rec.Body.String())
 		}
