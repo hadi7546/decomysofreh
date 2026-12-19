@@ -1,7 +1,7 @@
 import {
   Activity, ChartNoAxesCombined, Gift, HandCoins, Images, Layers,
   LayoutDashboard, Mail, Network, Settings, Shapes,
-  Users, WalletCards, type LucideIcon,
+  Stethoscope, Users, WalletCards, type LucideIcon,
 } from "lucide-react"
 
 export const pages = {
@@ -17,6 +17,7 @@ export const pages = {
   paid: ["پرداخت‌ها", WalletCards],
   donations: ["دونیت‌ها", HandCoins],
   gifts: ["هدیه‌ها", Gift],
+  diagnostics: ["تشخیص اتصال", Stethoscope],
   settings: ["تنظیمات", Settings],
 } satisfies Record<string, [string, LucideIcon]>
 
@@ -24,7 +25,7 @@ export type Destination = keyof typeof pages
 export type AdminPageKey = Destination | "contact"
 
 export const groups: [string, Destination[]][] = [
-  ["گزارش‌ها", ["summary", "activity", "traffic", "referrals"]],
+  ["گزارش‌ها", ["summary", "activity", "traffic", "referrals", "diagnostics"]],
   ["مدیریت", ["contacts", "sofrehs", "users", "gallery", "items"]],
   ["امور مالی", ["paid", "donations", "gifts"]],
 ]

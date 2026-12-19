@@ -182,6 +182,15 @@ func openDB() error {
 			created_at INTEGER NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS push_subscription_group ON push_subscription (group_id);
+		CREATE TABLE IF NOT EXISTS diag_report (
+			id TEXT PRIMARY KEY,
+			code TEXT NOT NULL,
+			payload TEXT NOT NULL,
+			ip_hash TEXT NOT NULL,
+			country TEXT NOT NULL DEFAULT '',
+			ua TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,

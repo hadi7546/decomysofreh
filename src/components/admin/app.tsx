@@ -277,6 +277,7 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   gifts: () => import("@/components/admin/gifts"),
   donations: () => import("@/components/admin/donations"),
   users: () => import("@/components/admin/users"),
+  diagnostics: () => import("@/components/admin/diagnostics"),
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -303,6 +304,7 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   gifts: dyn(async () => ({ default: (await import("@/components/admin/gifts")).GiftsPage })),
   donations: dyn(async () => ({ default: (await import("@/components/admin/donations")).DonationsPage })),
   users: dyn(async () => ({ default: (await import("@/components/admin/users")).UsersPage })),
+  diagnostics: dyn(async () => ({ default: (await import("@/components/admin/diagnostics")).DiagnosticsPage })),
 }
 
 // One mounted page, memoized on its cached props identity: a data
