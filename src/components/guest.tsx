@@ -228,6 +228,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         if (d.status === "used") return setGiftNote(t("این هدیه قبلاً روی یه سفره چیده شده.", "This gift was already placed on a sofreh."))
         if (d.status === "revoked") return setGiftNote(t("این لینک هدیه لغو شده.", "This gift link was cancelled."))
         if (d.status === "expired") return setGiftNote(t("مهلت این لینک هدیه تموم شده.", "This gift link has expired."))
+        if (d.kind === "snow") return setGiftNote(t("این هدیه برف روی سفره‌ست؛ از لینک هدیه فعالش کن.", "This gift is snow for a sofreh; activate it from the gift link."))
         setGift({ token, kind: d.kind as ItemKind })
         setPaySheetOpen(false)
         setDraft({ kind: d.kind as ItemKind, x: 0.5, y: 0.5 })

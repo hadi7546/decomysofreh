@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 // Dynamic gift link: unique per verified Plus order, hashed at rest,
 // bound to item + sofreh group, rotating, single-use, expiring.
@@ -102,5 +106,67 @@ func TestDynamicGiftLinkLifecycle(t *testing.T) {
 	}
 	if giftError("expired") == "" {
 		t.Fatal("expired needs a Persian message")
+	}
+}
+
+// Snow gift: admin link kind 'snow' redeems onto a sofreh chain-wide,
+// once; a sofreh that already has snow does not burn the gift.
+func TestSnowGiftRedeem(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	ensureGiftSchema()
+	for _, id := range []string{"s1", "s2"} {
+		if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page) VALUES (?,'s','h','هادی','toranj',1,?,0)", id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sqldb.Exec("INSERT INTO gift_link (id, token, kind, note, created_at) VALUES ('g1','snowtok','snow','',1)"); err != nil {
+		t.Fatal(err)
+	}
+	redeem := func(token, sofrehID string) int {
+		req := httptest.NewRequest("POST", "/api/gift/"+token+"/redeem", strings.NewReader(`{"sofrehId":"`+sofrehID+`"}`))
+		req.SetPathValue("token", token)
+		rec := httptest.NewRecorder()
+		handleGiftRedeem(rec, req)
+		return rec.Code
+	}
+	if code := redeem("snowtok", "s1"); code != 200 {
+		t.Fatalf("redeem = %d", code)
+	}
+	var paid, enabled int
+	if err := sqldbRead.QueryRow("SELECT snow_paid, snow_enabled FROM sofreh WHERE id='s1'").Scan(&paid, &enabled); err != nil || paid != 1 || enabled != 1 {
+		t.Fatalf("snow flags = %d %d %v", paid, enabled, err)
+	}
+	if lookupGift("snowtok").Status != "used" {
+		t.Fatal("gift should be used")
+	}
+	if code := redeem("snowtok", "s2"); code != 410 {
+		t.Fatalf("second redeem = %d", code)
+	}
+	// Already-snow sofreh keeps the gift open.
+	if _, err := sqldb.Exec("INSERT INTO gift_link (id, token, kind, note, created_at) VALUES ('g2','snowtok2','snow','',1)"); err != nil {
+		t.Fatal(err)
+	}
+	if code := redeem("snowtok2", "s1"); code != 409 {
+		t.Fatalf("already-snow redeem = %d", code)
+	}
+	if lookupGift("snowtok2").Status != "open" {
+		t.Fatal("gift must stay open for another sofreh")
+	}
+	if code := redeem("snowtok2", "s2"); code != 200 {
+		t.Fatalf("redeem on s2 = %d", code)
+	}
+	// Item gifts cannot redeem here.
+	if _, err := sqldb.Exec("INSERT INTO gift_link (id, token, kind, note, created_at) VALUES ('g3','itemtok','chocolate','',1)"); err != nil {
+		t.Fatal(err)
+	}
+	if code := redeem("itemtok", "s2"); code != 400 {
+		t.Fatalf("item redeem = %d", code)
 	}
 }

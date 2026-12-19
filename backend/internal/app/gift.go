@@ -6,11 +6,12 @@ import (
 	"strings"
 )
 
-// Admin gift links for paid items. Hadi creates a one-time link for one
-// paid kind (chocolate قندون شکلات, flowerpot گل و گلدون, pinecone انار طلایی) from the
-// admin paid page and sends it to someone. Whoever opens the link picks
-// any sofreh and places that item there without paying. One gift = one
-// item = one placement. The placed item carries item.gift_id so admin
+// Admin gift links for paid items and the snow effect. Hadi creates a
+// one-time link for one paid kind or for برف روی سفره (kind 'snow') from
+// the admin gifts page and sends it to someone. Whoever opens an item
+// link picks any sofreh and places that item there without paying; a
+// snow link instead activates snow on the picked sofreh chain-wide.
+// One gift = one use. The placed item carries item.gift_id so admin
 // lists can tell gifts apart from paid purchases; gifts never create a
 // paid_order, so order stats and revenue are untouched.
 
@@ -59,7 +60,7 @@ func listGiftLinks() []giftLink {
 	out := []giftLink{}
 	rows, err := sqldbRead.Query(`SELECT g.id, g.token, g.kind, g.note, g.created_at, g.revoked_at, g.used_at,
 		COALESCE(g.placed_guest, ''), COALESCE(r.id, s.id, ''), COALESCE(r.name, s.name, ''), COALESCE(g.order_id,''), g.expires_at, g.token_hashed,
-		CASE WHEN g.used_at IS NOT NULL AND i.id IS NULL THEN 1 ELSE 0 END
+		CASE WHEN g.used_at IS NOT NULL AND g.kind <> 'snow' AND i.id IS NULL THEN 1 ELSE 0 END
 		FROM gift_link g
 		LEFT JOIN sofreh s ON s.id = g.sofreh_id
 		LEFT JOIN sofreh r ON r.id = s.group_id
@@ -117,8 +118,8 @@ func handleAdminGiftCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
-	if _, ok := paidItemPrices()[kind]; !ok {
-		bad(w, "فقط قندون، گل یا انار طلایی رو می‌شه هدیه داد.", 400)
+	if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind {
+		bad(w, "فقط چیدنی‌های پولی و برف روی سفره رو می‌شه هدیه داد.", 400)
 		return
 	}
 	note, _ := body["note"].(string)
@@ -274,10 +275,87 @@ func handleGiftStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, out)
 }
 
+// POST /api/gift/{token}/redeem {sofrehId}: spend a snow gift link on
+// one sofreh, activating برف روی سفره chain-wide. Item gifts redeem by
+// placement instead and are rejected here. A sofreh that already has
+// snow does not burn the gift.
+func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
+	if rateLimited(r, "gift-redeem", 30, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	g := lookupGift(r.PathValue("token"))
+	if g == nil || g.Status != "open" {
+		st := "missing"
+		if g != nil {
+			st = g.Status
+		}
+		bad(w, giftError(st), 410)
+		return
+	}
+	if g.Kind != snowKind {
+		bad(w, "این هدیه یه چیدنیه؛ روی سفره بچینش.", 400)
+		return
+	}
+	body, _, _ := decodeJSONCapped(r, maxJSONBody)
+	sofrehID, _ := body["sofrehId"].(string)
+	sofreh := getSofreh(sofrehID)
+	if sofreh == nil {
+		bad(w, "این سفره پیدا نشد. لینک سفره رو دوباره چک کن.", 404)
+		return
+	}
+	if sofreh.Language == "en" {
+		bad(w, "برف روی سفره فعلاً برای سفره‌های فارسیه.", 403)
+		return
+	}
+	groupID := groupIDOf(sofrehID)
+	if groupID == "" {
+		groupID = sofrehID
+	}
+	if g.TargetGroupID != "" && g.TargetGroupID != groupID {
+		bad(w, "این لینک هدیه برای یه سفره‌ی دیگه‌ست.", 403)
+		return
+	}
+	if sofreh.SnowPaid {
+		bad(w, "برف روی این سفره از قبل فعاله؛ هدیه‌ت رو نگه دار برای یه سفره‌ی دیگه.", 409)
+		return
+	}
+	tx, err := sqldb.Begin()
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE gift_link SET used_at=?, sofreh_id=?, placed_guest=?
+		WHERE id=? AND used_at IS NULL AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at >= ?)`,
+		nowMs(), groupID, sofreh.Name, g.ID, nowMs())
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		bad(w, giftError("used"), 410)
+		return
+	}
+	if _, err := tx.Exec("UPDATE sofreh SET snow_paid=1, snow_enabled=1 WHERE (group_id=? OR id=?) AND deleted_at IS NULL", groupID, groupID); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	// A purchase gift link spends its order too, exactly once.
+	_, _ = sqldb.Exec(`UPDATE paid_order SET status='redeemed', redeemed_at=?
+		WHERE id=(SELECT order_id FROM gift_link WHERE id=?) AND status='verified'`, nowMs(), g.ID)
+	writeJSON(w, 200, map[string]any{"ok": true, "sofrehId": groupID, "sofrehName": sofreh.Name, "snow": true})
+}
+
 func giftError(status string) string {
 	switch status {
 	case "used":
-		return "این هدیه قبلاً روی یه سفره چیده شده."
+		return "این هدیه قبلاً استفاده شده."
 	case "revoked":
 		return "این لینک هدیه لغو شده."
 	case "expired":

@@ -13,10 +13,14 @@ import { SectionCard } from "@/components/admin/primitives"
 
 type GiftLink = { id: string; token: string; kind: string; note: string; createdAt: number; status: "open" | "used" | "revoked" | "expired"; orderId?: string; expiresAt?: number; usedAt?: number; placedGuest?: string; sofrehId?: string; sofrehName?: string; itemGone?: boolean }
 
-const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "چیده شده", revoked: "لغوشده", expired: "منقضی‌شده" }
+const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "استفاده شده", revoked: "لغوشده", expired: "منقضی‌شده" }
+const giftName = (kind: string) => kind === "snow" ? "برف روی سفره ❄️" : (ITEMS[kind as ItemKind] ?? kind)
+const GiftArt = ({ kind, className }: { kind: string; className?: string }) => kind === "snow"
+  ? <span className={"grid place-items-center text-2xl " + (className ?? "")} aria-hidden>❄️</span>
+  : <ItemArt kind={kind as ItemKind} className={className} />
 
 function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: GiftLink[]) => void }) {
-  const [kind, setKind] = useState<ItemKind>("chocolate")
+  const [kind, setKind] = useState<string>("chocolate")
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
   const [fresh, setFresh] = useState<GiftLink | null>(null)
@@ -44,7 +48,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
     onChange(d.gifts ?? [])
   }
   return (
-    <SectionCard title="هدیه با لینک" description="یه چیدنی پولی رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ هر کسی لینک رو باز کنه می‌تونه اون چیدنی رو رایگان روی سفره‌ای که دوست داره بذاره.">
+    <SectionCard title="هدیه با لینک" description="یه چیدنی پولی یا برف روی سفره رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ گیرنده چیدنی رو روی سفره‌ای که دوست داره می‌ذاره یا برف رو روی سفره خودش روشن می‌کنه.">
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid w-full grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-3">
           {(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => (
@@ -54,6 +58,11 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
               {ITEMS[k]}
             </button>
           ))}
+          <button type="button" onClick={() => setKind("snow")} aria-pressed={kind === "snow"}
+            className={"flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-xs " + (kind === "snow" ? "border-primary bg-primary/10 font-bold" : "bg-muted/30")}>
+            <span className="grid size-9 place-items-center text-2xl" aria-hidden>❄️</span>
+            برف روی سفره
+          </button>
         </div>
         <div className="min-w-40 flex-1">
           <label htmlFor="gift-note" className="mb-1 block text-xs text-muted-foreground">برای کی؟ (اختیاری، فقط خودت می‌بینی)</label>
@@ -64,7 +73,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
       {fresh && (
         <div className="mt-3 rounded-xl border border-primary/40 bg-primary/5 p-3 text-sm">
-          <p className="font-bold">لینک هدیهٔ {ITEMS[fresh.kind as ItemKind]} آماده‌ست:</p>
+          <p className="font-bold">لینک هدیهٔ {giftName(fresh.kind)} آماده‌ست:</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <input readOnly dir="ltr" value={linkOf(fresh)} onFocus={(e) => e.currentTarget.select()} className="min-w-0 flex-1 rounded-lg border bg-background px-2 py-1.5 text-left font-mono text-xs" />
             <Button size="sm" onClick={() => copy(fresh)}>{copied === fresh.id ? "کپی شد" : "کپی لینک"}</Button>
@@ -76,11 +85,11 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
           <div className="divide-y">
             {list.slice(0, shown).map((g) => (
               <div key={g.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
-                <ItemArt kind={g.kind as ItemKind} className="size-8" />
+                <GiftArt kind={g.kind} className="size-8" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">{ITEMS[g.kind as ItemKind] ?? g.kind}{g.note && <span className="font-normal text-muted-foreground"> · یادداشت: {g.note}</span>}</span>
+                  <span className="block truncate font-bold">{giftName(g.kind)}{g.note && <span className="font-normal text-muted-foreground"> · یادداشت: {g.note}</span>}</span>
                   <span className="block text-xs text-muted-foreground">{new Date(g.createdAt).toLocaleString("fa-IR")}
-                    {g.status === "used" && <> · گذاشت: {g.placedGuest || "بی‌نام"} · روی: <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
+                    {g.status === "used" && <> · {g.kind === "snow" ? "فعال شد روی:" : "گذاشت: " + (g.placedGuest || "بی‌نام") + " · روی:"} <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
                   </span>
                   {g.status === "open" && g.token && <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(g)}</span>}{g.orderId && <span className="block text-xs text-muted-foreground">لینک گیفت خرید</span>}
                 </span>
