@@ -11,7 +11,6 @@ import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -369,6 +368,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [loginOpen, setLoginOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null | undefined>(undefined)
   const [showForm, setShowForm] = useState(false)
+  const [passwordStep, setPasswordStep] = useState(false)
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMine(readMySofreh())
@@ -405,8 +405,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           )}
         </div>
       </header>
-      <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
-      <div className="md:order-2">
+      <div className={cn("md:grid md:flex-1 md:items-center md:gap-10 lg:gap-16", passwordStep && showForm ? "md:grid-cols-[minmax(0,30rem)] md:justify-center" : "md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]")}>
+      <div className={cn("md:order-2", passwordStep && showForm && "md:hidden")}>
       <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
@@ -420,12 +420,12 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           {showForm || f.made ? (
             <>
               {!f.made && (
-                <button type="button" onClick={() => swap("panel-out", () => setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => swap("panel-out", () => passwordStep ? setPasswordStep(false) : setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
                   <ArrowRightIcon className="size-4" />
                   بازگشت
                 </button>
               )}
-              <InlineCreate f={f} unlockAt={unlockAt} />
+              <InlineCreate f={f} unlockAt={unlockAt} passwordStep={passwordStep} setPasswordStep={setPasswordStep} />
             </>
           ) : (
             <>
@@ -613,7 +613,7 @@ function CreateDone({ made, unlockAt, button = true, recovery }: { made: Mine; u
   )
 }
 
-function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPrefix: string }) {
+function PasswordForm({ f, back, idPrefix, inline = false }: { f: Form; back: () => void; idPrefix: string; inline?: boolean }) {
   const id = (n: string) => idPrefix + n
   const checks = passwordChecks(f.password)
   const allOk = checks.every((c) => c.ok)
@@ -622,9 +622,9 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
     <form noValidate onSubmit={f.submit} className="space-y-5">
       <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
         این رمز رو نگه دار؛ شب یلدا برای باز کردن نامه‌ها لازمش داری و اگه گمش کنی نامه‌ها باز نمی‌شن.
-        {!f.email.trim() && <> اگه ایمیل ندی و رمز رو گم کنی، راه برگشتی نیست و نامه‌ها باز نمی‌شن.</>}
+        {" "}<strong>بدون ایمیل راهی برای بازیابی رمز نیست.</strong>
       </p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className={inline ? "space-y-5" : "grid grid-cols-2 gap-3"}>
         <div className="space-y-2">
           <Label htmlFor={id("password")}>رمز صفحه‌ی خودت</Label>
           <Input id={id("password")} name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password} onChange={(e) => f.setPassword(e.target.value)} className="h-11 text-base" />
@@ -648,8 +648,7 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
   )
 }
 
-function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
-  const [passwordOpen, setPasswordOpen] = useState(false)
+function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep }: { f: Form; unlockAt: number; passwordStep: boolean; setPasswordStep: (v: boolean) => void }) {
   if (f.made) {
     return (
       <section className="space-y-5" aria-labelledby="inline-done-title">
@@ -661,24 +660,20 @@ function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
       </section>
     )
   }
+  if (passwordStep) {
+    return (
+      <section className="stagger space-y-5" aria-labelledby="inline-password-title">
+        <h2 id="inline-password-title" className="text-2xl font-extrabold">رمز سفره‌ت</h2>
+        <PasswordForm f={f} back={() => swap("panel-out", () => setPasswordStep(false))} idPrefix="d-" inline />
+      </section>
+    )
+  }
   return (
-    <>
-      <form noValidate onSubmit={(e) => f.continueToPassword(e, () => setPasswordOpen(true))} className="stagger space-y-5" aria-labelledby="inline-create-title">
-        <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
-        <CreateFields f={f} idPrefix="d-" />
-        <Button type="submit" size="xl" className="w-full">ادامه</Button>
-      </form>
-      <Dialog open={passwordOpen} onOpenChange={(value) => { if (!f.busy) setPasswordOpen(value) }}>
-        <DialogPopup className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>رمز سفره‌ت</DialogTitle>
-          </DialogHeader>
-          <DialogPanel>
-            <PasswordForm f={f} back={() => setPasswordOpen(false)} idPrefix="d-" />
-          </DialogPanel>
-        </DialogPopup>
-      </Dialog>
-    </>
+    <form noValidate onSubmit={(e) => f.continueToPassword(e, () => swap("panel-in", () => setPasswordStep(true)))} className="stagger space-y-5" aria-labelledby="inline-create-title">
+      <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
+      <CreateFields f={f} idPrefix="d-" />
+      <Button type="submit" size="xl" className="w-full">ادامه</Button>
+    </form>
   )
 }
 
