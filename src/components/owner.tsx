@@ -8,7 +8,7 @@ import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
 import { InstallSofreh } from "@/components/install-sofreh"
-import { PushNotify } from "@/components/push-notify"
+import { PushNotify, PushPrompt } from "@/components/push-notify"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
@@ -310,6 +310,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       {sofreh.snow && <SnowOverlay />}
+      <PushPrompt id={id} />
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />

@@ -4,6 +4,7 @@ import { BellIcon, BellOffIcon, BellRingIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { toastManager } from "@/components/ui/toast"
 
 type State = "loading" | "unsupported" | "ios-install" | "denied" | "off" | "on" | "busy"
@@ -20,6 +21,32 @@ function urlBase64ToBytes(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4)
   const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"))
   return Uint8Array.from(raw, (c) => c.charCodeAt(0))
+}
+
+
+// Asked once ever on this device, whichever sofreh the owner opens first.
+const PROMPT_KEY = "sofreh-push-prompt-asked"
+
+async function subscribePush(id: string): Promise<"on" | "denied" | "off"> {
+  const permission = await Notification.requestPermission()
+  if (permission !== "granted") return permission === "denied" ? "denied" : "off"
+  const keyRes = await fetch("/api/sofreh/" + id + "/owner/push")
+  const keyData = await keyRes.json().catch(() => null)
+  if (!keyRes.ok || !keyData?.publicKey) throw new Error("key")
+  const reg = await navigator.serviceWorker.register("/sw.js")
+  await navigator.serviceWorker.ready
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToBytes(keyData.publicKey),
+  })
+  const json = sub.toJSON()
+  const res = await fetch("/api/sofreh/" + id + "/owner/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
+  })
+  if (!res.ok) throw new Error("save")
+  return "on"
 }
 
 // Opt-in for Web Push: the owner gets a browser notification when a guest
@@ -53,29 +80,9 @@ export function PushNotify({ id }: { id: string }) {
   async function enable() {
     setState("busy")
     try {
-      const permission = await Notification.requestPermission()
-      if (permission !== "granted") {
-        setState(permission === "denied" ? "denied" : "off")
-        return
-      }
-      const keyRes = await fetch("/api/sofreh/" + id + "/owner/push")
-      const keyData = await keyRes.json().catch(() => null)
-      if (!keyRes.ok || !keyData?.publicKey) throw new Error("key")
-      const reg = await navigator.serviceWorker.register("/sw.js")
-      await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToBytes(keyData.publicKey),
-      })
-      const json = sub.toJSON()
-      const res = await fetch("/api/sofreh/" + id + "/owner/push", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ endpoint: json.endpoint, keys: json.keys }),
-      })
-      if (!res.ok) throw new Error("save")
-      setState("on")
-      toastManager.add({ title: "اعلان روشن شد؛ هر چیدنی تازه‌ای بیاد خبرت می‌کنیم.", type: "success" })
+      const result = await subscribePush(id)
+      setState(result)
+      if (result === "on") toastManager.add({ title: "اعلان روشن شد؛ هر چیدنی تازه‌ای بیاد خبرت می‌کنیم.", type: "success" })
     } catch {
       setState("off")
       toastManager.add({ title: "اعلان روشن نشد، دوباره امتحان کن.", type: "error" })
@@ -131,5 +138,83 @@ export function PushNotify({ id }: { id: string }) {
       <BellIcon />
       وقتی چیدنی تازه اومد خبرم کن
     </Button>
+  )
+}
+
+// One-time ask when the owner enters their sofreh. Any answer (yes, no, or
+// dismissing the sheet) is remembered on this device and never asked again;
+// the settings button stays for changing their mind later.
+export function PushPrompt({ id }: { id: string }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [iosInstall, setIosInstall] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        if (localStorage.getItem(PROMPT_KEY)) return
+      } catch { return }
+      if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+        if (isIOS() && !isStandalone() && !cancelled) { setIosInstall(true); setOpen(true) }
+        return
+      }
+      if (Notification.permission === "denied") { try { localStorage.setItem(PROMPT_KEY, "1") } catch {} return }
+      try {
+        const reg = await navigator.serviceWorker.register("/sw.js")
+        const sub = await reg.pushManager.getSubscription()
+        if (sub) { try { localStorage.setItem(PROMPT_KEY, "1") } catch {} return }
+      } catch { return }
+      if (!cancelled) setOpen(true)
+    }, 900)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [])
+
+  function remember() {
+    try { localStorage.setItem(PROMPT_KEY, "1") } catch {}
+  }
+
+  function dismiss() {
+    remember()
+    setOpen(false)
+  }
+
+  async function yes() {
+    remember()
+    setBusy(true)
+    try {
+      const result = await subscribePush(id)
+      if (result === "on") toastManager.add({ title: "اعلان روشن شد؛ هر چیدنی تازه‌ای بیاد خبرت می‌کنیم.", type: "success" })
+      else if (result === "denied") toastManager.add({ title: "اعلان توی مرورگر بسته شد؛ از تنظیمات سفره می‌تونی بعداً روشنش کنی.", type: "error" })
+    } catch {
+      toastManager.add({ title: "اعلان روشن نشد؛ از تنظیمات سفره دوباره امتحان کن.", type: "error" })
+    }
+    setBusy(false)
+    setOpen(false)
+  }
+
+  return (
+    <Drawer open={open} onOpenChange={(next) => { if (!next && !busy) dismiss() }}>
+      <DrawerPopup className="mx-auto max-w-md">
+        <DrawerHeader>
+          <DrawerTitle className="flex items-center gap-2 text-xl"><BellRingIcon className="size-6 text-gold" />اعلان چیدنی تازه روشن کنم؟</DrawerTitle>
+          <DrawerDescription className="text-[15px] leading-7">
+            {iosInstall
+              ? "برای اعلان روی آیفون، اول سفره رو به صفحهٔ اصلی اضافه کن و از اونجا بازش کن؛ بعد از تنظیمات سفره اعلان رو روشن کن."
+              : "هر وقت کسی یه چیدنی روی سفره‌ت بذاره، روی همین دستگاه خبرت می‌کنیم. متن نامه‌ها توی اعلان نمیاد."}
+          </DrawerDescription>
+        </DrawerHeader>
+        <DrawerPanel className="flex gap-2 pb-6">
+          {iosInstall ? (
+            <Button size="xl" className="flex-1" onClick={dismiss}>فهمیدم</Button>
+          ) : (
+            <>
+              <Button variant="outline" size="xl" className="flex-1" disabled={busy} onClick={dismiss}>نه، نمی‌خوام</Button>
+              <Button size="xl" className="flex-1" loading={busy} onClick={yes}>آره، روشن کن</Button>
+            </>
+          )}
+        </DrawerPanel>
+      </DrawerPopup>
+    </Drawer>
   )
 }
