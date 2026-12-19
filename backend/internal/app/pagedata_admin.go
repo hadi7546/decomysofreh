@@ -588,17 +588,17 @@ func handlePageAdminContacts(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	contacts, err := inboxPage(r.Context(), "", false, 20, 0)
+	contacts, err := inboxPage(r.Context(), "", false, false, 20, 0)
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	var total, unread int
-	if err := sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE read=0) FROM contact WHERE archived_at IS NULL").Scan(&total, &unread); err != nil {
+	var total, unread, orders int
+	if err := sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE read=0),COUNT(*) FILTER (WHERE "+orderRelatedExpr+") FROM contact WHERE archived_at IS NULL").Scan(&total, &unread, &orders); err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	noStoreJSON(w, map[string]any{"contacts": contacts, "totalContacts": total, "unread": unread})
+	noStoreJSON(w, map[string]any{"contacts": contacts, "totalContacts": total, "unread": unread, "orderContacts": orders})
 }
 
 // GET /api/page/admin/settings — SettingsPage props.

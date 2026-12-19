@@ -24,6 +24,7 @@ export type ContactMessage = {
   thread: TicketMessage[]
   closed: boolean
   blocked: boolean
+  order_related: boolean
 }
 
 export type TicketMessage = { id: string; sender: "user" | "admin"; message: string; created_at: number }

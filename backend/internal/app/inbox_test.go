@@ -16,12 +16,12 @@ func TestInboxSearch(t *testing.T) {
 		addContact("Bob", nil, "100xxmatch", "hash-b", nil)
 	}
 	for _, q := range []string{"@ALICE", "سلام", "100%_", "latest", "#hash-a"} {
-		rows, err := inboxPage(t.Context(), q, false, 30, 0)
+		rows, err := inboxPage(t.Context(), q, false, false, 30, 0)
 		if err != nil || len(rows) != 1 || rows[0].ID != id || len(rows[0].Thread) != 0 || rows[0].Preview == nil || *rows[0].Preview != "latest" {
 			t.Fatalf("%s: %+v %v", q, rows, err)
 		}
 	}
-	rows, err := inboxPage(t.Context(), "Bob", false, 30, 30)
+	rows, err := inboxPage(t.Context(), "Bob", false, false, 30, 30)
 	if err != nil || len(rows) != 2 {
 		t.Fatal(err, len(rows))
 	}
@@ -29,7 +29,7 @@ func TestInboxSearch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, unread := range []bool{false, true} {
-		rows, err = inboxPage(t.Context(), "alice", unread, 30, 0)
+		rows, err = inboxPage(t.Context(), "alice", unread, false, 30, 0)
 		if err != nil || (len(rows) == 0) != unread {
 			t.Fatal(err, rows)
 		}
@@ -37,7 +37,7 @@ func TestInboxSearch(t *testing.T) {
 	if _, err := sqldb.Exec("UPDATE contact SET archived_at=1 WHERE id=?", id); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = inboxPage(t.Context(), "alice", false, 30, 0)
+	rows, err = inboxPage(t.Context(), "alice", false, false, 30, 0)
 	if err != nil || len(rows) != 0 {
 		t.Fatal(err, rows)
 	}
@@ -63,9 +63,9 @@ func BenchmarkInbox(b *testing.B) {
 				case "full":
 					rows, err = moreContacts(20, 0)
 				case "summary":
-					rows, err = inboxPage(b.Context(), "", false, 20, 0)
+					rows, err = inboxPage(b.Context(), "", false, false, 20, 0)
 				case "search":
-					rows, err = inboxPage(b.Context(), "آزمایشی", false, 20, 0)
+					rows, err = inboxPage(b.Context(), "آزمایشی", false, false, 20, 0)
 				}
 				if err != nil || len(rows) != 20 {
 					b.Fatal(err, len(rows))
@@ -84,7 +84,7 @@ func TestInboxDetailAndLinkedSearch(t *testing.T) {
 	id := addContact("Alice", nil, "opening", "sender", nil)
 	addTicketMessage(id, "sender", "followup")
 	for _, term := range []string{"@hadi_2026", "شب یلدا"} {
-		rows, err := inboxPage(t.Context(), term, false, 20, 0)
+		rows, err := inboxPage(t.Context(), term, false, false, 20, 0)
 		if err != nil || len(rows) != 1 || rows[0].Username == nil || *rows[0].Username != "hadi_2026" {
 			t.Fatal(rows, err)
 		}
@@ -109,5 +109,29 @@ func TestInboxDetailAndLinkedSearch(t *testing.T) {
 	handleInbox(rec, req)
 	if rec.Code != 404 {
 		t.Fatal(rec.Code)
+	}
+}
+
+func TestInboxOrderFlagAndFilter(t *testing.T) {
+	setupTicketTest(t)
+	plain := addContact("Plain", nil, "رمز رو فراموش کردم", "hash-plain", nil)
+	keyword := addContact("Buyer", nil, "لبو داغ رو پرداخت کردم ولی نیومد", "hash-buyer", nil)
+	claim := addContact("Claim", nil, "سلام", "hash-claim", nil)
+	if _, err := sqldb.Exec(`INSERT INTO payment_claim (id, token_hash, email, sender_hash, created_at) VALUES ('claim1','t','a@b.c','hash-claim',1)`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := inboxPage(t.Context(), "", false, true, 30, 0)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("order filter: %+v %v", rows, err)
+	}
+	seen := map[string]bool{}
+	for _, row := range rows {
+		if !row.OrderRelated {
+			t.Fatalf("missing flag: %+v", row)
+		}
+		seen[row.ID] = true
+	}
+	if seen[plain] || !seen[keyword] || !seen[claim] {
+		t.Fatalf("wrong order tickets: %v", seen)
 	}
 }

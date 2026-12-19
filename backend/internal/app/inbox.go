@@ -12,7 +12,7 @@ import (
 
 // Keep message history out of the inbox. The contact_message_ticket index
 // supports both the last-message lookup and its rowid tie breaker.
-func inboxPage(ctx context.Context, term string, unread bool, limit, offset int) ([]ContactMessage, error) {
+func inboxPage(ctx context.Context, term string, unread, order bool, limit, offset int) ([]ContactMessage, error) {
 	ids := []string{}
 	for id, hide := range hidden {
 		if hide {
@@ -30,6 +30,9 @@ func inboxPage(ctx context.Context, term string, unread bool, limit, offset int)
 	where := "archived_at IS NULL"
 	if unread {
 		where += " AND read=0"
+	}
+	if order {
+		where += " AND " + orderRelatedExpr
 	}
 	if q := strings.TrimPrefix(strings.TrimSpace(term), "@"); q != "" {
 		args = append(args, q)
@@ -93,7 +96,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	rows, err := inboxPage(r.Context(), q.Get("q"), q.Get("unread") == "1", 31, offset)
+	rows, err := inboxPage(r.Context(), q.Get("q"), q.Get("unread") == "1", q.Get("order") == "1", 31, offset)
 	if err != nil {
 		w.WriteHeader(500)
 		return

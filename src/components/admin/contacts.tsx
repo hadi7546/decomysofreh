@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useEffect, useRef, useState } from "react"
-import { ArrowRight, Ban, CheckCheck, ChevronLeft, Lock, LockOpen, Mail, MailOpen, Search } from "lucide-react"
+import { ArrowRight, Ban, CheckCheck, ChevronLeft, Lock, LockOpen, Mail, MailOpen, Search, ShoppingBag } from "lucide-react"
 
 import { useAdminApp } from "./app"
 import { fa } from "@/lib/format"
@@ -40,6 +40,7 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
           <span className="mt-1 block truncate text-xs text-muted-foreground">{c.preview || c.reply || c.message}</span>
         </span>
         <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+          {c.order_related && <Badge variant="gold"><ShoppingBag />سفارش</Badge>}
           {c.closed && <Badge variant="outline">بسته</Badge>}
           {c.blocked && <Badge variant="destructive">مسدود</Badge>}
           {c.reply && !c.closed && <Badge variant="success">پاسخ داده شده</Badge>}
@@ -197,6 +198,7 @@ export function ContactTicketPage({
               {relativeTime(c.created_at)} · {when(c.created_at)}
             </p>
           </div>
+          {c.order_related && <Badge variant="gold"><ShoppingBag />سفارش محصول</Badge>}
           {!c.read && <Badge variant="gold">نخونده</Badge>}
           {c.closed && <Badge variant="outline">بسته</Badge>}
           {c.blocked && <Badge variant="destructive">دسترسی بسته</Badge>}
@@ -302,15 +304,16 @@ export function ContactTicketPage({
   )
 }
 
-export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number; inboxMore?: boolean }) {
+export function ContactsPage({ slug, contacts, totalContacts, unread, orderContacts, inboxMore }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number; orderContacts?: number; inboxMore?: boolean }) {
   const { updateInbox, setUnread } = useAdminApp()
   const [markFailed, setMarkFailed] = useState(false)
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
+  const [onlyOrders, setOnlyOrders] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
   const [failed, setFailed] = useState(false)
   const query = contactQuery.trim()
-  const filtered = Boolean(query || onlyUnread)
+  const filtered = Boolean(query || onlyUnread || onlyOrders)
   const [results, setResults] = useState<ContactMessage[]>([])
   const [more, setMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -323,7 +326,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore 
     setLoading(true)
     setFailed(false)
     try {
-      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", offset: String(offset) })
+      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", order: onlyOrders ? "1" : "0", offset: String(offset) })
       const res = await fetch("/api/admin/inbox?" + params, { signal: ctl.signal })
       if (!res.ok) throw new Error()
       const data: { rows: ContactMessage[]; more: boolean } = await res.json()
@@ -356,7 +359,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore 
       clearTimeout(timer)
       pending.current?.abort()
     }
-  }, [query, onlyUnread, unread])
+  }, [query, onlyUnread, onlyOrders, unread])
 
   const shownContacts = filtered ? results : contacts
   const hasMore = filtered ? more : inboxMore ?? (contacts.length < totalContacts)
@@ -397,6 +400,17 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore 
             فقط نخونده‌ها
             {unread > 0 && <Badge variant="gold">{fa(unread)}</Badge>}
           </Button>
+          <Button
+            variant={onlyOrders ? "secondary" : "ghost"}
+            size="sm"
+            aria-pressed={onlyOrders}
+            onClick={() => setOnlyOrders((v) => !v)}
+            className={cn(onlyOrders && "bg-gold/15 font-bold text-gold hover:bg-gold/20")}
+          >
+            <ShoppingBag />
+            فقط سفارش‌ها
+            {orderContacts !== undefined && orderContacts > 0 && <Badge variant="gold">{fa(orderContacts)}</Badge>}
+          </Button>
           {unread > 0 && (
             <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
               <CheckCheck />
@@ -404,7 +418,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, inboxMore 
             </Button>
           )}
           <span className="ms-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {fa(shownContacts.length)} از {fa(totalContacts)} پیام
+            {fa(shownContacts.length)} از {fa(onlyOrders && orderContacts !== undefined ? orderContacts : totalContacts)} پیام
           </span>
         </div>
         {loading && <p role="status" className="mt-2 text-sm">در حال دریافت پیام‌ها…</p>}

@@ -1807,24 +1807,25 @@ func guestItemInChainOn(db *sql.DB, groupID, guestHash string) bool {
 // ── Contact / support replies ──────────────────────────────────────
 
 type ContactMessage struct {
-	Preview    *string         `json:"preview,omitempty"`
-	ID         string          `json:"id"`
-	Contact    string          `json:"contact"`
-	Telegram   *string         `json:"telegram"`
-	Message    string          `json:"message"`
-	Read       int             `json:"read"`
-	CreatedAt  int64           `json:"created_at"`
-	Reply      *string         `json:"reply"`
-	ReplyAt    *int64          `json:"reply_at"`
-	CanReply   int             `json:"can_reply"`
-	SenderID   *string         `json:"sender_id"`
-	Username   *string         `json:"username"`
-	Sofrehs    []LinkedSofreh  `json:"sofrehs"`
-	Thread     []TicketMessage `json:"thread"`
-	Closed     bool            `json:"closed"`
-	Blocked    bool            `json:"blocked"`
-	senderHash string
-	linkedID   *string
+	Preview      *string         `json:"preview,omitempty"`
+	ID           string          `json:"id"`
+	Contact      string          `json:"contact"`
+	Telegram     *string         `json:"telegram"`
+	Message      string          `json:"message"`
+	Read         int             `json:"read"`
+	CreatedAt    int64           `json:"created_at"`
+	Reply        *string         `json:"reply"`
+	ReplyAt      *int64          `json:"reply_at"`
+	CanReply     int             `json:"can_reply"`
+	SenderID     *string         `json:"sender_id"`
+	Username     *string         `json:"username"`
+	Sofrehs      []LinkedSofreh  `json:"sofrehs"`
+	Thread       []TicketMessage `json:"thread"`
+	Closed       bool            `json:"closed"`
+	Blocked      bool            `json:"blocked"`
+	OrderRelated bool            `json:"order_related"`
+	senderHash   string
+	linkedID     *string
 }
 
 // LinkedSofreh is a sofreh tied to a support sender: created from the
@@ -1837,16 +1838,34 @@ type LinkedSofreh struct {
 	CreatedAt int64   `json:"created_at"`
 }
 
-const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id, closed_at IS NOT NULL AS closed, EXISTS (SELECT 1 FROM contact_block b WHERE (b.sender_hash IS NOT NULL AND b.sender_hash = contact.sender_hash) OR (b.username IS NOT NULL AND b.username IN (SELECT username FROM sofreh WHERE page = 0 AND username IS NOT NULL AND (creator_hash = contact.sender_hash OR id = contact.sofreh_id)))) AS blocked"
+// orderRelatedExpr flags product-order tickets: a payment claim from the
+// same browser, or order/payment wording in the ticket thread.
+const orderRelatedExpr = `(EXISTS (SELECT 1 FROM payment_claim pc WHERE pc.sender_hash <> '' AND pc.sender_hash = contact.sender_hash)
+ OR instr(contact.message, 'پرداخت') OR instr(contact.message, 'خرید') OR instr(contact.message, 'سفارش')
+ OR instr(contact.message, 'دونیت') OR instr(contact.message, 'دارمت') OR instr(lower(contact.message), 'daramet')
+ OR instr(contact.message, 'چیدنی خاص') OR instr(contact.message, 'آیتم پولی') OR instr(contact.message, 'لبو داغ')
+ OR instr(contact.message, 'انار طلایی') OR instr(contact.message, 'قندون') OR instr(contact.message, 'گل و گلدون')
+ OR instr(contact.message, 'چای کمرباریک') OR instr(contact.message, 'ظرف آجیل') OR instr(contact.message, 'لینک هدیه')
+ OR instr(contact.message, 'گیفت') OR instr(lower(contact.message), 'yl-')
+ OR EXISTS (SELECT 1 FROM contact_message om WHERE om.contact_id = contact.id AND (
+   instr(om.message, 'پرداخت') OR instr(om.message, 'خرید') OR instr(om.message, 'سفارش')
+   OR instr(om.message, 'دونیت') OR instr(om.message, 'دارمت') OR instr(lower(om.message), 'daramet')
+   OR instr(om.message, 'چیدنی خاص') OR instr(om.message, 'آیتم پولی') OR instr(om.message, 'لبو داغ')
+   OR instr(om.message, 'انار طلایی') OR instr(om.message, 'قندون') OR instr(om.message, 'گل و گلدون')
+   OR instr(om.message, 'چای کمرباریک') OR instr(om.message, 'ظرف آجیل') OR instr(om.message, 'لینک هدیه')
+   OR instr(om.message, 'گیفت') OR instr(lower(om.message), 'yl-'))))`
+
+const contactCols = "id, contact, telegram, message, read, created_at, reply, reply_at, sender_hash IS NOT NULL AS can_reply, substr(sender_hash, 1, 8) AS sender_id, sender_hash, sofreh_id, closed_at IS NOT NULL AS closed, EXISTS (SELECT 1 FROM contact_block b WHERE (b.sender_hash IS NOT NULL AND b.sender_hash = contact.sender_hash) OR (b.username IS NOT NULL AND b.username IN (SELECT username FROM sofreh WHERE page = 0 AND username IS NOT NULL AND (creator_hash = contact.sender_hash OR id = contact.sofreh_id)))) AS blocked, " + orderRelatedExpr + " AS order_related"
 
 func scanContact(scan func(...any) error) (ContactMessage, error) {
 	var c ContactMessage
 	var tg, reply, senderID, senderHash, linkedID sql.NullString
 	var replyAt sql.NullInt64
-	var closed, blocked int
-	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID, &senderHash, &linkedID, &closed, &blocked)
+	var closed, blocked, orderRelated int
+	err := scan(&c.ID, &c.Contact, &tg, &c.Message, &c.Read, &c.CreatedAt, &reply, &replyAt, &c.CanReply, &senderID, &senderHash, &linkedID, &closed, &blocked, &orderRelated)
 	c.Closed = closed != 0
 	c.Blocked = blocked != 0
+	c.OrderRelated = orderRelated != 0
 	c.senderHash = senderHash.String
 	c.linkedID = nullStr(linkedID)
 	c.Sofrehs = []LinkedSofreh{}
