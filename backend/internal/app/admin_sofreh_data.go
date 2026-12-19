@@ -64,6 +64,7 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 	}
 	var children, descendants int
 	_ = sqldbRead.QueryRow("SELECT COUNT(*) FROM sofreh WHERE page = 0 AND referrer_id = ?", groupID).Scan(&children)
+	childRows := childrenOf(sqldbRead, groupID)
 	_ = sqldbRead.QueryRow(`
 		WITH RECURSIVE tree(id) AS (
 			SELECT id FROM sofreh WHERE page = 0 AND referrer_id = ?
@@ -98,7 +99,48 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 		"voices": voices, "files": files, "adminItems": adminItems,
 		"reported": reported,
 		"parent":   parent, "children": children, "descendants": descendants,
+		"childRows": childRows,
 		"support":   map[string]any{"total": supportTotal, "unread": supportUnread},
 		"guestRows": guestRows, "guestTotal": total,
 	})
+}
+
+// childrenOf lists the logical sofrehs created directly from this one
+// (page 0, referrer_id = group), newest first, capped at 50; the
+// total rides in the children count. Deleted children stay listed
+// with deleted=true, matching the count above, which includes them.
+// Uses the sofreh_referrer index; item counts use item_sofreh.
+func childrenOf(db *sql.DB, groupID string) []map[string]any {
+	out := []map[string]any{}
+	rows, err := db.Query(`
+		SELECT c.id, c.name, c.username, c.created_at, c.deleted_at,
+			(SELECT COUNT(*) FROM item i JOIN sofreh s ON s.id = i.sofreh_id
+				WHERE s.group_id = c.id OR s.id = c.id)
+		FROM sofreh c
+		WHERE c.page = 0 AND c.referrer_id = ?
+		ORDER BY c.created_at DESC
+		LIMIT 50`, groupID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		var username sql.NullString
+		var createdAt int64
+		var deletedAt sql.NullInt64
+		var items int
+		if rows.Scan(&id, &name, &username, &createdAt, &deletedAt, &items) != nil {
+			continue
+		}
+		row := map[string]any{
+			"id": id, "name": name, "created_at": createdAt,
+			"items": items, "deleted": deletedAt.Valid,
+		}
+		if username.Valid && username.String != "" {
+			row["username"] = username.String
+		}
+		out = append(out, row)
+	}
+	return out
 }

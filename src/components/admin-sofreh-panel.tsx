@@ -25,6 +25,7 @@ type AdminData = {
   parent: { id: string; name: string } | null
   children: number
   descendants: number
+  childRows: { id: string; name: string; username?: string; created_at: number; items: number; deleted: boolean }[]
   support: { total: number; unread: number }
   guestRows: { id: string; guest: string; kind: string; page: number; created_at: number; voice: boolean; file: boolean; reported: boolean }[]
   guestTotal: number
@@ -113,6 +114,43 @@ export function AdminSofrehPanel({ id }: { id: string }) {
                 </div>
               ))}
             </dl>
+            {data.childRows.length > 0 && (
+              <>
+                <p className="mt-3 border-t border-border/60 pt-2.5 text-[13px] font-bold">
+                  سفره‌هایی که از این سفره ساخته شدن ({fa(data.children)})
+                </p>
+                <ul className="mt-1.5 max-h-56 space-y-1 overflow-y-auto text-[13px]">
+                  {data.childRows.map((c) => (
+                    <li key={c.id}>
+                      <Link
+                        href={"/s/" + c.id}
+                        prefetch={false}
+                        className="block rounded-md px-1 py-1 hover:bg-muted/60"
+                      >
+                        <span className="block truncate font-medium">
+                          سفره‌ی {c.name}
+                          {c.deleted && <span className="text-destructive"> · حذف‌شده</span>}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {c.username && (
+                            <>
+                              <span dir="ltr">@{c.username}</span>
+                              {" · "}
+                            </>
+                          )}
+                          {fa(c.items)} چیدنی · {whenFmt.format(c.created_at)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                {data.children > data.childRows.length && (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    و {fa(data.children - data.childRows.length)} تای دیگه
+                  </p>
+                )}
+              </>
+            )}
             {data.guestRows.length > 0 && (
               <>
                 <p className="mt-3 border-t border-border/60 pt-2.5 text-[13px] font-bold">
