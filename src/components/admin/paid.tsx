@@ -18,7 +18,7 @@ type Activity = { id: string; code: string; kind: string; amount: number; status
 type PurchaseClaim = { id: string; name?: string; email: string; note?: string; amount?: number; kind?: string; sofrehName?: string; status: string; createdAt: number; decidedAt?: number }
 type SnowOrder = { id: string; code: string; amount: number; status: string; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null }
 type SnowSales = { price: number; total: number; pending: number; sold: number; rejected: number; revenue: number; activeSofrehs: number; orders: SnowOrder[] }
-const kindLabel = (kind: string) => kind === "snow" ? "افکت برف ❄️" : (ITEMS[kind as ItemKind] ?? kind)
+const kindLabel = (kind: string) => kind === "snow" ? "برف روی سفره ❄️" : (ITEMS[kind as ItemKind] ?? kind)
 const CLAIM_STATUS: Record<string, string> = { pending: "منتظر بررسی", approved: "تأییدشده", rejected: "ردشده" }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده", redeemed: "چیده شده", expired: "منقضی", refunded: "برگشت‌خورده", manual_review: "بررسی دستی" }
 
@@ -129,7 +129,7 @@ function SnowSalesCard({ snow, onStatus }: { snow: SnowSales | null; onStatus: (
     ["سفره‌های برفی", fa(snow.activeSofrehs)],
   ] as const : []
   return (
-    <SectionCard title="فروش برف ❄️" description={snow ? `افکت برف ${fa(snow.price)} تومان، از بخش «آراستنی‌های سفره» برای صاحب سفره.` : "فروش افکت برف."}>
+    <SectionCard title="فروش برف ❄️" description={snow ? `برف روی سفره ${fa(snow.price)} تومان، از بخش «آراستنی‌های سفره» برای صاحب سفره.` : "فروش برف روی سفره."}>
       {snow == null ? <Spinner /> : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">

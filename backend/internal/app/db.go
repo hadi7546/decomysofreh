@@ -174,6 +174,14 @@ func openDB() error {
 			payload TEXT NOT NULL,
 			computed_at INTEGER NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS push_subscription (
+			endpoint TEXT PRIMARY KEY,
+			group_id TEXT NOT NULL,
+			p256dh TEXT NOT NULL,
+			auth TEXT NOT NULL,
+			created_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS push_subscription_group ON push_subscription (group_id);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,

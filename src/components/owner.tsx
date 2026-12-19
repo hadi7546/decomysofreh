@@ -8,6 +8,7 @@ import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
 import { InstallSofreh } from "@/components/install-sofreh"
+import { PushNotify } from "@/components/push-notify"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
@@ -27,7 +28,6 @@ import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFil
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
-import { useDesktop } from "@/lib/desktop"
 import { cn } from "@/lib/utils"
 
 type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
@@ -51,14 +51,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [fileBusy, setFileBusy] = useState<string | null>(null)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [effectsOpen, setEffectsOpen] = useState(false)
+  const [tab, setTab] = useState<"sofreh" | "arastani" | "settings">("sofreh")
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  // Settings open as a real dialog on desktop and a bottom sheet on phones.
-  const desktop = useDesktop()
 
   // Leave this sofreh on this device: end the session on the server, drop
   // the wrapped key and the saved-sofreh entry, clear any cache storage,
@@ -300,7 +297,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </div>
       </div>
       <div className="mt-5 border-t pt-4">
-        <Button variant="destructive" size="xl" className="w-full" onClick={() => { setSettingsOpen(false); setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
+        <Button variant="destructive" size="xl" className="w-full" onClick={() => { setDeletePassword(""); setDeleteError(null); setDeleteOpen(true) }}>
           <Trash2Icon />
           حذف سفره
         </Button>
@@ -346,11 +343,24 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           </DialogPanel>
         </DialogPopup>
       </Dialog>
+      <nav role="tablist" aria-label="بخش‌های سفره" className="mx-auto mt-5 grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl border bg-card p-1">
+        <button type="button" role="tab" aria-selected={tab === "sofreh"} onClick={() => setTab("sofreh")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "sofreh" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+          سفره
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "arastani"} onClick={() => setTab("arastani")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "arastani" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+          آراستنی‌ها
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => setTab("settings")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "settings" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+          تنظیمات
+        </button>
+      </nav>
+
+      {tab === "sofreh" ? (
       <div className="flex flex-col lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_24rem] lg:justify-center lg:items-start lg:gap-12">
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
-      <div className="order-3 mt-6 space-y-10">
+      <div className="order-2 mt-6 space-y-10">
         {[...pages].reverse().map((p, i) => {
           const newest = i === 0
           const n = pages.length - i
@@ -370,72 +380,91 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           )
         })}
       </div>
-      {pages.length > 1 && <p className="order-3 mt-4 text-center text-sm text-muted-foreground">صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.</p>}
+      {pages.length > 1 && <p className="order-2 mt-4 text-center text-sm text-muted-foreground">صفحه‌های قبلی، پایین‌تر همین صفحه‌ان.</p>}
 
       </section>
 
       <aside className="contents lg:sticky lg:top-8 lg:order-2 lg:block">
-      <div className="order-2 mt-6 space-y-2 lg:mt-0">
-        <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
-        <LinkBox url={shareUrl} label="کپی لینک سفره" />
-        {username && (sofreh.usernameShare ?? true) && (
-          <>
-            <p className="pt-1 text-sm text-muted-foreground">لینک با نام کاربری:</p>
-            <LinkBox url={location.origin + "/@" + username} label="کپی لینک نام کاربری" />
-          </>
-        )}
-        <ShareButton name={sofreh.name} url={shareUrl} language={sofreh.language ?? "fa"} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length, language: sofreh.language ?? "fa" }} className="w-full" />
-        <InstallSofreh />
-        <Button variant="outline" size="xl" className="w-full" onClick={() => setSettingsOpen(true)}>
-          <SettingsIcon />
-          تنظیمات سفره
-        </Button>
-        <Button variant="outline" size="xl" className="w-full" onClick={() => setEffectsOpen(true)}>
-          <SnowflakeIcon />
-          آراستنی‌های سفره
-        </Button>
+      {unlocked ? null : <div className="order-3 mt-6 lg:mt-0"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
+      {needsKey && (
+        <div className="order-3 mt-4">
+          <UnlockKey onPassword={async (pw) => {
+            const k = await unlockWithPassword(id, pw, data.keys.wrappedKey).catch(() => null)
+            if (k) setKey(k)
+            return !!k
+          }} />
+        </div>
+      )}
+
+      <section className="order-5 mt-8 space-y-3 lg:mt-6">
+        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
+        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
+        {/* own scroll box: a long guest list must not stretch the page */}
+        <ScrollArea className="max-h-[26rem]">
+        <ul className="space-y-2 pe-3">
+          {items.map((it) => (
+            <li key={it.id}>
+              <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
+                <ItemArt kind={it.kind} className="item-shadow w-11 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {it.guest}
+                  </span>
+                  <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
+                  {unlocked && (fileMetas[it.id] || (it.fileName && it.fileSize != null)) && (
+                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
+                      <PaperclipIcon className="size-4 shrink-0" />
+                      <span className="truncate">
+                        {fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName + " · " + humanSize(it.fileSize!)}
+                      </span>
+                    </span>
+                  )}
+                  {unlocked && it.audioEnc && (
+                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
+                      <PlayIcon className="size-4 shrink-0" />
+                      پیام صوتی
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        </ScrollArea>
+      </section>
+
+      </aside>
       </div>
-      {/* desktop: a real dialog; phones: the bottom sheet */}
-      {desktop ? (
-        <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-          <DialogPopup className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle className="text-xl">تنظیمات سفره</DialogTitle>
-              <DialogDescription>اسم سفره، طرح، اسم مهمون‌ها و نام کاربری‌ش رو همین‌جا عوض کن.</DialogDescription>
-            </DialogHeader>
-            <DialogPanel>{settingsFields}</DialogPanel>
-          </DialogPopup>
-        </Dialog>
+      ) : tab === "arastani" ? (
+      <section className="mx-auto mt-6 w-full max-w-3xl">
+        <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><SnowflakeIcon className="size-5" />آراستنی‌های سفره</h2>
+        <p className="mb-3 text-sm text-muted-foreground">آراستنی‌های صفحه سفره‌ت رو همین‌جا بخر و روشن و خاموش کن.</p>
+        {effectsFields}
+      </section>
       ) : (
-        <Drawer open={settingsOpen} onOpenChange={setSettingsOpen}>
-          <DrawerPopup showBar className="mx-auto max-w-md">
-            <DrawerHeader>
-              <DrawerTitle>تنظیمات سفره</DrawerTitle>
-            </DrawerHeader>
-            <DrawerPanel className="space-y-2 overflow-y-auto pb-6">{settingsFields}</DrawerPanel>
-          </DrawerPopup>
-        </Drawer>
+      <section className="mx-auto mt-6 w-full max-w-3xl space-y-8">
+        <div className="space-y-2">
+          <h2 className="text-lg font-bold">لینک سفره</h2>
+          <p className="text-sm text-muted-foreground">لینک سفره برای دوستات:</p>
+          <LinkBox url={shareUrl} label="کپی لینک سفره" />
+          {username && (sofreh.usernameShare ?? true) && (
+            <>
+              <p className="pt-1 text-sm text-muted-foreground">لینک با نام کاربری:</p>
+              <LinkBox url={location.origin + "/@" + username} label="کپی لینک نام کاربری" />
+            </>
+          )}
+          <ShareButton name={sofreh.name} url={shareUrl} language={sofreh.language ?? "fa"} card={{ design: sofreh.design, imageSrc: imageSrc(sofreh), items: pages[0]?.items ?? [], count: items.length, language: sofreh.language ?? "fa" }} className="w-full" />
+          <InstallSofreh />
+          <PushNotify id={id} />
+        </div>
+        <div>
+          <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><SettingsIcon className="size-5" />تنظیمات سفره</h2>
+          <p className="mb-3 text-sm text-muted-foreground">اسم سفره، طرح، اسم مهمون‌ها و نام کاربری‌ش رو همین‌جا عوض کن.</p>
+          {settingsFields}
+        </div>
+      </section>
       )}
-      {desktop ? (
-        <Dialog open={effectsOpen} onOpenChange={setEffectsOpen}>
-          <DialogPopup className="max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="text-xl">آراستنی‌های سفره</DialogTitle>
-              <DialogDescription>آراستنی‌های صفحه سفره‌ت رو همین‌جا بخر و روشن و خاموش کن.</DialogDescription>
-            </DialogHeader>
-            <DialogPanel>{effectsFields}</DialogPanel>
-          </DialogPopup>
-        </Dialog>
-      ) : (
-        <Drawer open={effectsOpen} onOpenChange={setEffectsOpen}>
-          <DrawerPopup showBar className="mx-auto max-w-md">
-            <DrawerHeader>
-              <DrawerTitle>آراستنی‌های سفره</DrawerTitle>
-            </DrawerHeader>
-            <DrawerPanel className="space-y-2 overflow-y-auto pb-6">{effectsFields}</DrawerPanel>
-          </DrawerPopup>
-        </Drawer>
-      )}
+
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
@@ -480,57 +509,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           </DialogPanel>
         </DialogPopup>
       </Dialog>
-
-      {unlocked ? null : <div className="order-2"><Countdown unlockAt={unlockAt} count={items.length} /></div>}
-      {needsKey && (
-        <div className="order-2">
-          <UnlockKey onPassword={async (pw) => {
-            const k = await unlockWithPassword(id, pw, data.keys.wrappedKey).catch(() => null)
-            if (k) setKey(k)
-            return !!k
-          }} />
-        </div>
-      )}
-
-      <section className="order-4 mt-8 space-y-3 lg:mt-6">
-        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
-        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
-        {/* own scroll box: a long guest list must not stretch the page */}
-        <ScrollArea className="max-h-[26rem]">
-        <ul className="space-y-2 pe-3">
-          {items.map((it) => (
-            <li key={it.id}>
-              <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
-                <ItemArt kind={it.kind} className="item-shadow w-11 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
-                    {it.guest}
-                  </span>
-                  <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
-                  {unlocked && (fileMetas[it.id] || (it.fileName && it.fileSize != null)) && (
-                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
-                      <PaperclipIcon className="size-4 shrink-0" />
-                      <span className="truncate">
-                        {fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName + " · " + humanSize(it.fileSize!)}
-                      </span>
-                    </span>
-                  )}
-                  {unlocked && it.audioEnc && (
-                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
-                      <PlayIcon className="size-4 shrink-0" />
-                      پیام صوتی
-                    </span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        </ScrollArea>
-      </section>
-
-      </aside>
-      </div>
 
       <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
@@ -986,7 +964,7 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
           <SnowflakeIcon className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold">افکت برف ❄️</p>
+          <p className="text-sm font-bold">برف روی سفره ❄️</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
             {paid
               ? enabled
@@ -1000,7 +978,7 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
             type="button"
             role="switch"
             aria-checked={enabled}
-            aria-label="افکت برف"
+            aria-label="برف روی سفره"
             disabled={busy}
             onClick={toggle}
             className={cn(
@@ -1018,7 +996,7 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
       </div>
       {!paid && (
         <Button size="xl" className="mt-3 w-full" loading={busy && !order} onClick={() => (order ? setSheetOpen(true) : startOrder())}>
-          {order ? "ادامه پرداخت برف" : "خرید افکت برف"}
+          {order ? "ادامه پرداخت برف" : "خرید برف روی سفره"}
         </Button>
       )}
       <Drawer open={sheetOpen && !!order && !paid} onOpenChange={setSheetOpen}>

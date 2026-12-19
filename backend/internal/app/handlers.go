@@ -651,6 +651,10 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	boardCacheBust(targetID)
+	// Tell the owner a new item landed (admin placements stay quiet).
+	if !isAdmin {
+		go notifyOwnerPush(groupID, guest, sofreh.HideNames, groupID)
+	}
 	resp := map[string]any{
 		"id": itemID, "sofrehId": targetID, "x": sx, "y": sy,
 		"nudged": nudged, "file": nil,

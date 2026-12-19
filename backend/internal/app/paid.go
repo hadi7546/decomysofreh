@@ -615,7 +615,7 @@ func handleOwnerSnowOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sofreh.Language == "en" {
-		bad(w, "افکت برف فعلاً برای سفره‌های فارسیه.", 403)
+		bad(w, "برف روی سفره فعلاً برای سفره‌های فارسیه.", 403)
 		return
 	}
 	order := paidOrder{
@@ -653,7 +653,7 @@ func handleOwnerSnow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !sofreh.SnowPaid {
-		bad(w, "افکت برف هنوز خریداری نشده.", 403)
+		bad(w, "برف روی سفره هنوز خریداری نشده.", 403)
 		return
 	}
 	v, _, ok := readJSONValue(r, maxJSONBody)
