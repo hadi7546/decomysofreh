@@ -3069,13 +3069,14 @@ type publicSofreh struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Design    string          `json:"design"`
+	Image     *string         `json:"image"`
 	ItemCount int             `json:"itemCount"`
 	Snow      bool            `json:"snow"`
 	Items     json.RawMessage `json:"items"`
 }
 
 func publicSofrehs() ([]publicSofreh, error) {
-	rows, err := sqldbRead.Query(`SELECT s.id,s.name,s.design,
+	rows, err := sqldbRead.Query(`SELECT s.id,s.name,s.design,s.image,
  (SELECT COUNT(*) FROM sofreh p JOIN item i ON i.sofreh_id=p.id
  WHERE (p.group_id=s.id OR p.id=s.id) AND p.deleted_at IS NULL AND i.reported=0),
  s.snow_paid AND s.snow_enabled,
@@ -3092,7 +3093,7 @@ func publicSofrehs() ([]publicSofreh, error) {
 	for rows.Next() {
 		var s publicSofreh
 		var items string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.ItemCount, &s.Snow, &items); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.Image, &s.ItemCount, &s.Snow, &items); err != nil {
 			return nil, err
 		}
 		s.Items = json.RawMessage(items)

@@ -2,8 +2,9 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
+import { CARPETS, CDN_BASE, ITEMS, designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
-type Tile = { id: string; name: string; design: string; snow: boolean; itemCount: number; items: [string, number, number][] }
+type Tile = { id: string; name: string; design: string; image?: string | null; snow: boolean; itemCount: number; items: [string, number, number][] }
 type Point = { x: number; y: number }
 const palettes = new Map([
   ["toranj", ["#922e3b", "#efbb70"]],
@@ -15,14 +16,33 @@ const palettes = new Map([
   ["balochi", ["#392840", "#e57c59"]],
   ["golvani", ["#244842", "#e8b76e"]],
 ])
-const glyphs = new Map([["watermelon","🍉"], ["tea","🫖"], ["candle","🕯️"], ["divan","📕"], ["pomegranate","🔴"], ["ajil","🥜"]])
 const near = 150
+// Real carpet/item art from the CDN, decoded once and shared by every
+// tile: 8 carpets + 18 items total, however many sofrehs are on screen.
+// Uploaded sofreh photos load lazily, only when their tile is visible.
+const art = new Map<string, HTMLImageElement>()
+let artReady: (() => void) | undefined
+function loadArt(key: string, src: string) {
+  let img = art.get(key)
+  if (img) return img
+  img = new Image()
+  img.decoding = "async"
+  img.onload = () => artReady?.()
+  img.src = src
+  art.set(key, img)
+  return img
+}
+function preloadArt() {
+  for (const k of Object.keys(CARPETS) as CarpetKey[]) loadArt("d:" + k, designImage(k, 240))
+  for (const k of Object.keys(ITEMS) as ItemKind[]) loadArt("i:" + k, itemArtImage(k))
+}
+const ready = (img?: HTMLImageElement) => !!img && img.complete && img.naturalWidth > 0
 const aspect = 4 / 3
 
 function sample(count: number): Tile[] {
   let seed = 1403
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32
-  const designs = [...palettes.keys()], kinds = [...glyphs.keys()]
+  const designs = [...palettes.keys()], kinds = Object.keys(ITEMS)
   const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
   return Array.from({ length: count }, (_, i) => {
     const itemCount = 3 + Math.floor(rand() * 12)
@@ -37,6 +57,18 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   const [base, thread] = palettes.get(tile.design) ?? ["#59355a", "#edc899"]
   c.fillStyle = base
   c.fillRect(x,y,w+.5,h+.5)
+  const carpet = tile.design === "upload"
+    ? (tile.image ? loadArt("u:" + tile.id, CDN_BASE + "/api/sofreh/" + tile.id + "/image?v=" + tile.image.replace(/\.webp$/, "")) : undefined)
+    : art.get("d:" + tile.design)
+  if (ready(carpet)) {
+    // cover-fit, like the board
+    const scale = Math.max(w / carpet!.naturalWidth, h / carpet!.naturalHeight)
+    const sw = w / scale, sh = h / scale
+    c.drawImage(carpet!, (carpet!.naturalWidth - sw) / 2, (carpet!.naturalHeight - sh) / 2, sw, sh, x, y, w + .5, h + .5)
+    if (w < 46) return
+    paintItems(c, tile, x, y, w, h, font)
+    return
+  }
   c.strokeStyle = thread
   c.lineWidth = w*.035
   c.strokeRect(x+w*.044,y+w*.044,w*.912,h-w*.088)
@@ -55,12 +87,17 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   c.lineTo(x+w*.21,y+h*.5)
   c.closePath()
   c.stroke()
-  c.fillStyle = "#fff1bf"
-  if (w >= near) c.font = w*.093+"px sans-serif"
+  paintItems(c, tile, x, y, w, h, font)
+}
+
+function paintItems(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, h: number, font: string) {
   for (const [kind,u,v] of tile.items) {
-    const glyph = w >= near && glyphs.get(kind)
-    if (glyph) c.fillText(glyph,x+u*w,y+v*h)
-    else {
+    const img = w >= 64 ? art.get("i:" + kind) : undefined
+    if (ready(img)) {
+      const size = w * .17
+      c.drawImage(img!, x + u * w - size / 2, y + v * h - size / 2, size, size)
+    } else {
+      c.fillStyle = "#fff1bf"
       c.beginPath()
       c.arc(x+u*w,y+v*h,w*.025,0,Math.PI*2)
       c.fill()
@@ -100,6 +137,7 @@ export default function PublicCanvas() {
   useEffect(() => {
     if (!data?.tiles.length) return
     const {tiles,demo} = data
+    preloadArt()
     const canvas = surface.current!
     const c = canvas.getContext("2d")!
     const font = getComputedStyle(canvas).fontFamily
@@ -183,8 +221,9 @@ export default function PublicCanvas() {
       const tile=tiles[row*cols+col]
       if(col>=0 && col<cols && tile) location.assign("/s/"+encodeURIComponent(tile.id))
     },{signal})
+    artReady = () => { if(!signal.aborted) refresh() }
     document.fonts.ready.then(()=>{ if(!signal.aborted) refresh() })
-    return ()=>{ events.abort(); observer.disconnect(); cancelAnimationFrame(frame) }
+    return ()=>{ events.abort(); observer.disconnect(); cancelAnimationFrame(frame); artReady = undefined }
   },[data])
 
   return (

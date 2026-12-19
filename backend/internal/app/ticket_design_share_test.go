@@ -215,7 +215,7 @@ func TestPublicSofrehs(t *testing.T) {
 			t.Fatal(id)
 		}
 	}
-	check(`[{"id":"root","name":"هادی","design":"toranj","itemCount":1,"snow":false,"items":[["tea",0.25,0.75]]}]`)
+	check(`[{"id":"root","name":"هادی","design":"toranj","image":null,"itemCount":1,"snow":false,"items":[["tea",0.25,0.75]]}]`)
 	toggle(token, "false", 200)
 	if getSofreh(next).Public {
 		t.Fatal("continuation still public")
