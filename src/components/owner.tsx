@@ -970,7 +970,7 @@ function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; p
   async function claim() {
     if (!order || busy) return
     setBusy(true)
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 3; i++) {
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -987,7 +987,7 @@ function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; p
       }
       if (data?.reason === "amount_mismatch") setStatus("mismatch")
       else setStatus("pending")
-      await new Promise((r) => setTimeout(r, data?.retryAfterMs ?? 3000))
+      if (i < 2) await new Promise((r) => setTimeout(r, data?.retryAfterMs ?? 3000))
     }
     setBusy(false)
   }
@@ -1042,7 +1042,7 @@ function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; p
         </>
       )}
       <Drawer open={sheetOpen && !!order && !paid} onOpenChange={setSheetOpen}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <SnowflakeIcon className="size-7" />

@@ -411,9 +411,10 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     setPayStatus("checking")
     setPayChecks(0)
     let lastReason = ""
-    // Instant first check, then fast retries (~1.2s) for ~90s while
-    // Daramet search catches up with the donation.
-    for (let attempt = 0; attempt < 30; attempt++) {
+    // Instant first check, then a few fast retries (~10s total) so the
+    // button comes back quickly; background polling keeps watching and
+    // the guest can tap check again any time.
+    for (let attempt = 0; attempt < 3; attempt++) {
       if (claimRun.current !== run) return
       setPayChecks(attempt + 1)
       const res = await fetch("/api/paid-order/" + order.id + "/claim", {
@@ -436,7 +437,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       if (lastReason === "amount_mismatch") setPayStatus("mismatch")
       else if (lastReason === "daramet_error") setPayStatus("error")
       else setPayStatus("checking")
-      await new Promise((r) => setTimeout(r, typeof data?.retryAfterMs === "number" ? data.retryAfterMs : 1200))
+      if (attempt < 2) await new Promise((r) => setTimeout(r, typeof data?.retryAfterMs === "number" ? data.retryAfterMs : 1200))
     }
     if (claimRun.current !== run) return
     setPayBusy(false)
@@ -749,7 +750,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
 
       <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
             <DrawerTitle className="text-xl">{payKind ? nameOf(payKind) : ""}</DrawerTitle>
@@ -811,7 +812,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       </Drawer>
 
       <Drawer open={payConfirmOpen && !!payKind} onOpenChange={(o) => { setPayConfirmOpen(o); if (!o) setPayConfirmChecked(false) }}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
               <AlertTriangleIcon className="size-7" />

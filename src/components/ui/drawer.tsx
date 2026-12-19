@@ -390,7 +390,7 @@ function DrawerPopup({
             {showCloseButton && (
               <DrawerPrimitive.Close
                 aria-label="Close"
-                className="absolute end-2 top-2"
+                className="absolute end-2 top-2 z-10 hidden sm:inline-flex"
                 render={<Button size="icon-sm" variant="ghost" />}
               >
                 <XIcon />
