@@ -152,7 +152,6 @@ function useCreateForm() {
     if (!name.trim()) return toastManager.add({ title: "اسمت رو وارد کن.", type: "error" })
     if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای خودت انتخاب کن.", type: "error" })
     if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return toastManager.add({ title: "ایمیل رو درست وارد کن، یا خالیش بذار.", type: "error" })
     if (tab === "upload") {
       if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
       if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
@@ -164,6 +163,7 @@ function useCreateForm() {
     e.preventDefault()
     if (!passwordChecks(password).every((c) => c.ok)) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه و حرف و عدد و کاراکتر ویژه داشته باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return toastManager.add({ title: "ایمیل رو درست وارد کن، یا خالیش بذار.", type: "error" })
     const form = new FormData()
     form.set("name", name.trim())
     form.set("website", "")
@@ -545,11 +545,6 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
           {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد می‌شی."}
         </p>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor={id("email")}>ایمیل بازیابی رمز <span className="font-normal text-muted-foreground">(اختیاری)</span></Label>
-        <Input id={id("email")} name="email" type="email" dir="ltr" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={f.email} onChange={(e) => f.setEmail(e.target.value)} placeholder="you@example.com" className="h-11 text-left text-base" />
-        <p className="text-xs leading-6 text-muted-foreground">کد بازیابی رمز رو به این ایمیل می‌فرستیم؛ اگه رمزت رو فراموش کردی، با همون کد برمی‌گردی. ایمیل ندی و رمز رو گم کنی، نامه‌ها باز نمی‌شن.</p>
-      </div>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
       <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">
@@ -627,7 +622,7 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
     <form noValidate onSubmit={f.submit} className="space-y-5">
       <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
         این رمز رو نگه دار؛ شب یلدا برای باز کردن نامه‌ها لازمش داری و اگه گمش کنی نامه‌ها باز نمی‌شن.
-        {!f.email.trim() && <> ایمیلی هم ندادی، پس راه برگشتی نیست؛ اگه می‌خوای کد بازیابی داشته باشی، برگرد و ایمیلت رو بزن.</>}
+        {!f.email.trim() && <> اگه ایمیل ندی و رمز رو گم کنی، راه برگشتی نیست و نامه‌ها باز نمی‌شن.</>}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
@@ -640,6 +635,11 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
         </div>
       </div>
       <PasswordChecklist password={f.password} password2={f.password2} />
+      <div className="space-y-2">
+        <Label htmlFor={id("email")}>ایمیل بازیابی رمز <span className="font-normal text-muted-foreground">(اختیاری)</span></Label>
+        <Input id={id("email")} name="email" type="email" dir="ltr" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={f.email} onChange={(e) => f.setEmail(e.target.value)} placeholder="you@example.com" className="h-11 text-left text-base" />
+        <p className="text-xs leading-6 text-muted-foreground">کد بازیابی رمز رو به این ایمیل می‌فرستیم؛ اگه رمزت رو فراموش کردی، با همون کد برمی‌گردی.</p>
+      </div>
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>
         <Button type="submit" size="xl" className="flex-1" loading={f.busy} disabled={f.busy || !allOk || !matches}>ساختن سفره</Button>
