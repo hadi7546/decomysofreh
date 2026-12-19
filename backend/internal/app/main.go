@@ -118,7 +118,6 @@ func Run() {
 	}
 
 	warmStorageStats()
-	startDashboardStatsRefresher()
 	if !readOnly {
 		// Purge sofrehs whose one-day restore grace has passed:
 		// once at startup, then hourly.

@@ -2206,7 +2206,11 @@ type AdminDay struct {
 func adminActivity(days int) []AdminDay {
 	first := dayIndex(nowMs()) - int64(days) + 1
 	since := first*dayMs - tehranOffsetMs
-	count := func(query string) map[int64]int {
+	count := func(name, query string) map[int64]int {
+		start := time.Now()
+		defer func() {
+			log.Printf("dashboard stats query %s took %s", name, time.Since(start).Round(time.Millisecond))
+		}()
 		rows, err := sqldbRead.Query(query, tehranOffsetMs, dayMs, since)
 		if err != nil {
 			return map[int64]int{}
@@ -2221,8 +2225,8 @@ func adminActivity(days int) []AdminDay {
 		}
 		return m
 	}
-	items := count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM item WHERE created_at >= ? GROUP BY d")
-	sofrehs := count("SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY d")
+	items := count("series.items", "SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM item WHERE created_at >= ? GROUP BY d")
+	sofrehs := count("series.sofrehs", "SELECT CAST((created_at + ?) / ? AS INTEGER) AS d, COUNT(*) AS n FROM sofreh WHERE page = 0 AND created_at >= ? GROUP BY d")
 	out := make([]AdminDay, 0, days)
 	for i := 0; i < days; i++ {
 		d := first + int64(i)
@@ -2883,6 +2887,16 @@ func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
 	c.value = &v
 	c.at = nowMs()
 	return v
+}
+
+// prime stores a freshly computed value (used by the background
+// dashboard refresh, which computes guest counts directly instead
+// of accepting a stale SWR value into a fresh snapshot).
+func (c *swrCache[T]) prime(v T) {
+	c.mu.Lock()
+	c.value = &v
+	c.at = nowMs()
+	c.mu.Unlock()
 }
 
 // peekOrPrime never blocks: a cold cache returns the zero value and

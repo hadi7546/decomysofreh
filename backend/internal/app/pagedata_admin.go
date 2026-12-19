@@ -24,6 +24,7 @@ package app
 // Everything here is personal/operational: Cache-Control: no-store.
 
 import (
+	"log"
 	"net/http"
 	"os"
 	"regexp"
@@ -31,6 +32,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ── DB helpers the panel pages used (db.ts) ────────────────────────
@@ -92,7 +94,6 @@ func adminExtraStats() AdminExtraStats {
 		&s.EmptySofrehs, &s.LegacySofrehs, &s.E2ESofrehs,
 		&s.SofrehsYesterday, &s.ItemsYesterday, &s.SofrehsWithFiles,
 		&s.UsersTotal, &s.UsersWithUsername)
-	s.GuestsToday = blockingGuestsToday()
 	return s
 }
 
@@ -114,10 +115,6 @@ func cachedTotalGuests() int {
 	return totalGuestsCache.peekOrPrime(300_000, totalGuestsQuery)
 }
 
-func blockingTotalGuests() int {
-	return totalGuestsCache.get(300_000, totalGuestsQuery)
-}
-
 var guestsTodayCache swrCache[int]
 
 func guestsTodayQuery() int {
@@ -130,10 +127,6 @@ func guestsTodayQuery() int {
 
 func cachedGuestsToday() int {
 	return guestsTodayCache.peekOrPrime(60_000, guestsTodayQuery)
-}
-
-func blockingGuestsToday() int {
-	return guestsTodayCache.get(60_000, guestsTodayQuery)
 }
 
 // catalog.ts ITEMS / CARPETS labels, verbatim.
@@ -469,17 +462,34 @@ func cachedSummary() (map[string]any, int64) {
 	return dashboardSnapshot()
 }
 
+// summaryAggregates runs only in the background snapshot refresh.
+// Each query is timed and logged so the expensive ones are visible
+// in the backend log before any phase-2 optimization.
 func summaryAggregates() map[string]any {
-	return map[string]any{
-		"extra":       adminExtraStats(),
-		"totalGuests": blockingTotalGuests(),
-		"itemTypes":   itemTypeDistribution(),
-		"designs":     designDistribution(),
-		"top":         orEmpty(topSofrehs(5)),
-		"topGuests":   topGuests(5),
-		"referrals":   referralStats(5),
-		"series":      adminActivity(30),
+	agg := map[string]any{}
+	step := func(name string, fetch func() any) {
+		start := time.Now()
+		agg[name] = fetch()
+		log.Printf("dashboard stats query %s took %s", name, time.Since(start).Round(time.Millisecond))
 	}
+	step("extra", func() any {
+		extra := adminExtraStats()
+		extra.GuestsToday = guestsTodayQuery()
+		guestsTodayCache.prime(extra.GuestsToday)
+		return extra
+	})
+	step("totalGuests", func() any {
+		n := totalGuestsQuery()
+		totalGuestsCache.prime(n)
+		return n
+	})
+	step("itemTypes", func() any { return itemTypeDistribution() })
+	step("designs", func() any { return designDistribution() })
+	step("top", func() any { return orEmpty(topSofrehs(5)) })
+	step("topGuests", func() any { return topGuests(5) })
+	step("referrals", func() any { return referralStats(5) })
+	step("series", func() any { return adminActivity(30) })
+	return agg
 }
 
 func summaryProps(slug string) map[string]any {

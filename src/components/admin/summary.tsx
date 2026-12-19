@@ -50,8 +50,12 @@ export function SummaryPage({
 }) {
   const { setUnread, counts, refresh } = useAdminApp()
   useEffect(() => {
-    if (computedAt) return
-    const t = setTimeout(() => { void refresh() }, 4000)
+    // First snapshot still computing, or snapshot stale and a
+    // background refresh was kicked by this load: refetch until
+    // the fresh snapshot lands.
+    const age = computedAt ? Date.now() - computedAt : Infinity
+    if (age < 300_000) return
+    const t = setTimeout(() => { void refresh() }, computedAt ? 20_000 : 4000)
     return () => clearTimeout(t)
   }, [computedAt, refresh])
   const [tab, setTab] = useState("overview")

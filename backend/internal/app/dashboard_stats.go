@@ -5,9 +5,11 @@ package app
 // precomputed in the background and stored as one row in SQLite, so
 // opening the admin panel only reads a ready-made payload. The
 // snapshot survives deploys (unlike the old in-memory SWR cache,
-// whose cold first login paid the full scan), refreshes every
-// 5 minutes and at startup, and stale-while-revalidate serves the
-// previous snapshot while a refresh runs. Refresh is singleflight
+// whose cold first login paid the full scan). Refresh is on
+// demand only: when a request finds the snapshot stale (5+
+// minutes) it serves the previous snapshot and refreshes in the
+// background (stale-while-revalidate), never on a blind timer.
+// Refresh is singleflight
 // and the replace is one atomic upsert, so readers never see a
 // half-written snapshot and a failed refresh keeps the old one.
 
@@ -15,7 +17,6 @@ import (
 	"encoding/json"
 	"log"
 	"sync"
-	"time"
 )
 
 const dashboardStatsTTLMs = 300_000 // 5 minutes
@@ -104,18 +105,4 @@ func refreshDashboardStats() error {
 		ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, computed_at = excluded.computed_at`,
 		string(payload), nowMs())
 	return err
-}
-
-// startDashboardStatsRefresher refreshes at startup and then every
-// 5 minutes, independent of admin traffic.
-func startDashboardStatsRefresher() {
-	if readOnly {
-		return
-	}
-	go func() {
-		refreshDashboardStatsAsync()
-		for range time.Tick(5 * time.Minute) {
-			refreshDashboardStatsAsync()
-		}
-	}()
 }
