@@ -2,9 +2,9 @@
 
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
-import { CARPETS, CDN_BASE, ITEMS, designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CARPETS, CDN_BASE, designImage, type CarpetKey } from "@/lib/catalog"
 
-type Tile = { id: string; name: string; design: string; image?: string | null; snow: boolean; itemCount: number; items: [string, number, number][] }
+type Tile = { id: string; name: string; design: string; image?: string | null; snow: boolean }
 type Point = { x: number; y: number }
 const palettes = new Map([
   ["toranj", ["#922e3b", "#efbb70"]],
@@ -17,8 +17,8 @@ const palettes = new Map([
   ["golvani", ["#244842", "#e8b76e"]],
 ])
 const near = 150
-// Real carpet/item art from the CDN, decoded once and shared by every
-// tile: 8 carpets + 18 items total, however many sofrehs are on screen.
+// Real carpet art from the CDN, decoded once and shared by every tile:
+// 8 carpets total, however many sofrehs are on screen. Items are not drawn.
 // Uploaded sofreh photos load lazily, only when their tile is visible.
 const art = new Map<string, HTMLImageElement>()
 let artReady: (() => void) | undefined
@@ -34,7 +34,6 @@ function loadArt(key: string, src: string) {
 }
 function preloadArt() {
   for (const k of Object.keys(CARPETS) as CarpetKey[]) loadArt("d:" + k, designImage(k, 240))
-  for (const k of Object.keys(ITEMS) as ItemKind[]) loadArt("i:" + k, itemArtImage(k))
 }
 const ready = (img?: HTMLImageElement) => !!img && img.complete && img.naturalWidth > 0
 const aspect = 4 / 3
@@ -42,14 +41,11 @@ const aspect = 4 / 3
 function sample(count: number): Tile[] {
   let seed = 1403
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32
-  const designs = [...palettes.keys()], kinds = Object.keys(ITEMS)
+  const designs = [...palettes.keys()]
   const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
-  return Array.from({ length: count }, (_, i) => {
-    const itemCount = 3 + Math.floor(rand() * 12)
-    return { id: String(i), name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
-      design: pick(designs), snow: rand() < .12, itemCount,
-      items: Array.from({length: itemCount}, () => [pick(kinds), .12 + rand() * .76, .1 + rand() * .72]) }
-  })
+  return Array.from({ length: count }, (_, i) => ({ id: String(i),
+    name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
+    design: pick(designs), snow: rand() < .12 }))
 }
 
 function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, font: string) {
@@ -66,7 +62,7 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
     const sw = w / scale, sh = h / scale
     c.drawImage(carpet!, (carpet!.naturalWidth - sw) / 2, (carpet!.naturalHeight - sh) / 2, sw, sh, x, y, w + .5, h + .5)
     if (w < 46) return
-    paintItems(c, tile, x, y, w, h, font)
+    paintLabel(c, tile, x, y, w, h, font)
     return
   }
   c.strokeStyle = thread
@@ -87,22 +83,10 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   c.lineTo(x+w*.21,y+h*.5)
   c.closePath()
   c.stroke()
-  paintItems(c, tile, x, y, w, h, font)
+  paintLabel(c, tile, x, y, w, h, font)
 }
 
-function paintItems(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, h: number, font: string) {
-  for (const [kind,u,v] of tile.items) {
-    const img = w >= 64 ? art.get("i:" + kind) : undefined
-    if (ready(img)) {
-      const size = w * .17
-      c.drawImage(img!, x + u * w - size / 2, y + v * h - size / 2, size, size)
-    } else {
-      c.fillStyle = "#fff1bf"
-      c.beginPath()
-      c.arc(x+u*w,y+v*h,w*.025,0,Math.PI*2)
-      c.fill()
-    }
-  }
+function paintLabel(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, h: number, font: string) {
   if (w < near) return
   c.fillStyle = "#170e19dc"
   c.fillRect(x+.095*w,y+h*.83,.81*w,h*.095)

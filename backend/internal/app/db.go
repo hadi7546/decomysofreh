@@ -3066,23 +3066,16 @@ func setPublic(id string, on bool) bool {
 }
 
 type publicSofreh struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Design    string          `json:"design"`
-	Image     *string         `json:"image"`
-	ItemCount int             `json:"itemCount"`
-	Snow      bool            `json:"snow"`
-	Items     json.RawMessage `json:"items"`
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Design string  `json:"design"`
+	Image  *string `json:"image"`
+	Snow   bool    `json:"snow"`
 }
 
 func publicSofrehs() ([]publicSofreh, error) {
 	rows, err := sqldbRead.Query(`SELECT s.id,s.name,s.design,s.image,
- (SELECT COUNT(*) FROM sofreh p JOIN item i ON i.sofreh_id=p.id
- WHERE (p.group_id=s.id OR p.id=s.id) AND p.deleted_at IS NULL AND i.reported=0),
- s.snow_paid AND s.snow_enabled,
- (SELECT json_group_array(json_array(kind,round(x,3),round(y,3))) FROM (
- SELECT i.kind,i.x,i.y FROM sofreh p JOIN item i ON i.sofreh_id=p.id
- WHERE (p.group_id=s.id OR p.id=s.id) AND p.deleted_at IS NULL AND i.reported=0 LIMIT 48))
+ s.snow_paid AND s.snow_enabled
  FROM sofreh s WHERE s.is_public=1 AND s.page=0 AND s.deleted_at IS NULL
  ORDER BY s.created_at DESC,s.id LIMIT 5000`)
 	if err != nil {
@@ -3092,11 +3085,9 @@ func publicSofrehs() ([]publicSofreh, error) {
 	out := []publicSofreh{}
 	for rows.Next() {
 		var s publicSofreh
-		var items string
-		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.Image, &s.ItemCount, &s.Snow, &items); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.Image, &s.Snow); err != nil {
 			return nil, err
 		}
-		s.Items = json.RawMessage(items)
 		out = append(out, s)
 	}
 	return out, rows.Err()
