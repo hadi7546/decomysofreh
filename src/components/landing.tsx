@@ -11,6 +11,7 @@ import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -125,13 +126,14 @@ function useCreateForm() {
     if (!u) { setUsernameState("idle"); return }
     if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setUsernameState("invalid"); return }
     setUsernameState("checking")
+    let active = true
     const t = setTimeout(async () => {
       const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
       const d = await res?.json().catch(() => null)
-      if (username.trim().toLowerCase().replace(/^@/, "") !== u) return
+      if (!active) return
       setUsernameState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
     }, 350)
-    return () => clearTimeout(t)
+    return () => { active = false; clearTimeout(t) }
   }, [username])
 
   useEffect(() => {
@@ -141,24 +143,30 @@ function useCreateForm() {
     return () => URL.revokeObjectURL(url)
   }, [file])
 
+  function continueToPassword(e: React.FormEvent<HTMLFormElement>, next: () => void) {
+    e.preventDefault()
+    if (!name.trim()) return toastManager.add({ title: "اسمت رو وارد کن.", type: "error" })
+    if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای خودت انتخاب کن.", type: "error" })
+    if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
+    if (tab === "upload") {
+      if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
+      if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
+    }
+    next()
+  }
+
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
-    if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای خودت انتخاب کن.", type: "error" })
-    if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
-    const form = new FormData(e.currentTarget)
+    const form = new FormData()
+    form.set("name", name.trim())
+    form.set("website", "")
     form.set("design", tab === "upload" ? "upload" : carpet)
     form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
-    if (tab === "upload") {
-      if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
-      if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
-      form.set("image", file)
-    }
+    if (tab === "upload" && file) form.set("image", file)
     setBusy(true)
     // the password never leaves the browser: send authKey and the wrapped private key instead
-    form.delete("password")
-    form.delete("password2")
     const kdfSalt = newSalt()
     const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
     const { pubKey, wrappedKey } = await newKeypair(wrapKey)
@@ -180,7 +188,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, submit, ref }
+  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -523,17 +531,6 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
           {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد می‌شی."}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label htmlFor={id("password")}>رمز صفحه‌ی خودت</Label>
-          <Input id={id("password")} name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password} onChange={(e) => f.setPassword(e.target.value)} className="h-11 text-base" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={id("password2")}>تکرار رمز</Label>
-          <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
-        </div>
-      </div>
-      <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف. اگه فراموشش کنی، راهی برای پس گرفتنش نیست.</p>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
       <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">
@@ -591,7 +588,34 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
   )
 }
 
+function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPrefix: string }) {
+  const id = (n: string) => idPrefix + n
+  return (
+    <form noValidate onSubmit={f.submit} className="space-y-5">
+      <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
+        این رمز رو نگه دار؛ شب یلدا برای باز کردن نامه‌ها لازمش داری و اگه گمش کنی نامه‌ها باز نمی‌شن.
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor={id("password")}>رمز صفحه‌ی خودت</Label>
+          <Input id={id("password")} name="password" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password} onChange={(e) => f.setPassword(e.target.value)} className="h-11 text-base" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={id("password2")}>تکرار رمز</Label>
+          <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
+        </div>
+      </div>
+      <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف.</p>
+      <div className="flex gap-3">
+        <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>
+        <Button type="submit" size="xl" className="flex-1" loading={f.busy}>ساختن سفره</Button>
+      </div>
+    </form>
+  )
+}
+
 function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
+  const [passwordOpen, setPasswordOpen] = useState(false)
   if (f.made) {
     return (
       <section className="space-y-5" aria-labelledby="inline-done-title">
@@ -604,17 +628,42 @@ function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
     )
   }
   return (
-    <form onSubmit={f.submit} className="stagger space-y-5" aria-labelledby="inline-create-title">
-      <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
-      <CreateFields f={f} idPrefix="d-" />
-      <Button type="submit" size="xl" className="w-full" loading={f.busy}>
-        ساختن سفره
-      </Button>
-    </form>
+    <>
+      <form noValidate onSubmit={(e) => f.continueToPassword(e, () => setPasswordOpen(true))} className="stagger space-y-5" aria-labelledby="inline-create-title">
+        <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
+        <CreateFields f={f} idPrefix="d-" />
+        <Button type="submit" size="xl" className="w-full">ادامه</Button>
+      </form>
+      <Dialog open={passwordOpen} onOpenChange={(value) => { if (!f.busy) setPasswordOpen(value) }}>
+        <DialogPopup className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>رمز سفره‌ت</DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <PasswordForm f={f} back={() => setPasswordOpen(false)} idPrefix="d-" />
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    </>
   )
 }
 
 function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOpenChange: (o: boolean) => void; unlockAt: number; f: Form }) {
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  if (passwordOpen && !f.made) {
+    return (
+      <Drawer key="password" open={open} onOpenChange={(value) => { if (!value && !f.busy) setPasswordOpen(false) }}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader>
+            <DrawerTitle className="text-xl">رمز سفره‌ت</DrawerTitle>
+          </DrawerHeader>
+          <DrawerPanel>
+            <PasswordForm f={f} back={() => setPasswordOpen(false)} idPrefix="" />
+          </DrawerPanel>
+        </DrawerPopup>
+      </Drawer>
+    )
+  }
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-w-md">
@@ -634,7 +683,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
             </DrawerFooter>
           </>
         ) : (
-          <form onSubmit={f.submit} className="contents">
+          <form noValidate onSubmit={(e) => f.continueToPassword(e, () => setPasswordOpen(true))} className="contents">
             <DrawerHeader>
               <DrawerTitle className="text-xl">سفره‌ی تو</DrawerTitle>
               <DrawerDescription>پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، برات باز می‌شن.</DrawerDescription>
@@ -643,9 +692,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
               <CreateFields f={f} idPrefix="" />
             </DrawerPanel>
             <DrawerFooter>
-              <Button type="submit" size="xl" className="w-full" loading={f.busy}>
-                ساختن سفره
-              </Button>
+              <Button type="submit" size="xl" className="w-full">ادامه</Button>
             </DrawerFooter>
           </form>
         )}
