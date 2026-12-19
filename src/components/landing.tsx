@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react"
 import Link from "next/link"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
@@ -157,7 +157,7 @@ function useCreateForm() {
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if ([...password].length < 8) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه.", type: "error" })
+    if (!passwordChecks(password).every((c) => c.ok)) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه و حرف و عدد و کاراکتر ویژه داشته باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
     const form = new FormData()
     form.set("name", name.trim())
@@ -588,8 +588,25 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
   )
 }
 
+// Password rules for new sofrehs, checked in the browser only: the
+// password never reaches the server (only the derived authKey does), so
+// the server cannot validate its composition without breaking E2E.
+// Existing sofrehs and login are unaffected. Persian letters count as
+// letters and Persian digits count as digits.
+function passwordChecks(password: string) {
+  return [
+    { label: "حداقل ۸ حرف", ok: [...password].length >= 8 },
+    { label: "یه حرف", ok: /\p{L}/u.test(password) },
+    { label: "یه عدد", ok: /\p{Nd}/u.test(password) },
+    { label: "یه کاراکتر ویژه مثل ! یا @", ok: /[^\p{L}\p{N}\s]/u.test(password) },
+  ]
+}
+
 function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPrefix: string }) {
   const id = (n: string) => idPrefix + n
+  const checks = passwordChecks(f.password)
+  const allOk = checks.every((c) => c.ok)
+  const matches = f.password.length > 0 && f.password === f.password2
   return (
     <form noValidate onSubmit={f.submit} className="space-y-5">
       <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
@@ -605,10 +622,25 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
           <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
         </div>
       </div>
-      <p className="!mt-2 text-xs leading-6 text-muted-foreground">حداقل ۸ حرف.</p>
+      <ul aria-live="polite" className="!mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
+        {checks.map((c) => (
+          <li key={c.label} className={cn("flex items-center gap-1.5 text-xs leading-5 transition-colors", c.ok ? "font-semibold text-gold" : "text-muted-foreground")}>
+            <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", c.ok ? "border-gold bg-gold text-background" : "border-muted-foreground/40")}>
+              {c.ok && <CheckIcon className="size-3" strokeWidth={3} />}
+            </span>
+            {c.label}
+          </li>
+        ))}
+        <li className={cn("flex items-center gap-1.5 text-xs leading-5 transition-colors", matches ? "font-semibold text-gold" : "text-muted-foreground")}>
+          <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", matches ? "border-gold bg-gold text-background" : "border-muted-foreground/40")}>
+            {matches && <CheckIcon className="size-3" strokeWidth={3} />}
+          </span>
+          تکرار رمز یکی باشه
+        </li>
+      </ul>
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>
-        <Button type="submit" size="xl" className="flex-1" loading={f.busy}>ساختن سفره</Button>
+        <Button type="submit" size="xl" className="flex-1" loading={f.busy} disabled={f.busy || !allOk || !matches}>ساختن سفره</Button>
       </div>
     </form>
   )
