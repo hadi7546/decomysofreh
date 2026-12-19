@@ -63,7 +63,10 @@ const nextConfig: NextConfig = {
     }
   },
   async redirects() {
-    return [{ source: "/o/:id", destination: "/s/:id/owner", permanent: true }]
+    return [
+      { source: "/o/:id", destination: "/s/:id/owner", permanent: true },
+      { source: "/find", destination: "/login", permanent: false },
+    ]
   },
 }
 
