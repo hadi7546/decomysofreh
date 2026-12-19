@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
+import { openDaramet } from "@/lib/daramet-open"
 import { ITEMS, ITEMS_EN, LIMITS, PAID_ITEMS, humanSize, humanSizeEn, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
 import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
@@ -93,20 +94,6 @@ function clearSavedLetter(itemId: string) {
 
 function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
-}
-
-// Daramet donate page via its webintent URL (amount + code prefilled
-// by the server in darametUrl). On Android, wrap it in an intent://
-// link so it opens in the external browser instead of an in-app
-// webview (Instagram/Telegram), with the plain URL as fallback.
-function darametOpenUrl(url: string) {
-  if (typeof navigator === "undefined" || !/Android/i.test(navigator.userAgent)) return url
-  try {
-    const u = new URL(url)
-    return "intent://" + u.host + u.pathname + u.search + "#Intent;scheme=https;S.browser_fallback_url=" + encodeURIComponent(url) + ";end"
-  } catch {
-    return url
-  }
 }
 
 export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
@@ -836,7 +823,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               />
               <span>{t("تایید می‌کنم که هزینه برای سایت است و مبلغ و متن دونیت را تغییر نمی‌دهم", "I confirm that this payment is for the site and I will not change the donation amount or message")}</span>
             </label>
-            <Button size="xl" className={"w-full " + (payOrder && payConfirmChecked ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder || !payConfirmChecked} onClick={(e) => { if (!payConfirmChecked) { e.preventDefault(); return } setPayConfirmOpen(false); setPayConfirmChecked(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); const target = darametOpenUrl(payOrder.darametUrl ?? "https://daramet.com/decomysofreh"); if (target.startsWith("intent://")) { e.preventDefault(); window.location.href = target } } }} />}>
+            <Button size="xl" className={"w-full " + (payOrder && payConfirmChecked ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder || !payConfirmChecked} onClick={(e) => { if (!payConfirmChecked) { e.preventDefault(); return } setPayConfirmOpen(false); setPayConfirmChecked(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); if (openDaramet(payOrder.darametUrl ?? "https://daramet.com/decomysofreh")) e.preventDefault() } }} />}>
               {t("ادامه و پرداخت تو دارمت", "Continue and pay on Daramet")}
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => { setPayConfirmOpen(false); setPayConfirmChecked(false) }}>

@@ -29,6 +29,7 @@ import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
+import { openDaramet } from "@/lib/daramet-open"
 
 type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
@@ -1061,10 +1062,11 @@ function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; p
                   href={order?.darametUrl ?? "https://daramet.com/decomysofreh"}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => {
+                  onClick={(e) => {
                     if (!order) return
                     navigator.clipboard?.writeText(order.code).catch(() => {})
                     void fetch("/api/paid-order/" + order.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: order.token }), keepalive: true }).catch(() => {})
+                    if (openDaramet(order.darametUrl)) e.preventDefault()
                   }}
                 />
               }
