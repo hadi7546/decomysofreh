@@ -52,6 +52,12 @@ export default function PrivacyPage() {
     <InfoPage>
       <h1 className="text-2xl font-extrabold">حریم خصوصی</h1>
       <p className="mt-4 text-[17px] leading-9">خلاصه و ساده: نامه‌هات رو ما نمی‌بینیم.</p>
+      <section className="mt-6" aria-labelledby="disclaimer-title">
+        <h2 id="disclaimer-title" className="text-xl font-extrabold">سلب مسئولیت</h2>
+        <p className="mt-3 text-[15px] leading-7 text-foreground/90">
+          مسئولیت تمامی تصاویر آپلودشده و نامه‌های نوشته‌شده به عهده‌ی خود کاربره و سایت هیچ مسئولیتی در قبالشون نداره.
+        </p>
+      </section>
       <div className="mt-4 space-y-3">
         {sections.map(([title, body]) => (
           <section key={title} className="rounded-xl border border-foreground/10 bg-foreground/[0.03] p-4">

@@ -404,6 +404,9 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               )}
             </>
           )}
+          <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+            درباره
+          </Link>
           <div ref={menuRef} className="relative">
             <button
               type="button"
@@ -424,7 +427,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 {[
                   ["/faq", "سوالات متداول"],
                   ["/privacy", "حریم خصوصی"],
-                  ["/about", "درباره"],
                   ["/contact", "ارتباط"],
                 ].map(([href, label]) => (
                   <Link

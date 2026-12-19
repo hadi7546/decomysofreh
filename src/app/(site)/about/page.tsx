@@ -1,8 +1,6 @@
 import type { Metadata } from "next"
-import Link from "next/link"
 
 import { Logo } from "@/components/logo"
-import { Faq } from "@/components/faq"
 import { getAboutPage } from "@/lib/backend"
 
 const TITLE = "درباره | سفره‌مو بچین"
@@ -90,31 +88,6 @@ export default async function AboutPage() {
             </a>
           </p>
         )}
-        <section className="mt-10" aria-labelledby="contact-title">
-          <h2 id="contact-title" className="text-xl font-extrabold">ارتباط</h2>
-          <div className="mt-4 rounded-xl border border-foreground/10 bg-foreground/[0.03] p-4">
-            <p className="text-[15px] leading-7 text-foreground/90">
-              مشکلی پیش اومده یا سوالی داری؟ یه تیکت باز کن، همون‌جا جوابت رو می‌دیم و گفتگو ادامه پیدا می‌کنه.
-            </p>
-            <Link
-              href="/contact"
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gold px-6 py-3 text-base font-bold text-background shadow transition hover:brightness-110"
-            >
-              ارتباط و تیکت‌ها
-            </Link>
-          </div>
-        </section>
-        <Faq />
-        <nav className="mt-4 flex gap-5 text-sm font-bold text-gold">
-          <Link href="/faq" className="hover:underline">همه‌ی سوالات متداول</Link>
-          <Link href="/privacy" className="hover:underline">حریم خصوصی</Link>
-        </nav>
-        <section className="mt-10" aria-labelledby="disclaimer-title">
-          <h2 id="disclaimer-title" className="text-xl font-extrabold">سلب مسئولیت</h2>
-          <p className="mt-3 text-[15px] leading-7 text-foreground/90">
-            مسئولیت تمامی تصاویر آپلودشده و نامه‌های نوشته‌شده به عهده‌ی خود کاربره و سایت هیچ مسئولیتی در قبالشون نداره.
-          </p>
-        </section>
       </div>
     </main>
   )
