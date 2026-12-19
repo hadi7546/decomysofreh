@@ -858,6 +858,68 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
   const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [status, setStatus] = useState<"idle" | "pending" | "mismatch">("idle")
+  const storeKey = "yalda-snow-order:" + id
+
+  // A snow order survives closing the sheet / reloading, so paying on
+  // Daramet and coming back resumes the same order instead of minting
+  // a fresh unpaid one every tap.
+  useEffect(() => {
+    if (paid) return
+    try {
+      const saved = JSON.parse(localStorage.getItem(storeKey) ?? "null") as { id?: string; code?: string; token?: string; darametUrl?: string } | null
+      if (saved?.id && saved.code && saved.token && saved.darametUrl) {
+        setOrder({ id: saved.id, code: saved.code, token: saved.token, darametUrl: saved.darametUrl })
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, paid])
+
+  // Auto-verify in the background while a snow order is open, like the
+  // paid-item sheet: returning from Daramet unlocks snow on its own,
+  // without needing the check button. Backoff keeps Daramet traffic
+  // under the server gate.
+  useEffect(() => {
+    if (!order || paid) return
+    let stop = false
+    const check = async () => {
+      if (stop) return
+      const res = await fetch("/api/paid-order/" + order.id + "/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: order.token, background: true }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (stop) return
+      if (data?.status === "verified" || data?.status === "used") {
+        stop = true
+        try { localStorage.removeItem(storeKey) } catch {}
+        setOrder(null)
+        setSheetOpen(false)
+        onChanged(true, true)
+        toastManager.add({ title: "پرداخت تأیید شد، برف روی صفحه سفره‌ت اومد ❄️", type: "success" })
+      } else if (data?.reason === "amount_mismatch") setStatus("mismatch")
+    }
+    let delay = 6000
+    let timer: ReturnType<typeof setTimeout>
+    const loop = async () => {
+      if (stop) return
+      if (!document.hidden) await check()
+      if (stop) return
+      timer = setTimeout(loop, delay)
+      delay = Math.min(30000, Math.round(delay * 1.6))
+    }
+    timer = setTimeout(loop, 800)
+    const onVis = () => { if (!document.hidden) void check() }
+    document.addEventListener("visibilitychange", onVis)
+    window.addEventListener("focus", onVis)
+    return () => {
+      stop = true
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVis)
+      window.removeEventListener("focus", onVis)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id, paid])
 
   async function toggle() {
     if (busy) return
@@ -885,7 +947,9 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
       onChanged(true, data.snowEnabled ?? true)
       return toastManager.add({ title: "برف روی صفحه سفره‌ت فعاله ❄️", type: "success" })
     }
-    setOrder({ id: data.order.id, code: data.order.code, token: data.token, darametUrl: data.darametUrl })
+    const fresh = { id: data.order.id, code: data.order.code, token: data.token, darametUrl: data.darametUrl }
+    setOrder(fresh)
+    try { localStorage.setItem(storeKey, JSON.stringify(fresh)) } catch {}
     setStatus("idle")
     setSheetOpen(true)
   }
@@ -902,6 +966,7 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
       const data = await res?.json().catch(() => null)
       if (data?.status === "verified" || data?.status === "used") {
         setBusy(false)
+        try { localStorage.removeItem(storeKey) } catch {}
         setOrder(null)
         setSheetOpen(false)
         onChanged(true, true)
