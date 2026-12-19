@@ -26,7 +26,7 @@ export function useVisiblePoll(
       }
     }
     if (immediate) void poll()
-    const timer = window.setInterval(poll, interval)
+    const timer = window.setInterval(poll, interval * (0.8 + Math.random() * 0.4))
     document.addEventListener("visibilitychange", poll)
     if (onFocus) window.addEventListener("focus", poll)
     return () => {

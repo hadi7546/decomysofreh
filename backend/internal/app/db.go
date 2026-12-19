@@ -1424,22 +1424,31 @@ type ownerItemRaw struct {
 	Reported      int
 }
 
-// ownerItemsRaw: every item of one page (reported included, real names),
+// ownerItemsRawChain returns items by page (reported included, real names),
 // with the raw enc/audio_enc JSON strings for the handler to safe-parse
 // (and to withhold entirely while locked).
-func ownerItemsRaw(sofrehID string) []ownerItemRaw {
-	rows, err := sqldbRead.Query("SELECT id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item, file_enc, enc_append, message_append FROM item WHERE sofreh_id = ? ORDER BY created_at", sofrehID)
+func ownerItemsRawChain(pages []Sofreh) map[string][]ownerItemRaw {
+	if len(pages) == 0 {
+		return nil
+	}
+	ids := make([]any, len(pages))
+	for i, page := range pages {
+		ids[i] = page.ID
+	}
+	params := strings.Repeat(",?", len(ids)-1)
+	rows, err := sqldbRead.Query("SELECT sofreh_id, id, kind, x, y, guest, message, enc, fal_id, reported, file_name, file_size, audio_enc, admin_item, file_enc, enc_append, message_append FROM item WHERE sofreh_id IN (?"+params+") ORDER BY sofreh_id, created_at", ids...)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
-	out := []ownerItemRaw{}
+	out := make(map[string][]ownerItemRaw, len(pages))
 	for rows.Next() {
+		var pageID string
 		var it ownerItemRaw
 		var enc, fn, audioEnc, fileEnc, encAppend, msgAppend sql.NullString
 		var fal, fs sql.NullInt64
 		var admin int
-		if err := rows.Scan(&it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin, &fileEnc, &encAppend, &msgAppend); err != nil {
+		if err := rows.Scan(&pageID, &it.ID, &it.Kind, &it.X, &it.Y, &it.Guest, &it.Message, &enc, &fal, &it.Reported, &fn, &fs, &audioEnc, &admin, &fileEnc, &encAppend, &msgAppend); err != nil {
 			continue
 		}
 		it.Enc = nullStr(enc)
@@ -1451,7 +1460,7 @@ func ownerItemsRaw(sofrehID string) []ownerItemRaw {
 		it.FileName = nullStr(fn)
 		it.FileSize = nullInt(fs)
 		it.Admin = admin != 0
-		out = append(out, it)
+		out[pageID] = append(out[pageID], it)
 	}
 	return out
 }

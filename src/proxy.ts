@@ -3,21 +3,14 @@ import { NextRequest, NextResponse } from "next/server"
 export async function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development"
   const path = request.nextUrl.pathname
-  // The home page and the guest sofreh page are cached shells (see
-  // app/(home) and app/(guest)), so they cannot carry a per-request
-  // nonce: Next's inline RSC scripts and Base UI's style elements need
-  // 'unsafe-inline' there. That is the tradeoff for serving most traffic
-  // from cache. Be honest about the guest page: it holds no session, but
-  // the guest types their letter there, so plaintext sits in the DOM
-  // before it is encrypted, which makes this page more sensitive than
-  // the home page. The risk is accepted because nothing on that page
-  // injects raw HTML (no dangerouslySetInnerHTML or innerHTML; names
-  // are React-escaped) and connect-src and form-action stay 'self', so
-  // an injected script would have no easy way out. Adding any raw-HTML
-  // injection to the guest page breaks that assumption: revisit this
-  // policy first. 'strict-dynamic' must go too, as it would make
-  // browsers ignore 'unsafe-inline'. The owner page (/s/<id>/owner)
-  // and every other page keep the nonce policy.
+  // Cached home, guest and owner shells cannot carry a per-request nonce.
+  // Next's inline RSC scripts and Base UI styles need 'unsafe-inline' here,
+  // so omit 'strict-dynamic', which would override it. The owner shell
+  // shares the guest tradeoff. Guests compose plaintext and owners can
+  // view decrypted messages, so injected scripts could read sensitive data.
+  // Neither tree injects raw HTML. React escapes names and messages.
+  // Revisit CSP before introducing raw HTML in either tree. The dynamic
+  // owner fallback keeps the nonce policy.
   // @username share link: resolve through the backend (only while the
   // owner keeps username sharing on) and rewrite to the guest page,
   // keeping the pretty @username in the address bar. Unknown or
@@ -45,16 +38,21 @@ export async function proxy(request: NextRequest) {
       if (typeof data.name === "string") resolved = data
     }
   }
-  // The internal route is only reachable by rewrite. Always check existence
-  // and name first so a cached page cannot outlive a deletion or rename.
-  if (/^\/s\/[^/]+\/render\//.test(path)) return new NextResponse(null, { status: 404 })
+  // Render routes are internal. Public URLs check existence before rewriting.
+  if (/^\/s\/[^/]+\/(?:render\/|owner\/render(?:\/|$))/.test(path)) return new NextResponse(null, { status: 404 })
+  const owner = /^\/s\/([A-Za-z0-9_-]+)\/owner$/.exec(path)
   const guest = /^\/s\/([A-Za-z0-9_-]+)$/.exec(rewriteTo ?? path)
   // Next normalizes loopback IPs to localhost. With an explicit loopback
   // bind it can send a rewrite through the proxy a second time, so use
   // the existing dynamic page in that configuration.
   const host = process.env.HOSTNAME
   const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost"
-  if (guest && !loopback && (request.method === "GET" || request.method === "HEAD")) {
+  const canRewrite = !loopback && (request.method === "GET" || request.method === "HEAD")
+  if (owner && canRewrite) {
+    const page = await fetch(backend + "/api/page/owner/" + owner[1], backendInit).catch(() => null)
+    if (page?.ok) rewriteTo = path + "/render"
+  }
+  if (guest && canRewrite) {
     const id = guest[1]
     // A backend failure falls through to the dynamic page, which makes
     // the same call and reports it as before, instead of the proxy 500ing.
@@ -100,7 +98,7 @@ export async function proxy(request: NextRequest) {
     ? NextResponse.rewrite(new URL(rewriteTo + request.nextUrl.search, request.url), { request: { headers } })
     : NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)
-  if (guest) res.headers.set("Cache-Control", "private, no-store")
+  if (guest || owner) res.headers.set("Cache-Control", "private, no-store")
   if (path === "/") {
     // The home shell is ISR (revalidate=30), which Next labels
     // s-maxage=30 with a year of stale-while-revalidate and no browser

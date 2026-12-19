@@ -151,9 +151,9 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
 
   // A sofreh page can stay open for hours; without this the picker
   // keeps showing disabled items and old prices from first load.
-  // Refetch /mine (no-store) on focus/return and every minute, and
+  // Refetch /mine (no-store) on focus/return and about every three minutes, and
   // push fresh prices/config/allowPaid into the board.
-  useVisiblePoll(state.kind === "ready" ? id : null, 60000, async (signal) => {
+  useVisiblePoll(state.kind === "ready" ? id : null, 180000, async (signal) => {
     const res = await fetch("/api/sofreh/" + id + "/mine", { signal, cache: "no-store" }).catch(() => null)
     if (signal.aborted || !res?.ok) return
     const mine = (await res.json().catch(() => null)) as MinePayload | null

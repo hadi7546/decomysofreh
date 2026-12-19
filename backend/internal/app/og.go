@@ -720,6 +720,9 @@ func blendPixel(img *image.RGBA, x, y int, src color.RGBA) {
 
 // ── Card cache + handler ───────────────────────────────────────────
 
+//go:embed assets/og.jpg
+var ogFallbackJPEG []byte
+
 type ogCall struct {
 	done chan struct{}
 	png  []byte
@@ -729,7 +732,7 @@ var (
 	ogCacheMu   sync.Mutex
 	ogCacheSize int
 	// A single uploaded photo can decode to tens of MiB before resizing.
-	ogRenderSlots = make(chan struct{}, 2)
+	ogRenderSlots = make(chan struct{}, 1)
 	ogCache       = map[string][]byte{}
 	ogCacheOrder  []string
 	ogInflight    = map[string]*ogCall{}
@@ -768,7 +771,7 @@ func ogCard(ctx context.Context, signature string, render func() []byte) []byte 
 		close(call.done)
 		ogCacheMu.Unlock()
 	}()
-	timer := time.NewTimer(3 * time.Second)
+	timer := time.NewTimer(900 * time.Millisecond)
 	defer timer.Stop()
 	select {
 	case ogRenderSlots <- struct{}{}:
@@ -831,11 +834,15 @@ func handleOGImage(w http.ResponseWriter, r *http.Request) {
 	png := ogCard(r.Context(), string(sum[:]), func() []byte {
 		return renderOGCard(sofreh, total, placed)
 	})
+	writeOGImage(w, png)
+}
+
+func writeOGImage(w http.ResponseWriter, png []byte) {
 	if png == nil {
 		w.Header().Del("ETag")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Retry-After", "3")
-		w.WriteHeader(http.StatusServiceUnavailable)
+		w.Header().Set("Content-Type", "image/jpeg")
+		writeImage(w, ogFallbackJPEG)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")

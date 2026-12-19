@@ -58,7 +58,7 @@ export function VersionCheck() {
       if (event.persisted) void check()
     }
     const first = window.setTimeout(() => void check(), 5000)
-    const timer = window.setInterval(() => void check(), 120000)
+    const timer = window.setInterval(() => void check(), 300000 * (0.8 + Math.random() * 0.4))
     document.addEventListener("visibilitychange", onVisible)
     window.addEventListener("pageshow", onPageShow)
     return () => {

@@ -55,12 +55,13 @@ func (t *hitTable) evictOldestLocked() {
 var hits = newHitTable()
 
 // scrypt is memory-hard: each concurrent verification holds about
-// 16 MiB. An unbounded login burst can therefore exhaust the backend
+// 16 MiB (~128 MiB for eight concurrent logins). An unbounded
+// login burst can therefore exhaust the backend
 // container long before CPU becomes the limit. Bound both the work in
 // flight and the queue behind it; excess callers get a retryable 429
 // instead of piling up goroutines and connections.
 const (
-	scryptMaxConcurrent = 24
+	scryptMaxConcurrent = 8
 	scryptMaxWaiters    = 192
 )
 

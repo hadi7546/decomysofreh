@@ -61,7 +61,7 @@ export function SummaryPage({
       setUpdate(next)
       setUnread(next.unread)
     }
-  }, 10_000)
+  }, 25_000)
   const liveSofrehs = rates.count ?? stats.sofrehs
   const liveItems = rates.itemsTotal ?? stats.items
   const liveGuests = rates.totalGuests ?? totalGuests
@@ -114,7 +114,7 @@ export function SummaryPage({
         </div>
         {tab === "overview" && <span role="status" className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
           <span className={cn("size-2 rounded-full", offline ? "bg-destructive" : "bg-(--chart-2)")} />
-          {offline ? "به‌روزرسانی ناموفق" : "به‌روزرسانی هر ۱۰ ثانیه"}
+          {offline ? "به‌روزرسانی ناموفق" : "به‌روزرسانی هر ۲۵ ثانیه"}
           {offline && <button className="font-bold text-gold" onClick={refresh}>تلاش دوباره</button>}
         </span>}
       </div>

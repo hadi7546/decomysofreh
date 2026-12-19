@@ -844,12 +844,13 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	byPage := ownerItemsRawChain(pages)
 	out := make([]pageOut, 0, len(pages))
 	for _, p := range pages {
 		if p.Username == nil {
 			p.Username = sofreh.Username
 		}
-		raw := ownerItemsRaw(p.ID)
+		raw := byPage[p.ID]
 		items := make([]map[string]any, 0, len(raw))
 		for _, it := range raw {
 			m := map[string]any{

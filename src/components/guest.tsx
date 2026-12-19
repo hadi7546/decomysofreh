@@ -193,13 +193,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     }
   }, [canMove, step])
 
-  // Refresh the board from the (Go-cached) items endpoint every 5s
+  // Refresh the board from the (Go-cached) items endpoint about every 8s
   // while placing or moving, so gifts other guests place at the same
   // moment appear (and names the owner just hid do not linger). The
   // initial board just came from the same endpoint, so plain viewing
   // does not fetch again. The draft/drag is untouched.
   const editing = step === "pick" || step === "place" || step === "write" || step === "move"
-  useVisiblePoll(editing ? sofreh.id : null, 5000, async (signal) => {
+  useVisiblePoll(editing ? sofreh.id : null, 8000, async (signal) => {
     const res = await fetch("/api/sofreh/" + sofreh.id + "/items", { signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
     if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
@@ -890,7 +890,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 </DrawerDescription>
               </DrawerHeader>
               <DrawerFooter className="flex-col gap-2 sm:flex-col">
-                <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+                <Button size="xl" className="w-full" render={<Link href={createHref} prefetch={false} />}>
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
                 {canPlaceMore && (
@@ -1001,7 +1001,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                 {draft && <ItemArt kind={draft.kind} artRev={artRevOf(draft.kind)} className="item-shadow mb-1 w-16" />}
                 <h2 className="text-xl font-bold">{en ? sofreh.name + "'s sofreh" : "سفرهٔ " + sofreh.name}</h2>
                 <p className="text-[15px] leading-7 text-muted-foreground">{t("پیامت از غروب ۳۰ آذر، شب یلدا، براش باز می‌شه. یه سفره بنداز تا دوستات برات بچیننش.", "Your message opens for them at sunset on Yalda night, December 21. Make your own sofreh so your friends can set it for you.")}</p>
-                <Button size="xl" className="mt-2 w-full" render={<Link href={createHref} />}>
+                <Button size="xl" className="mt-2 w-full" render={<Link href={createHref} prefetch={false} />}>
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
                 {canPlaceMore && (
@@ -1053,13 +1053,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
                 </Button>
               ) : (
-                <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+                <Button size="xl" className="w-full" render={<Link href={createHref} prefetch={false} />}>
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
               )}
               <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
               {canPlaceMore && (
-                <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} />}>
+                <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} prefetch={false} />}>
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
               )}
@@ -1069,7 +1069,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
                 {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
               </Button>
-              <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
+              <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} prefetch={false} />}>
                 {t("سفره خودتو بنداز", "Make your own sofreh")}
               </Button>
             </>
@@ -2109,7 +2109,7 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, on
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
-        <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+        <Button size="xl" className="w-full" render={<Link href={createHref} prefetch={false} />}>
           {t("سفره خودتو بنداز", "Make your own sofreh")}
         </Button>
       ) : (
@@ -2119,7 +2119,7 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, on
       )}
       {mineId && <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} canEdit={canEdit} onMove={onMove} onEdit={onEdit} onDeleted={onDeleted} />}
       {(!mineId || canPlaceMore) && (
-        <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} />}>
+        <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} prefetch={false} />}>
           {t("سفره خودتو بنداز", "Make your own sofreh")}
         </Button>
       )}

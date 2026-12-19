@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,6 +47,9 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, file_stored, file_size, file_enc) VALUES ('ienc','p0','tea',0.5,0.5,'g','',1,'g1',?,19,?)", encStored, fileEnc)
 	exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, file_name, file_stored, file_size) VALUES ('ileg','p0','tea',0.5,0.5,'g','',2,'g2','old.jpg',?,9)", legacyStored)
 	exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, audio_stored, audio_enc) VALUES ('iaud','p0','tea',0.5,0.5,'g','',3,'g3',?,'{}')", audioStored)
+	exec(`INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, reported) VALUES
+	('later','p1','tea',0,0,'g','second',4,'g4',0),
+	('early','p1','tea',0,0,'g','first',1,'g5',1)`)
 	// Session minted on the continuation page p1 only.
 	token := "testtoken123"
 	exec("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, 'p1', ?)", hashToken(token), nowMs()+3600_000)
@@ -74,7 +78,7 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	// Owner view needs a session for the exact page; mint one for p0 too
 	// via direct insert (login would rotate p1's).
 	exec("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, 'p0', ?)", hashToken(token+"p0"), nowMs()+3600_000)
-	ownerView := func() string {
+	ownerView := func(unlocked bool) string {
 		req := httptest.NewRequest("GET", "/api/sofreh/p0/owner", nil)
 		req.SetPathValue("id", "p0")
 		req.AddCookie(&http.Cookie{Name: ownerCookie, Value: token + "p0"})
@@ -83,9 +87,32 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 		if rec.Code != 200 {
 			t.Fatalf("owner view = %d", rec.Code)
 		}
+		var view struct {
+			Pages []struct {
+				Sofreh struct{ ID string }
+				Items  []struct {
+					ID       string
+					Reported int
+					Message  *string
+				}
+			}
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+			t.Fatal(err)
+		}
+		if len(view.Pages) != 2 || view.Pages[0].Sofreh.ID != "p0" || len(view.Pages[0].Items) != 3 || view.Pages[1].Sofreh.ID != "p1" {
+			t.Fatal(rec.Body.String())
+		}
+		items := view.Pages[1].Items
+		if len(items) != 2 || items[0].ID != "early" || items[0].Reported != 1 || items[1].ID != "later" {
+			t.Fatal(rec.Body.String())
+		}
+		if msg := items[0].Message; (msg != nil) != unlocked || (msg != nil && *msg != "first") {
+			t.Fatal(rec.Body.String())
+		}
 		return rec.Body.String()
 	}
-	if body := ownerView(); strings.Contains(body, "old.jpg") || strings.Contains(body, "fileEnc") {
+	if body := ownerView(false); strings.Contains(body, "old.jpg") || strings.Contains(body, "fileEnc") {
 		t.Fatalf("owner view before unlock leaks attachment metadata: %s", body)
 	}
 
@@ -100,7 +127,7 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	if rec := get(handleItemAudio, "/api/item/iaud/audio", "iaud"); rec.Code != 200 {
 		t.Fatalf("audio via group session = %d, want 200", rec.Code)
 	}
-	if body := ownerView(); !strings.Contains(body, "old.jpg") || !strings.Contains(body, "fileEnc") {
+	if body := ownerView(true); !strings.Contains(body, "old.jpg") || !strings.Contains(body, "fileEnc") {
 		t.Fatalf("owner view after unlock missing attachment metadata: %s", body)
 	}
 	// No session at all: 401.
