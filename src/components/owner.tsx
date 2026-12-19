@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon, AtSignIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AtSignIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -299,9 +299,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
           }} />
         )}
-        <VisibilityToggle id={id} initial={sofreh.public ?? false} onChanged={(value) => {
-          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, public: value }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, public: value } })) } : d))
-        }} />
         <LanguagePicker id={id} initial={sofreh.language ?? "fa"} onChanged={(language) => {
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, language }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language } })) } : d))
         }} />
@@ -741,11 +738,8 @@ function DesignEditor({ id, initial, onChanged }: { id: string; initial: Sofreh[
   )
 }
 
-function VisibilityToggle({ id, username, initial, onChanged }: { id: string; username?: string; initial: boolean; onChanged: (on: boolean) => void }) {
-  const isPublic = username === undefined
-  const key = isPublic ? "public" : "usernameShare"
-  const title = isPublic ? "سفره عمومی" : "اشتراک با نام کاربری"
-  const Icon = isPublic ? GlobeIcon : AtSignIcon
+function VisibilityToggle({ id, username, initial, onChanged }: { id: string; username: string; initial: boolean; onChanged: (on: boolean) => void }) {
+  const title = "اشتراک با نام کاربری"
   const [on, setOn] = useState(initial)
   const [busy, setBusy] = useState(false)
 
@@ -753,10 +747,10 @@ function VisibilityToggle({ id, username, initial, onChanged }: { id: string; us
     const next = !on
     setOn(next)
     setBusy(true)
-    const res = await fetch("/api/sofreh/" + id + "/owner/" + (isPublic ? "public" : "username-share"), {
+    const res = await fetch("/api/sofreh/" + id + "/owner/username-share", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [key]: next }),
+      body: JSON.stringify({ usernameShare: next }),
     }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
@@ -764,19 +758,19 @@ function VisibilityToggle({ id, username, initial, onChanged }: { id: string; us
       setOn(!next)
       return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
     }
-    setOn(data[key])
-    onChanged(data[key])
+    setOn(data.usernameShare)
+    onChanged(data.usernameShare)
   }
 
   return (
     <div className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
       <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", on ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
-        <Icon className="size-5" />
+        <AtSignIcon className="size-5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">{title}</p>
         <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-          {isPublic ? "توی صفحه‌ی سفره‌های عمومی کنار بقیه دیده می‌شه و همه می‌تونن وارد سفره‌ت بشن. نامه‌ها همچنان رمز‌شده و خصوصی‌ان." : on ? <>هرکی لینک <span dir="ltr" className="font-mono">decomysofreh.ir/@{username}</span> رو باز کنه به سفره‌ت می‌رسه.</> : "لینک نام کاربری خاموشه و به سفره‌ت نمی‌رسه."}
+          {on ? <>هرکی لینک <span dir="ltr" className="font-mono">decomysofreh.ir/@{username}</span> رو باز کنه به سفره‌ت می‌رسه.</> : "لینک نام کاربری خاموشه و به سفره‌ت نمی‌رسه."}
         </p>
       </div>
       <button

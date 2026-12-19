@@ -1413,8 +1413,11 @@ func handleOwnerDesign(w http.ResponseWriter, r *http.Request) {
 // ── POST /api/sofreh/{id}/owner/username-share ─────────────────────
 //
 // Toggle for the @username share link. Default on for everyone.
+//
+// Public sofrehs are disabled; the toggle endpoint stays closed too.
 func handleOwnerPublic(w http.ResponseWriter, r *http.Request) {
-	handleOwnerVisibility(w, r, "public", setPublic)
+	w.Header().Set("Cache-Control", "no-store")
+	bad(w, "پیدا نشد.", 404)
 }
 
 func handleOwnerUsernameShare(w http.ResponseWriter, r *http.Request) {

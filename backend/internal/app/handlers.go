@@ -155,7 +155,8 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	// as creator_hash so admin can tie a later support message from
 	// this browser to this sofreh. Minted here if absent.
 	creatorID, mintedContact := contactID(r)
-	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"), username, form.get("public") == "true")
+	// Public sofrehs are disabled; new sofrehs are never public.
+	id, err := createSofreh(name, design, image, keys, referrerID, hashToken(creatorID), form.get("referralCode"), username, false)
 	if err != nil {
 		if errors.Is(err, errScryptBusy) {
 			badScryptBusy(w)

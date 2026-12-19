@@ -90,7 +90,6 @@ function useCreateForm() {
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [isPublic, setPublic] = useState(false)
   const [password, setPassword] = useState("")
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
@@ -149,7 +148,6 @@ function useCreateForm() {
     const form = new FormData()
     form.set("name", name.trim())
     form.set("website", "")
-    form.set("public", String(isPublic))
     form.set("design", tab === "upload" ? "upload" : carpet)
     form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
     if (tab === "upload" && file) form.set("image", file)
@@ -176,7 +174,7 @@ function useCreateForm() {
     setMade(mine)
   }
 
-  return { isPublic, setPublic, name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
+  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -656,12 +654,6 @@ function PasswordForm({ f, back, idPrefix, inline = false }: { f: Form; back: ()
           <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
         </div>
       </div>
-      <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-card p-3 text-sm">
-        <input type="checkbox" checked={f.isPublic} disabled={f.busy} onChange={(e) => f.setPublic(e.target.checked)} className="mt-1 size-4 shrink-0 accent-gold" />
-        <span>سفره‌ام عمومی باشه
-          <span className="mt-1 block text-xs leading-5 text-muted-foreground">توی صفحه‌ی سفره‌های عمومی کنار بقیه دیده می‌شه و همه می‌تونن وارد سفره‌ام بشن. نامه‌ها همچنان رمز‌شده و خصوصی‌ان.</span>
-        </span>
-      </label>
       <PasswordChecklist password={f.password} password2={f.password2} />
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>

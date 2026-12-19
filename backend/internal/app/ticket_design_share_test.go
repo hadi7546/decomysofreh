@@ -200,8 +200,9 @@ func TestPublicSofrehs(t *testing.T) {
 			t.Fatalf("toggle %d %s", rec.Code, rec.Body.String())
 		}
 	}
-	toggle("", "true", 401)
-	toggle(newSession("private"), "true", 401)
+	// The public toggle is removed: the endpoint is closed for everyone.
+	toggle("", "true", 404)
+	toggle(newSession("private"), "true", 404)
 	check("[]")
 	token := newSession(page)
 	_, err = sqldb.Exec(`INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, reported) VALUES
@@ -210,7 +211,10 @@ func TestPublicSofrehs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	toggle(token, "true", 200)
+	toggle(token, "true", 404)
+	if !setPublic(page, true) {
+		t.Fatal("setPublic on failed")
+	}
 	next, err := createContinuation(*getSofreh("root"))
 	if err != nil {
 		t.Fatal(err)
@@ -221,7 +225,9 @@ func TestPublicSofrehs(t *testing.T) {
 		}
 	}
 	check(`[{"id":"root","name":"هادی","design":"toranj","image":null,"snow":false}]`)
-	toggle(token, "false", 200)
+	if !setPublic(page, false) {
+		t.Fatal("setPublic off failed")
+	}
 	if getSofreh(next).Public {
 		t.Fatal("continuation still public")
 	}
