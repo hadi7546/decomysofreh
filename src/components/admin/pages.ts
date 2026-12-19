@@ -1,6 +1,6 @@
 import {
   Activity, ChartNoAxesCombined, Gift, HandCoins, Images, Layers,
-  KeyRound, LayoutDashboard, Mail, Network, Settings, Shapes,
+  LayoutDashboard, Mail, Network, Settings, Shapes,
   Users, WalletCards, type LucideIcon,
 } from "lucide-react"
 
@@ -12,7 +12,6 @@ export const pages = {
   contacts: ["پیام‌ها", Mail],
   sofrehs: ["سفره‌ها", Layers],
   users: ["کاربران", Users],
-  recovery: ["بازیابی رمز", KeyRound],
   gallery: ["گالری", Images],
   items: ["چیدنی‌ها", Shapes],
   paid: ["پرداخت‌ها", WalletCards],
@@ -26,7 +25,7 @@ export type AdminPageKey = Destination | "contact"
 
 export const groups: [string, Destination[]][] = [
   ["گزارش‌ها", ["summary", "activity", "traffic", "referrals"]],
-  ["مدیریت", ["contacts", "sofrehs", "users", "recovery", "gallery", "items"]],
+  ["مدیریت", ["contacts", "sofrehs", "users", "gallery", "items"]],
   ["امور مالی", ["paid", "donations", "gifts"]],
 ]
 export const shortcuts: Destination[] = ["summary", "contacts", "sofrehs", "paid"]

@@ -202,8 +202,6 @@ export async function isPublicKey(v: unknown) {
 export const isAuthKey = (v: unknown): v is string => isB64u(v, 43, 43)
 export const isSalt = (v: unknown): v is string => isB64u(v, 22, 22)
 
-// Recovery: a second wrapped copy of the private key, wrapped with a key
-// derived from the 128-bit recovery code instead of the password.
 export async function wrapPrivatePkcs8(wrapKey: CryptoKey, privatePkcs8: string) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const ct = await subtle().encrypt({ name: "AES-GCM", iv }, wrapKey, unb64u(privatePkcs8))

@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon, MenuIcon } from "lucide-react"
 import Link from "next/link"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
@@ -19,7 +19,6 @@ import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { PasswordChecklist, passwordChecks } from "@/components/password-checklist"
-import { formatRecoveryCode, recoveryEnrollment } from "@/lib/recovery"
 import { readMySofreh, saveMySofreh, type Mine } from "@/lib/my-sofreh"
 import { saveKey } from "@/lib/owner-key"
 import { captureRefHost } from "@/lib/ref-host"
@@ -105,8 +104,6 @@ function useCreateForm() {
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
-  const [email, setEmail] = useState("")
-  const [recovery, setRecovery] = useState<{ code: string; email: string; emailSent: boolean } | null>(null)
   const [password, setPassword] = useState("")
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
@@ -162,7 +159,6 @@ function useCreateForm() {
     e.preventDefault()
     if (!passwordChecks(password).every((c) => c.ok)) return toastManager.add({ title: "رمز باید حداقل ۸ حرف باشه و حرف و عدد و کاراکتر ویژه داشته باشه.", type: "error" })
     if (password !== password2) return toastManager.add({ title: "رمز و تکرارش یکی نیستن.", type: "error" })
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return toastManager.add({ title: "ایمیل رو درست وارد کن، یا خالیش بذار.", type: "error" })
     const form = new FormData()
     form.set("name", name.trim())
     form.set("website", "")
@@ -173,15 +169,7 @@ function useCreateForm() {
     // the password never leaves the browser: send authKey and the wrapped private key instead
     const kdfSalt = newSalt()
     const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
-    const { pubKey, wrappedKey, privatePkcs8 } = await newKeypair(wrapKey)
-    let enroll: Awaited<ReturnType<typeof recoveryEnrollment>> | null = null
-    if (email.trim()) {
-      enroll = await recoveryEnrollment(privatePkcs8)
-      form.set("email", email.trim())
-      form.set("recoveryWrappedKey", enroll.recoveryWrappedKey)
-      form.set("recoveryCodeHash", enroll.recoveryCodeHash)
-      form.set("recoveryCode", enroll.code)
-    }
+    const { pubKey, wrappedKey } = await newKeypair(wrapKey)
     form.set("kdfSalt", kdfSalt)
     form.set("authKey", authKey)
     form.set("pubKey", pubKey)
@@ -195,13 +183,12 @@ function useCreateForm() {
     setBusy(false)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     await saveKey(data.id, await unwrapPrivate(wrapKey, wrappedKey))
-    if (enroll) setRecovery({ code: enroll.code, email: email.trim(), emailSent: !!data.emailSent })
     const mine: Mine = { id: data.id, name: name.trim(), design: tab === "upload" ? "upload" : carpet, imageSrc: tab === "upload" ? preview : null }
     saveMySofreh(mine)
     setMade(mine)
   }
 
-  return { name, setName, username, setUsername, usernameState, email, setEmail, recovery, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
+  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -365,6 +352,23 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     }
   }, [retryAt, statusUrl, applyStatus])
   const [open, setOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false)
+    }
+    document.addEventListener("pointerdown", close)
+    document.addEventListener("keydown", esc)
+    return () => {
+      document.removeEventListener("pointerdown", close)
+      document.removeEventListener("keydown", esc)
+    }
+  }, [menuOpen])
   const [loginOpen, setLoginOpen] = useState(false)
   const [mine, setMine] = useState<Mine | null | undefined>(undefined)
   const [showForm, setShowForm] = useState(false)
@@ -381,9 +385,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
         <div className="flex items-center gap-1">
-          <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
-            درباره
-          </Link>
           {!full && (
             <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
               دونیت
@@ -403,6 +404,42 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               )}
             </>
           )}
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              aria-label="منو"
+              className="inline-flex size-9 items-center justify-center rounded-full text-muted-foreground transition hover:bg-foreground/5 hover:text-foreground"
+            >
+              <MenuIcon className="size-5" />
+            </button>
+            {menuOpen && (
+              <nav
+                role="menu"
+                aria-label="منو"
+                className="absolute end-0 top-full z-50 mt-1 w-44 overflow-hidden rounded-xl border border-foreground/10 bg-background py-1 shadow-lg"
+              >
+                {[
+                  ["/faq", "سوالات متداول"],
+                  ["/privacy", "حریم خصوصی"],
+                  ["/about", "درباره"],
+                  ["/contact", "ارتباط"],
+                ].map(([href, label]) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    role="menuitem"
+                    onClick={() => setMenuOpen(false)}
+                    className="block px-4 py-2.5 text-sm transition hover:bg-foreground/5"
+                  >
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            )}
+          </div>
         </div>
       </header>
       <div className={cn("md:grid md:flex-1 md:items-center md:gap-10 lg:gap-16", passwordStep && showForm ? "md:grid-cols-[minmax(0,30rem)] md:justify-center" : "md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]")}>
@@ -577,7 +614,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
   )
 }
 
-function CreateDone({ made, unlockAt, button = true, recovery }: { made: Mine; unlockAt: number; button?: boolean; recovery?: { code: string; email: string; emailSent: boolean } | null }) {
+function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: number; button?: boolean }) {
   const origin = typeof window === "undefined" ? "" : location.origin
   return (
     <div className="space-y-5">
@@ -591,18 +628,7 @@ function CreateDone({ made, unlockAt, button = true, recovery }: { made: Mine; u
           پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، توی <span dir="ltr" className="font-mono text-[13px]">{"/s/" + made.id + "/owner"}</span> با رمزی که گذاشتی برات باز می‌شن.
         </p>
         <LinkBox url={origin + "/s/" + made.id + "/owner"} label="کپی لینک صفحه‌ی خودت" />
-        {recovery ? (
-          <>
-            <p className="text-sm leading-6 text-foreground/90">
-              {recovery.emailSent
-                ? <>کد بازیابی رمز رو به ایمیلت (<span dir="ltr">{recovery.email}</span>) فرستادیم. اگه رمز رو فراموش کردی، با همون کد رمز جدید می‌ذاری.</>
-                : <>کد بازیابی رمز رو نتونستیم ایمیل کنیم؛ همین‌جا نگهش دار، چون دیگه نشونش نمی‌دیم:</>}
-            </p>
-            {!recovery.emailSent && <p dir="ltr" className="rounded-lg bg-background/60 px-3 py-2 text-center font-mono text-sm font-bold tracking-wide">{formatRecoveryCode(recovery.code)}</p>}
-          </>
-        ) : (
-          <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
-        )}
+        <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
       </div>
       {button && (
         <Button size="xl" variant="outline" className="w-full" render={<Link href={"/s/" + made.id + "/owner"} />}>
@@ -622,7 +648,7 @@ function PasswordForm({ f, back, idPrefix, inline = false }: { f: Form; back: ()
     <form noValidate onSubmit={f.submit} className="space-y-5">
       <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
         این رمز رو نگه دار؛ شب یلدا برای باز کردن نامه‌ها لازمش داری و اگه گمش کنی نامه‌ها باز نمی‌شن.
-        {" "}<strong>بدون ایمیل راهی برای بازیابی رمز نیست.</strong>
+        {" "}<strong>اگه گمش کنی راهی برای بازیابی رمز نیست.</strong>
       </p>
       <div className={inline ? "space-y-5" : "grid grid-cols-2 gap-3"}>
         <div className="space-y-2">
@@ -635,11 +661,6 @@ function PasswordForm({ f, back, idPrefix, inline = false }: { f: Form; back: ()
         </div>
       </div>
       <PasswordChecklist password={f.password} password2={f.password2} />
-      <div className="space-y-2">
-        <Label htmlFor={id("email")}>ایمیل بازیابی رمز <span className="font-normal text-muted-foreground">(اختیاری)</span></Label>
-        <Input id={id("email")} name="email" type="email" dir="ltr" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={f.email} onChange={(e) => f.setEmail(e.target.value)} placeholder="you@example.com" className="h-11 text-left text-base" />
-        <p className="text-xs leading-6 text-muted-foreground">کد بازیابی رمز رو به این ایمیل می‌فرستیم؛ اگه رمزت رو فراموش کردی، با همون کد برمی‌گردی.</p>
-      </div>
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>
         <Button type="submit" size="xl" className="flex-1" loading={f.busy} disabled={f.busy || !allOk || !matches}>ساختن سفره</Button>
@@ -656,7 +677,7 @@ function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep }: { f: Form;
           <h2 id="inline-done-title" className="text-2xl font-extrabold">سفره‌ات آماده‌ست</h2>
           <p className="mt-1 text-[15px] leading-7 text-muted-foreground">این لینک رو برای دوستات بفرست تا سفره‌ات رو بچینن.</p>
         </div>
-        <CreateDone made={f.made} unlockAt={unlockAt} recovery={f.recovery} />
+        <CreateDone made={f.made} unlockAt={unlockAt} />
       </section>
     )
   }
@@ -703,7 +724,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
               <DrawerDescription>این لینک رو برای دوستات بفرست تا سفره‌ات رو بچینن.</DrawerDescription>
             </DrawerHeader>
             <DrawerPanel>
-              <CreateDone made={f.made} unlockAt={unlockAt} button={false} recovery={f.recovery} />
+              <CreateDone made={f.made} unlockAt={unlockAt} button={false} />
             </DrawerPanel>
             <DrawerFooter>
               <Button size="xl" className="w-full" render={<Link href={"/s/" + f.made.id + "/owner"} />}>

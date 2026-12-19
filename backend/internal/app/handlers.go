@@ -122,18 +122,6 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	// Optional recovery email: code generated in the browser, second
-	// wrapped copy of the private key stored, code emailed once.
-	recEmail := ""
-	recNorm := ""
-	if e := form.get("email"); e != "" {
-		norm, valid := recoveryFields(e, form.get("recoveryWrappedKey"), form.get("recoveryCodeHash"), form.get("recoveryCode"))
-		if !valid {
-			bad(w, "ایمیل رو درست وارد کن.", 400)
-			return
-		}
-		recEmail, recNorm = e, norm
-	}
 	design := form.get("design")
 	var image *string
 	if design == "upload" {
@@ -192,13 +180,7 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 	if mintedContact {
 		setCookie(w, contactCookie, creatorID, contactMaxAge)
 	}
-	emailSent := false
-	if recEmail != "" {
-		if err := saveRecovery(id, recEmail, form.get("recoveryWrappedKey"), form.get("recoveryCodeHash")); err == nil {
-			emailSent = sendRecoveryEmail(recEmail, recNorm, *username)
-		}
-	}
-	writeJSON(w, 200, map[string]any{"id": id, "username": username, "emailSent": emailSent})
+	writeJSON(w, 200, map[string]any{"id": id, "username": username})
 }
 
 // GET /api/sofreh/{id}: guest view data. Node renders this server-side in

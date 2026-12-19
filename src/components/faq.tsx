@@ -31,14 +31,18 @@ const FAQS: { q: string; a: React.ReactNode }[] = [
   },
 ]
 
-export function Faq() {
-  const [open, setOpen] = useState<number | null>(null)
+export function Faq({ items = FAQS, standalone = false }: { items?: typeof FAQS; standalone?: boolean }) {
+  const [open, setOpen] = useState<number | null>(standalone ? 0 : null)
 
   return (
-    <section className="mt-10" aria-labelledby="faq-title">
-      <h2 id="faq-title" className="text-xl font-extrabold">سوالات متداول</h2>
+    <section className={standalone ? undefined : "mt-10"} aria-labelledby="faq-title">
+      {standalone ? (
+        <h1 id="faq-title" className="text-2xl font-extrabold">سوالات متداول</h1>
+      ) : (
+        <h2 id="faq-title" className="text-xl font-extrabold">سوالات متداول</h2>
+      )}
       <div className="mt-4 space-y-3">
-        {FAQS.map((f, i) => {
+        {items.map((f, i) => {
           const isOpen = open === i
           return (
             <div key={f.q} className="rounded-xl border border-foreground/10 bg-foreground/[0.03] px-4">
@@ -66,7 +70,7 @@ export function Faq() {
               <div
                 className={`grid motion-safe:transition-[grid-template-rows] motion-safe:duration-300 motion-safe:ease-out ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
               >
-                <div className="overflow-hidden">
+                <div inert={!isOpen} className="overflow-hidden">
                   <p
                     className={`pb-3 text-[15px] leading-7 text-foreground/90 motion-safe:transition-opacity motion-safe:duration-300 ${isOpen ? "opacity-100" : "opacity-0"}`}
                   >

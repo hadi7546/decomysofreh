@@ -23,7 +23,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
-import { formatRecoveryCode, recoveryEnrollment } from "@/lib/recovery"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
@@ -284,9 +283,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         <LanguagePicker id={id} initial={sofreh.language ?? "fa"} onChanged={(language) => {
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, language }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language } })) } : d))
         }} />
-        <div className="lg:col-span-2">
-          <RecoverySettings id={id} kdfSalt={data.keys.kdfSalt} wrappedKey={data.keys.wrappedKey} />
-        </div>
         <div className="lg:col-span-2">
           <DesignEditor id={id} initial={sofreh.design} onChanged={(design, image) => {
             setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, design, image }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, design, image } })) } : d))
@@ -1116,78 +1112,3 @@ function ItemDrawer({
   )
 }
 
-function RecoverySettings({ id, kdfSalt, wrappedKey }: { id: string; kdfSalt: string; wrappedKey: string }) {
-  const [status, setStatus] = useState<{ emailSet: boolean; maskedEmail?: string } | null>(null)
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<{ emailSent: boolean; code: string } | null>(null)
-  useEffect(() => {
-    fetch("/api/sofreh/" + id + "/owner/recovery", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => setStatus(d))
-      .catch(() => setStatus({ emailSet: false }))
-  }, [id])
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (busy) return
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("ایمیل رو درست وارد کن.")
-    setBusy(true); setError(null)
-    try {
-      const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
-      const privatePkcs8 = await decryptWrappedPkcs8(wrapKey, wrappedKey)
-      const enroll = await recoveryEnrollment(privatePkcs8)
-      const res = await fetch("/api/sofreh/" + id + "/owner/recovery", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: email.trim(), authKey,
-          recoveryWrappedKey: enroll.recoveryWrappedKey, recoveryCodeHash: enroll.recoveryCodeHash, recoveryCode: enroll.code,
-        }),
-      }).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      if (!res?.ok) { setBusy(false); return setError(d?.error ?? "نشد، دوباره امتحان کن.") }
-      setStatus({ emailSet: true, maskedEmail: d.maskedEmail })
-      setDone({ emailSent: !!d.emailSent, code: enroll.code })
-      setPassword("")
-    } catch {
-      setError("رمز درست نیست.")
-    }
-    setBusy(false)
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border p-4">
-      <div>
-        <p className="font-bold">ایمیل بازیابی رمز</p>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-          {status?.emailSet
-            ? <>کد بازیابی به <span dir="ltr">{status.maskedEmail}</span> فرستاده شده. ایمیل رو عوض کنی، کد قبلی باطل و کد جدید فرستاده می‌شه.</>
-            : "ایمیل بدی، کد بازیابی رمز رو بهش می‌فرستیم تا اگه رمز رو فراموش کردی بتونی رمز جدید بذاری. بدون اون، رمز گم بشه نامه‌ها باز نمی‌شن."}
-        </p>
-      </div>
-      {done && (
-        <p className="rounded-lg border border-gold/40 bg-gold/8 px-3 py-2 text-sm leading-6">
-          {done.emailSent
-            ? "کد بازیابی جدید به ایمیلت فرستاده شد. اون ایمیل رو نگه دار و کد رو به هیچ‌کس نده."
-            : <>کد رو نتونستیم ایمیل کنیم؛ همین‌جا نگهش دار، چون دیگه نشونش نمی‌دیم: <span dir="ltr" className="font-mono font-bold">{formatRecoveryCode(done.code)}</span></>}
-        </p>
-      )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="recovery-email">ایمیل</Label>
-          <Input id="recovery-email" type="email" dir="ltr" autoComplete="email" autoCapitalize="none" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="h-11 text-left" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="recovery-password">رمز فعلی سفره</Label>
-          <Input id="recovery-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11" />
-        </div>
-      </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <Button type="submit" size="xl" className="w-full" loading={busy} disabled={busy || !email.trim() || !password}>
-        {status?.emailSet ? "فرستادن کد بازیابی جدید" : "ساختن کد بازیابی"}
-      </Button>
-    </form>
-  )
-}
