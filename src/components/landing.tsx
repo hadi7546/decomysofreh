@@ -386,19 +386,19 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
         <div className="flex items-center gap-1">
           {!full && (
-            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="hidden px-2 text-sm text-muted-foreground transition hover:text-foreground md:inline">
               دونیت
             </a>
           )}
           {mine === undefined ? null : (
             <>
               {mine && (
-                <Link href={"/s/" + mine.id + "/owner"} className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
+                <Link href={"/s/" + mine.id + "/owner"} className="hidden px-2 text-sm text-muted-foreground transition hover:text-foreground md:inline">
                   سفره‌ی من
                 </Link>
               )}
               {!mine && (
-                <button type="button" onClick={() => setLoginOpen(true)} className="px-2 text-sm font-bold text-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => setLoginOpen(true)} className="hidden px-2 text-sm font-bold text-foreground transition hover:text-foreground md:inline">
                   ورود به سفره
                 </button>
               )}
@@ -444,6 +444,22 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           </div>
         </div>
       </header>
+      <div className="mt-3 grid min-h-10 grid-cols-2 gap-2 md:hidden">
+        {mine === undefined ? null : mine ? (
+          <Link href={"/s/" + mine.id + "/owner"} className={cn("flex items-center justify-center rounded-full border border-foreground/10 bg-foreground/5 py-2 text-sm font-bold transition active:bg-foreground/10", full && "col-span-2")}>
+            سفره‌ی من
+          </Link>
+        ) : (
+          <button type="button" onClick={() => setLoginOpen(true)} className={cn("rounded-full border border-foreground/10 bg-foreground/5 py-2 text-sm font-bold transition active:bg-foreground/10", full && "col-span-2")}>
+            ورود به سفره
+          </button>
+        )}
+        {!full && (
+          <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center rounded-full border border-foreground/10 py-2 text-sm text-muted-foreground transition active:bg-foreground/5">
+            دونیت
+          </a>
+        )}
+      </div>
       <div className={cn("md:grid md:flex-1 md:items-center md:gap-10 lg:gap-16", passwordStep && showForm ? "md:grid-cols-[minmax(0,30rem)] md:justify-center" : "md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]")}>
       <div className={cn("md:order-2", passwordStep && showForm && "md:hidden")}>
       <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
