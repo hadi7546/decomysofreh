@@ -16,6 +16,9 @@ type Stats = { total: number; claimed: number; verified: number; used: number; r
 type Placement = { itemId: string; kind: string; guest: string; guestKey: string; adminItem: boolean; reported: boolean; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null; deleted: boolean; orderCode?: string; amount?: number; gift?: boolean }
 type Activity = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number; payClickedAt?: number; guest: string; nameKnown: boolean; sofrehId: string; sofrehName: string; placed: boolean }
 type PurchaseClaim = { id: string; name?: string; email: string; note?: string; amount?: number; kind?: string; sofrehName?: string; status: string; createdAt: number; decidedAt?: number }
+type SnowOrder = { id: string; code: string; amount: number; status: string; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null }
+type SnowSales = { price: number; total: number; pending: number; sold: number; rejected: number; revenue: number; activeSofrehs: number; orders: SnowOrder[] }
+const kindLabel = (kind: string) => kind === "snow" ? "افکت برف ❄️" : (ITEMS[kind as ItemKind] ?? kind)
 const CLAIM_STATUS: Record<string, string> = { pending: "منتظر بررسی", approved: "تأییدشده", rejected: "ردشده" }
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده", redeemed: "چیده شده", expired: "منقضی", refunded: "برگشت‌خورده", manual_review: "بررسی دستی" }
 
@@ -117,6 +120,52 @@ function PaidGuests({ list }: { list: Placement[] | null }) {
 }
 
 
+function SnowSalesCard({ snow, onStatus }: { snow: SnowSales | null; onStatus: (id: string, status: string) => void }) {
+  const cards = snow ? [
+    ["فروش قطعی برف", fa(snow.sold)],
+    ["درآمد برف", `${fa(snow.revenue)} تومان`],
+    ["سفارش‌های برف", fa(snow.total)],
+    ["در انتظار پرداخت", fa(snow.pending)],
+    ["سفره‌های برفی", fa(snow.activeSofrehs)],
+  ] as const : []
+  return (
+    <SectionCard title="فروش برف ❄️" description={snow ? `افکت برف ${fa(snow.price)} تومان، از بخش «آراستنی‌های سفره» برای صاحب سفره.` : "فروش افکت برف."}>
+      {snow == null ? <Spinner /> : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
+            {cards.map(([label, value]) => (
+              <div key={label} className="rounded-2xl border bg-muted/30 p-3">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-1 text-base font-black">{value}</p>
+              </div>
+            ))}
+          </div>
+          {snow.orders.length === 0 ? <p className="pt-3 text-sm text-muted-foreground">هنوز سفارش برفی ثبت نشده.</p> : (
+            <div className="divide-y pt-2">
+              {snow.orders.map((o) => (
+                <div key={o.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">
+                      <a href={"/s/" + o.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{o.sofrehName || "سفره"}</a>
+                      {o.username && <span dir="ltr" className="ms-2 text-xs font-normal text-muted-foreground">@{o.username}</span>}
+                    </span>
+                    <span className="block text-xs text-muted-foreground"><span dir="ltr" className="font-mono">{o.code}</span> · {fa(o.amount)} تومان · {new Date(o.createdAt).toLocaleString("fa-IR")}</span>
+                  </span>
+                  <Badge variant={o.status === "verified" || o.status === "used" ? "success" : "outline"}>{o.status === "used" ? "فروخته شده" : (STATUS[o.status] ?? o.status)}</Badge>
+                  <span className="flex gap-1">
+                    <Button size="sm" variant="outline" disabled={o.status === "used" || o.status === "verified"} onClick={() => onStatus(o.id, "verified")}>تأیید</Button>
+                    <Button size="sm" variant="ghost" disabled={o.status === "used" || o.status === "rejected"} onClick={() => onStatus(o.id, "rejected")}>رد</Button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </SectionCard>
+  )
+}
+
 function PurchaseClaims({ list, busyId, onAction }: { list: PurchaseClaim[] | null; busyId: string; onAction: (id: string, action: "approve" | "reject") => void }) {
   const [showDecided, setShowDecided] = useState(false)
   const pending = (list ?? []).filter((c) => c.status === "pending")
@@ -181,7 +230,7 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
   const q = norm(query)
   const rows = (list ?? []).filter((a) =>
     (filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
-    && hit(q, a.guest, a.code, a.sofrehName, ITEMS[a.kind as ItemKind] ?? a.kind, a.amount, STATUS[a.status] ?? a.status))
+    && hit(q, a.guest, a.code, a.sofrehName, kindLabel(a.kind), a.amount, STATUS[a.status] ?? a.status))
   const clicked = (list ?? []).filter((a) => a.payClickedAt).length
   return (
     <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
@@ -205,7 +254,7 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
                 <ItemArt kind={a.kind as ItemKind} className="size-8" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{name}</span>
-                  <span className="block text-xs text-muted-foreground">{ITEMS[a.kind as ItemKind] ?? a.kind} · روی: <a href={"/s/" + a.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{a.sofrehName || "سفره"}</a> · <span dir="ltr" className="font-mono">{a.code}</span> · {fa(a.amount)} تومان</span>
+                  <span className="block text-xs text-muted-foreground">{kindLabel(a.kind)} · روی: <a href={"/s/" + a.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{a.sofrehName || "سفره"}</a> · <span dir="ltr" className="font-mono">{a.code}</span> · {fa(a.amount)} تومان</span>
                   <span className="block text-xs text-muted-foreground">{new Date(a.createdAt).toLocaleString("fa-IR")}</span>
                 </span>
                 <Badge variant={a.payClickedAt ? "default" : "outline"}>{a.payClickedAt ? "دکمه پرداخت رو زده" : "دکمه پرداخت رو نزده"}</Badge>
@@ -252,6 +301,7 @@ export function PaidPage() {
   const [placements, setPlacements] = useState<Placement[] | null>(null)
   const [activity, setActivity] = useState<Activity[] | null>(null)
   const [claims, setClaims] = useState<PurchaseClaim[] | null>(null)
+  const [snow, setSnow] = useState<SnowSales | null>(null)
   const [claimBusy, setClaimBusy] = useState("")
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
@@ -268,7 +318,7 @@ export function PaidPage() {
     const cd = await claimRes?.json().catch(() => null)
     if (signal?.aborted || latest.current !== id) return
     setLoadError(!res?.ok || !d || !claimRes?.ok || !cd)
-    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); if (d.placements) setPlacements(d.placements); if (d.activity) setActivity(d.activity) }
+    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); if (d.placements) setPlacements(d.placements); if (d.activity) setActivity(d.activity); if (d.snow) setSnow(d.snow) }
     if (claimRes?.ok && cd) setClaims(cd.claims ?? [])
   }
   async function claimAction(id: string, action: "approve" | "reject") {
@@ -311,6 +361,7 @@ export function PaidPage() {
           </div>
         ))}
       </div>
+      <SnowSalesCard snow={snow} onStatus={setStatus} />
       <PurchaseClaims list={claims} busyId={claimBusy} onAction={claimAction} />
       <details className="rounded-2xl border bg-card px-4">
         <summary className="cursor-pointer py-4 text-sm font-bold">
@@ -370,7 +421,7 @@ function OrdersList({ orders, onStatus, onReload }: { orders: Order[] | null; on
             {rows.slice(page * pageSize, page * pageSize + pageSize).map((o) => (
               <div key={o.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
                 <span dir="ltr" className="font-mono font-bold">{o.code}</span>
-                <span>{ITEMS[o.kind as ItemKind] ?? o.kind}</span>
+                <span>{kindLabel(o.kind)}</span>
                 <span className="text-muted-foreground">{fa(o.amount)} تومان</span>
                 <span className="text-xs text-muted-foreground">{new Date(o.createdAt).toLocaleString("fa-IR")}</span>
                 <Badge variant={o.status === "claimed" ? "default" : "outline"}>{STATUS[o.status] ?? o.status}</Badge>

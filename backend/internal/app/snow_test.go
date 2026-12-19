@@ -66,6 +66,14 @@ func TestPaidSnowEffect(t *testing.T) {
 	if status != "used" {
 		t.Fatalf("snow order status %s", status)
 	}
+	// Admin snow sales block counts the spent order as sold.
+	sales := snowSales()
+	if sales["total"] != int64(1) || sales["sold"] != int64(1) || sales["revenue"] != int64(150000) || sales["activeSofrehs"] != int64(1) {
+		t.Fatalf("snow sales = %+v", sales)
+	}
+	if orders, ok := sales["orders"].([]snowOrder); !ok || len(orders) != 1 || orders[0].SofrehName != "Hadi" || orders[0].Username == nil || *orders[0].Username != "hadi_2026" {
+		t.Fatalf("snow sales orders = %+v", sales["orders"])
+	}
 	// Owner toggles off and back on.
 	if rec := post("/api/sofreh/p0/owner/snow", `{"enabled":false}`, token, handleOwnerSnow); rec.Code != 200 {
 		t.Fatalf("toggle off %d %s", rec.Code, rec.Body.String())

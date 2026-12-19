@@ -382,7 +382,7 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	var revenue int64
 	_ = sqldbRead.QueryRow("SELECT COUNT(*), COALESCE(SUM(status='claimed'),0), COALESCE(SUM(status='verified'),0), COALESCE(SUM(status='used'),0), COALESCE(SUM(status='rejected'),0), COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0) FROM paid_order").Scan(&total, &claimed, &verified, &used, &rejected, &revenue)
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
-	data := map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "stats": stats}
+	data := map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "stats": stats, "snow": snowSales()}
 	if view != "buyers" {
 		data["activity"] = listPaidActivity()
 	}
@@ -394,6 +394,58 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 		data["gifts"] = listGiftLinks()
 	}
 	noStoreJSON(w, data)
+}
+
+// snowSales: the snow effect's own sales block for the admin paid
+// page (Hadi: monitor snow sales in admin). Counts/revenue come from
+// paid_order kind='snow'; a verified snow order is spent to 'used'
+// by applyVerifiedOrder, so both statuses count as sold.
+type snowOrder struct {
+	ID         string  `json:"id"`
+	Code       string  `json:"code"`
+	Amount     int64   `json:"amount"`
+	Status     string  `json:"status"`
+	CreatedAt  int64   `json:"createdAt"`
+	SofrehID   string  `json:"sofrehId"`
+	SofrehName string  `json:"sofrehName"`
+	Username   *string `json:"username"`
+}
+
+func snowSales() map[string]any {
+	var total, pending, sold, rejected, active int64
+	var revenue int64
+	_ = sqldbRead.QueryRow(`SELECT COUNT(*),
+		COALESCE(SUM(status IN ('pending','claimed','manual_review')),0),
+		COALESCE(SUM(status IN ('verified','used')),0),
+		COALESCE(SUM(status='rejected'),0),
+		COALESCE(SUM(CASE WHEN status IN ('verified','used') THEN amount ELSE 0 END),0)
+		FROM paid_order WHERE kind=?`, snowKind).Scan(&total, &pending, &sold, &rejected, &revenue)
+	_ = sqldbRead.QueryRow(`SELECT COUNT(DISTINCT COALESCE(group_id, id)) FROM sofreh WHERE snow_paid=1 AND deleted_at IS NULL`).Scan(&active)
+	orders := []snowOrder{}
+	rows, err := sqldbRead.Query(`SELECT o.id, o.code, o.amount, o.status, o.created_at,
+		COALESCE(r.id, s.id, o.sofreh_id), COALESCE(r.name, s.name, ''), COALESCE(r.username, s.username)
+		FROM paid_order o
+		LEFT JOIN sofreh s ON s.id = o.sofreh_id
+		LEFT JOIN sofreh r ON r.id = s.group_id
+		WHERE o.kind = ? ORDER BY o.created_at DESC LIMIT 50`, snowKind)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var o snowOrder
+			var username sql.NullString
+			if rows.Scan(&o.ID, &o.Code, &o.Amount, &o.Status, &o.CreatedAt, &o.SofrehID, &o.SofrehName, &username) != nil {
+				continue
+			}
+			if username.Valid && username.String != "" {
+				o.Username = &username.String
+			}
+			orders = append(orders, o)
+		}
+	}
+	return map[string]any{
+		"price": snowPrice, "total": total, "pending": pending, "sold": sold,
+		"rejected": rejected, "revenue": revenue, "activeSofrehs": active, "orders": orders,
+	}
 }
 
 // POST /api/admin/paid-orders {id, status: verified|rejected}
