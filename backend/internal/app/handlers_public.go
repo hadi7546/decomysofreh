@@ -19,6 +19,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // s3GetObject is the hook for the S3 agent (s3.go), mirroring s3ListPrefix
@@ -1411,7 +1413,15 @@ func handleOwnerDesign(w http.ResponseWriter, r *http.Request) {
 // ── POST /api/sofreh/{id}/owner/username-share ─────────────────────
 //
 // Toggle for the @username share link. Default on for everyone.
+func handleOwnerPublic(w http.ResponseWriter, r *http.Request) {
+	handleOwnerVisibility(w, r, "public", setPublic)
+}
+
 func handleOwnerUsernameShare(w http.ResponseWriter, r *http.Request) {
+	handleOwnerVisibility(w, r, "usernameShare", setUsernameShare)
+}
+
+func handleOwnerVisibility(w http.ResponseWriter, r *http.Request, key string, save func(string, bool) bool) {
 	id := r.PathValue("id")
 	if getSofreh(id) == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -1428,17 +1438,17 @@ func handleOwnerUsernameShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, isObj := jsonObject(v)
-	on, isBool := b["usernameShare"].(bool)
+	on, isBool := b[key].(bool)
 	if !isObj || !isBool {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	if !setUsernameShare(id, on) {
+	if !save(id, on) {
 		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, "usernameShare": on})
+	writeJSON(w, 200, map[string]any{"ok": true, key: on})
 }
 
 // ── POST /api/sofreh/{id}/owner/language ───────────────────────────
@@ -1495,4 +1505,44 @@ func handleUsernameResolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]string{"id": id, "name": name})
+}
+
+var carpetCache struct {
+	sync.Mutex
+	body  []byte
+	until time.Time
+}
+
+func carpetJSON() ([]byte, error) {
+	carpetCache.Lock()
+	defer carpetCache.Unlock()
+	if time.Now().Before(carpetCache.until) {
+		return carpetCache.body, nil
+	}
+	list, err := publicSofrehs()
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(list)
+	if err == nil {
+		carpetCache.body = body
+		carpetCache.until = time.Now().Add(5 * time.Second)
+	}
+	return body, err
+}
+
+func handlePublicSofrehs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if rateLimited(r, "public-sofrehs", 120, 60000) {
+		bad(w, "کمی بعد دوباره امتحان کن.", 429)
+		return
+	}
+	body, err := carpetJSON()
+	if err != nil {
+		bad(w, "دریافت سفره‌ها ممکن نشد.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=5")
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(body)
 }

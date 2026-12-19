@@ -231,6 +231,7 @@ func openDB() error {
 		"item ADD COLUMN move_started_at INTEGER",
 		"sofreh ADD COLUMN referral_code_id TEXT",
 		"sofreh ADD COLUMN username TEXT",
+		"sofreh ADD COLUMN is_public INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN username_share INTEGER NOT NULL DEFAULT 1",
 		"sofreh ADD COLUMN language TEXT NOT NULL DEFAULT 'fa'",
 		"sofreh ADD COLUMN snow_paid INTEGER NOT NULL DEFAULT 0",
@@ -267,6 +268,7 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS contact_message_ticket ON contact_message (contact_id, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
 		"CREATE INDEX IF NOT EXISTS sofreh_owner_username ON sofreh(COALESCE(group_id,id),page) WHERE username IS NOT NULL AND deleted_at IS NULL",
+		"CREATE INDEX IF NOT EXISTS sofreh_public ON sofreh(created_at DESC,id) WHERE is_public=1 AND page=0 AND deleted_at IS NULL",
 		"CREATE INDEX IF NOT EXISTS sofreh_group ON sofreh (group_id)",
 		"CREATE INDEX IF NOT EXISTS item_created ON item (created_at)",
 		// Covering indexes for the admin aggregates: without them every
@@ -451,6 +453,7 @@ type Sofreh struct {
 	Image         *string `json:"image"`
 	PubKey        *string `json:"pubKey"`
 	HideNames     bool    `json:"hideNames"`
+	Public        bool    `json:"public"`
 	UsernameShare bool    `json:"usernameShare"`
 	Language      string  `json:"language"`
 	Snow          bool    `json:"snow"`
@@ -685,7 +688,7 @@ var createMu sync.Mutex
 // The server only ever sees authKey (derived in the browser), never the
 // password or the private key. Order per spec §9: cap check, scrypt, then
 // a synchronous cap re-check + insert.
-func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, referralCode string, username *string) (string, error) {
+func createSofreh(name, design string, image *string, k Keys, referrerID *string, creatorHash, referralCode string, username *string, public bool) (string, error) {
 	// An admin referral link with slots left bypasses both caps; the
 	// slot itself is claimed atomically in the transaction below.
 	if referralRemaining(referralCode) == 0 {
@@ -731,8 +734,8 @@ func createSofreh(name, design string, image *string, k Keys, referrerID *string
 		}
 	}
 	_, err = tx.Exec(
-		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash, referral_code_id, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
-		id, salt, hex.EncodeToString(hash), name, design, image, now, k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash, referralCodeArg, username)
+		"INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, referrer_id, creator_hash, referral_code_id, username, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
+		id, salt, hex.EncodeToString(hash), name, design, image, now, k.KdfSalt, k.PubKey, k.WrappedKey, id, referrerID, creatorHash, referralCodeArg, username, public)
 	if err == nil {
 		err = tx.Commit()
 	}
@@ -883,7 +886,7 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var image, pub, username sql.NullString
 	var hide, share, snowPaid, snowEnabled int
 	var language sql.NullString
-	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &language, &snowPaid, &snowEnabled); err != nil {
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &s.Public, &language, &snowPaid, &snowEnabled); err != nil {
 		return nil, err
 	}
 	s.Username = nullStr(username)
@@ -901,7 +904,7 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	return &s, nil
 }
 
-const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, language, snow_paid, snow_enabled"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, is_public, language, snow_paid, snow_enabled"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -978,8 +981,8 @@ func createContinuation(s Sofreh) (string, error) {
 	if language.Valid && language.String == "en" {
 		lang = "en"
 	}
-	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language, snow_paid, snow_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang, snowPaid, snowEnabled)
+	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language, snow_paid, snow_enabled, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT is_public FROM sofreh WHERE id=?))",
+		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang, snowPaid, snowEnabled, groupID)
 	return id, err
 }
 
@@ -3046,4 +3049,54 @@ func refreshStorageStatsLocked() {
 		}
 		storageMu.Unlock()
 	}()
+}
+
+func setPublic(id string, on bool) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	_, err := sqldb.Exec("UPDATE sofreh SET is_public=? WHERE group_id=? OR id=?", on, group, group)
+	if err == nil {
+		carpetCache.Lock()
+		carpetCache.until = time.Time{}
+		carpetCache.Unlock()
+	}
+	return err == nil
+}
+
+type publicSofreh struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Design    string          `json:"design"`
+	ItemCount int             `json:"itemCount"`
+	Snow      bool            `json:"snow"`
+	Items     json.RawMessage `json:"items"`
+}
+
+func publicSofrehs() ([]publicSofreh, error) {
+	rows, err := sqldbRead.Query(`SELECT s.id,s.name,s.design,
+ (SELECT COUNT(*) FROM sofreh p JOIN item i ON i.sofreh_id=p.id
+ WHERE (p.group_id=s.id OR p.id=s.id) AND p.deleted_at IS NULL AND i.reported=0),
+ s.snow_paid AND s.snow_enabled,
+ (SELECT json_group_array(json_array(kind,round(x,3),round(y,3))) FROM (
+ SELECT i.kind,i.x,i.y FROM sofreh p JOIN item i ON i.sofreh_id=p.id
+ WHERE (p.group_id=s.id OR p.id=s.id) AND p.deleted_at IS NULL AND i.reported=0 LIMIT 48))
+ FROM sofreh s WHERE s.is_public=1 AND s.page=0 AND s.deleted_at IS NULL
+ ORDER BY s.created_at DESC,s.id LIMIT 5000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []publicSofreh{}
+	for rows.Next() {
+		var s publicSofreh
+		var items string
+		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.ItemCount, &s.Snow, &items); err != nil {
+			return nil, err
+		}
+		s.Items = json.RawMessage(items)
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }

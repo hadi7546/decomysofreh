@@ -163,3 +163,62 @@ func TestTicketCloseAndSenderBlock(t *testing.T) {
 		t.Fatal("moderating missing ticket succeeded")
 	}
 }
+
+func TestPublicSofrehs(t *testing.T) {
+	setupTicketTest(t)
+	_, err := sqldb.Exec(`INSERT INTO sofreh (id,owner_salt,owner_hash,name,design,created_at,group_id,page)
+ VALUES ('root','s','h','هادی','toranj',1,'root',0),('private','s','h','hidden','toranj',2,'private',0),('gone','s','h','deleted','toranj',3,'gone',0);
+ UPDATE sofreh SET deleted_at=4,is_public=1 WHERE id='gone'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := createContinuation(*getSofreh("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handlePublicSofrehs(rec, httptest.NewRequest("GET", "/api/public-sofrehs", nil))
+		if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
+			t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	toggle := func(token, value string, status int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "/api/sofreh/"+page+"/owner/public", strings.NewReader(`{"public":`+value+`}`))
+		req.SetPathValue("id", page)
+		req.AddCookie(&http.Cookie{Name: ownerCookie, Value: token})
+		rec := httptest.NewRecorder()
+		handleOwnerPublic(rec, req)
+		if rec.Code != status {
+			t.Fatalf("toggle %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	toggle("", "true", 401)
+	toggle(newSession("private"), "true", 401)
+	check("[]")
+	token := newSession(page)
+	_, err = sqldb.Exec(`INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, reported) VALUES
+ ('a',?,'tea',0.25,0.75,'guest','secret',1,'a',0),
+ ('b','root','tea',0.5,0.5,'reported','hidden',2,'b',1)`, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	toggle(token, "true", 200)
+	next, err := createContinuation(*getSofreh("root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"root", page, next} {
+		if !getSofreh(id).Public {
+			t.Fatal(id)
+		}
+	}
+	check(`[{"id":"root","name":"هادی","design":"toranj","itemCount":1,"snow":false,"items":[["tea",0.25,0.75]]}]`)
+	toggle(token, "false", 200)
+	if getSofreh(next).Public {
+		t.Fatal("continuation still public")
+	}
+	check("[]")
+}
