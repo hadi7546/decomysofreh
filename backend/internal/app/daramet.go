@@ -412,6 +412,7 @@ func verifyPaidOrderWithDarametDetailed(ctx context.Context, orderID string) (bo
 	}
 	markVerified := func() (bool, string) {
 		_, _ = sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), orderID)
+		applyVerifiedOrder(orderID)
 		return true, "verified"
 	}
 	codeSeen := false
@@ -460,6 +461,7 @@ func matchRecentDonations(ctx context.Context) int {
 		res, err := sqldb.Exec("UPDATE paid_order SET status='verified', claimed_at=COALESCE(claimed_at,?) WHERE id=? AND status IN ('pending','claimed')", nowMs(), id)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 1 {
+				applyVerifiedOrder(id)
 				matched++
 			}
 		}

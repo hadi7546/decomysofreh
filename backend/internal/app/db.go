@@ -225,6 +225,8 @@ func openDB() error {
 		"sofreh ADD COLUMN username TEXT",
 		"sofreh ADD COLUMN username_share INTEGER NOT NULL DEFAULT 1",
 		"sofreh ADD COLUMN language TEXT NOT NULL DEFAULT 'fa'",
+		"sofreh ADD COLUMN snow_paid INTEGER NOT NULL DEFAULT 0",
+		"sofreh ADD COLUMN snow_enabled INTEGER NOT NULL DEFAULT 0",
 		"admin_session ADD COLUMN username TEXT",
 		"paid_order ADD COLUMN pay_clicked_at INTEGER",
 		"paid_order ADD COLUMN channel TEXT NOT NULL DEFAULT 'donation'",
@@ -443,6 +445,9 @@ type Sofreh struct {
 	HideNames     bool    `json:"hideNames"`
 	UsernameShare bool    `json:"usernameShare"`
 	Language      string  `json:"language"`
+	Snow          bool    `json:"snow"`
+	SnowPaid      bool    `json:"snowPaid"`
+	SnowEnabled   bool    `json:"snowEnabled"`
 }
 
 // ── Settings + sofreh cap ──────────────────────────────────────────
@@ -868,9 +873,9 @@ func migrateSofreh(id string, k Keys) error {
 func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var s Sofreh
 	var image, pub, username sql.NullString
-	var hide, share int
+	var hide, share, snowPaid, snowEnabled int
 	var language sql.NullString
-	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &language); err != nil {
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &language, &snowPaid, &snowEnabled); err != nil {
 		return nil, err
 	}
 	s.Username = nullStr(username)
@@ -878,6 +883,9 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	s.PubKey = nullStr(pub)
 	s.HideNames = hide != 0
 	s.UsernameShare = share != 0
+	s.SnowPaid = snowPaid != 0
+	s.SnowEnabled = snowEnabled != 0
+	s.Snow = s.SnowPaid && s.SnowEnabled
 	s.Language = "fa"
 	if language.Valid && language.String == "en" {
 		s.Language = "en"
@@ -885,7 +893,7 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	return &s, nil
 }
 
-const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, language"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, language, snow_paid, snow_enabled"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -942,10 +950,10 @@ func sofrehPagesOn(db *sql.DB, id string) []Sofreh {
 func createContinuation(s Sofreh) (string, error) {
 	var ownerSalt, ownerHash string
 	var kdf, pub, wrapped, group sql.NullString
-	var hide int
+	var hide, snowPaid, snowEnabled int
 	var language sql.NullString
-	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names, language FROM sofreh WHERE id = ?", s.ID).
-		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide, &language)
+	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names, language, snow_paid, snow_enabled FROM sofreh WHERE id = ?", s.ID).
+		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide, &language, &snowPaid, &snowEnabled)
 	if err != nil {
 		return "", err
 	}
@@ -962,8 +970,8 @@ func createContinuation(s Sofreh) (string, error) {
 	if language.Valid && language.String == "en" {
 		lang = "en"
 	}
-	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang)
+	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language, snow_paid, snow_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang, snowPaid, snowEnabled)
 	return id, err
 }
 
@@ -1044,6 +1052,34 @@ func setSofrehLanguage(id, language string) bool {
 	}
 	n, _ := res.RowsAffected()
 	return n > 0
+}
+
+// Snow effect: a paid owner extra. snow_paid is set only by a
+// verified Daramet order (kind 'snow'); the owner can then toggle
+// snow_enabled chain-wide. Unpaid sofrehs never render snow.
+func setSnowEnabled(id string, on bool) bool {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	v := 0
+	if on {
+		v = 1
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET snow_enabled = ? WHERE (group_id = ? OR id = ?) AND snow_paid = 1 AND deleted_at IS NULL", v, groupID, groupID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n > 0
+}
+
+func grantSnow(id string) {
+	groupID := groupIDOf(id)
+	if groupID == "" {
+		groupID = id
+	}
+	_, _ = sqldb.Exec("UPDATE sofreh SET snow_paid = 1, snow_enabled = 1 WHERE group_id = ? OR id = ?", groupID, groupID)
 }
 
 func renameSofreh(id, name string) bool {

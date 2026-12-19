@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
+import { AtSignIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -11,6 +11,7 @@ import { InstallSofreh } from "@/components/install-sofreh"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
+import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
@@ -21,7 +22,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, SNOW_PRICE, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -51,6 +52,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [effectsOpen, setEffectsOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
@@ -265,6 +267,14 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       </ThemeVarsProvider>
     )
 
+  const effectsFields = (
+    <div className="grid gap-3">
+      <SnowEffect id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onChanged={(snowPaid, snowEnabled) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled } })) } : d))
+      }} />
+    </div>
+  )
+
   const settingsFields = (
     <>
       <div className="grid gap-3 lg:grid-cols-2">
@@ -302,6 +312,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
+      {sofreh.snow && <SnowOverlay />}
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
@@ -379,6 +390,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           <SettingsIcon />
           تنظیمات سفره
         </Button>
+        <Button variant="outline" size="xl" className="w-full" onClick={() => setEffectsOpen(true)}>
+          <SnowflakeIcon />
+          آراستنی‌های سفره
+        </Button>
       </div>
       {/* desktop: a real dialog; phones: the bottom sheet */}
       {desktop ? (
@@ -398,6 +413,26 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               <DrawerTitle>تنظیمات سفره</DrawerTitle>
             </DrawerHeader>
             <DrawerPanel className="space-y-2 overflow-y-auto pb-6">{settingsFields}</DrawerPanel>
+          </DrawerPopup>
+        </Drawer>
+      )}
+      {desktop ? (
+        <Dialog open={effectsOpen} onOpenChange={setEffectsOpen}>
+          <DialogPopup className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="text-xl">آراستنی‌های سفره</DialogTitle>
+              <DialogDescription>آراستنی‌های صفحه سفره‌ت رو همین‌جا بخر و روشن و خاموش کن.</DialogDescription>
+            </DialogHeader>
+            <DialogPanel>{effectsFields}</DialogPanel>
+          </DialogPopup>
+        </Dialog>
+      ) : (
+        <Drawer open={effectsOpen} onOpenChange={setEffectsOpen}>
+          <DrawerPopup showBar className="mx-auto max-w-md">
+            <DrawerHeader>
+              <DrawerTitle>آراستنی‌های سفره</DrawerTitle>
+            </DrawerHeader>
+            <DrawerPanel className="space-y-2 overflow-y-auto pb-6">{effectsFields}</DrawerPanel>
           </DrawerPopup>
         </Drawer>
       )}
@@ -810,6 +845,151 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
           ))}
         </div>
       </div>
+    </div>
+  )
+}
+
+// Snow effect: a paid owner extra (150,000 Toman). Buying goes
+// through the same Daramet order flow as paid items: create order,
+// confirm checkbox, pay on Daramet with the exact amount and code,
+// then claim; the server grants snow only after verification.
+function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolean; enabled: boolean; onChanged: (paid: boolean, enabled: boolean) => void }) {
+  const [busy, setBusy] = useState(false)
+  const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [status, setStatus] = useState<"idle" | "pending" | "mismatch">("idle")
+
+  async function toggle() {
+    if (busy) return
+    const next = !enabled
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/snow", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) return toastManager.add({ title: data?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    onChanged(true, data.snowEnabled)
+  }
+
+  async function startOrder() {
+    if (busy) return
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/snow-order", { method: "POST" }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok) return toastManager.add({ title: data?.error ?? "سفارش ساخته نشد، دوباره امتحان کن.", type: "error" })
+    if (data.snowPaid) {
+      onChanged(true, data.snowEnabled ?? true)
+      return toastManager.add({ title: "برف روی صفحه سفره‌ت فعاله ❄️", type: "success" })
+    }
+    setOrder({ id: data.order.id, code: data.order.code, token: data.token, darametUrl: data.darametUrl })
+    setChecked(false)
+    setStatus("idle")
+  }
+
+  async function claim() {
+    if (!order || busy) return
+    setBusy(true)
+    for (let i = 0; i < 10; i++) {
+      const res = await fetch("/api/paid-order/" + order.id + "/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: order.token }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (data?.status === "verified" || data?.status === "used") {
+        setBusy(false)
+        setOrder(null)
+        onChanged(true, true)
+        return toastManager.add({ title: "پرداخت تأیید شد، برف روی صفحه سفره‌ت اومد ❄️", type: "success" })
+      }
+      if (data?.reason === "amount_mismatch") setStatus("mismatch")
+      else setStatus("pending")
+      await new Promise((r) => setTimeout(r, data?.retryAfterMs ?? 3000))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <div className="rounded-2xl border bg-card p-4">
+      <div className="flex items-center gap-3.5">
+        <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", paid && enabled ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
+          <SnowflakeIcon className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-bold">افکت برف ❄️</p>
+          <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+            {paid
+              ? enabled
+                ? "روی کل صفحه سفره‌ت برف می‌باره و مهمون‌ها هم می‌بیننش."
+                : "خریداری شده؛ هر وقت خواستی روشنش کن."
+              : "روی کل صفحه سفره‌ت برف می‌باره؛ مهمون‌ها هم می‌بیننش. هزینه‌ش برای سایته."}
+          </p>
+        </div>
+        {paid ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enabled}
+            aria-label="افکت برف"
+            disabled={busy}
+            onClick={toggle}
+            className={cn(
+              "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+              enabled ? "border-gold/50 bg-gold" : "border-input bg-muted",
+            )}
+          >
+            <span className={cn("absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200", enabled ? "start-[calc(100%-1.375rem)]" : "start-0.5")}>
+              {busy && <Spinner className="size-3 text-neutral-700" />}
+            </span>
+          </button>
+        ) : (
+          <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</span>
+        )}
+      </div>
+      {!paid && !order && (
+        <Button size="xl" className="mt-3 w-full" loading={busy} onClick={startOrder}>
+          خرید افکت برف
+        </Button>
+      )}
+      {!paid && order && (
+        <div className="mt-3 space-y-2">
+          <p className="text-sm leading-6 text-muted-foreground">
+            توی دارمت دقیقاً <strong className="font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</strong> پرداخت کن و متن دونیت رو عوض نکن؛ کد سفارشت <span dir="ltr" className="font-mono font-bold">{order.code}</span> ـه.
+          </p>
+          <label className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start text-[15px] font-medium leading-7">
+            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-1.5 size-5 shrink-0 accent-[#e7b45a]" />
+            <span>تایید می‌کنم که هزینه برای سایت است و مبلغ و متن دونیت را تغییر نمی‌دهم</span>
+          </label>
+          <Button
+            size="xl"
+            className={"w-full " + (checked ? "" : "pointer-events-none opacity-50")}
+            render={
+              <a
+                href={order.darametUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-disabled={!checked}
+                onClick={(e) => {
+                  if (!checked) return e.preventDefault()
+                  navigator.clipboard?.writeText(order.code).catch(() => {})
+                  void fetch("/api/paid-order/" + order.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: order.token }), keepalive: true }).catch(() => {})
+                }}
+              />
+            }
+          >
+            پرداخت تو دارمت
+          </Button>
+          <Button size="xl" variant="outline" className="w-full" loading={busy} disabled={busy} onClick={claim}>
+            {busy ? "دارم چک می‌کنم…" : status === "idle" ? "برگشتم، پرداخت رو چک کن" : "دوباره چک کن"}
+          </Button>
+          {!busy && status === "pending" && <p className="text-center text-sm text-muted-foreground">پرداخت هنوز تو دارمت دیده نشد.</p>}
+          {!busy && status === "mismatch" && <p className="text-center text-sm text-muted-foreground">کد پیدا شد، ولی مبلغ درست نیست.</p>}
+        </div>
+      )}
     </div>
   )
 }

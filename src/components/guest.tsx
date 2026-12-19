@@ -9,6 +9,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { ItemArt } from "@/components/art/items"
 import { Logo } from "@/components/logo"
 import { FalView } from "@/components/fal"
+import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
@@ -205,11 +206,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
     setPages((ps) => {
       const known = new Map(ps.map((p) => [p.sofreh.id, p]))
-      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }) => {
+      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; snow?: boolean; items: PublicItem[] }) => {
         const old = known.get(p.id)
         return old
-          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames }, items: p.items }
-          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames }, items: p.items }
+          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames, snow: !!p.snow }, items: p.items }
+          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames, snow: !!p.snow }, items: p.items }
       })
     })
   })
@@ -580,6 +581,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
+      {pages[0]?.sofreh.snow && <SnowOverlay />}
       <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />
