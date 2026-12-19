@@ -33,6 +33,7 @@ func TestRecoveryResetFlow(t *testing.T) {
 	defer sqldb.Close()
 	defer sqldbRead.Close()
 	t.Setenv("SMTP_HOST", "")
+	t.Setenv("RESEND_API_KEY", "")
 
 	wrapped := `{"iv":"AAAAAAAAAAAAAAAA","ct":"` + strings.Repeat("A", 120) + `"}`
 	code := "ABCDEFGHJKMNPQRSTVWXYZ0123"[:26]

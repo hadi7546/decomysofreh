@@ -116,7 +116,7 @@ func formatRecoveryCode(norm string) string {
 	return strings.Join(parts, "-")
 }
 
-// sendRecoveryEmail emails the code. Returns false when no SMTP sender
+// sendRecoveryEmail emails the code. Returns false when no mail sender
 // is configured or sending fails; callers surface that honestly instead
 // of pretending the code is safely in the inbox.
 func sendRecoveryEmail(email, normCode, username string) bool {

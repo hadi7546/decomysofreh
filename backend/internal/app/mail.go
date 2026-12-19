@@ -1,16 +1,24 @@
 package app
 
-// Transactional mail over plain SMTP, configured only by environment:
-// SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, SMTP_FROM
-// (default SMTP_USER), SMTP_TLS (starttls default, tls, or none for a
-// local catcher). With no SMTP_HOST, sendMail reports false and the UI
-// tells the owner the code was not emailed instead of pretending.
+// Transactional mail, configured only by environment. Preferred path is
+// the Resend REST API over HTTPS (RESEND_API_KEY, optional RESEND_FROM,
+// default support@decomysofreh.ir): the production server cannot open
+// outbound SMTP ports, but 443 works. Plain SMTP stays as a fallback
+// when configured: SMTP_HOST, SMTP_PORT (default 587), SMTP_USER,
+// SMTP_PASS, SMTP_FROM (default SMTP_USER), SMTP_TLS (starttls default,
+// tls, or none for a local catcher). With neither configured, sendMail
+// reports false and the UI tells the owner the code was not emailed
+// instead of pretending.
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"net/smtp"
 	"os"
 	"strings"
@@ -19,7 +27,50 @@ import (
 
 func smtpConfigured() bool { return os.Getenv("SMTP_HOST") != "" }
 
+// resendAPIURL is a var so tests can point it at a local server.
+var resendAPIURL = "https://api.resend.com/emails"
+
 func sendMail(to, subject, body string) bool {
+	if key := os.Getenv("RESEND_API_KEY"); key != "" {
+		if sendMailResend(key, to, subject, body) {
+			return true
+		}
+		// Fall through to SMTP if that is configured too.
+	}
+	return sendMailSMTP(to, subject, body)
+}
+
+func sendMailResend(key, to, subject, body string) bool {
+	from := os.Getenv("RESEND_FROM")
+	if from == "" {
+		from = "support@decomysofreh.ir"
+	}
+	payload, err := json.Marshal(map[string]any{
+		"from":    "سفره‌مو بچین <" + from + ">",
+		"to":      []string{to},
+		"subject": subject,
+		"text":    body,
+	})
+	if err != nil {
+		return false
+	}
+	req, err := http.NewRequest(http.MethodPost, resendAPIURL, bytes.NewReader(payload))
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 15 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	return resp.StatusCode >= 200 && resp.StatusCode < 300
+}
+
+func sendMailSMTP(to, subject, body string) bool {
 	host := os.Getenv("SMTP_HOST")
 	if host == "" {
 		return false
