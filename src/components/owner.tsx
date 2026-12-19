@@ -541,8 +541,8 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
   }
 
   return (
-    <form onSubmit={submit} className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl border bg-muted/40 text-muted-foreground">
+    <form onSubmit={submit} className="flex items-end gap-3.5 rounded-2xl border bg-card p-4">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl border bg-muted/40 text-muted-foreground">
         <PencilIcon className="size-5" />
       </span>
       <div className="min-w-0 flex-1 space-y-1.5">
@@ -555,7 +555,7 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
           className="h-10 text-base"
         />
       </div>
-      <Button type="submit" size="lg" loading={busy} disabled={!name.trim() || name.trim() === initial}>
+      <Button type="submit" size="lg" className="h-10 px-4" loading={busy} disabled={!name.trim() || name.trim() === initial}>
         ثبت
       </Button>
     </form>
