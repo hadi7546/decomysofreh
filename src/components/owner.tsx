@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon, AtSignIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon } from "lucide-react"
+import { GlobeIcon, AtSignIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -56,6 +56,32 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  // Snow preview before buying: full-page snow on the owner's own
+  // sofreh for a few seconds, only in this browser. Guests never see
+  // it and nothing is saved on the server; it turns itself off.
+  const [snowPreviewUntil, setSnowPreviewUntil] = useState(0)
+  const [snowPreviewLeft, setSnowPreviewLeft] = useState(0)
+  const snowPreview = snowPreviewUntil > Date.now()
+
+  useEffect(() => {
+    if (!snowPreviewUntil) return
+    const tick = () => {
+      const left = Math.ceil((snowPreviewUntil - Date.now()) / 1000)
+      if (left <= 0) {
+        setSnowPreviewUntil(0)
+        setSnowPreviewLeft(0)
+      } else setSnowPreviewLeft(left)
+    }
+    tick()
+    const t = setInterval(tick, 250)
+    return () => clearInterval(t)
+  }, [snowPreviewUntil])
+
+  function startSnowPreview() {
+    setSnowPreviewUntil(Date.now() + 20_000)
+    setTab("sofreh")
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
 
   // Leave this sofreh on this device: end the session on the server, drop
   // the wrapped key and the saved-sofreh entry, clear any cache storage,
@@ -266,7 +292,8 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
-      <SnowEffect id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onChanged={(snowPaid, snowEnabled) => {
+      <SnowEffect id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={startSnowPreview} onChanged={(snowPaid, snowEnabled) => {
+          if (snowPaid) setSnowPreviewUntil(0)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled } })) } : d))
       }} />
     </div>
@@ -312,7 +339,23 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      {sofreh.snow && <SnowOverlay />}
+      {(sofreh.snow || snowPreview) && <SnowOverlay />}
+      {snowPreview && !sofreh.snow && (
+        <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-gold/40 bg-card/95 p-3 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] backdrop-blur" role="status">
+          <div className="flex items-start gap-2.5">
+            <SnowflakeIcon className="mt-0.5 size-5 shrink-0 text-gold" />
+            <p className="min-w-0 flex-1 text-sm leading-6">
+              <strong className="font-bold">پیش‌نمایش برف ❄️</strong> فقط برای توئه و مهمون‌ها نمی‌بیننش؛ تا {fa(Math.max(snowPreviewLeft, 1))} ثانیه دیگه خودش خاموش می‌شه.
+            </p>
+            <button type="button" aria-label="بستن پیش‌نمایش" onClick={() => setSnowPreviewUntil(0)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition hover:bg-muted">
+              <XIcon className="size-4" />
+            </button>
+          </div>
+          <Button size="lg" className="mt-2.5 w-full" onClick={() => { setSnowPreviewUntil(0); setTab("arastani") }}>
+            خرید برف روی سفره
+          </Button>
+        </div>
+      )}
       <PushPrompt id={id} />
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
@@ -348,13 +391,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </DialogPopup>
       </Dialog>
       <nav role="tablist" aria-label="بخش‌های سفره" className="mx-auto mt-5 grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl border bg-card p-1">
-        <button type="button" role="tab" aria-selected={tab === "sofreh"} onClick={() => setTab("sofreh")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "sofreh" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+        <button type="button" role="tab" aria-selected={tab === "sofreh"} onClick={() => { setSnowPreviewUntil(0); setTab("sofreh") }} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "sofreh" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           سفره
         </button>
-        <button type="button" role="tab" aria-selected={tab === "arastani"} onClick={() => setTab("arastani")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "arastani" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+        <button type="button" role="tab" aria-selected={tab === "arastani"} onClick={() => { setSnowPreviewUntil(0); setTab("arastani") }} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "arastani" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           آراستنی‌ها
         </button>
-        <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => setTab("settings")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "settings" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
+        <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => { setSnowPreviewUntil(0); setTab("settings") }} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "settings" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           تنظیمات
         </button>
       </nav>
@@ -839,7 +882,7 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
 // through the same Daramet order flow as paid items: create order,
 // one bottom sheet to pay on Daramet with the exact amount and code,
 // then claim; the server grants snow only after verification.
-function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolean; enabled: boolean; onChanged: (paid: boolean, enabled: boolean) => void }) {
+function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; paid: boolean; enabled: boolean; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -1003,9 +1046,16 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
         )}
       </div>
       {!paid && (
-        <Button size="xl" className="mt-3 w-full" loading={busy && !order} onClick={() => (order ? setSheetOpen(true) : startOrder())}>
-          {order ? "ادامه پرداخت برف" : "خرید برف روی سفره"}
-        </Button>
+        <>
+          <Button size="xl" variant="outline" className="mt-3 w-full" onClick={onPreview}>
+            <EyeIcon />
+            پیش‌نمایش برف روی سفره‌ام
+          </Button>
+          <p className="mt-1.5 text-center text-xs text-muted-foreground">قبل از خرید، ۲۰ ثانیه روی سفره خودت ببینش.</p>
+          <Button size="xl" className="mt-2.5 w-full" loading={busy && !order} onClick={() => (order ? setSheetOpen(true) : startOrder())}>
+            {order ? "ادامه پرداخت برف" : "خرید برف روی سفره"}
+          </Button>
+        </>
       )}
       <Drawer open={sheetOpen && !!order && !paid} onOpenChange={setSheetOpen}>
         <DrawerPopup showBar className="mx-auto max-w-md">
