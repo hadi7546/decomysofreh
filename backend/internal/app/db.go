@@ -2197,8 +2197,12 @@ func setContactRead(id string, read bool) {
 	_, _ = sqldb.Exec("UPDATE contact SET read = ? WHERE id = ?", v, id)
 }
 
-func markAllContactsRead() {
-	_, _ = sqldb.Exec("UPDATE contact SET read = 1 WHERE read = 0 AND archived_at IS NULL")
+func markAllContactsRead(orders bool) {
+	cond := "NOT (" + orderRelatedExpr + ")"
+	if orders {
+		cond = "(" + orderRelatedExpr + ")"
+	}
+	_, _ = sqldb.Exec("UPDATE contact SET read = 1 WHERE read = 0 AND archived_at IS NULL AND " + cond)
 }
 
 // ── Admin ──────────────────────────────────────────────────────────

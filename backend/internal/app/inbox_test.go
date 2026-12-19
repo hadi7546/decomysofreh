@@ -134,4 +134,8 @@ func TestInboxOrderFlagAndFilter(t *testing.T) {
 	if seen[plain] || !seen[keyword] || !seen[claim] {
 		t.Fatalf("wrong order tickets: %v", seen)
 	}
+	rows, err = inboxPage(t.Context(), "", false, false, 30, 0)
+	if err != nil || len(rows) != 1 || rows[0].ID != plain || rows[0].OrderRelated {
+		t.Fatalf("general inbox must exclude orders: %+v %v", rows, err)
+	}
 }

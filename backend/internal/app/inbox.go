@@ -12,7 +12,9 @@ import (
 
 // Keep message history out of the inbox. The contact_message_ticket index
 // supports both the last-message lookup and its rowid tie breaker.
-func inboxPage(ctx context.Context, term string, unread, order bool, limit, offset int) ([]ContactMessage, error) {
+// orders=true lists only product-order tickets; orders=false lists
+// general messages only. The two admin sections never mix.
+func inboxPage(ctx context.Context, term string, unread, orders bool, limit, offset int) ([]ContactMessage, error) {
 	ids := []string{}
 	for id, hide := range hidden {
 		if hide {
@@ -31,8 +33,10 @@ func inboxPage(ctx context.Context, term string, unread, order bool, limit, offs
 	if unread {
 		where += " AND read=0"
 	}
-	if order {
-		where += " AND " + orderRelatedExpr
+	if orders {
+		where += " AND (" + orderRelatedExpr + ")"
+	} else {
+		where += " AND NOT (" + orderRelatedExpr + ")"
 	}
 	if q := strings.TrimPrefix(strings.TrimSpace(term), "@"); q != "" {
 		args = append(args, q)

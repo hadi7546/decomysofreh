@@ -38,10 +38,11 @@ import (
 // ── DB helpers the panel pages used (db.ts) ────────────────────────
 
 type AdminCounts struct {
-	Sofrehs  int `json:"sofrehs"`
-	Items    int `json:"items"`
-	Unread   int `json:"unread"`
-	Contacts int `json:"contacts"`
+	Sofrehs      int `json:"sofrehs"`
+	Items        int `json:"items"`
+	Unread       int `json:"unread"`
+	UnreadOrders int `json:"unreadOrders"`
+	Contacts     int `json:"contacts"`
 }
 
 // adminCounts: light counts for the admin layout (nav badges + footer
@@ -52,8 +53,9 @@ func adminCounts() AdminCounts {
 		SELECT
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0),
 			(SELECT COUNT(*) FROM item),
-			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL),
-			(SELECT COUNT(*) FROM contact WHERE archived_at IS NULL)`).Scan(&c.Sofrehs, &c.Items, &c.Unread, &c.Contacts)
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL AND NOT (`+orderRelatedExpr+`)),
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL AND (`+orderRelatedExpr+`)),
+			(SELECT COUNT(*) FROM contact WHERE archived_at IS NULL)`).Scan(&c.Sofrehs, &c.Items, &c.Unread, &c.UnreadOrders, &c.Contacts)
 	return c
 }
 
@@ -417,7 +419,7 @@ func handlePageAdminSession(w http.ResponseWriter, r *http.Request) {
 	var counts map[string]int
 	if signedIn {
 		c := adminCounts()
-		counts = map[string]int{"unread": c.Unread, "sofrehs": c.Sofrehs, "items": c.Items}
+		counts = map[string]int{"unread": c.Unread, "unreadOrders": c.UnreadOrders, "sofrehs": c.Sofrehs, "items": c.Items}
 	}
 	noStoreJSON(w, map[string]any{
 		"isAdminPath": isPath,
@@ -582,23 +584,31 @@ func handlePageAdminActivity(w http.ResponseWriter, r *http.Request) {
 	adminPageData(w, r, activityProps)
 }
 
-// GET /api/page/admin/contacts — ContactsPage props:
-func handlePageAdminContacts(w http.ResponseWriter, r *http.Request) {
+// GET /api/page/admin/contacts — general messages only (no orders).
+// GET /api/page/admin/orders — product-order tickets only, with chats.
+func handlePageAdminContacts(w http.ResponseWriter, r *http.Request) { inboxProps(w, r, false) }
+func handlePageAdminOrders(w http.ResponseWriter, r *http.Request)   { inboxProps(w, r, true) }
+
+func inboxProps(w http.ResponseWriter, r *http.Request, orders bool) {
 	if !adminSignedIn(r) {
 		w.WriteHeader(404)
 		return
 	}
-	contacts, err := inboxPage(r.Context(), "", false, false, 20, 0)
+	contacts, err := inboxPage(r.Context(), "", false, orders, 20, 0)
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	var total, unread, orders int
-	if err := sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE read=0),COUNT(*) FILTER (WHERE "+orderRelatedExpr+") FROM contact WHERE archived_at IS NULL").Scan(&total, &unread, &orders); err != nil {
+	cond := "NOT (" + orderRelatedExpr + ")"
+	if orders {
+		cond = "(" + orderRelatedExpr + ")"
+	}
+	var total, unread int
+	if err := sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(*),COUNT(*) FILTER (WHERE read=0) FROM contact WHERE archived_at IS NULL AND "+cond).Scan(&total, &unread); err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	noStoreJSON(w, map[string]any{"contacts": contacts, "totalContacts": total, "unread": unread, "orderContacts": orders})
+	noStoreJSON(w, map[string]any{"contacts": contacts, "totalContacts": total, "unread": unread})
 }
 
 // GET /api/page/admin/settings — SettingsPage props.

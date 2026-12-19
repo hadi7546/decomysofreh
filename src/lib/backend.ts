@@ -126,7 +126,7 @@ export type AdminSofrehsProps = { recent: AdminSofreh[]; totalSofrehs: number }
 
 export type AdminActivityProps = { hourly: HourlyData; series: AdminDay[]; items: AdminItem[]; totalItems: number }
 
-export type AdminContactsProps = { contacts: ContactMessage[]; totalContacts: number; unread: number; orderContacts?: number; inboxMore?: boolean }
+export type AdminContactsProps = { contacts: ContactMessage[]; totalContacts: number; unread: number; inboxMore?: boolean }
 
 export type CapacityStats = {
   hourlyCap: number
@@ -157,5 +157,6 @@ export const getAdminSummary = cache((slug: string) => adminPanel<AdminSummaryPr
 export const getAdminSofrehs = cache((slug: string) => adminPanel<AdminSofrehsProps>("sofrehs", slug))
 export const getAdminActivity = cache((slug: string) => adminPanel<AdminActivityProps>("activity", slug))
 export const getAdminContacts = cache((slug: string) => adminPanel<AdminContactsProps>("contacts", slug))
+export const getAdminOrders = cache((slug: string) => adminPanel<AdminContactsProps>("orders", slug))
 export const getAdminSettings = cache((slug: string) => adminPanel<AdminSettingsProps>("settings", slug))
 export const getAdminGallery = cache((slug: string) => adminPanel<AdminGalleryProps>("gallery", slug))

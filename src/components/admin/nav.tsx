@@ -11,7 +11,8 @@ import { cn } from "@/lib/utils"
 function NavLink({ id, compact }: { id: Destination; compact?: boolean }) {
   const { slug, counts, route, prefetch } = useAdminApp()
   const [label, Icon] = pages[id]
-  const active = (route === "contact" ? "contacts" : route) === id
+  const active = (route === "contact" ? "contacts" : route === "order" ? "orders" : route) === id
+  const badge = id === "contacts" ? counts.unread : id === "orders" ? counts.unreadOrders ?? 0 : 0
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const cancel = () => clearTimeout(timer.current)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -32,11 +33,11 @@ function NavLink({ id, compact }: { id: Destination; compact?: boolean }) {
     >
       <span className="relative">
         <Icon className="size-[19px]" strokeWidth={active ? 2.2 : 1.8} />
-        {compact && id === "contacts" && counts.unread > 0 && <span className="absolute -end-1 -top-0.5 size-2 rounded-full bg-rose-400" />}
+        {compact && badge > 0 && <span className="absolute -end-1 -top-0.5 size-2 rounded-full bg-rose-400" />}
       </span>
       {label}
-      {!compact && id === "contacts" && counts.unread > 0 && (
-        <span className="ms-auto rounded-md bg-gold/15 px-1.5 text-xs leading-5 font-bold text-gold">{fa(counts.unread)}</span>
+      {!compact && badge > 0 && (
+        <span className="ms-auto rounded-md bg-gold/15 px-1.5 text-xs leading-5 font-bold text-gold">{fa(badge)}</span>
       )}
     </a>
   )
@@ -88,7 +89,7 @@ export function MobileNav({ open }: { open: () => void }) {
   return (
     <nav aria-label="مدیریت موبایل" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden">
       {shortcuts.map(id => <NavLink key={id} id={id} compact />)}
-      <button onClick={open} className={cn("flex flex-col items-center justify-center gap-1 rounded-xl text-[11px]", route !== "contact" && !shortcuts.includes(route) ? "bg-accent font-bold text-gold" : "text-muted-foreground")}>
+      <button onClick={open} className={cn("flex flex-col items-center justify-center gap-1 rounded-xl text-[11px]", route !== "contact" && route !== "order" && !shortcuts.includes(route) ? "bg-accent font-bold text-gold" : "text-muted-foreground")}>
         <Menu className="size-5" />بیشتر
       </button>
     </nav>

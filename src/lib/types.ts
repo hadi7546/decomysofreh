@@ -99,7 +99,7 @@ export type AdminExtraStats = {
   usersWithUsername: number
 }
 
-export type AdminCounts = { sofrehs: number; items: number; unread: number; contacts: number }
+export type AdminCounts = { sofrehs: number; items: number; unread: number; unreadOrders: number; contacts: number }
 
 export type PrefixStats = { count: number; bytes: number }
 

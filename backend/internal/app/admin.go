@@ -123,7 +123,8 @@ func handleAdminRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if all, _ := jsField(b, "all").(bool); all {
-		markAllContactsRead()
+		orders, _ := jsField(b, "orders").(bool)
+		markAllContactsRead(orders)
 		noStoreJSON(w, map[string]bool{"ok": true})
 		return
 	}

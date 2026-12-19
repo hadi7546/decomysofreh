@@ -36,16 +36,16 @@ const STALE_MS = 20_000
 const EMPTY_PROPS: Record<string, unknown> = {}
 
 type Entry = { props: Record<string, unknown>; at: number; version: number }
-export type AdminCounts = { sofrehs: number; items: number; unread: number }
+export type AdminCounts = { sofrehs: number; items: number; unread: number; unreadOrders?: number }
 
 type AdminApp = {
   slug: string
   route: AdminPageKey
   contactId: string | null
   failed: Partial<Record<AdminPageKey, boolean>>
-  setUnread: (n: number) => void
+  setUnread: (n: number, orders?: boolean) => void
   drafts: Map<string, string>
-  updateInbox: (change: (data: AdminContactsProps) => AdminContactsProps) => void
+  updateInbox: (change: (data: AdminContactsProps) => AdminContactsProps, orders?: boolean) => void
   counts: AdminCounts
   entries: Partial<Record<AdminPageKey, Entry>>
   visited: AdminPageKey[]
@@ -63,14 +63,15 @@ export function useAdminApp(): AdminApp {
   return ctx
 }
 
-// A ticket lives on its own page under the list: /<slug>/contacts/<id>.
+// A ticket lives on its own page under its list: general messages at
+// /<slug>/contacts/<id>, product orders at /<slug>/orders/<id>.
 function parsePath(slug: string, pathname: string): { key: AdminPageKey; contactId: string | null } | null {
   if (pathname !== `/${slug}` && !pathname.startsWith(`/${slug}/`)) return null
   const seg = pathname.slice(slug.length + 1).replace(/^\//, "").replace(/\/$/, "")
-  const ticket = seg.match(/^contacts\/(.+)$/)
+  const ticket = seg.match(/^(contacts|orders)\/(.+)$/)
   if (ticket) {
     try {
-      return { key: "contact", contactId: decodeURIComponent(ticket[1]) }
+      return { key: ticket[1] === "orders" ? "order" : "contact", contactId: decodeURIComponent(ticket[2]) }
     } catch {
       return null
     }
@@ -101,15 +102,18 @@ export function AdminAppProvider({
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const inflight = useRef(new Map<AdminPageKey, Promise<boolean>>())
-  const setUnread = useCallback((unread: number) => {
-    setCounts(old => old.unread === unread ? old : { ...old, unread })
+  const setUnread = useCallback((unread: number, orders = false) => {
+    setCounts(old => orders
+      ? (old.unreadOrders === unread ? old : { ...old, unreadOrders: unread })
+      : (old.unread === unread ? old : { ...old, unread }))
   }, [])
-  const updateInbox = useCallback<AdminApp["updateInbox"]>(change => {
+  const updateInbox = useCallback<AdminApp["updateInbox"]>((change, orders = false) => {
+    const key = orders ? "orders" : "contacts"
     setEntries(prev => {
-      const current = prev.contacts
+      const current = prev[key]
       if (!current) return prev
       const props = change(current.props as AdminContactsProps)
-      return { ...prev, contacts: { ...current, props, at: Date.now() } }
+      return { ...prev, [key]: { ...current, props, at: Date.now() } }
     })
   }, [])
   const loadChunk = useCallback((key: AdminPageKey) => PAGE_IMPORTS[key]().catch(() => null), [])
@@ -137,7 +141,7 @@ export function AdminAppProvider({
           }
           if (!res.ok) return false
           const props = (await res.json()) as Record<string, unknown>
-          if (key === "contacts" && typeof props.unread === "number") setUnread(props.unread)
+          if ((key === "contacts" || key === "orders") && typeof props.unread === "number") setUnread(props.unread, key === "orders")
           setEntries((prev) => ({
             ...prev,
             [key]: { props, at: Date.now(), version: (prev[key]?.version ?? 0) + (force ? 1 : 0) },
@@ -170,14 +174,14 @@ export function AdminAppProvider({
     positions.current.set(currentPage.current, window.scrollY)
     currentPage.current = key
     requestAnimationFrame(() => {
-      if (currentPage.current === key) window.scrollTo({ top: key === "contact" ? 0 : positions.current.get(key) ?? 0 })
+      if (currentPage.current === key) window.scrollTo({ top: key === "contact" || key === "order" ? 0 : positions.current.get(key) ?? 0 })
     })
   }, [])
 
   const navigate = useCallback(
     (key: AdminPageKey, nextContactId: string | null = null) => {
       const seg = segment(key)
-      const url = key === "contact" && nextContactId ? `/${slug}/contacts/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
+      const url = (key === "contact" || key === "order") && nextContactId ? `/${slug}/${seg}/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
       if (window.location.pathname !== url) window.history.pushState(null, "", url)
       if (key === route && nextContactId === contactId) return
       // Switch this frame, always. A cold page shows its skeleton
@@ -271,6 +275,8 @@ const PAGE_IMPORTS: Record<AdminPageKey, () => Promise<unknown>> = {
   referrals: () => import("@/components/admin/referral-graph"),
   contacts: () => import("@/components/admin/contacts"),
   contact: () => import("@/components/admin/contacts"),
+  orders: () => import("@/components/admin/contacts"),
+  order: () => import("@/components/admin/contacts"),
   settings: () => import("@/components/admin/settings"),
   paid: () => import("@/components/admin/paid"),
   items: () => import("@/components/admin/items"),
@@ -298,6 +304,8 @@ const PAGES: Record<AdminPageKey, PageComponent> = {
   referrals: dyn(async () => ({ default: (await import("@/components/admin/referral-graph")).ReferralsPage })),
   contacts: dyn(async () => ({ default: (await import("@/components/admin/contacts")).ContactsPage })),
   contact: dyn(async () => ({ default: (await import("@/components/admin/contacts")).ContactTicketPage })),
+  orders: dyn(async () => ({ default: (await import("@/components/admin/contacts")).OrdersPage })),
+  order: dyn(async () => ({ default: (await import("@/components/admin/contacts")).ContactTicketPage })),
   settings: dyn(async () => ({ default: (await import("@/components/admin/settings")).SettingsPage })),
   paid: dyn(async () => ({ default: (await import("@/components/admin/paid")).PaidPage })),
   items: dyn(async () => ({ default: (await import("@/components/admin/items")).ItemsPage })),
@@ -324,7 +332,7 @@ const PageSlot = memo(function PageSlot({
   contactId: string | null
 }) {
   const Page = PAGES[pageKey]
-  return <Page key={pageKey === "contact" ? `${version}:${contactId ?? ""}` : version} slug={slug} contactId={contactId} {...props} />
+  return <Page key={pageKey === "contact" || pageKey === "order" ? `${version}:${contactId ?? ""}` : version} slug={slug} contactId={contactId} {...props} />
 })
 
 // Rendered by each admin route with that route's server-fetched props.
@@ -359,7 +367,7 @@ export function AdminHost({
         // holds dozens of decoded images; keeping either mounted
         // behind the current page taxes every style/layout pass.
         // They unmount on leave and remount from cache on return.
-        if ((key === "referrals" || key === "gallery" || key === "contact") && key !== route) return null
+        if ((key === "referrals" || key === "gallery" || key === "contact" || key === "order") && key !== route) return null
         const cacheKey = key
         const entry = entries[cacheKey]
         const props = entry?.props ?? (key === initial ? initialProps : null)
@@ -380,7 +388,7 @@ export function AdminHost({
         }
         return (
           <Activity key={key} mode={key === route ? "visible" : "hidden"}>
-            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={key === "contact" ? contactId : null} />
+            <PageSlot pageKey={key} slug={slug} props={props ?? EMPTY_PROPS} version={entry?.version ?? 0} contactId={key === "contact" || key === "order" ? contactId : null} />
           </Activity>
         )
       })}

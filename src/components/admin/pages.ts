@@ -1,6 +1,6 @@
 import {
   Activity, ChartNoAxesCombined, Gift, HandCoins, Images, Layers,
-  LayoutDashboard, Mail, Network, Settings, Shapes,
+  LayoutDashboard, Mail, Network, Settings, Shapes, ShoppingBag,
   Stethoscope, Users, WalletCards, type LucideIcon,
 } from "lucide-react"
 
@@ -10,6 +10,7 @@ export const pages = {
   traffic: ["آمار بازدید", ChartNoAxesCombined],
   referrals: ["ارجاع‌ها", Network],
   contacts: ["پیام‌ها", Mail],
+  orders: ["سفارش‌ها", ShoppingBag],
   sofrehs: ["سفره‌ها", Layers],
   users: ["کاربران", Users],
   gallery: ["گالری", Images],
@@ -22,21 +23,21 @@ export const pages = {
 } satisfies Record<string, [string, LucideIcon]>
 
 export type Destination = keyof typeof pages
-export type AdminPageKey = Destination | "contact"
+export type AdminPageKey = Destination | "contact" | "order"
 
 export const groups: [string, Destination[]][] = [
   ["گزارش‌ها", ["summary", "activity", "traffic", "referrals", "diagnostics"]],
   ["مدیریت", ["contacts", "sofrehs", "users", "gallery", "items"]],
-  ["امور مالی", ["paid", "donations", "gifts"]],
+  ["امور مالی", ["orders", "paid", "donations", "gifts"]],
 ]
 export const shortcuts: Destination[] = ["summary", "contacts", "sofrehs", "paid"]
 
 export function pageTitle(key: AdminPageKey) {
-  return key === "contact" ? "گفتگو" : pages[key][0]
+  return key === "contact" ? "گفتگو" : key === "order" ? "سفارش" : pages[key][0]
 }
 
 export function segment(key: AdminPageKey) {
-  return key === "summary" ? "" : key === "contact" ? "contacts" : key
+  return key === "summary" ? "" : key === "contact" ? "contacts" : key === "order" ? "orders" : key
 }
 
 export function dataEndpoint(key: AdminPageKey) {
@@ -46,6 +47,7 @@ export function dataEndpoint(key: AdminPageKey) {
     case "sofrehs":
     case "gallery":
     case "contacts":
+    case "orders":
     case "settings":
       return key
   }

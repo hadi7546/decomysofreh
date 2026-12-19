@@ -14,6 +14,7 @@ import type { ContactMessage } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relativeTime, when } from "@/components/admin/common"
 import { EmptyState } from "@/components/admin/primitives"
+import { PurchaseClaimsCard } from "./purchase-claims"
 
 function contactName(c: ContactMessage) {
   return c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
@@ -25,7 +26,7 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
   const name = contactName(c)
   return (
     <li>
-      <a href={`/${slug}/contacts/${encodeURIComponent(c.id)}`}
+      <a href={`/${slug}/${c.order_related ? "orders" : "contacts"}/${encodeURIComponent(c.id)}`}
         className={cn("flex items-center gap-3 px-3 py-3.5 hover:bg-muted/60 sm:px-5", !c.read && "bg-gold/5")}>
         <span className={cn("grid size-10 shrink-0 place-items-center rounded-full font-extrabold",
           c.read ? "bg-muted text-muted-foreground" : "bg-accent text-gold")}>
@@ -57,7 +58,8 @@ export function ContactTicketPage({
   slug,
   contactId,
 }: { slug: string; contactId: string | null }) {
-  const { updateInbox, setUnread, counts, drafts } = useAdminApp()
+  const { updateInbox, setUnread, counts, drafts, route } = useAdminApp()
+  const orders = route === "order"
   const [found, setOlder] = useState<ContactMessage | null>(null)
   const [searching, setSearching] = useState(true)
   const [lookupFailed, setLookupFailed] = useState(false)
@@ -89,9 +91,9 @@ export function ContactTicketPage({
   }, [contactId])
 
   const back = (
-    <a href={`/${slug}/contacts`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
+    <a href={`/${slug}/${orders ? "orders" : "contacts"}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
       <ArrowRight className="size-4" />
-      برگشت به پیام‌ها
+      {orders ? "برگشت به سفارش‌ها" : "برگشت به پیام‌ها"}
     </a>
   )
 
@@ -100,7 +102,7 @@ export function ContactTicketPage({
       <div className="space-y-4">
         {back}
         <Card className="p-4">
-          {lookupFailed ? <Button onClick={() => location.reload()}>تلاش دوباره</Button> : <EmptyState title={searching ? "در حال پیدا کردن تیکت…" : "این تیکت پیدا نشد"} hint={searching ? undefined : "شاید پاک شده باشه؛ از لیست پیام‌ها دوباره بازش کن."} />}
+          {lookupFailed ? <Button onClick={() => location.reload()}>تلاش دوباره</Button> : <EmptyState title={searching ? "در حال پیدا کردن تیکت…" : "این تیکت پیدا نشد"} hint={searching ? undefined : orders ? "شاید پاک شده باشه؛ از لیست سفارش‌ها دوباره بازش کن." : "شاید پاک شده باشه؛ از لیست پیام‌ها دوباره بازش کن."} />}
         </Card>
       </div>
     )
@@ -113,7 +115,7 @@ export function ContactTicketPage({
   // Keep the list, open ticket and header in sync after a successful write.
   function commit(change: Partial<ContactMessage>) {
     const delta = change.read === undefined ? 0 : Number(c.read) - change.read
-    if (delta) setUnread(Math.max(0, counts.unread + delta))
+    if (delta) setUnread(Math.max(0, (orders ? counts.unreadOrders ?? 0 : counts.unread) + delta), orders)
     setOlder({ ...c, ...change })
     updateInbox(data => ({
       ...data,
@@ -123,7 +125,7 @@ export function ContactTicketPage({
         if (change.blocked !== undefined && c.sender_id && c.sender_id === row.sender_id) return { ...row, blocked: change.blocked }
         return row
       }),
-    }))
+    }), orders)
   }
 
   async function saveReply() {
@@ -304,16 +306,32 @@ export function ContactTicketPage({
   )
 }
 
-export function ContactsPage({ slug, contacts, totalContacts, unread, orderContacts, inboxMore }: { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number; orderContacts?: number; inboxMore?: boolean }) {
+type InboxProps = { slug: string; contacts: ContactMessage[]; totalContacts: number; unread: number; inboxMore?: boolean }
+
+export function ContactsPage(props: InboxProps) { return <InboxPage {...props} orders={false} /> }
+// Orders = purchase-claim decisions on top, then the product-order
+// tickets with their messages, so approving a claim and answering
+// its buyer happen in the same section.
+export function OrdersPage(props: InboxProps) {
+  return (
+    <div className="space-y-4">
+      <PurchaseClaimsCard />
+      <InboxPage {...props} orders />
+    </div>
+  )
+}
+
+// General messages and product orders are separate admin sections;
+// this list renders one or the other, never both.
+function InboxPage({ slug, contacts, totalContacts, unread, inboxMore, orders }: InboxProps & { orders: boolean }) {
   const { updateInbox, setUnread } = useAdminApp()
   const [markFailed, setMarkFailed] = useState(false)
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
-  const [onlyOrders, setOnlyOrders] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
   const [failed, setFailed] = useState(false)
   const query = contactQuery.trim()
-  const filtered = Boolean(query || onlyUnread || onlyOrders)
+  const filtered = Boolean(query || onlyUnread)
   const [results, setResults] = useState<ContactMessage[]>([])
   const [more, setMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -326,7 +344,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
     setLoading(true)
     setFailed(false)
     try {
-      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", order: onlyOrders ? "1" : "0", offset: String(offset) })
+      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", order: orders ? "1" : "0", offset: String(offset) })
       const res = await fetch("/api/admin/inbox?" + params, { signal: ctl.signal })
       if (!res.ok) throw new Error()
       const data: { rows: ContactMessage[]; more: boolean } = await res.json()
@@ -340,7 +358,7 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
         setResults(old => offset ? merge(old) : data.rows)
         setMore(data.more)
       } else {
-        updateInbox(prev => ({ ...prev, contacts: merge(prev.contacts), inboxMore: data.more }))
+        updateInbox(prev => ({ ...prev, contacts: merge(prev.contacts), inboxMore: data.more }), orders)
       }
     } catch {
       if (!ctl.signal.aborted) setFailed(true)
@@ -359,19 +377,19 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
       clearTimeout(timer)
       pending.current?.abort()
     }
-  }, [query, onlyUnread, onlyOrders, unread])
+  }, [query, onlyUnread, unread, orders])
 
   const shownContacts = filtered ? results : contacts
   const hasMore = filtered ? more : inboxMore ?? (contacts.length < totalContacts)
 
   async function markAllRead() {
     setBusyAll(true)
-    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true }) }).catch(() => null)
+    const res = await fetch("/api/admin/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ all: true, orders }) }).catch(() => null)
     setBusyAll(false)
     setMarkFailed(!res?.ok)
     if (res?.ok) {
-      setUnread(0)
-      updateInbox(prev => ({ ...prev, unread: 0, contacts: prev.contacts.map(c => c.read ? c : { ...c, read: 1 }) }))
+      setUnread(0, orders)
+      updateInbox(prev => ({ ...prev, unread: 0, contacts: prev.contacts.map(c => c.read ? c : { ...c, read: 1 }) }), orders)
     }
   }
 
@@ -384,9 +402,9 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
             <Input
               type="search" maxLength={128} value={contactQuery}
               onChange={(e) => setContactQuery(e.target.value)}
-              placeholder="جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"
+              placeholder={orders ? "جست‌وجو در سفارش‌ها، کاربران و سفره‌ها" : "جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"}
               className="h-10 ps-9"
-              aria-label="جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"
+              aria-label={orders ? "جست‌وجو در سفارش‌ها، کاربران و سفره‌ها" : "جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"}
             />
           </div>
           <Button
@@ -400,17 +418,6 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
             فقط نخونده‌ها
             {unread > 0 && <Badge variant="gold">{fa(unread)}</Badge>}
           </Button>
-          <Button
-            variant={onlyOrders ? "secondary" : "ghost"}
-            size="sm"
-            aria-pressed={onlyOrders}
-            onClick={() => setOnlyOrders((v) => !v)}
-            className={cn(onlyOrders && "bg-gold/15 font-bold text-gold hover:bg-gold/20")}
-          >
-            <ShoppingBag />
-            فقط سفارش‌ها
-            {orderContacts !== undefined && orderContacts > 0 && <Badge variant="gold">{fa(orderContacts)}</Badge>}
-          </Button>
           {unread > 0 && (
             <Button variant="outline" size="sm" loading={busyAll} onClick={markAllRead}>
               <CheckCheck />
@@ -418,19 +425,19 @@ export function ContactsPage({ slug, contacts, totalContacts, unread, orderConta
             </Button>
           )}
           <span className="ms-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {fa(shownContacts.length)} از {fa(onlyOrders && orderContacts !== undefined ? orderContacts : totalContacts)} پیام
+            {fa(shownContacts.length)} از {fa(totalContacts)} {orders ? "سفارش" : "پیام"}
           </span>
         </div>
-        {loading && <p role="status" className="mt-2 text-sm">در حال دریافت پیام‌ها…</p>}
+        {loading && <p role="status" className="mt-2 text-sm">{orders ? "در حال دریافت سفارش‌ها…" : "در حال دریافت پیام‌ها…"}</p>}
       </Card>
 
-      {markFailed && <p role="alert" className="text-sm text-destructive">وضعیت خواندن پیام‌ها تغییر نکرد.</p>}
+      {markFailed && <p role="alert" className="text-sm text-destructive">{orders ? "وضعیت خواندن سفارش‌ها تغییر نکرد." : "وضعیت خواندن پیام‌ها تغییر نکرد."}</p>}
       {failed && <p role="alert" className="text-sm text-destructive">عملیات انجام نشد. دوباره تلاش کنید. <button className="text-gold" onClick={() => void loadPage(shownContacts.length)}>تلاش دوباره</button></p>}
       {shownContacts.length === 0 && (loading || failed) ? null : shownContacts.length === 0 ? (
         <Card className="p-4">
           <EmptyState
-            title={contacts.length === 0 ? "هنوز پیامی نیومده" : "پیامی پیدا نشد"}
-            hint={contacts.length === 0 ? "پیام‌های فرم ارتباط اینجا میان." : "جست‌وجو یا فیلتر رو عوض کن."}
+            title={contacts.length === 0 ? (orders ? "هنوز سفارشی نیومده" : "هنوز پیامی نیومده") : (orders ? "سفارشی پیدا نشد" : "پیامی پیدا نشد")}
+            hint={contacts.length === 0 ? (orders ? "تیکت‌های خرید محصول همراه با پیام‌هاشون اینجا میان." : "پیام‌های فرم ارتباط اینجا میان؛ خرید محصول توی بخش سفارش‌هاست.") : "جست‌وجو یا فیلتر رو عوض کن."}
           />
         </Card>
       ) : (

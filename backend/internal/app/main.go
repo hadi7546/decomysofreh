@@ -292,6 +292,7 @@ func Run() {
 	mux.HandleFunc("GET /api/page/admin/sofrehs", handlePageAdminSofrehs)
 	mux.HandleFunc("GET /api/page/admin/activity", handlePageAdminActivity)
 	mux.HandleFunc("GET /api/page/admin/contacts", handlePageAdminContacts)
+	mux.HandleFunc("GET /api/page/admin/orders", handlePageAdminOrders)
 	mux.HandleFunc("GET /api/page/admin/settings", handlePageAdminSettings)
 	mux.HandleFunc("GET /api/page/admin/gallery", handlePageAdminGallery)
 	mux.HandleFunc("GET /api/page/admin/rates", handlePageAdminRates)
