@@ -381,28 +381,14 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const uploaded = f.tab === "upload" && !!f.preview
 
   return (
-    <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-[27rem]" : "pb-28")}>
+    <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-[31rem]" : "pb-40")}>
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
         <div className="flex items-center gap-1">
           {!full && (
-            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="hidden px-2 text-sm text-muted-foreground transition hover:text-foreground md:inline">
+            <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
               دونیت
             </a>
-          )}
-          {mine === undefined ? null : (
-            <>
-              {mine && (
-                <Link href={"/s/" + mine.id + "/owner"} className="hidden px-2 text-sm text-muted-foreground transition hover:text-foreground md:inline">
-                  سفره‌ی من
-                </Link>
-              )}
-              {!mine && (
-                <button type="button" onClick={() => setLoginOpen(true)} className="hidden px-2 text-sm font-bold text-foreground transition hover:text-foreground md:inline">
-                  ورود به سفره
-                </button>
-              )}
-            </>
           )}
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
@@ -444,25 +430,9 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           </div>
         </div>
       </header>
-      <div className="mt-3 grid min-h-10 grid-cols-2 gap-2 md:hidden">
-        {mine === undefined ? null : mine ? (
-          <Link href={"/s/" + mine.id + "/owner"} className={cn("flex items-center justify-center rounded-full border border-foreground/10 bg-foreground/5 py-2 text-sm font-bold transition active:bg-foreground/10", full && "col-span-2")}>
-            سفره‌ی من
-          </Link>
-        ) : (
-          <button type="button" onClick={() => setLoginOpen(true)} className={cn("rounded-full border border-foreground/10 bg-foreground/5 py-2 text-sm font-bold transition active:bg-foreground/10", full && "col-span-2")}>
-            ورود به سفره
-          </button>
-        )}
-        {!full && (
-          <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center rounded-full border border-foreground/10 py-2 text-sm text-muted-foreground transition active:bg-foreground/5">
-            دونیت
-          </a>
-        )}
-      </div>
       <div className={cn("md:grid md:flex-1 md:items-center md:gap-10 lg:gap-16", passwordStep && showForm ? "md:grid-cols-[minmax(0,30rem)] md:justify-center" : "md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)]")}>
       <div className={cn("md:order-2", passwordStep && showForm && "md:hidden")}>
-      <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-4 max-w-[min(62vw,240px)] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
         {SAMPLE.map((it, i) => {
           const text = ITEMS[it.kind] + "، از طرف " + it.guest
           return <Placed key={i} item={it} label={it.guest} aria-label={text} />
@@ -508,18 +478,27 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                     سفره بنداز
                   </Button>
                 )}
+                {mine === undefined ? null : mine ? (
+                  <Button size="xl" variant="secondary" className="w-full max-w-xs" render={<Link href={"/s/" + mine.id + "/owner"} />}>
+                    سفره‌ی من
+                  </Button>
+                ) : (
+                  <Button size="xl" variant="secondary" className="w-full max-w-xs" onClick={() => setLoginOpen(true)}>
+                    ورود به سفره
+                  </Button>
+                )}
               </div>
             </>
           )}
         </div>
       </div>
       <div className="md:hidden">
-          <h1 className="mt-6 text-[28px] leading-[1.5] font-extrabold text-balance">
+          <h1 className="mt-4 text-[26px] leading-[1.45] font-extrabold text-balance">
             سفرهٔ یلداتو بنداز،
             <br />
             بقیه برات بچیننش
           </h1>
-          <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
+          <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
             یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
             برات باز می‌شن.
           </p>
@@ -530,17 +509,28 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
       </div>
       </div>
       <div className={cn("fixed inset-x-0 bottom-0 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden", full ? "bg-background" : "bg-background/95")}>
+          <div className="mx-auto flex w-full max-w-md flex-col gap-2.5">
           {full ? (
             hourlyFull ? (
-              <HourlyFull retryAt={retryAt} className="mx-auto w-full max-w-md" />
+              <HourlyFull retryAt={retryAt} className="w-full" />
             ) : (
-              <FullCapacity className="mx-auto w-full max-w-md" />
+              <FullCapacity className="w-full" />
             )
           ) : (
-            <Button size="xl" className="mx-auto flex w-full max-w-md" disabled={full === null} onClick={() => setOpen(true)}>
+            <Button size="xl" className="flex w-full" disabled={full === null} onClick={() => setOpen(true)}>
               سفره بنداز
             </Button>
           )}
+          {mine === undefined ? null : mine ? (
+            <Button size="xl" variant="secondary" className="flex w-full" render={<Link href={"/s/" + mine.id + "/owner"} />}>
+              سفره‌ی من
+            </Button>
+          ) : (
+            <Button size="xl" variant="secondary" className="flex w-full" onClick={() => setLoginOpen(true)}>
+              ورود به سفره
+            </Button>
+          )}
+          </div>
         </div>
       <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
       <Drawer open={loginOpen} onOpenChange={setLoginOpen}>
