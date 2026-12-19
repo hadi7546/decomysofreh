@@ -16,7 +16,7 @@ import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/component
 import { ThemeVarsProvider } from "@/components/theme-context"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogDescription, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "@/components/ui/dialog"
-import { Drawer, DrawerDescription, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
+import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -851,12 +851,12 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
 
 // Snow effect: a paid owner extra (150,000 Toman). Buying goes
 // through the same Daramet order flow as paid items: create order,
-// confirm checkbox, pay on Daramet with the exact amount and code,
+// one bottom sheet to pay on Daramet with the exact amount and code,
 // then claim; the server grants snow only after verification.
 function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolean; enabled: boolean; onChanged: (paid: boolean, enabled: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
-  const [checked, setChecked] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
   const [status, setStatus] = useState<"idle" | "pending" | "mismatch">("idle")
 
   async function toggle() {
@@ -886,8 +886,8 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
       return toastManager.add({ title: "برف روی صفحه سفره‌ت فعاله ❄️", type: "success" })
     }
     setOrder({ id: data.order.id, code: data.order.code, token: data.token, darametUrl: data.darametUrl })
-    setChecked(false)
     setStatus("idle")
+    setSheetOpen(true)
   }
 
   async function claim() {
@@ -903,6 +903,7 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
       if (data?.status === "verified" || data?.status === "used") {
         setBusy(false)
         setOrder(null)
+        setSheetOpen(false)
         onChanged(true, true)
         return toastManager.add({ title: "پرداخت تأیید شد، برف روی صفحه سفره‌ت اومد ❄️", type: "success" })
       }
@@ -950,46 +951,49 @@ function SnowEffect({ id, paid, enabled, onChanged }: { id: string; paid: boolea
           <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</span>
         )}
       </div>
-      {!paid && !order && (
-        <Button size="xl" className="mt-3 w-full" loading={busy} onClick={startOrder}>
-          خرید افکت برف
+      {!paid && (
+        <Button size="xl" className="mt-3 w-full" loading={busy && !order} onClick={() => (order ? setSheetOpen(true) : startOrder())}>
+          {order ? "ادامه پرداخت برف" : "خرید افکت برف"}
         </Button>
       )}
-      {!paid && order && (
-        <div className="mt-3 space-y-2">
-          <p className="text-sm leading-6 text-muted-foreground">
-            توی دارمت دقیقاً <strong className="font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</strong> پرداخت کن و متن دونیت رو عوض نکن؛ کد سفارشت <span dir="ltr" className="font-mono font-bold">{order.code}</span> ـه.
-          </p>
-          <label className="flex w-full cursor-pointer items-start gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3 text-start text-[15px] font-medium leading-7">
-            <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-1.5 size-5 shrink-0 accent-[#e7b45a]" />
-            <span>تایید می‌کنم که هزینه برای سایت است و مبلغ و متن دونیت را تغییر نمی‌دهم</span>
-          </label>
-          <Button
-            size="xl"
-            className={"w-full " + (checked ? "" : "pointer-events-none opacity-50")}
-            render={
-              <a
-                href={order.darametUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-disabled={!checked}
-                onClick={(e) => {
-                  if (!checked) return e.preventDefault()
-                  navigator.clipboard?.writeText(order.code).catch(() => {})
-                  void fetch("/api/paid-order/" + order.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: order.token }), keepalive: true }).catch(() => {})
-                }}
-              />
-            }
-          >
-            پرداخت تو دارمت
-          </Button>
-          <Button size="xl" variant="outline" className="w-full" loading={busy} disabled={busy} onClick={claim}>
-            {busy ? "دارم چک می‌کنم…" : status === "idle" ? "برگشتم، پرداخت رو چک کن" : "دوباره چک کن"}
-          </Button>
-          {!busy && status === "pending" && <p className="text-center text-sm text-muted-foreground">پرداخت هنوز تو دارمت دیده نشد.</p>}
-          {!busy && status === "mismatch" && <p className="text-center text-sm text-muted-foreground">کد پیدا شد، ولی مبلغ درست نیست.</p>}
-        </div>
-      )}
+      <Drawer open={sheetOpen && !!order && !paid} onOpenChange={setSheetOpen}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader className="items-center text-center">
+            <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
+              <SnowflakeIcon className="size-7" />
+            </span>
+            <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
+            <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای خود سایته.</strong> توی دارمت دقیقاً <strong className="font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</strong> پرداخت کنید و <strong className="font-bold text-[#e7b45a]">مبلغ و متن دونیت رو تغییر ندید</strong> تا تأیید خودکار به مشکل نخوره. کد سفارشتون <span dir="ltr" className="font-mono font-bold">{order?.code}</span> ـه و با زدن دکمه پرداخت کپی هم می‌شه.
+            </DrawerDescription>
+          </DrawerHeader>
+          <DrawerFooter className="flex-col gap-2 sm:flex-col">
+            <Button
+              size="xl"
+              className="w-full"
+              render={
+                <a
+                  href={order?.darametUrl ?? "https://daramet.com/decomysofreh"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => {
+                    if (!order) return
+                    navigator.clipboard?.writeText(order.code).catch(() => {})
+                    void fetch("/api/paid-order/" + order.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: order.token }), keepalive: true }).catch(() => {})
+                  }}
+                />
+              }
+            >
+              پرداخت تو دارمت
+            </Button>
+            <Button size="xl" variant="outline" className="w-full" loading={busy} disabled={busy} onClick={claim}>
+              {busy ? "دارم چک می‌کنم…" : status === "idle" ? "برگشتم، پرداخت رو چک کن" : "دوباره چک کن"}
+            </Button>
+            {!busy && status === "pending" && <p className="text-center text-sm text-muted-foreground">پرداخت هنوز تو دارمت دیده نشد.</p>}
+            {!busy && status === "mismatch" && <p className="text-center text-sm text-muted-foreground">کد پیدا شد، ولی مبلغ درست نیست.</p>}
+          </DrawerFooter>
+        </DrawerPopup>
+      </Drawer>
     </div>
   )
 }
