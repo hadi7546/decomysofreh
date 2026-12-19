@@ -898,26 +898,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                     {t("یه چیزی دیگه بذار", "Place something else")}
                   </Button>
                 )}
-                {mineId && !lettersUnlocked && (
-                  <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
-                    <PencilIcon />
-                    {t("ویرایش نامه‌ام", "Edit my letter")}
-                  </Button>
-                )}
-                {(canMove || mineId) && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {canMove && (
-                      <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
-                      </Button>
-                    )}
-                    {mineId && (
-                      <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
-                        <Trash2Icon />
-                        {t("حذف چیدنی‌ام", "Delete my item")}
-                      </Button>
-                    )}
-                  </div>
+                {mineId && (
+                  <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
                 )}
               </DrawerFooter>
             </>
@@ -1027,26 +1009,8 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                     {t("یه چیزی دیگه بذار", "Place something else")}
                   </Button>
                 )}
-                {mineId && !lettersUnlocked && (
-                  <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
-                    <PencilIcon />
-                    {t("ویرایش نامه‌ام", "Edit my letter")}
-                  </Button>
-                )}
-                {(canMove || mineId) && (
-                  <div className="grid w-full grid-cols-2 gap-2">
-                    {canMove && (
-                      <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
-                      </Button>
-                    )}
-                    {mineId && (
-                      <Button size="xl" variant="ghost" className={"text-destructive-foreground " + (canMove ? "" : "col-span-2")} onClick={() => setDoneDelete(true)}>
-                        <Trash2Icon />
-                        {t("حذف چیدنی‌ام", "Delete my item")}
-                      </Button>
-                    )}
-                  </div>
+                {mineId && (
+                  <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
                 )}
               </div>
             )}
@@ -1084,26 +1048,21 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             <div className="h-11" aria-hidden />
           ) : mineId ? (
             <>
-              {canMove ? (
-                <MoveOffer remainSec={remainSec} onMove={startMove} />
-              ) : canPlaceMore ? null : (
-                <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", "You already helped set this sofreh! Find other sofrehs to set.")}</p>
-              )}
-              {canPlaceMore && (
+              {canPlaceMore ? (
                 <Button size="xl" className="w-full" onClick={() => setStep("pick")}>
                   {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
                 </Button>
-              )}
-              {!lettersUnlocked && (
-                <Button size="xl" variant="outline" className="w-full" onClick={() => setEditOpen(true)}>
-                  <PencilIcon />
-                  {t("ویرایش نامه‌ام", "Edit my letter")}
+              ) : (
+                <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+                  {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
               )}
-              <DeleteMineButton mineId={mineId} onDeleted={onMineDeleted} />
-              <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
-                {t("سفره خودتو بنداز", "Make your own sofreh")}
-              </Button>
+              <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
+              {canPlaceMore && (
+                <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} />}>
+                  {t("سفره خودتو بنداز", "Make your own sofreh")}
+                </Button>
+              )}
             </>
           ) : (
             <>
@@ -2091,32 +2050,40 @@ function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; on
   )
 }
 
-function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDeleted: () => void }) {
-  const { t } = useLang()
-  const [open, setOpen] = useState(false)
-  if (open)
-    return (
-      <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
-        <p className="text-center text-[15px] leading-7">{t("چیدنی‌ت با پیامت برای همیشه پاک می‌شه و برنمی‌گرده.", "Your item and its message will be deleted for good.")}</p>
-        <DeleteMineConfirm mineId={mineId} onDeleted={onDeleted} onCancel={() => setOpen(false)} />
-      </div>
-    )
-  return (
-    <Button size="xl" variant="ghost" className="w-full text-destructive-foreground" onClick={() => setOpen(true)}>
-      <Trash2Icon />
-      {t("حذف چیدنی‌ام", "Delete my item")}
-    </Button>
-  )
-}
-
-// «جابه‌جاش کن»: no timer runs until it is pressed; remainSec is null
-// before the first press and counts down after it.
-function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: () => void }) {
+// The guest's own-item actions as one quiet row under the single
+// primary button, instead of a stack of full-width buttons: edit,
+// move («جابه‌جاش کن», no timer until pressed; remainSec counts down
+// after), and delete. Delete confirms in a box under the row.
+function QuietMineActions({ mineId, canMove, remainSec, moveStarting, canEdit, onMove, onEdit, onDeleted }: { mineId: string; canMove: boolean; remainSec: number | null; moveStarting?: boolean; canEdit?: boolean; onMove: () => void; onEdit: () => void; onDeleted: () => void }) {
   const { t, num } = useLang()
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const chip = "h-10 flex-1 rounded-xl px-2 text-sm"
   return (
-    <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
-      {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
-    </Button>
+    <div className="w-full">
+      <div className="flex gap-2">
+        {canEdit && (
+          <Button variant="outline" className={chip} onClick={onEdit}>
+            <PencilIcon className="size-4" />
+            {t("ویرایش نامه‌ام", "Edit my letter")}
+          </Button>
+        )}
+        {canMove && (
+          <Button variant="outline" className={chip} loading={moveStarting} onClick={onMove}>
+            {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
+          </Button>
+        )}
+        <Button variant="ghost" className={chip + " text-destructive-foreground"} onClick={() => setDeleteOpen((o) => !o)}>
+          <Trash2Icon className="size-4" />
+          {t("حذف چیدنی‌ام", "Delete my item")}
+        </Button>
+      </div>
+      {deleteOpen && (
+        <div className="mt-2 space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
+          <p className="text-center text-[15px] leading-7">{t("چیدنی‌ت با پیامت برای همیشه پاک می‌شه و برنمی‌گرده.", "Your item and its message will be deleted for good.")}</p>
+          <DeleteMineConfirm mineId={mineId} onDeleted={onDeleted} onCancel={() => setDeleteOpen(false)} />
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -2142,29 +2109,20 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, on
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
-        canMove ? (
-          <MoveOffer remainSec={remainSec} onMove={onMove} />
-        ) : (
-          <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.", "You already helped set this sofreh! Find other sofrehs to set.")}</p>
-        )
+        <Button size="xl" className="w-full" render={<Link href={createHref} />}>
+          {t("سفره خودتو بنداز", "Make your own sofreh")}
+        </Button>
       ) : (
-        <>
-          {mineId && canMove && <MoveOffer remainSec={remainSec} onMove={onMove} />}
-          <Button size="xl" className="w-full" onClick={onPick}>
-            {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
-          </Button>
-        </>
-      )}
-      {mineId && canEdit && (
-        <Button size="xl" variant="outline" className="w-full" onClick={onEdit}>
-          <PencilIcon />
-          {t("ویرایش نامه‌ام", "Edit my letter")}
+        <Button size="xl" className="w-full" onClick={onPick}>
+          {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
         </Button>
       )}
-      {mineId && <DeleteMineButton mineId={mineId} onDeleted={onDeleted} />}
-      <Button variant="link" className="text-muted-foreground" render={<Link href={createHref} />}>
-        {t("سفره خودتو بنداز", "Make your own sofreh")}
-      </Button>
+      {mineId && <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} canEdit={canEdit} onMove={onMove} onEdit={onEdit} onDeleted={onDeleted} />}
+      {(!mineId || canPlaceMore) && (
+        <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} />}>
+          {t("سفره خودتو بنداز", "Make your own sofreh")}
+        </Button>
+      )}
     </div>
   )
 }
