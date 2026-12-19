@@ -259,6 +259,7 @@ func Run() {
 	mux.HandleFunc("POST /api/admin/payment-claims", handleAdminPaymentClaimAction)
 	mux.HandleFunc("GET /api/admin/donations", handleAdminDonations)
 	mux.HandleFunc("GET /api/admin/users", handleAdminUsers)
+	mux.HandleFunc("GET /api/admin/recovery", handleAdminRecovery)
 	mux.HandleFunc("GET /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("DELETE /api/admin/accounts", handleAdminAccounts)
