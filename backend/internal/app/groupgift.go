@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Group gift campaign: admin stocks a fixed pool of paid items (e.g.
+// Group gift campaign: admin stocks a fixed pool of paid items and snow (e.g.
 // 6 gifts), shares /group-gift/<code>, and each browser that taps the
 // button atomically claims one random slot and receives a normal
 // single-use gift link. One claim per browser (guest cookie hash).
@@ -98,8 +98,8 @@ func handleAdminGroupGiftCreate(w http.ResponseWriter, r *http.Request) {
 	total := 0
 	counts := map[string]int{}
 	for kind, raw := range items {
-		if _, ok := paidItemPrices()[kind]; !ok {
-			bad(w, "فقط چیدنی‌های پولی رو می‌شه تو هدیه گروهی گذاشت.", 400)
+		if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind {
+			bad(w, "فقط چیدنی‌های پولی و برف روی سفره رو می‌شه تو هدیه گروهی گذاشت.", 400)
 			return
 		}
 		n := int(raw.(float64))

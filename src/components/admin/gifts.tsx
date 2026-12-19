@@ -131,15 +131,16 @@ function GroupGifts() {
     if (!r?.ok) return setError(d?.error ?? "بسته نشد.")
     setList(d.campaigns ?? [])
   }
-  return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
+  return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ چیدنی پولی یا برف روی سفره. هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
     <div className="space-y-3">
       <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان، مثلاً هدیه شب یلدا" />
-      <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span className="flex-1">{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>)}</div>
+      <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span className="flex-1">{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>)}
+      <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><span className="grid size-8 place-items-center text-2xl" aria-hidden>❄️</span><span className="flex-1">برف روی سفره</span><Input type="number" min={0} max={100} value={counts.snow ?? 0} onChange={(e) => setCounts({ ...counts, snow: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label></div>
       <div className="flex items-center gap-2"><Button disabled={busy || total === 0} onClick={create}><Gift className="size-4" /> ساخت هدیه گروهی ({fa(total)} تا)</Button>{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div>
     </div>
     <div className="mt-4 border-t pt-2">{failed ? <Button variant="outline" onClick={retry}>تلاش دوباره برای دریافت گروه‌ها</Button> : list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
       <span className="min-w-0 flex-1"><span className="block truncate font-bold">{c.title || "هدیه گروهی"}</span>
-      <span className="block text-xs text-muted-foreground">{fa(c.claimed)} از {fa(c.total)} گرفته شده · {fa(c.remaining)} مونده · {Object.entries(c.kinds).map(([k, n]) => ITEMS[k as ItemKind] + " " + fa(n)).join("، ")}</span>
+      <span className="block text-xs text-muted-foreground">{fa(c.claimed)} از {fa(c.total)} گرفته شده · {fa(c.remaining)} مونده · {Object.entries(c.kinds).map(([k, n]) => giftName(k) + " " + fa(n)).join("، ")}</span>
       <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(c)}</span></span>
       <Badge variant={c.closed || c.remaining === 0 ? "outline" : "success"}>{c.closed ? "بسته" : c.remaining === 0 ? "تموم شده" : "باز"}</Badge>
       <Button size="sm" variant="outline" onClick={async () => { await navigator.clipboard.writeText(linkOf(c)); setCopied(c.id); setTimeout(() => setCopied(null), 2000) }}>{copied === c.id ? "کپی شد" : "کپی لینک"}</Button>

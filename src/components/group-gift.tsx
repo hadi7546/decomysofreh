@@ -7,7 +7,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { ITEMS, type ItemKind } from "@/lib/catalog"
 import { fa } from "@/lib/format"
 
-type Info = { title: string; total: number; claimed: number; remaining: number; closed: boolean; mine?: { kind: ItemKind; giftLink: string }; kind?: ItemKind; giftLink?: string }
+type GiftKind = ItemKind | "snow"
+type Info = { title: string; total: number; claimed: number; remaining: number; closed: boolean; mine?: { kind: GiftKind; giftLink: string }; kind?: GiftKind; giftLink?: string }
 
 export function GroupGift({ code }: { code: string }) {
   const [info, setInfo] = useState<Info | null>(null)
@@ -29,9 +30,9 @@ export function GroupGift({ code }: { code: string }) {
   const mine = info?.mine ?? (info?.kind && info?.giftLink ? { kind: info.kind, giftLink: info.giftLink } : null)
   return <div className="mx-auto w-full max-w-md rounded-3xl border bg-card p-6 text-center">
     {!info && !error ? <div className="flex justify-center py-10"><Spinner /></div> : mine ? <>
-      <ItemArt kind={mine.kind} className="item-shadow mx-auto w-28" />
-      <h1 className="mt-4 text-2xl font-extrabold">یه {ITEMS[mine.kind]} گیرت اومد! 🎁</h1>
-      <p className="mt-2 text-[15px] leading-7 text-muted-foreground">لینک هدیه‌ت آماده‌ست. بازش کن و روی هر سفره‌ای که دوست داری بچینش.</p>
+      {mine.kind === "snow" ? <div className="text-8xl" aria-hidden>❄️</div> : <ItemArt kind={mine.kind} className="item-shadow mx-auto w-28" />}
+      <h1 className="mt-4 text-2xl font-extrabold">{mine.kind === "snow" ? "برف روی سفره گیرت اومد! ❄️" : <>یه {ITEMS[mine.kind]} گیرت اومد! 🎁</>}</h1>
+      <p className="mt-2 text-[15px] leading-7 text-muted-foreground">{mine.kind === "snow" ? "لینک هدیه‌ت آماده‌ست. بازش کن و برف رو روی سفره خودت روشن کن." : "لینک هدیه‌ت آماده‌ست. بازش کن و روی هر سفره‌ای که دوست داری بچینش."}</p>
       <Button size="xl" className="mt-5 w-full" onClick={() => { location.href = mine.giftLink }}>لینک گیفتم رو باز کن</Button>
       <input readOnly dir="ltr" value={(typeof window === "undefined" ? "" : window.location.origin) + mine.giftLink} onFocus={(e) => e.currentTarget.select()} className="mt-3 w-full rounded-lg border bg-background px-2 py-1.5 text-left font-mono text-xs" />
     </> : <>
