@@ -91,6 +91,11 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 	if lastItem.Valid && lastItem.Int64 > last {
 		last = lastItem.Int64
 	}
+	rec := getRecovery(groupID)
+	recoveryEmail := ""
+	if rec != nil {
+		recoveryEmail = maskEmail(rec.Email)
+	}
 	noStoreJSON(w, map[string]any{
 		"id": groupID, "name": name, "design": design,
 		"created_at": createdAt, "last": last,
@@ -102,6 +107,7 @@ func handleAdminSofrehData(w http.ResponseWriter, r *http.Request) {
 		"childRows": childRows,
 		"support":   map[string]any{"total": supportTotal, "unread": supportUnread},
 		"guestRows": guestRows, "guestTotal": total,
+		"recoveryEmail": recoveryEmail,
 	})
 }
 

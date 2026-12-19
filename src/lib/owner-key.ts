@@ -45,7 +45,8 @@ export async function ownerLogin(id: string, password: string) {
     const salt = newSalt()
     const k = await deriveKeys(password, salt, KDF_ITERATIONS)
     wrapKey = k.wrapKey
-    body = { password, setup: { kdfSalt: salt, authKey: k.authKey, ...(await newKeypair(k.wrapKey)) } }
+    const kp = await newKeypair(k.wrapKey)
+    body = { password, setup: { kdfSalt: salt, authKey: k.authKey, pubKey: kp.pubKey, wrappedKey: kp.wrappedKey } }
   }
   // Yalda-night login surge: the server bounds concurrent scrypt work
   // and answers 429 {code:"busy"} when its queue is full. Retry the

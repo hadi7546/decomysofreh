@@ -44,7 +44,7 @@ export async function newKeypair(wrapKey: CryptoKey) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
   const ct = await subtle().encrypt({ name: "AES-GCM", iv }, wrapKey, pkcs8)
   const wrapped: Wrapped = { iv: b64u(iv), ct: b64u(ct) }
-  return { pubKey: JSON.stringify({ kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y }), wrappedKey: JSON.stringify(wrapped) }
+  return { pubKey: JSON.stringify({ kty: pub.kty, crv: pub.crv, x: pub.x, y: pub.y }), wrappedKey: JSON.stringify(wrapped), privatePkcs8: b64u(pkcs8) }
 }
 
 export async function unwrapPrivate(wrapKey: CryptoKey, wrappedKey: string) {
@@ -201,3 +201,20 @@ export async function isPublicKey(v: unknown) {
 
 export const isAuthKey = (v: unknown): v is string => isB64u(v, 43, 43)
 export const isSalt = (v: unknown): v is string => isB64u(v, 22, 22)
+
+// Recovery: a second wrapped copy of the private key, wrapped with a key
+// derived from the 128-bit recovery code instead of the password.
+export async function wrapPrivatePkcs8(wrapKey: CryptoKey, privatePkcs8: string) {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+  const ct = await subtle().encrypt({ name: "AES-GCM", iv }, wrapKey, unb64u(privatePkcs8))
+  return JSON.stringify({ iv: b64u(iv), ct: b64u(ct) } satisfies Wrapped)
+}
+
+export async function decryptWrappedPkcs8(wrapKey: CryptoKey, wrappedKey: string) {
+  const w = JSON.parse(wrappedKey) as Wrapped
+  const pkcs8 = await subtle().decrypt({ name: "AES-GCM", iv: unb64u(w.iv) }, wrapKey, unb64u(w.ct))
+  return b64u(pkcs8)
+}
+
+export const importPrivatePkcs8 = (privatePkcs8: string) =>
+  subtle().importKey("pkcs8", unb64u(privatePkcs8), { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])

@@ -161,6 +161,14 @@ func openDB() error {
 			created_at INTEGER NOT NULL,
 			enabled INTEGER NOT NULL DEFAULT 1
 		);
+		CREATE TABLE IF NOT EXISTS owner_recovery (
+			group_id TEXT PRIMARY KEY,
+			email TEXT NOT NULL,
+			wrapped_key TEXT NOT NULL,
+			code_hash TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,

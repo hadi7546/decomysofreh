@@ -19,6 +19,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
+import { PasswordChecklist, passwordChecks } from "@/components/password-checklist"
+import { formatRecoveryCode, recoveryEnrollment } from "@/lib/recovery"
 import { readMySofreh, saveMySofreh, type Mine } from "@/lib/my-sofreh"
 import { saveKey } from "@/lib/owner-key"
 import { captureRefHost } from "@/lib/ref-host"
@@ -104,6 +106,8 @@ function useCreateForm() {
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
+  const [email, setEmail] = useState("")
+  const [recovery, setRecovery] = useState<{ code: string; email: string; emailSent: boolean } | null>(null)
   const [password, setPassword] = useState("")
   const [password2, setPassword2] = useState("")
   const [busy, setBusy] = useState(false)
@@ -148,6 +152,7 @@ function useCreateForm() {
     if (!name.trim()) return toastManager.add({ title: "اسمت رو وارد کن.", type: "error" })
     if (!username.trim()) return toastManager.add({ title: "یه نام کاربری برای خودت انتخاب کن.", type: "error" })
     if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return toastManager.add({ title: "ایمیل رو درست وارد کن، یا خالیش بذار.", type: "error" })
     if (tab === "upload") {
       if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
       if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })
@@ -169,7 +174,15 @@ function useCreateForm() {
     // the password never leaves the browser: send authKey and the wrapped private key instead
     const kdfSalt = newSalt()
     const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
-    const { pubKey, wrappedKey } = await newKeypair(wrapKey)
+    const { pubKey, wrappedKey, privatePkcs8 } = await newKeypair(wrapKey)
+    let enroll: Awaited<ReturnType<typeof recoveryEnrollment>> | null = null
+    if (email.trim()) {
+      enroll = await recoveryEnrollment(privatePkcs8)
+      form.set("email", email.trim())
+      form.set("recoveryWrappedKey", enroll.recoveryWrappedKey)
+      form.set("recoveryCodeHash", enroll.recoveryCodeHash)
+      form.set("recoveryCode", enroll.code)
+    }
     form.set("kdfSalt", kdfSalt)
     form.set("authKey", authKey)
     form.set("pubKey", pubKey)
@@ -183,12 +196,13 @@ function useCreateForm() {
     setBusy(false)
     if (!res?.ok || !data?.id) return toastManager.add({ title: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن.", type: "error" })
     await saveKey(data.id, await unwrapPrivate(wrapKey, wrappedKey))
+    if (enroll) setRecovery({ code: enroll.code, email: email.trim(), emailSent: !!data.emailSent })
     const mine: Mine = { id: data.id, name: name.trim(), design: tab === "upload" ? "upload" : carpet, imageSrc: tab === "upload" ? preview : null }
     saveMySofreh(mine)
     setMade(mine)
   }
 
-  return { name, setName, username, setUsername, usernameState, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
+  return { name, setName, username, setUsername, usernameState, email, setEmail, recovery, tab, setTab, carpet, setCarpet, file, setFile, preview, password, setPassword, password2, setPassword2, busy, made, continueToPassword, submit, ref }
 }
 
 type Form = ReturnType<typeof useCreateForm>
@@ -531,6 +545,11 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
           {f.usernameState === "checking" ? "دارم چک می‌کنم…" : f.usernameState === "available" ? "این نام کاربری آزاده ✓" : f.usernameState === "taken" ? "این نام کاربری گرفته شده." : f.usernameState === "invalid" ? "۵ تا ۳۰ حرف انگلیسی، عدد، نقطه، خط تیره یا آندرلاین." : "خودت انتخابش کن؛ بعداً با همین نام کاربری و رمزت وارد می‌شی."}
         </p>
       </div>
+      <div className="space-y-2">
+        <Label htmlFor={id("email")}>ایمیل بازیابی رمز <span className="font-normal text-muted-foreground">(اختیاری)</span></Label>
+        <Input id={id("email")} name="email" type="email" dir="ltr" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} value={f.email} onChange={(e) => f.setEmail(e.target.value)} placeholder="you@example.com" className="h-11 text-left text-base" />
+        <p className="text-xs leading-6 text-muted-foreground">کد بازیابی رمز رو به این ایمیل می‌فرستیم؛ اگه رمزت رو فراموش کردی، با همون کد برمی‌گردی. ایمیل ندی و رمز رو گم کنی، نامه‌ها باز نمی‌شن.</p>
+      </div>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
       <Tabs value={f.tab} onValueChange={(v) => swap("carpet", () => f.setTab(v as typeof f.tab))}>
         <TabsList className="w-full">
@@ -563,7 +582,7 @@ function CreateFields({ f, idPrefix }: { f: Form; idPrefix: string }) {
   )
 }
 
-function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: number; button?: boolean }) {
+function CreateDone({ made, unlockAt, button = true, recovery }: { made: Mine; unlockAt: number; button?: boolean; recovery?: { code: string; email: string; emailSent: boolean } | null }) {
   const origin = typeof window === "undefined" ? "" : location.origin
   return (
     <div className="space-y-5">
@@ -577,7 +596,18 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
           پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، توی <span dir="ltr" className="font-mono text-[13px]">{"/s/" + made.id + "/owner"}</span> با رمزی که گذاشتی برات باز می‌شن.
         </p>
         <LinkBox url={origin + "/s/" + made.id + "/owner"} label="کپی لینک صفحه‌ی خودت" />
-        <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
+        {recovery ? (
+          <>
+            <p className="text-sm leading-6 text-foreground/90">
+              {recovery.emailSent
+                ? <>کد بازیابی رمز رو به ایمیلت (<span dir="ltr">{recovery.email}</span>) فرستادیم. اگه رمز رو فراموش کردی، با همون کد رمز جدید می‌ذاری.</>
+                : <>کد بازیابی رمز رو نتونستیم ایمیل کنیم؛ همین‌جا نگهش دار، چون دیگه نشونش نمی‌دیم:</>}
+            </p>
+            {!recovery.emailSent && <p dir="ltr" className="rounded-lg bg-background/60 px-3 py-2 text-center font-mono text-sm font-bold tracking-wide">{formatRecoveryCode(recovery.code)}</p>}
+          </>
+        ) : (
+          <p className="text-sm leading-6 text-foreground/90">اگه رمز رو فراموش کنی، راهی برای پس گرفتنش نیست. یه جای امن نگهش دار.</p>
+        )}
       </div>
       {button && (
         <Button size="xl" variant="outline" className="w-full" render={<Link href={"/s/" + made.id + "/owner"} />}>
@@ -586,20 +616,6 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
       )}
     </div>
   )
-}
-
-// Password rules for new sofrehs, checked in the browser only: the
-// password never reaches the server (only the derived authKey does), so
-// the server cannot validate its composition without breaking E2E.
-// Existing sofrehs and login are unaffected. Persian letters count as
-// letters and Persian digits count as digits.
-function passwordChecks(password: string) {
-  return [
-    { label: "حداقل ۸ حرف", ok: [...password].length >= 8 },
-    { label: "یه حرف", ok: /\p{L}/u.test(password) },
-    { label: "یه عدد", ok: /\p{Nd}/u.test(password) },
-    { label: "یه کاراکتر ویژه مثل ! یا @", ok: /[^\p{L}\p{N}\s]/u.test(password) },
-  ]
 }
 
 function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPrefix: string }) {
@@ -611,6 +627,7 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
     <form noValidate onSubmit={f.submit} className="space-y-5">
       <p className="rounded-xl border border-gold/40 bg-gold/8 p-4 text-sm leading-6">
         این رمز رو نگه دار؛ شب یلدا برای باز کردن نامه‌ها لازمش داری و اگه گمش کنی نامه‌ها باز نمی‌شن.
+        {!f.email.trim() && <> ایمیلی هم ندادی، پس راه برگشتی نیست؛ اگه می‌خوای کد بازیابی داشته باشی، برگرد و ایمیلت رو بزن.</>}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-2">
@@ -622,22 +639,7 @@ function PasswordForm({ f, back, idPrefix }: { f: Form; back: () => void; idPref
           <Input id={id("password2")} name="password2" type="password" required minLength={8} maxLength={200} autoComplete="new-password" value={f.password2} onChange={(e) => f.setPassword2(e.target.value)} className="h-11 text-base" />
         </div>
       </div>
-      <ul aria-live="polite" className="!mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
-        {checks.map((c) => (
-          <li key={c.label} className={cn("flex items-center gap-1.5 text-xs leading-5 transition-colors", c.ok ? "font-semibold text-gold" : "text-muted-foreground")}>
-            <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", c.ok ? "border-gold bg-gold text-background" : "border-muted-foreground/40")}>
-              {c.ok && <CheckIcon className="size-3" strokeWidth={3} />}
-            </span>
-            {c.label}
-          </li>
-        ))}
-        <li className={cn("flex items-center gap-1.5 text-xs leading-5 transition-colors", matches ? "font-semibold text-gold" : "text-muted-foreground")}>
-          <span className={cn("flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors", matches ? "border-gold bg-gold text-background" : "border-muted-foreground/40")}>
-            {matches && <CheckIcon className="size-3" strokeWidth={3} />}
-          </span>
-          تکرار رمز یکی باشه
-        </li>
-      </ul>
+      <PasswordChecklist password={f.password} password2={f.password2} />
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" disabled={f.busy} onClick={back}>برگشت</Button>
         <Button type="submit" size="xl" className="flex-1" loading={f.busy} disabled={f.busy || !allOk || !matches}>ساختن سفره</Button>
@@ -655,7 +657,7 @@ function InlineCreate({ f, unlockAt }: { f: Form; unlockAt: number }) {
           <h2 id="inline-done-title" className="text-2xl font-extrabold">سفره‌ات آماده‌ست</h2>
           <p className="mt-1 text-[15px] leading-7 text-muted-foreground">این لینک رو برای دوستات بفرست تا سفره‌ات رو بچینن.</p>
         </div>
-        <CreateDone made={f.made} unlockAt={unlockAt} />
+        <CreateDone made={f.made} unlockAt={unlockAt} recovery={f.recovery} />
       </section>
     )
   }
@@ -706,7 +708,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
               <DrawerDescription>این لینک رو برای دوستات بفرست تا سفره‌ات رو بچینن.</DrawerDescription>
             </DrawerHeader>
             <DrawerPanel>
-              <CreateDone made={f.made} unlockAt={unlockAt} button={false} />
+              <CreateDone made={f.made} unlockAt={unlockAt} button={false} recovery={f.recovery} />
             </DrawerPanel>
             <DrawerFooter>
               <Button size="xl" className="w-full" render={<Link href={"/s/" + f.made.id + "/owner"} />}>

@@ -29,6 +29,7 @@ type AdminData = {
   support: { total: number; unread: number }
   guestRows: { id: string; guest: string; kind: string; page: number; created_at: number; voice: boolean; file: boolean; reported: boolean }[]
   guestTotal: number
+  recoveryEmail?: string
 }
 
 const whenFmt = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
@@ -77,6 +78,7 @@ export function AdminSofrehPanel({ id }: { id: string }) {
     ["چیدنی ادمین", fa(data.adminItems)],
     ["گزارش‌شده", fa(data.reported)],
     ["اسم‌ها", data.hideNames ? "پنهان" : "آشکار"],
+    ["ایمیل بازیابی", data.recoveryEmail ? <span dir="ltr">{data.recoveryEmail}</span> : "نداره"],
     [
       "از سفره‌ی",
       data.parent ? (
