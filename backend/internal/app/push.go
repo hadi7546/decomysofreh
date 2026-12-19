@@ -284,9 +284,9 @@ func handleOwnerPush(w http.ResponseWriter, r *http.Request) {
 // pushPayloadText builds the notification. No letter content ever; the
 // guest name only when names are public on the sofreh.
 func pushPayloadText(guest string, hideNames bool, sofrehID string) []byte {
-	body := "یه چیدنی تازه روی سفره‌ت نشست."
+	body := "یه چیدنی تازه روی سفره‌ات نشست."
 	if !hideNames && strings.TrimSpace(guest) != "" {
-		body = guest + " یه چیدنی روی سفره‌ت گذاشت."
+		body = guest + " یه چیدنی روی سفره‌ات گذاشت."
 	}
 	payload, _ := json.Marshal(map[string]string{
 		"title": "سفره‌مو بچین",

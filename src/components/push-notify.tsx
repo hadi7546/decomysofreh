@@ -201,7 +201,7 @@ export function PushPrompt({ id }: { id: string }) {
           <DrawerDescription className="text-[15px] leading-7">
             {iosInstall
               ? "برای اعلان روی آیفون، اول سفره رو به صفحهٔ اصلی اضافه کن و از اونجا بازش کن؛ بعد از تنظیمات سفره اعلان رو روشن کن."
-              : "هر وقت کسی یه چیدنی روی سفره‌ت بذاره، روی همین دستگاه خبرت می‌کنیم. متن نامه‌ها توی اعلان نمیاد."}
+              : "هر وقت کسی یه چیدنی روی سفره‌ات بذاره، روی همین دستگاه خبرت می‌کنیم. متن نامه‌ها توی اعلان نمیاد."}
           </DrawerDescription>
         </DrawerHeader>
         <DrawerPanel className="flex gap-2 pb-6">
