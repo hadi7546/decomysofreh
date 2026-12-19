@@ -92,7 +92,7 @@ func adminExtraStats() AdminExtraStats {
 		&s.EmptySofrehs, &s.LegacySofrehs, &s.E2ESofrehs,
 		&s.SofrehsYesterday, &s.ItemsYesterday, &s.SofrehsWithFiles,
 		&s.UsersTotal, &s.UsersWithUsername)
-	s.GuestsToday = cachedGuestsToday()
+	s.GuestsToday = blockingGuestsToday()
 	return s
 }
 
@@ -104,24 +104,36 @@ func adminExtraStats() AdminExtraStats {
 // every one of those queries.
 var totalGuestsCache swrCache[int]
 
+func totalGuestsQuery() int {
+	var n int
+	_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
+	return n
+}
+
 func cachedTotalGuests() int {
-	return totalGuestsCache.get(300_000, func() int {
-		var n int
-		_ = sqldbRead.QueryRow("SELECT COUNT(DISTINCT guest_hash) FROM item WHERE guest_hash IS NOT NULL").Scan(&n)
-		return n
-	})
+	return totalGuestsCache.peekOrPrime(300_000, totalGuestsQuery)
+}
+
+func blockingTotalGuests() int {
+	return totalGuestsCache.get(300_000, totalGuestsQuery)
 }
 
 var guestsTodayCache swrCache[int]
 
+func guestsTodayQuery() int {
+	var n int
+	_ = sqldbRead.QueryRow(
+		"SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL",
+		dayStart(nowMs())).Scan(&n)
+	return n
+}
+
 func cachedGuestsToday() int {
-	return guestsTodayCache.get(60_000, func() int {
-		var n int
-		_ = sqldbRead.QueryRow(
-			"SELECT COUNT(DISTINCT guest_hash) FROM item WHERE created_at >= ? AND guest_hash IS NOT NULL",
-			dayStart(nowMs())).Scan(&n)
-		return n
-	})
+	return guestsTodayCache.peekOrPrime(60_000, guestsTodayQuery)
+}
+
+func blockingGuestsToday() int {
+	return guestsTodayCache.get(60_000, guestsTodayQuery)
 }
 
 // catalog.ts ITEMS / CARPETS labels, verbatim.
@@ -413,10 +425,6 @@ func handlePageAdminSession(w http.ResponseWriter, r *http.Request) {
 	if signedIn {
 		c := adminCounts()
 		counts = map[string]int{"unread": c.Unread, "sofrehs": c.Sofrehs, "items": c.Items}
-	} else if isPath {
-		// Overlap cold scans with password entry. Only launching the
-		// goroutine runs under Once, so repeat visits never wait for it.
-		summaryWarmOnce.Do(func() { go cachedSummary() })
 	}
 	noStoreJSON(w, map[string]any{
 		"isAdminPath": isPath,
@@ -449,30 +457,22 @@ func handlePageAdminSummary(w http.ResponseWriter, r *http.Request) {
 }
 
 // The analytical summary aggregates are the expensive part of the
-// dashboard: a dozen scans over item/sofreh. They run sequentially
-// on one read connection and are cached stale-while-revalidate for
-// 5 minutes: running them in parallel occupied the whole 4-conn
-// read pool, thrashed each connection's 8MB page cache and queued
-// every other admin and public read behind the refresh, which is
-// what made the panel feel stuck. Sequentially the refresh is one
-// background scan at a time and repeat clicks answer instantly.
-// The headline stats and recent items are cheap indexed reads and
-// stay fresh on every fetch (the live numbers also ride the 10s
-// rates poll); server metrics and storage stay outside too
-// (storage has its own 5min SWR).
-var summaryCache swrCache[map[string]any]
-
-var summaryWarmOnce sync.Once
-
-// The sequential aggregates also prime both distinct guest counters.
-func cachedSummary() map[string]any {
-	return summaryCache.get(300_000, summaryAggregates)
+// dashboard: a dozen scans over item/sofreh. They are precomputed
+// in the background into the dashboard_stats snapshot table (see
+// dashboard_stats.go) and this path only reads that ready payload,
+// so login and panel loads never wait on the scans and a deploy no
+// longer makes the first login cold. The headline stats and recent
+// items are cheap indexed reads and stay fresh on every fetch (the
+// live numbers also ride the rates poll); server metrics and
+// storage stay outside too (storage has its own 5min SWR).
+func cachedSummary() (map[string]any, int64) {
+	return dashboardSnapshot()
 }
 
 func summaryAggregates() map[string]any {
 	return map[string]any{
 		"extra":       adminExtraStats(),
-		"totalGuests": cachedTotalGuests(),
+		"totalGuests": blockingTotalGuests(),
 		"itemTypes":   itemTypeDistribution(),
 		"designs":     designDistribution(),
 		"top":         orEmpty(topSofrehs(5)),
@@ -484,9 +484,11 @@ func summaryAggregates() map[string]any {
 
 func summaryProps(slug string) map[string]any {
 	props := map[string]any{"slug": slug}
-	for k, v := range cachedSummary() {
+	agg, computedAt := cachedSummary()
+	for k, v := range agg {
 		props[k] = v
 	}
+	props["computedAt"] = computedAt
 	var stats AdminStats
 	var recent []AdminItem
 	var wg sync.WaitGroup

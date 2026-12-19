@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { AdminLogin } from "@/components/admin/login"
 import { AdminHost } from "@/components/admin/app"
-import { getAdminSession, getAdminSummary } from "@/lib/backend"
+import { getAdminSession } from "@/lib/backend"
 
 export const dynamic = "force-dynamic"
 
@@ -14,7 +14,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   const session = await getAdminSession(slug)
   if (!session?.isAdminPath) notFound()
   if (!session.signedIn) return <AdminLogin slug={slug} />
-  const props = await getAdminSummary(slug)
-  if (!props) return <AdminLogin slug={slug} />
-  return <AdminHost initial="summary" initialProps={props as unknown as Record<string, unknown>} />
+  // The panel shell renders immediately; summary stats load async
+  // on the client (skeleton meanwhile) so login never waits on them.
+  return <AdminHost initial="summary" initialProps={null} />
 }

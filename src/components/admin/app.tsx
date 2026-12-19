@@ -338,9 +338,10 @@ export function AdminHost({
   initial: AdminPageKey
   initialProps: Record<string, unknown> | null
 }) {
-  const { slug, route, contactId, entries, visited, seed, failed, refresh } = useAdminApp()
+  const { slug, route, contactId, entries, visited, seed, failed, refresh, prefetch } = useAdminApp()
   const activeKey = route
   useEffect(() => {
+    if (!initialProps) prefetch(initial)
     seed(initial, initialProps)
     // Seed once; initialProps identity is the SSR payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -169,6 +169,11 @@ func openDB() error {
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL
 		);
+		CREATE TABLE IF NOT EXISTS dashboard_stats (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			payload TEXT NOT NULL,
+			computed_at INTEGER NOT NULL
+		);
 		CREATE TABLE IF NOT EXISTS referral_code (
 			id TEXT PRIMARY KEY,
 			code TEXT NOT NULL UNIQUE,
@@ -2878,6 +2883,45 @@ func (c *swrCache[T]) get(ttlMs int64, fetch func() T) T {
 	c.value = &v
 	c.at = nowMs()
 	return v
+}
+
+// peekOrPrime never blocks: a cold cache returns the zero value and
+// primes in the background. Request paths use it so a deploy cannot
+// make the first admin load pay a distinct scan; the background
+// dashboard refresh uses get() and stores the real numbers.
+func (c *swrCache[T]) peekOrPrime(ttlMs int64, fetch func() T) T {
+	c.mu.Lock()
+	if c.value != nil {
+		v := *c.value
+		stale := nowMs()-c.at >= ttlMs
+		if stale && !c.inflight {
+			c.inflight = true
+			go func() {
+				fresh := fetch()
+				c.mu.Lock()
+				c.value = &fresh
+				c.at = nowMs()
+				c.inflight = false
+				c.mu.Unlock()
+			}()
+		}
+		c.mu.Unlock()
+		return v
+	}
+	if !c.inflight {
+		c.inflight = true
+		go func() {
+			fresh := fetch()
+			c.mu.Lock()
+			c.value = &fresh
+			c.at = nowMs()
+			c.inflight = false
+			c.mu.Unlock()
+		}()
+	}
+	c.mu.Unlock()
+	var zero T
+	return zero
 }
 
 // warmStorageStats fills the storage cache in the background at startup

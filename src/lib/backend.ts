@@ -119,6 +119,7 @@ export type AdminSummaryProps = {
   recent: AdminItem[]
   server: ServerMetrics
   rates: AdminRates
+  computedAt: number
 }
 
 export type AdminSofrehsProps = { recent: AdminSofreh[]; totalSofrehs: number }

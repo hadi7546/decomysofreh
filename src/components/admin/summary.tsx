@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { useVisiblePoll } from "./use-visible-poll"
 import { useAdminApp } from "./app"
 import Link from "next/link"
@@ -30,6 +30,7 @@ export function SummaryPage({
   recent,
   server,
   rates: initialRates,
+  computedAt,
 }: {
   slug: string
   stats: AdminStats
@@ -45,8 +46,14 @@ export function SummaryPage({
   recent: AdminItem[]
   server: ServerMetrics
   rates: AdminRates
+  computedAt?: number
 }) {
   const { setUnread, counts, refresh } = useAdminApp()
+  useEffect(() => {
+    if (computedAt) return
+    const t = setTimeout(() => { void refresh() }, 4000)
+    return () => clearTimeout(t)
+  }, [computedAt, refresh])
   const [tab, setTab] = useState("overview")
   const [update, setUpdate] = useState<AdminRates | null>(null)
   const [offline, setOffline] = useState(false)
@@ -114,7 +121,7 @@ export function SummaryPage({
         </div>
         {tab === "overview" && <span role="status" className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
           <span className={cn("size-2 rounded-full", offline ? "bg-destructive" : "bg-(--chart-2)")} />
-          {offline ? "به‌روزرسانی ناموفق" : "به‌روزرسانی هر ۲۵ ثانیه"}
+          {offline ? "به‌روزرسانی ناموفق" : computedAt ? "آمار تا " + new Date(computedAt).toLocaleTimeString("fa-IR", { hour: "2-digit", minute: "2-digit" }) : "در حال محاسبه آمار…"}
           {offline && <button className="font-bold text-gold" onClick={refresh}>تلاش دوباره</button>}
         </span>}
       </div>

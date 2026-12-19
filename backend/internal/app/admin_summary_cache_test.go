@@ -14,11 +14,9 @@ func TestCachedGuestCountersFeedAdminReports(t *testing.T) {
 	}
 	defer sqldb.Close()
 	defer sqldbRead.Close()
-	summaryCache = swrCache[map[string]any]{}
 	totalGuestsCache = swrCache[int]{}
 	guestsTodayCache = swrCache[int]{}
 	defer func() {
-		summaryCache = swrCache[map[string]any]{}
 		totalGuestsCache = swrCache[int]{}
 		guestsTodayCache = swrCache[int]{}
 	}()
@@ -47,7 +45,13 @@ func TestCachedGuestCountersFeedAdminReports(t *testing.T) {
 		}
 	}
 
-	agg := cachedSummary()
+	if err := refreshDashboardStats(); err != nil {
+		t.Fatal(err)
+	}
+	agg, computedAt := cachedSummary()
+	if computedAt == 0 {
+		t.Fatal("snapshot computedAt = 0 after refresh")
+	}
 	if totalGuestsCache.value == nil || guestsTodayCache.value == nil {
 		t.Fatal("summary did not prime both guest caches")
 	}
@@ -64,10 +68,10 @@ func TestCachedGuestCountersFeedAdminReports(t *testing.T) {
 	if rates.TotalGuests != 3 || rates.PeopleToday != 2 {
 		t.Fatalf("rates guests = %d/%d, want 3/2", rates.TotalGuests, rates.PeopleToday)
 	}
-	if agg["totalGuests"] != 3 {
+	if agg["totalGuests"] != float64(3) {
 		t.Fatalf("summary totalGuests = %v, want 3", agg["totalGuests"])
 	}
-	if extra, ok := agg["extra"].(AdminExtraStats); !ok || extra.GuestsToday != 2 {
+	if extra, ok := agg["extra"].(map[string]any); !ok || extra["guestsToday"] != float64(2) {
 		t.Fatalf("summary extra = %+v, want GuestsToday 2", agg["extra"])
 	}
 }
