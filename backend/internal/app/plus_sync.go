@@ -25,7 +25,7 @@ type panelPage struct {
 
 func fetchPanelPage(ctx context.Context, client *http.Client, url, acct, cookie string, page int) (panelPage, bool) {
 	var result panelPage
-	body, _ := json.Marshal(map[string]any{"rule": "getSellsPage", "data": map[string]any{"page": page, "period": "all", "product": "all", "query": nil}})
+	body, _ := json.Marshal(map[string]any{"rule": "getSellsPage", "data": map[string]any{"page": page, "period": "all", "product": "", "query": ""}})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return result, false

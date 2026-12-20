@@ -68,7 +68,7 @@ func TestPlusSyncPages(t *testing.T) {
 			Rule string
 			Data map[string]any
 		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil || body.Rule != "getSellsPage" || len(body.Data) != 4 || body.Data["page"] != float64(page) || body.Data["period"] != "all" || body.Data["product"] != "all" || body.Data["query"] != nil {
+		if json.NewDecoder(r.Body).Decode(&body) != nil || body.Rule != "getSellsPage" || len(body.Data) != 4 || body.Data["page"] != float64(page) || body.Data["period"] != "all" || body.Data["product"] != "" || body.Data["query"] != "" {
 			t.Error("wrong page request")
 		}
 		if page == 1 {
