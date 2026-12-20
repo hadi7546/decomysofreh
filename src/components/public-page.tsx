@@ -3,13 +3,12 @@
 import { useEffect, useMemo, useState } from "react"
 
 import { Logo } from "@/components/logo"
-import { designPalettes, itemColors, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
-import { designImage, itemArtImage, ITEMS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { designPalettes, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
+import { designImage, type CarpetKey } from "@/lib/catalog"
 
 type Tile = { id: string; name: string; items: number; design: string; dots?: string }
 type Wire = [string, string, number, string, string]
-type ItemStat = { kind: string; count: number }
-type Data = { total: number; publicCount: number; totalItems: number; itemStats: ItemStat[]; top: Tile[]; tiles?: CarpetTile[] }
+type Data = { total: number; publicCount: number; top: Tile[]; tiles?: CarpetTile[] }
 
 // Preview seed (real top sofrehs + eligible count, 2026-12-20) so the
 // local preview renders without a backend. Production data comes from
@@ -18,13 +17,6 @@ type Data = { total: number; publicCount: number; totalItems: number; itemStats:
 const SEED: Data = {
   total: 69856,
   publicCount: 1010,
-  totalItems: 48213,
-  itemStats: [
-    ["watermelon", 6120], ["pomegranate", 5844], ["ajil", 5210], ["divan", 4932], ["tea", 4105],
-    ["candle", 3860], ["shirini", 3544], ["tangerine", 2980], ["persimmon", 2611], ["termeh", 2204],
-    ["basloogh", 1987], ["masghati", 1640], ["pumpkin", 1322], ["beetroot", 980], ["teaglass", 864],
-    ["chocolate", 742], ["flowerpot", 618], ["pinecone", 450],
-  ].map(([kind, count]) => ({ kind: kind as string, count: count as number })),
   top: [
     ["پسرچادری", 480, "balochi"], ["ژیـلـآ", 267, "toranj"], ["NaNa", 260, "kashan"], ["برای محا", 227, "golvani"],
     ["ریحانه .", 220, "termeh"], ["آدسای", 220, "balochi"], ["ساحل", 191, "toranj"], ["مسلك .", 182, "kashan"],
@@ -79,7 +71,7 @@ export function PublicPage() {
   useEffect(() => {
     fetch("/api/public-page")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.top?.length) { const un = ([id, name, items, design, dots]: Wire): Tile => ({ id, name, items, design, dots }); setData({ total: d.total, publicCount: d.publicCount, totalItems: d.totalItems ?? 0, itemStats: d.itemStats ?? [], top: d.top.map(un), tiles: d.tiles?.map(un) }) } })
+      .then((d) => { if (d?.top?.length) { const un = ([id, name, items, design, dots]: Wire): Tile => ({ id, name, items, design, dots }); setData({ total: d.total, publicCount: d.publicCount, top: d.top.map(un), tiles: d.tiles?.map(un) }) } })
       .catch(() => {})
   }, [])
 
@@ -99,36 +91,6 @@ export function PublicPage() {
         <p className="mt-3 text-center text-sm text-foreground/60">
           هر خونهٔ این فرش یه سفرهٔ عمومیه؛ {fa(data.publicCount)} سفره کنار هم.
         </p>
-      </section>
-
-      <section className="pb-12">
-        <h2 className="text-xl font-extrabold">آمار چیدنی‌ها</h2>
-        <p className="mt-2 text-sm text-foreground/70">
-          روی این {fa(data.publicCount)} سفرهٔ عمومی، <b className="text-gold">{fa(data.totalItems)}</b> چیدنی چیده شده
-          {data.publicCount > 0 && <>؛ میانگین هر سفره {fa(Math.round(data.totalItems / data.publicCount))} چیدنی</>}.
-          
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-          {data.itemStats.map((st) => {
-            const share = data.totalItems ? (st.count / data.totalItems) * 100 : 0
-            return (
-              <div key={st.kind} className="rounded-2xl border border-foreground/10 bg-gradient-to-b from-foreground/[.05] to-transparent px-3.5 py-3 transition hover:border-gold/40">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-sm font-bold">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={itemArtImage(st.kind as ItemKind)} alt="" loading="lazy" className="size-9 shrink-0 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" onError={(e) => { e.currentTarget.style.display = "none" }} />
-                    {ITEMS[st.kind as ItemKind] ?? st.kind}
-                  </span>
-                  <span className="text-sm font-bold text-gold">{fa(st.count)}</span>
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-foreground/10">
-                  <div className="h-full rounded-full" style={{ width: `${Math.max(2, share)}%`, background: `linear-gradient(90deg, ${itemColors[st.kind]}88, ${itemColors[st.kind]})` }} />
-                </div>
-                <p className="mt-1.5 text-xs text-foreground/55">{share.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪ از چیدنی‌ها</p>
-              </div>
-            )
-          })}
-        </div>
       </section>
 
       <section>
