@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { AtSignIcon, GlobeIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 
@@ -304,6 +304,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, usernameShare }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, usernameShare } })) } : d))
           }} />
         )}
+        <PublicToggle id={id} initial={sofreh.public ?? false} eligible={sofreh.design !== "upload" && !sofreh.image} onChanged={(value) => {
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, public: value }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, public: value } })) } : d))
+        }} />
         <LanguagePicker id={id} initial={sofreh.language ?? "fa"} onChanged={(language) => {
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, language }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language } })) } : d))
         }} />
@@ -740,6 +743,69 @@ function DesignEditor({ id, initial, onChanged }: { id: string; initial: Sofreh[
         </label>
       </div>
       {busy && <p className="mt-2 text-xs text-muted-foreground">دارم ثبت می‌کنم…</p>}
+    </div>
+  )
+}
+
+// Opt-in for the public page (/public). Only sofrehs using a built-in
+// design appear there, so with a custom photo the toggle is explained
+// and (while off) disabled; an already-on toggle stays usable so the
+// owner can always turn it off.
+export function PublicToggle({ id, initial, eligible, onChanged }: { id: string; initial: boolean; eligible: boolean; onChanged: (on: boolean) => void }) {
+  const [on, setOn] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const disabled = busy || (!eligible && !on)
+
+  async function toggle() {
+    const next = !on
+    setOn(next)
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/public", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ public: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) {
+      setOn(!next)
+      return toastManager.add({ title: "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    }
+    setOn(data.public)
+    onChanged(data.public)
+  }
+
+  return (
+    <div className="flex items-center gap-3.5 rounded-2xl border bg-card p-4">
+      <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", on && eligible ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
+        <GlobeIcon className="size-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold">سفره عمومی</p>
+        <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {eligible
+            ? "توی صفحه‌ی سفره‌های عمومی کنار بقیه دیده می‌شه و همه می‌تونن وارد سفره‌ت بشن. فقط سفره‌هایی که از طرح‌های خود سایت استفاده می‌کنن اونجا نمایش داده می‌شن؛ نامه‌ها همچنان رمز‌شده و خصوصی‌ان."
+            : on
+              ? "عمومی بودنش روشنه، ولی چون الان عکس خودت روی سفره‌ست توی صفحه‌ی سفره‌های عمومی نمایش داده نمی‌شه. اگه یکی از طرح‌های خود سایت رو انتخاب کنی، اونجا دیده می‌شه."
+              : "الان عکس خودت روی سفره‌ست، برای همین نمی‌تونه توی صفحه‌ی سفره‌های عمومی نمایش داده بشه. اگه یکی از طرح‌های خود سایت رو انتخاب کنی، می‌تونی عمومی‌ش کنی."}
+        </p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="سفره عمومی"
+        disabled={disabled}
+        onClick={toggle}
+        className={cn(
+          "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-60",
+          on ? "border-gold/50 bg-gold" : "border-input bg-muted",
+        )}
+      >
+        <span className={cn("absolute top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full bg-white shadow transition-all duration-200", on ? "start-[calc(100%-1.375rem)]" : "start-0.5")}>
+          {busy && <Spinner className="size-3 text-neutral-700" />}
+        </span>
+      </button>
     </div>
   )
 }
