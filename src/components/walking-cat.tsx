@@ -11,23 +11,40 @@ function joint(transform: MotionValue<string>, x: number, y: number) {
   return { transform, transformBox: "view-box" as const, originX: `${x}px`, originY: `${y}px` }
 }
 
-function usePaw(knead: MotionValue<number>, weight: MotionValue<number>, side: number) {
+function usePaw(knead: MotionValue<number>, weight: MotionValue<number>, breath: MotionValue<number>, side: number) {
   return joint(useTransform(() => {
     const press = side * knead.get()
     const sink = Math.max(0, press)
     const lift = Math.max(0, -press)
     const reach = weight.get() + sink
-    return `translate(${-.8 * reach}px, ${sink - 1.6 * lift}px) rotate(${side * lift * 6}deg) scale(${1 + .14 * sink}, ${1 - .19 * sink})`
+    return `translate(${-.8 * reach}px, ${sink - 1.6 * lift - .22 * breath.get()}px) rotate(${side * lift * 6}deg) scale(${1 + .14 * sink}, ${1 - .19 * sink})`
   }), 0, 0)
+}
+
+// A brief ear flick every ~11s; offset keeps the two ears out of sync.
+function earFlick(t: number, offset: number) {
+  const phase = ((t + offset) % 11) / 11
+  return phase < .045 ? Math.sin(Math.PI * phase / .045) : 0
 }
 
 function useCatRig(held: boolean, motionPaused: boolean) {
   const pressure = useMotionValue(0)
   const time = useMotionValue(0)
+  const idle = useMotionValue(0)
   const aim = useSpring(0, { stiffness: 130, damping: 21 })
   const ears = useSpring(pressure, { stiffness: 290, damping: 18 })
   const weight = useSpring(pressure, { stiffness: 90, damping: 15 })
   const swing = useSpring(pressure, { stiffness: 115, damping: 7 })
+
+  // Idle clock: drives breathing and the micro-movements. It stops when
+  // the tab is hidden or the user prefers reduced motion.
+  useEffect(() => {
+    idle.set(motionPaused ? 0 : 1)
+    if (motionPaused) return
+    const tick = ({ delta }: { delta: number }) => time.set(time.get() + delta / 1000)
+    frame.update(tick, true)
+    return () => cancelFrame(tick)
+  }, [motionPaused, idle, time])
 
   useEffect(() => {
     if (motionPaused) {
@@ -46,15 +63,9 @@ function useCatRig(held: boolean, motionPaused: boolean) {
       return () => settle.stop()
     }
 
-    // Keep the phase across strokes so a new press can interrupt the settle.
-    const tick = ({ delta }: { delta: number }) => time.set(time.get() + delta / 1000)
-    frame.update(tick, true)
     if (pressure.get() === 0) pressure.set(.01)
     const lean = animate(pressure, 1, { type: "spring", stiffness: 180, damping: 22 })
-    return () => {
-      cancelFrame(tick)
-      lean.stop()
-    }
+    return () => lean.stop()
   }, [held, motionPaused, pressure, time, aim, ears, weight, swing])
 
   const rub = useTransform(time, t => Math.sin(3.4 * t + .4 * Math.sin(1.7 * t)))
@@ -63,21 +74,31 @@ function useCatRig(held: boolean, motionPaused: boolean) {
     const t = time.get()
     return weight.get() * Math.sin(4.8 * t + .38 * Math.sin(2.1 * t))
   })
+  // Breathing: ~4.3s cycle, inhale a touch quicker than the exhale.
+  // Fades out as the press takes over so petting keeps its own motion.
+  const idleAmt = useTransform(() => idle.get() * (1 - Math.min(1, pressure.get())))
+  const breath = useTransform(() => {
+    const wave = Math.sin(1.45 * time.get() - Math.PI / 2)
+    const shaped = wave >= 0 ? wave ** .75 : -((-wave) ** 1.25)
+    return idleAmt.get() * (shaped + 1) / 2
+  })
   const head = useTransform(() => {
     const lift = pressure.get()
     const x = lift * (aim.get() + 1.1 * rub.get() + purr.get())
-    const y = 8 - lift * (6.8 + .7 * rub.get() - purr.get())
-    const tilt = -7 + lift * (9 + 3 * rub.get() + aim.get())
+    const y = 8 - lift * (6.8 + .7 * rub.get() - purr.get()) - .45 * breath.get()
+    const tilt = -7 + lift * (9 + 3 * rub.get() + aim.get()) + .7 * breath.get()
     return `translate(${x}px, ${y}px) rotate(${tilt}deg)`
   })
   const body = useTransform(() => {
     const sink = weight.get() * (.08 + .009 * Math.cos(3.1 * time.get()))
-    return `scale(${1 + sink * .55}, ${1 - sink})`
+    const b = breath.get()
+    return `scale(${1 + sink * .55 - .011 * b}, ${1 - sink + .02 * b})`
   })
   const tail = useTransform(() => {
     const t = time.get()
     const thump = (.5 - .5 * Math.cos(2.7 * t + .5 * Math.sin(1.3 * t))) ** 2
-    return `rotate(${weight.get() * (12 * thump - 2)}deg)`
+    const sway = idleAmt.get() * (2.6 * Math.sin(.9 * t) + 1.2 * breath.get())
+    return `rotate(${weight.get() * (12 * thump - 2) + sway}deg)`
   })
   const eyes = useTransform(pressure, [0, .5], [SLEEPING_EYES, HAPPY_EYES])
 
@@ -87,11 +108,12 @@ function useCatRig(held: boolean, motionPaused: boolean) {
     head: joint(head, 25, 24),
     body: joint(body, 34, 59),
     tail: joint(tail, 56, 44),
-    leftEar: joint(useTransform(() => `rotate(${ears.get() * (-19 + 2 * rub.get())}deg)`), 14, 18),
-    rightEar: joint(useTransform(() => `rotate(${ears.get() * (17 + 3 * rub.get())}deg)`), 38, 18),
-    bell: joint(useTransform(() => `rotate(${35 * (swing.get() - pressure.get()) - 5 * knead.get()}deg)`), 24, 39),
-    leftPaw: usePaw(knead, weight, 1),
-    rightPaw: usePaw(knead, weight, -1),
+    leftEar: joint(useTransform(() => `rotate(${ears.get() * (-19 + 2 * rub.get()) + idleAmt.get() * (-1.6 * breath.get() - 7 * earFlick(time.get(), 0))}deg)`), 14, 18),
+    rightEar: joint(useTransform(() => `rotate(${ears.get() * (17 + 3 * rub.get()) + idleAmt.get() * (1.6 * breath.get() + 7 * earFlick(time.get(), 5.3))}deg)`), 38, 18),
+    bell: joint(useTransform(() => `rotate(${35 * (swing.get() - pressure.get()) - 5 * knead.get() + 2 * breath.get()}deg)`), 24, 39),
+    shadow: { ...joint(useTransform(() => `scale(${1 - .03 * breath.get()}, 1)`), 34, 59), opacity: useTransform(breath, [0, 1], [.24, .2]) },
+    leftPaw: usePaw(knead, weight, breath, 1),
+    rightPaw: usePaw(knead, weight, breath, -1),
     eyes: motionPaused && held ? HAPPY_EYES : eyes,
   }
 }

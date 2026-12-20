@@ -62,7 +62,7 @@ export function CatArt({ variant = "garfield", rig }: { variant?: CatVariant; ri
   const P = PALETTES[variant]
   return (
     <svg viewBox="0 0 64 64" width="100%" style={{ display: "block", overflow: "visible" }} aria-hidden="true">
-      {rig && <ellipse cx="34" cy="59" rx="26" ry="3.6" fill="#301406" opacity=".24" pointerEvents="none" />}
+      {rig && <motion.ellipse cx="34" cy="59" rx="26" ry="3.6" fill="#301406" style={rig.shadow} pointerEvents="none" />}
       <motion.g style={rig?.body}>
         <path d="M11 43 Q13 28 34 28 Q52 27 56 40 Q62 46 56 53 Q52 59 41 59 L24 59 Q8 58 11 43Z" fill={P.body} {...s} />
         <path d="M13 46 Q23 42 34 52 Q38 56 47 57 Q20 60 14 53Z" fill={P.cream} />
