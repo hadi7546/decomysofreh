@@ -16,11 +16,13 @@ export type PdfLetter = {
 
 const W = 1240
 const H = 1754
-const GOLD = "#e0aa4e"
-const CREAM = "#f6ecd7"
-const INK = "#2a1a12"
-const BG = "#1c0e13"
-const CARD = "#fdf6e3"
+const GOLD = "#b9822e"
+const GOLD_LIGHT = "#e0aa4e"
+const BURGUNDY = "#7e1620"
+const INK = "#33231a"
+const MUTED = "#8a7663"
+const BG = "#fffdf7"
+const HAIR = "rgba(185,130,46,.45)"
 
 const faNum = (n: number) => n.toLocaleString("fa-IR")
 
@@ -44,19 +46,9 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return lines
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
-}
-
 async function loadLogo(): Promise<HTMLImageElement | null> {
   const { LOGO_MARK_SVG } = await import("@/components/logo")
-  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(LOGO_MARK_SVG)
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(LOGO_MARK_SVG.replaceAll('stroke="#f3e5c8"', 'stroke="#c9973f"'))
   return new Promise((resolve) => {
     const img = new Image()
     img.onload = () => resolve(img)
@@ -72,41 +64,40 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
   const logo = await loadLogo()
   const font = (weight: number, size: number) => `${weight} ${size}px Vazirmatn, system-ui, sans-serif`
 
+  const marginX = 140
+  const textW = W - marginX * 2
+  const lineH = 60
+  const headH = 88
   const measure = document.createElement("canvas").getContext("2d")!
-  const cardX = 90
-  const cardW = W - cardX * 2
-  const textW = cardW - 110
-  const lineH = 58
-  measure.font = font(400, 36)
+  measure.font = font(400, 37)
+  const blockHeight = (lines: number, notes: number) => headH + lines * lineH + (notes ? 58 : 0) + 30
   const blocks: Block[] = letters.map((letter) => {
     const lines = letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : []
-    const height = 118 + lines.length * lineH + (letter.notes.length ? 56 : 0) + 44
-    return { letter, lines, height }
+    return { letter, lines, height: blockHeight(lines.length, letter.notes.length) }
   })
 
-  // Paginate: cover first, then letter cards flowing down each page.
-  const top = 210
-  const bottom = H - 130
+  // Paginate: cover first, then letters flowing down each page.
+  const top = 238
+  const bottom = H - 150
+  const gap = 52
   const pageBlocks: Block[][] = []
   let cur: Block[] = []
   let y = top
   for (const b of blocks) {
     if (b.height > bottom - top) {
-      // A very long letter gets split across pages by lines.
       let rest = [...b.lines]
       let first = true
       while (rest.length) {
-        const room = Math.max(1, Math.floor((bottom - top - 118 - 44) / lineH))
+        const room = Math.max(1, Math.floor((bottom - top - headH - 30) / lineH))
         const part = rest.slice(0, room)
         rest = rest.slice(room)
         const partBlock: Block = {
           letter: first ? b.letter : { ...b.letter, guest: b.letter.guest + " (ادامه)", notes: [] },
           lines: part,
-          height: 118 + part.length * lineH + (first && b.letter.notes.length ? 56 : 0) + 44,
+          height: blockHeight(part.length, first ? b.letter.notes.length : 0),
         }
         if (cur.length) pageBlocks.push(cur)
-        cur = [partBlock]
-        pageBlocks.push(cur)
+        pageBlocks.push([partBlock])
         cur = []
         first = false
       }
@@ -119,12 +110,37 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
       y = top
     }
     cur.push(b)
-    y += b.height + 36
+    y += b.height + gap
   }
   if (cur.length || !pageBlocks.length) pageBlocks.push(cur)
 
   const total = pageBlocks.length + 1
   const pages: HTMLCanvasElement[] = []
+
+  const diamond = (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, fill: string) => {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.moveTo(cx, cy - r)
+    ctx.lineTo(cx + r, cy)
+    ctx.lineTo(cx, cy + r)
+    ctx.lineTo(cx - r, cy)
+    ctx.closePath()
+    ctx.fill()
+  }
+  // A hairline with a small diamond at its centre, like a carpet motif.
+  const ornament = (ctx: CanvasRenderingContext2D, cx: number, cy: number, half: number) => {
+    ctx.strokeStyle = HAIR
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(cx - half, cy)
+    ctx.lineTo(cx - 26, cy)
+    ctx.moveTo(cx + 26, cy)
+    ctx.lineTo(cx + half, cy)
+    ctx.stroke()
+    diamond(ctx, cx, cy, 11, BURGUNDY)
+    diamond(ctx, cx - half - 4, cy, 6, GOLD_LIGHT)
+    diamond(ctx, cx + half + 4, cy, 6, GOLD_LIGHT)
+  }
 
   const newPage = () => {
     const c = document.createElement("canvas")
@@ -133,39 +149,50 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
     const ctx = c.getContext("2d")!
     ctx.fillStyle = BG
     ctx.fillRect(0, 0, W, H)
-    // thin gold frame, like the sofreh edge
-    ctx.strokeStyle = "rgba(224,170,78,.55)"
+    // Double gold frame with diamond corners, echoing a carpet border.
+    ctx.strokeStyle = GOLD
     ctx.lineWidth = 3
-    roundRect(ctx, 36, 36, W - 72, H - 72, 28)
-    ctx.stroke()
+    ctx.strokeRect(46, 46, W - 92, H - 92)
+    ctx.strokeStyle = HAIR
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(62, 62, W - 124, H - 124)
+    for (const [cx, cy] of [[46, 46], [W - 46, 46], [46, H - 46], [W - 46, H - 46]] as const) {
+      diamond(ctx, cx, cy, 13, BG)
+      diamond(ctx, cx, cy, 10, BURGUNDY)
+      diamond(ctx, cx, cy, 4, GOLD_LIGHT)
+    }
     ctx.direction = "rtl"
     ctx.textAlign = "center"
     return { c, ctx }
   }
   const footer = (ctx: CanvasRenderingContext2D, page: number) => {
-    ctx.font = font(400, 28)
-    ctx.fillStyle = "rgba(246,236,215,.65)"
+    ctx.font = font(400, 27)
+    ctx.fillStyle = MUTED
     ctx.textAlign = "center"
-    ctx.fillText(`decomysofreh.ir · صفحهٔ ${faNum(page)} از ${faNum(total)}`, W / 2, H - 72)
+    ctx.fillText(`decomysofreh.ir · صفحهٔ ${faNum(page)} از ${faNum(total)}`, W / 2, H - 96)
   }
 
   // Cover
   {
     const { c, ctx } = newPage()
-    if (logo) ctx.drawImage(logo, W / 2 - 190, 300, 380, 380)
-    ctx.fillStyle = GOLD
-    ctx.font = font(800, 84)
-    ctx.fillText("سفره‌مو بچین", W / 2, 820)
-    ctx.fillStyle = CREAM
+    ornament(ctx, W / 2, 215, 190)
+    if (logo) ctx.drawImage(logo, W / 2 - 165, 285, 330, 330)
+    ctx.fillStyle = BURGUNDY
+    ctx.font = font(800, 82)
+    ctx.fillText("سفره‌مو بچین", W / 2, 760)
+    ornament(ctx, W / 2, 835, 240)
+    ctx.fillStyle = INK
     ctx.font = font(700, 56)
-    for (const [i, line] of wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 260).entries())
-      ctx.fillText(line, W / 2, 950 + i * 84)
-    ctx.font = font(400, 38)
-    ctx.fillStyle = "rgba(246,236,215,.8)"
+    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
+    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 960 + i * 86))
+    const afterTitle = 960 + titleLines.length * 86
+    ctx.font = font(400, 37)
+    ctx.fillStyle = MUTED
     const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
-    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, 1160)
-    ctx.font = font(400, 32)
-    ctx.fillText("این فایل رمزشده‌ست و فقط با رمزی که خودت گذاشتی باز می‌شه.", W / 2, 1260)
+    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, afterTitle + 55)
+    ctx.font = font(400, 31)
+    ctx.fillText("این فایل رمزشده‌ست و فقط با رمزی که خودت گذاشتی باز می‌شه.", W / 2, afterTitle + 140)
+    ornament(ctx, W / 2, H - 215, 190)
     footer(ctx, 1)
     pages.push(c)
   }
@@ -173,43 +200,49 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
   pageBlocks.forEach((blks, pi) => {
     const { c, ctx } = newPage()
     // header
-    if (logo) ctx.drawImage(logo, W - 170, 64, 84, 84)
+    if (logo) ctx.drawImage(logo, W - 205, 92, 72, 72)
     ctx.textAlign = "right"
-    ctx.fillStyle = GOLD
-    ctx.font = font(800, 40)
-    ctx.fillText("سفره‌مو بچین", W - 185, 122)
+    ctx.fillStyle = BURGUNDY
+    ctx.font = font(800, 38)
+    ctx.fillText("سفره‌مو بچین", W - 220, 142)
     ctx.textAlign = "left"
-    ctx.fillStyle = "rgba(246,236,215,.7)"
+    ctx.fillStyle = MUTED
     ctx.font = font(400, 30)
-    ctx.fillText(`سفرهٔ ${sofrehName}`, 90, 122)
+    ctx.fillText(`سفرهٔ ${sofrehName}`, marginX, 142)
+    ornament(ctx, W / 2, 205, W / 2 - marginX - 10)
 
     let cy = top
-    for (const b of blks) {
-      ctx.fillStyle = CARD
-      roundRect(ctx, cardX, cy, cardW, b.height, 26)
-      ctx.fill()
-      ctx.strokeStyle = "rgba(224,170,78,.8)"
-      ctx.lineWidth = 2.5
-      ctx.stroke()
+    blks.forEach((b, bi) => {
+      if (bi > 0) ornament(ctx, W / 2, cy - gap / 2, 170)
       ctx.textAlign = "right"
-      ctx.fillStyle = "#8a5a17"
-      ctx.font = font(800, 40)
-      ctx.fillText(b.letter.guest, cardX + cardW - 55, cy + 72)
+      ctx.fillStyle = BURGUNDY
+      ctx.font = font(800, 44)
+      ctx.fillText(b.letter.guest, W - marginX, cy + 48)
       ctx.textAlign = "left"
-      ctx.fillStyle = "rgba(42,26,18,.55)"
-      ctx.font = font(400, 30)
-      ctx.fillText(b.letter.kind, cardX + 55, cy + 72)
+      ctx.fillStyle = GOLD
+      ctx.font = font(600, 29)
+      ctx.fillText(b.letter.kind, marginX, cy + 48)
+      ctx.strokeStyle = HAIR
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      ctx.moveTo(marginX, cy + 74)
+      ctx.lineTo(W - marginX, cy + 74)
+      ctx.stroke()
+      diamond(ctx, W - marginX, cy + 74, 6, GOLD_LIGHT)
       ctx.textAlign = "right"
       ctx.fillStyle = INK
-      ctx.font = font(400, 36)
-      b.lines.forEach((line, i) => ctx.fillText(line, cardX + cardW - 55, cy + 140 + i * lineH))
+      ctx.font = font(400, 37)
+      b.lines.forEach((line, i) => ctx.fillText(line, W - marginX, cy + headH + 34 + i * lineH))
       if (b.letter.notes.length) {
-        ctx.fillStyle = "#8a5a17"
+        const ny = cy + headH + b.lines.length * lineH + 52
+        ctx.fillStyle = GOLD
         ctx.font = font(600, 30)
-        ctx.fillText(b.letter.notes.join(" · "), cardX + cardW - 55, cy + b.height - 34)
+        const note = b.letter.notes.join(" · ")
+        ctx.fillText(note, W - marginX - 30, ny)
+        diamond(ctx, W - marginX - 12, ny - 10, 7, BURGUNDY)
       }
-      cy += b.height + 36
-    }
+      cy += b.height + gap
+    })
     footer(ctx, pi + 2)
     pages.push(c)
   })
