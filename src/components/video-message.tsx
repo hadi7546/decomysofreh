@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { VideoIcon, UploadIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
+import { VideoIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
 import { MAX_VIDEO_RAW } from "@/lib/config"
 import { validateVideoBlob } from "@/lib/filecheck"
 import { sealVideo } from "@/lib/e2e"
@@ -8,27 +8,6 @@ import { Label } from "@/components/ui/label"
 import { toastManager } from "@/components/ui/toast"
 
 const seconds = 30
-
-// Some WebM files have no finite duration, and codecs vary by browser.
-function duration(blob: Blob): Promise<number> {
-  return new Promise((resolve) => {
-    const el = document.createElement("video")
-    const url = URL.createObjectURL(blob)
-    function finish(value: number) {
-      clearTimeout(timer)
-      el.onloadedmetadata = el.onerror = null
-      el.removeAttribute("src")
-      URL.revokeObjectURL(url)
-      resolve(value)
-    }
-    const timer = setTimeout(() => finish(NaN), 5000)
-    el.preload = "metadata"
-    el.onloadedmetadata = () => finish(el.videoWidth ? el.duration : -1)
-    el.onerror = () => finish(NaN)
-    el.src = url
-  })
-}
-
 
 function clock(n: number, fa: boolean) {
   const v = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0))
@@ -112,7 +91,6 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
   const [busy, setBusy] = useState(false)
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const input = useRef<HTMLInputElement>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const generation = useRef(0)
   const editing = existing !== undefined
@@ -147,15 +125,13 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     setBusy(false)
   }
 
-  async function accept(take: Blob, token: number, upload: boolean) {
+  async function accept(take: Blob, token: number) {
     setBusy(true)
     try {
       if (take.size > MAX_VIDEO_RAW) return error(tooLarge)
       const valid = await validateVideoBlob(take)
-      const length = valid && upload ? await duration(take) : 0
       if (generation.current !== token) return
-      if (!valid || length < 0) return error(invalid)
-      if (Number.isFinite(length) && length > seconds) return error(t("ویدیو باید حداکثر ۳۰ ثانیه باشه.", "Videos must be 30 seconds or shorter."))
+      if (!valid) return error(invalid)
       setRemove(false)
       setBlob(take)
       setBusy(false)
@@ -200,7 +176,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
         recorder.current = null
         setStream(null)
         if (failed || bytes > MAX_VIDEO_RAW) return error(failed ? invalid : tooLarge)
-        void accept(new Blob(chunks, { type: rec.mimeType || mimeType }), token, false)
+        void accept(new Blob(chunks, { type: rec.mimeType || mimeType }), token)
       }
       rec.start(500)
       const limit = setTimeout(stop, seconds * 1000)
@@ -213,10 +189,10 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       if (generation.current !== token) return
       const name = e instanceof DOMException ? e.name : ""
       error(name === "NotAllowedError" || name === "SecurityError"
-        ? t("دسترسی دوربین و میکروفون داده نشد. از تنظیمات مرورگر اجازه بده یا فایل انتخاب کن.", "Camera and microphone access was denied. Allow it in browser settings or choose a file.")
+        ? t("دسترسی دوربین و میکروفون داده نشد. از تنظیمات مرورگر اجازه بده.", "Camera and microphone access was denied. Allow it in browser settings.")
         : name === "NotFoundError" || name === "OverconstrainedError"
-          ? t("دوربین یا میکروفونی پیدا نشد. فایل انتخاب کن.", "No camera or microphone found. Choose a file.")
-          : t("ضبط نشد. دوباره امتحان کن یا فایل انتخاب کن.", "Could not record. Try again or choose a file."))
+          ? t("دوربین یا میکروفونی پیدا نشد.", "No camera or microphone found.")
+          : t("ضبط نشد. دوباره امتحان کن.", "Could not record. Try again."))
     }
   }
 
@@ -229,7 +205,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
 
   const box = !pubKey || (!allowed && !existing) ? null : (
     <div className="space-y-2">
-      <Label>{editing ? t("ویدیومسیج", "Video message") : t("یه ویدیومسیج هم بذار (اختیاری)", "Add a video message too (optional)")}</Label>
+      <Label>{editing ? t("پیام ویدیویی", "Video message") : t("یه پیام ویدیویی هم بذار (اختیاری)", "Add a video message too (optional)")}</Label>
       {stream ? (
         <>
           <div className="relative mx-auto aspect-square w-56 max-w-full" dir="ltr">
@@ -249,17 +225,11 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
         <>
           {blob && url && <VideoPlayer src={url} fa={t("fa", "en") === "fa"} size="w-56" />}
           <p className="text-xs text-muted-foreground">
-            {remove ? t("ویدیومسیجت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه ویدیومسیج گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۳ مگابایت", "Up to 30 seconds and 3 MB")}
+            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۳ مگابایت", "Up to 30 seconds and 3 MB")}
           </p>
           <div className="flex flex-wrap gap-2">
             {allowed && <>
               <Button type="button" variant="outline" className="flex-1" disabled={disabled || busy} onClick={record}><VideoIcon />{blob || existing ? t("ضبط دوباره", "Record again") : t("ضبط ویدیو", "Record video")}</Button>
-              <Button type="button" variant="outline" className="flex-1" disabled={disabled || busy} onClick={() => input.current?.click()}><UploadIcon />{t("انتخاب فایل", "Choose file")}</Button>
-              <input hidden type="file" accept="video/*" ref={input} onChange={e => {
-                const file = e.target.files?.[0]
-                e.target.value = ""
-                if (file) void accept(file, generation.current, true)
-              }} />
             </>}
             {(blob || existing) && <Button type="button" variant="ghost" disabled={disabled || busy} onClick={() => blob ? setBlob(null) : setRemove(!remove)}>
               {remove ? t("لغو حذف", "Undo") : blob && existing ? t("حذف ویدیوی تازه", "Discard replacement") : t("حذف ویدیو", "Delete video")}

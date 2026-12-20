@@ -471,7 +471,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                   {unlocked && isVideoEnc(it.videoEnc) && (
                     <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
                       <PlayIcon className="size-4 shrink-0" />
-                      {sofreh.language === "en" ? "Video message" : "ویدیومسیج"}
+                      {sofreh.language === "en" ? "Video message" : "پیام ویدیویی"}
                     </span>
                   )}
                 </span>
@@ -1652,7 +1652,7 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
 
   return url ? <VideoPlayer src={url} fa={!english} autoPlay /> : (
     <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
-      <PlayIcon />{t("پخش ویدیومسیج", "Play video message")}
+      <PlayIcon />{t("پخش پیام ویدیویی", "Play video message")}
     </Button>
   )
 }
