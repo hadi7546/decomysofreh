@@ -1,6 +1,13 @@
-import { notFound } from "next/navigation"
+import type { Metadata } from "next"
 
-// Giant sofreh canvas is disabled for now; canvas.tsx is kept for later.
-export default function PublicPage() {
-  notFound()
+import { PublicPage } from "@/components/public-page"
+
+export const metadata: Metadata = {
+  title: "سفره‌های یلدا | سفره‌مو بچین",
+  description: "پُرچیدنی‌ترین و تازه‌ترین سفره‌های عمومی شب یلدا.",
+  alternates: { canonical: "/public" },
+}
+
+export default function Page() {
+  return <PublicPage />
 }
