@@ -25,7 +25,14 @@
 .cat[data-position="bottom-right"] { left: auto; right: 4px; }
 .cat[data-position="middle-left"] { bottom: auto; top: 50%; transform: translateY(-50%); }
 .cat[data-position="middle-right"] { left: auto; right: 4px; bottom: auto; top: 50%; transform: translateY(-50%); }
-.cat[data-position="top-left"] { bottom: auto; top: 104px; }
+/* Default spot: sitting on the sofreh's top edge, left of the title.
+   The board is centred (max 380px below lg), so anchor to its left edge
+   instead of the viewport corner. */
+.cat[data-position="top-left"] { bottom: auto; top: 104px; left: clamp(12px, calc(50vw - 170px), 34vw); }
+@media (min-width: 1024px) {
+  /* lg board column starts at 50vw - 472px in the centred grid. */
+  .cat[data-position="top-left"] { left: max(14px, calc(50vw - 472px)); }
+}
 .cat[data-position="top-right"] { left: auto; right: 4px; bottom: auto; top: 104px; }
 .cat[data-position$="-right"] svg { transform: scaleX(-1); }
 .cat[data-dragging="true"] { cursor: grabbing; }
