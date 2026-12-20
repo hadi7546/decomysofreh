@@ -97,71 +97,45 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-// Cute petting sound, synthesized so no audio file ships: a soft
-// meow chirp on press, then a gentle purr while held. Fades out on
-// release; never plays when motion is paused (reduced-motion/hidden).
-function usePurr(held: boolean, paused: boolean) {
-  const nodes = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null)
+// Cute meow on press, synthesized so no audio file ships. Only a
+// meow, no purr. Two harmonics through a formant filter so it reads
+// as a voice, loud enough to actually hear on a phone speaker.
+function useMeow(held: boolean) {
   useEffect(() => {
-    if (!held || paused) return
+    if (!held) return
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AC) return
     const ctx = new AC()
     void ctx.resume().catch(() => {})
+    const t = ctx.currentTime
     const gain = ctx.createGain()
-    gain.gain.value = 0
-    gain.connect(ctx.destination)
-    // Meow: quick pitch scoop, very quiet.
-    const meow = ctx.createOscillator()
-    const meowGain = ctx.createGain()
-    meow.type = "sine"
-    meow.frequency.setValueAtTime(640, ctx.currentTime)
-    meow.frequency.exponentialRampToValueAtTime(920, ctx.currentTime + .12)
-    meow.frequency.exponentialRampToValueAtTime(560, ctx.currentTime + .34)
-    meowGain.gain.setValueAtTime(0, ctx.currentTime)
-    meowGain.gain.linearRampToValueAtTime(.035, ctx.currentTime + .07)
-    meowGain.gain.linearRampToValueAtTime(0, ctx.currentTime + .36)
-    meow.connect(meowGain).connect(gain)
-    meow.start()
-    meow.stop(ctx.currentTime + .4)
-    // Purr: lowpassed noise amplitude-modulated at purr rate.
-    const len = ctx.sampleRate * 2
-    const buffer = ctx.createBuffer(1, len, ctx.sampleRate)
-    const data = buffer.getChannelData(0)
-    let last = 0
-    for (let i = 0; i < len; i++) {
-      const white = Math.random() * 2 - 1
-      last = (last + .04 * white) / 1.04
-      data[i] = last * 3.2
+    gain.gain.setValueAtTime(0, t)
+    gain.gain.linearRampToValueAtTime(.5, t + .06)
+    gain.gain.setValueAtTime(.5, t + .32)
+    gain.gain.linearRampToValueAtTime(0, t + .55)
+    const formant = ctx.createBiquadFilter()
+    formant.type = "bandpass"
+    formant.frequency.setValueAtTime(900, t)
+    formant.frequency.exponentialRampToValueAtTime(1400, t + .15)
+    formant.frequency.exponentialRampToValueAtTime(800, t + .5)
+    formant.Q.value = 2.5
+    formant.connect(gain).connect(ctx.destination)
+    for (const [mult, amp] of [[1, 1], [2, .35], [3, .12]] as const) {
+      const osc = ctx.createOscillator()
+      const og = ctx.createGain()
+      osc.type = "sawtooth"
+      osc.frequency.setValueAtTime(520 * mult, t)
+      osc.frequency.exponentialRampToValueAtTime(880 * mult, t + .16)
+      osc.frequency.exponentialRampToValueAtTime(620 * mult, t + .38)
+      osc.frequency.exponentialRampToValueAtTime(440 * mult, t + .55)
+      og.gain.value = amp
+      osc.connect(og).connect(formant)
+      osc.start(t)
+      osc.stop(t + .6)
     }
-    const noise = ctx.createBufferSource()
-    noise.buffer = buffer
-    noise.loop = true
-    const low = ctx.createBiquadFilter()
-    low.type = "lowpass"
-    low.frequency.value = 420
-    const purrGain = ctx.createGain()
-    purrGain.gain.value = .55
-    const lfo = ctx.createOscillator()
-    lfo.frequency.value = 24
-    const lfoGain = ctx.createGain()
-    lfoGain.gain.value = .45
-    lfo.connect(lfoGain).connect(purrGain.gain)
-    noise.connect(low).connect(purrGain).connect(gain)
-    noise.start()
-    lfo.start()
-    gain.gain.linearRampToValueAtTime(.07, ctx.currentTime + .25)
-    nodes.current = { ctx, gain }
-    return () => {
-      const n = nodes.current
-      nodes.current = null
-      if (!n) return
-      n.gain.gain.cancelScheduledValues(n.ctx.currentTime)
-      n.gain.gain.setValueAtTime(n.gain.gain.value, n.ctx.currentTime)
-      n.gain.gain.linearRampToValueAtTime(0, n.ctx.currentTime + .22)
-      window.setTimeout(() => void n.ctx.close().catch(() => {}), 300)
-    }
-  }, [held, paused])
+    const timer = window.setTimeout(() => void ctx.close().catch(() => {}), 800)
+    return () => window.clearTimeout(timer)
+  }, [held])
 }
 
 export function WalkingCat({ label, variant, position = "bottom-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
@@ -170,7 +144,7 @@ export function WalkingCat({ label, variant, position = "bottom-left" }: { label
   const [motionPaused, setMotionPaused] = useState(true)
   const held = contact !== null
   const rig = useCatRig(held, motionPaused)
-  usePurr(held, motionPaused)
+  useMeow(held)
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
