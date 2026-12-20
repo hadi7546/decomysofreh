@@ -97,44 +97,17 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-// Cute meow on press, synthesized so no audio file ships. Only a
-// meow, no purr. Two harmonics through a formant filter so it reads
-// as a voice, loud enough to actually hear on a phone speaker.
+// Real recorded meow on press, no purr. "Meow.ogg" by Dan Crosby
+// (his cat Silas), Wikimedia Commons, CC BY-SA 3.0:
+// https://commons.wikimedia.org/wiki/File:Meow.ogg
+// Normalized and transcoded to public/cat-meow.mp3.
 function useMeow(held: boolean) {
   useEffect(() => {
     if (!held) return
-    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AC) return
-    const ctx = new AC()
-    void ctx.resume().catch(() => {})
-    const t = ctx.currentTime
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(0, t)
-    gain.gain.linearRampToValueAtTime(.5, t + .06)
-    gain.gain.setValueAtTime(.5, t + .32)
-    gain.gain.linearRampToValueAtTime(0, t + .55)
-    const formant = ctx.createBiquadFilter()
-    formant.type = "bandpass"
-    formant.frequency.setValueAtTime(900, t)
-    formant.frequency.exponentialRampToValueAtTime(1400, t + .15)
-    formant.frequency.exponentialRampToValueAtTime(800, t + .5)
-    formant.Q.value = 2.5
-    formant.connect(gain).connect(ctx.destination)
-    for (const [mult, amp] of [[1, 1], [2, .35], [3, .12]] as const) {
-      const osc = ctx.createOscillator()
-      const og = ctx.createGain()
-      osc.type = "sawtooth"
-      osc.frequency.setValueAtTime(520 * mult, t)
-      osc.frequency.exponentialRampToValueAtTime(880 * mult, t + .16)
-      osc.frequency.exponentialRampToValueAtTime(620 * mult, t + .38)
-      osc.frequency.exponentialRampToValueAtTime(440 * mult, t + .55)
-      og.gain.value = amp
-      osc.connect(og).connect(formant)
-      osc.start(t)
-      osc.stop(t + .6)
-    }
-    const timer = window.setTimeout(() => void ctx.close().catch(() => {}), 800)
-    return () => window.clearTimeout(timer)
+    const audio = new Audio("/cat-meow.mp3")
+    audio.volume = 0.9
+    void audio.play().catch(() => {})
+    return () => { audio.pause() }
   }, [held])
 }
 
