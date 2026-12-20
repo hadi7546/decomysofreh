@@ -1,59 +1,32 @@
 .cat {
   position: fixed;
-  top: 54px;
-  left: 10px;
+  left: 4px;
+  bottom: 104px;
   z-index: 15;
-  width: clamp(72px, 10vw, 110px);
+  width: clamp(90px, 28vw, 120px);
+  padding: 0;
+  background: none;
+  border: 0;
   cursor: pointer;
   touch-action: manipulation;
-  user-select: none;
-  border-radius: 50%;
-  filter: drop-shadow(0 4px 3px #30140635);
-}
-.cat svg { overflow: visible; }
-.cat[data-right="true"] svg { scale: -1 1; }
-.cat [data-part] { transform-box: fill-box; transform-origin: center bottom; }
-.cat [data-part="tail"] { transform-origin: 90% 30%; }
-.cat [data-part="bell"] { transform-origin: top; }
-.cat span {
-  position: absolute;
-  top: 6%;
-  left: 42%;
-  color: #ee3957;
-  font-size: 24px;
-  opacity: 0;
   pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 6px 6px #30140640);
 }
-.cat[data-pet] span { animation: heart 1s ease-out; }
+@media (min-width: 1024px) {
+  .cat { left: 14px; bottom: 0; }
+}
+.cat:focus-visible { outline: 3px solid #e7b45a; outline-offset: 4px; border-radius: 24px; }
+.body, .breath { display: block; transform-origin: bottom; }
+.breath svg > * { pointer-events: visiblePainted; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .cat [data-part="body"] { animation: breathe 3s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="left"] { animation: step .6s infinite; }
-  .cat[data-walk="true"] [data-part="right"] { animation: step .6s -.3s infinite; }
-  .cat[data-walk="true"] [data-part="head"] { animation: nod .3s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="tail"] { animation: wag .6s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="bell"] { animation: swing .6s infinite; }
-  .cat[data-pet] [data-part="head"] { animation: nuzzle .75s ease-in-out; }
-  .cat[data-pet] [data-part="body"] { animation: ripple .65s .1s ease-in-out; }
-  .cat[data-pet] [data-part="tail"] { animation: wag .55s .25s ease-in-out; }
-  .cat[data-pet] [data-part="bell"] { animation: swing .6s; }
-  .cat[data-pet] span { translate: 0 -25px; transition: translate .95s ease-out; }
+  .breath { animation: breathe 2.3s ease-in-out infinite alternate; }
 }
-@keyframes step {
-  30% { transform: translate(-18%, -28%) rotate(-12deg); }
-  60% { transform: translate(-20%, 8%); }
-  90% { transform: translate(10%, 3%); }
+
+@keyframes breathe {
+  to { transform: scaleY(1.02); }
 }
-@keyframes breathe { 50% { transform: scaleY(1.035); } }
-@keyframes nod { 50% { transform: translateY(-5%) rotate(-2deg); } }
-@keyframes wag { 50% { transform: rotate(9deg); } }
-@keyframes swing { 25% { transform: rotate(19deg); } 75% { transform: rotate(-19deg); } }
-@keyframes nuzzle {
-  35% { transform: rotate(-9deg) scale(1.04, .91); }
-  70% { transform: rotate(5deg) scale(.98, 1.05); }
-}
-@keyframes ripple {
-  25% { transform: scale(1.06, .87); }
-  55% { transform: scale(.96, 1.12) skewX(-5deg); }
-  80% { transform: scale(1.02, .97); }
-}
-@keyframes heart { 15%, 65% { opacity: 1; } }

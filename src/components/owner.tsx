@@ -13,7 +13,7 @@ import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { WalkingCat } from "./walking-cat"
-import { CatArt } from "./cat-art"
+import { CatArt, CAT_VARIANTS, type CatVariant } from "./cat-art"
 import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
@@ -873,6 +873,15 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
   const [sheetOpen, setSheetOpen] = useState(false)
   const [status, setStatus] = useState<"idle" | "pending" | "mismatch">("idle")
   const storeKey = "yalda-" + kind + "-order:" + id
+  const [catVariant, setCatVariant] = useState<CatVariant>("cream")
+  useEffect(() => {
+    const v = localStorage.getItem("yalda-cat-variant")
+    if (v === "cream" || v === "black" || v === "garfield") setCatVariant(v)
+  }, [])
+  function pickVariant(v: CatVariant) {
+    setCatVariant(v)
+    try { localStorage.setItem("yalda-cat-variant", v) } catch {}
+  }
 
   // An effect order survives closing the sheet / reloading, so paying on
   // Daramet and coming back resumes the same order instead of minting
@@ -997,12 +1006,12 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
     <div className="rounded-2xl border bg-card p-4">
       <div className="flex items-center gap-3.5">
         <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", paid && enabled ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
-          {cat ? <CatArt /> : <SnowflakeIcon className="size-5" />}
+          {cat ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">{title}</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            {cat && (!paid || enabled) ? "توی صفحهٔ مهمون‌ها قدم می‌زنه، دنبال موس میاد و با لمس کردنش می‌تونی نازش کنی." : paid
+            {cat && (!paid || enabled) ? "یه گوشهٔ صفحهٔ مهمون‌ها خوابیده؛ فشارش بدی بیدار می‌شه، وایمیسته و می‌فته." : paid
               ? enabled
                 ? "روی کل صفحه سفره‌ت برف می‌باره و مهمون‌ها هم می‌بیننش."
                 : "خریداری شده؛ هر وقت خواستی روشنش کن."
@@ -1030,6 +1039,17 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
           <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(price)} تومان</span>
         )}
       </div>
+      {cat && (
+        <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="رنگ گربه">
+          {CAT_VARIANTS.map((v) => (
+            <button key={v.id} type="button" role="radio" aria-checked={catVariant === v.id} onClick={() => pickVariant(v.id)}
+              className={cn("cursor-pointer rounded-xl border p-2 text-xs font-bold transition-colors", catVariant === v.id ? "border-gold/60 bg-gold/10" : "bg-muted/30 hover:bg-muted/60")}>
+              <span className="mx-auto block w-12"><CatArt variant={v.id} /></span>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       {!paid && (
         <>
           <Button size="xl" variant="outline" className="mt-3 w-full" onClick={onPreview}>
@@ -1046,7 +1066,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
         <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
-              {cat ? <CatArt /> : <SnowflakeIcon className="size-7" />}
+              {cat ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-7" />}
             </span>
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">

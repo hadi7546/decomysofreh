@@ -1,97 +1,80 @@
 "use client"
 
-import { useEffect, useRef } from "react"
-import { CatArt } from "./cat-art"
+import { useEffect, useRef, useState } from "react"
+import { motion, useAnimationControls, useReducedMotion } from "motion/react"
+import { CatArt, type CatVariant } from "./cat-art"
 import styles from "./walking-cat.module.css"
 
-export function WalkingCat({ label }: { label: string }) {
-  const ref = useRef<HTMLButtonElement>(null)
-  const restUntil = useRef(0)
+const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
 
+export function WalkingCat({ label, variant }: { label: string; variant?: CatVariant }) {
+  const reduced = useReducedMotion()
+  const controls = useAnimationControls()
+  const [standing, setStanding] = useState(false)
+  const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
   useEffect(() => {
-    const cat = ref.current!
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)")
-    let width = 0, height = 0, size = 0
-    let x = 0, y = 0, targetX = 0, targetY = 0
-    let frame = 0, last = 0, followUntil = 0, wanderAt = 0
-
-    function resize() {
-      size = cat.offsetWidth
-      width = Math.max(0, innerWidth - size - 20)
-      height = Math.max(0, innerHeight - size - (innerWidth < 1024 ? 160 : 90))
-      x = targetX = width * 0.12
-      y = targetY = height * 0.88
-      cat.style.translate = x + "px " + y + "px"
-      cat.dataset.walk = "false"
-      cancelAnimationFrame(frame)
-      if (!reduced.matches) frame = requestAnimationFrame(move)
-    }
-
-    function follow(e: PointerEvent) {
-      if (e.pointerType !== "mouse" || e.buttons || cat.contains(e.target as Node)) return
-      targetX = Math.max(0, Math.min(width, e.clientX - 10 - size / 2))
-      targetY = Math.max(0, Math.min(height, e.clientY - 54 - size / 2))
-      followUntil = performance.now() + 2600
-      wanderAt = followUntil
-    }
-
-    function move(now: number) {
-      frame = requestAnimationFrame(move)
-      const dt = Math.min(50, now - last) / 1000
-      last = now
-      if (now < restUntil.current || cat.matches(":focus-visible")) {
-        cat.dataset.walk = "false"
-        return
-      }
-      const following = now < followUntil
-      if (now >= wanderAt) {
-        targetX = Math.random() * width
-        targetY = Math.random() * height
-        wanderAt = now + 4500 + Math.random() * 3500
-      }
-      const dx = targetX - x, dy = targetY - y
-      const distance = Math.hypot(dx, dy)
-      const gap = following ? size * 0.84 : 1
-      if (distance <= gap + 0.5) {
-        cat.dataset.walk = "false"
-        return
-      }
-      cat.dataset.walk = "true"
-      if (Math.abs(dx) > 5) cat.dataset.right = String(dx > 0)
-      const step = Math.min(distance - gap, dt * (following ? 175 : 62))
-      x += dx * step / distance
-      y += dy * step / distance
-      cat.style.translate = x + "px " + y + "px"
-    }
-
-    resize()
-    window.addEventListener("resize", resize)
-    reduced.addEventListener("change", resize)
-    window.addEventListener("pointermove", follow)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener("resize", resize)
-      reduced.removeEventListener("change", resize)
-      window.removeEventListener("pointermove", follow)
-    }
+    const v = localStorage.getItem("yalda-cat-variant")
+    if (v === "cream" || v === "black" || v === "garfield") setStoredVariant(v)
   }, [])
+  const [awake, setAwake] = useState(false)
+  const busy = useRef(false)
+  const timers = useRef<number[]>([])
 
-  function pet() {
-    const cat = ref.current!
-    restUntil.current = performance.now() + 1400
-    cat.dataset.walk = "false"
-    cat.dataset.pet = "true"
-    for (const animation of cat.getAnimations({ subtree: true })) animation.currentTime = 0
+  useEffect(() => () => { timers.current.forEach(clearTimeout) }, [])
+
+  async function play() {
+    if (busy.current) return
+    busy.current = true
+    setAwake(true)
+    if (reduced) {
+      await wait(1600)
+      setAwake(false)
+      busy.current = false
+      return
+    }
+    // Squash, then push itself upright.
+    await controls.start({ scaleY: 0.88, scaleX: 1.1, rotate: 0, y: 0, x: 0, transition: { type: "spring", stiffness: 420, damping: 18 } })
+    setStanding(true)
+    await controls.start({
+      scaleY: [1.12, 0.96, 1], scaleX: [0.92, 1.04, 1], y: [0, -16, -10], rotate: [0, -4, 2],
+      transition: { duration: 0.55, ease: [0.2, 0.9, 0.3, 1.2] },
+    })
+    // Wobble grows: it really cannot control itself.
+    await controls.start({
+      rotate: [2, -7, 9, -14, 18, -24, 30],
+      x: [0, -3, 4, -6, 8, -9, 11],
+      y: [-10, -12, -9, -13, -8, -12, -6],
+      scaleY: [1, 1.03, 0.97, 1.04, 0.96, 1.03, 0.98],
+      transition: { duration: 1.45, ease: "easeInOut" },
+    })
+    // Tips past the point of no return and flops over.
+    await controls.start({
+      rotate: [30, 58, 86, 76, 84, 80],
+      x: [11, 26, 38, 36, 38, 37],
+      y: [-6, 2, 10, 4, 9, 8],
+      scaleY: [0.98, 1.05, 0.82, 1.08, 0.94, 1],
+      scaleX: [1, 0.96, 1.16, 0.94, 1.05, 1],
+      transition: { duration: 0.85, ease: [0.5, 0, 0.8, 1] },
+    })
+    await wait(650)
+    // Settles back into the curled sleeping pose.
+    setStanding(false)
+    setAwake(false)
+    await controls.start({
+      rotate: 0, x: 0, y: 0, scaleY: [0.86, 1.05, 1], scaleX: [1.12, 0.97, 1],
+      transition: { type: "spring", stiffness: 190, damping: 13, mass: 1 },
+    })
+    busy.current = false
   }
 
   return (
-    <button ref={ref} type="button" className={styles.cat} aria-label={label}
-      onPointerDown={pet} onClick={(event) => { if (!event.detail) pet() }}
-      onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget.lastElementChild) delete event.currentTarget.dataset.pet
-      }}>
-      <CatArt />
-      <span aria-hidden="true">♥</span>
+    <button type="button" className={styles.cat} aria-label={label}
+      onPointerDown={(e) => { if (e.button === 0 && e.isPrimary) void play() }}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); void play() } }}>
+      <motion.span className={styles.body} animate={controls} initial={{ rotate: 0, x: 0, y: 0, scaleX: 1, scaleY: 1 }}>
+        <span className={styles.breath}><CatArt awake={awake} standing={standing} variant={variant ?? storedVariant} /></span>
+      </motion.span>
     </button>
   )
 }
