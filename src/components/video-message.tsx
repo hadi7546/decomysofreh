@@ -150,7 +150,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       <Label>{editing ? t("ویدیومسیج", "Video message") : t("یه ویدیومسیج هم بذار (اختیاری)", "Add a video message too (optional)")}</Label>
       {stream ? (
         <>
-          <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="max-h-44 w-full rounded-lg" />
+          <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="mx-auto aspect-square w-56 max-w-full rounded-full object-cover" />
           <Button type="button" className="w-full" onClick={() => {
             const rec = recorder.current
             if (rec?.state === "recording") rec.stop()
@@ -158,7 +158,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
         </>
       ) : (
         <>
-          {blob && url && <video controls playsInline src={url} className="max-h-44 w-full rounded-lg" />}
+          {blob && url && <video controls playsInline src={url} className="mx-auto aspect-square w-56 max-w-full rounded-full object-cover" />}
           <p className="text-xs text-muted-foreground">
             {remove ? t("ویدیومسیجت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه ویدیومسیج گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۳ مگابایت", "Up to 30 seconds and 3 MB")}
           </p>
