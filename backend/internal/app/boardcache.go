@@ -122,7 +122,7 @@ type boardPage struct {
 // filter in the join so pages with no visible items still appear.
 func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
 	rows, err := sqldbRead.QueryContext(ctx, `
-		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat AND EXISTS (SELECT 1 FROM sofreh owner WHERE COALESCE(owner.group_id, owner.id) = COALESCE(NULLIF(root.group_id,''),root.id) AND lower(owner.username) IN ('hadi', 'tara_mas')), s.cat_position,
+		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat, s.cat_position,
 		       i.id, i.kind, i.x, i.y, CASE WHEN s.hide_names THEN '' ELSE i.guest END, i.admin_item
 		FROM sofreh root
 		JOIN sofreh s ON s.group_id = COALESCE(NULLIF(root.group_id,''),root.id)
