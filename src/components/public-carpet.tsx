@@ -2,9 +2,9 @@
 
 import { useEffect, useRef } from "react"
 
-type Tile = { id: string; name: string; items: number }
+export type Tile = { id: string; name: string; items: number; design: string }
 type Point = { x: number; y: number }
-const palettes = new Map([
+export const designPalettes = new Map([
   ["toranj", ["#922e3b", "#efbb70"]],
   ["kashan", ["#203963", "#f2c68f"]],
   ["qashqai", ["#b44629", "#ffe39a"]],
@@ -17,27 +17,86 @@ const palettes = new Map([
 const near = 150
 const aspect = 4 / 3
 
+// Preview seed only: design mix mirrors the live eligible sofrehs
+// (opt-in + built-in design, counted 2026-12-20).
+const sampleDesigns = [
+  ...Array(256).fill("balochi"), ...Array(194).fill("toranj"),
+  ...Array(178).fill("kashan"), ...Array(178).fill("golvani"),
+  ...Array(118).fill("termeh"), ...Array(42).fill("lori"),
+  ...Array(23).fill("gelim"), ...Array(21).fill("qashqai"),
+]
 export function sampleTiles(count: number): Tile[] {
   let seed = 1403
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32
   const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
   return Array.from({ length: count }, (_, i) => ({ id: String(i),
     name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
-    items: Math.floor(rand() * 200) }))
+    items: Math.floor(rand() * 200), design: pick(sampleDesigns) }))
 }
 
-const paletteList = [...palettes.values()]
+// A cheap motif per built-in design so tiles read as their own carpet
+// (palette + pattern), never a custom uploaded image.
+function motif(c: CanvasRenderingContext2D, design: string, x: number, y: number, w: number, h: number) {
+  const cx = x + w / 2, cy = y + h / 2
+  c.lineWidth = Math.max(1, w * .025)
+  const diamond = (dx: number, dy: number, r: number) => {
+    c.beginPath(); c.moveTo(dx, dy - r); c.lineTo(dx + r * .7, dy); c.lineTo(dx, dy + r); c.lineTo(dx - r * .7, dy); c.closePath(); c.stroke()
+  }
+  switch (design) {
+    case "toranj":
+      diamond(cx, cy, h * .3); diamond(cx, cy, h * .17)
+      c.beginPath(); c.arc(cx, cy, w * .045, 0, 7); c.fill()
+      break
+    case "kashan":
+      c.beginPath(); c.arc(cx, cy, h * .26, 0, 7); c.stroke()
+      c.beginPath(); c.arc(cx, cy, h * .13, 0, 7); c.stroke()
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.arc(cx + Math.cos(a) * h * .36, cy + Math.sin(a) * h * .36, w * .03, 0, 7); c.fill() }
+      break
+    case "qashqai":
+      for (let r = 0; r < 3; r++) {
+        c.beginPath()
+        for (let i = 0; i <= 4; i++) c.lineTo(x + w * (.14 + i * .18), y + h * (.28 + r * .22) + (i % 2 ? -h * .06 : h * .06))
+        c.stroke()
+      }
+      break
+    case "termeh":
+      for (const [fx, fy] of [[.3, .32], [.7, .32], [.5, .55], [.3, .78], [.7, .78]]) {
+        c.beginPath(); c.ellipse(x + w * fx, y + h * fy, w * .07, h * .1, .5, 0, 7); c.stroke()
+      }
+      break
+    case "gelim":
+      for (let r = 0; r < 4; r++) c.fillRect(x + w * .12, y + h * (.2 + r * .17), w * .76, Math.max(1, h * .045))
+      break
+    case "lori":
+      for (const fx of [.28, .5, .72]) for (const fy of [.3, .55, .8]) {
+        c.beginPath()
+        c.moveTo(x + w * fx - w * .07, y + h * fy - h * .07); c.lineTo(x + w * fx + w * .07, y + h * fy + h * .07)
+        c.moveTo(x + w * fx + w * .07, y + h * fy - h * .07); c.lineTo(x + w * fx - w * .07, y + h * fy + h * .07)
+        c.stroke()
+      }
+      break
+    case "balochi":
+      for (const fx of [.26, .5, .74]) for (const fy of [.28, .52, .76]) diamond(x + w * fx, y + h * fy, h * .09)
+      break
+    default: // golvani
+      for (const fx of [.28, .5, .72]) for (const fy of [.3, .55, .8]) {
+        c.beginPath(); c.arc(x + w * fx, y + h * fy, w * .055, 0, 7); c.stroke()
+        c.beginPath(); c.arc(x + w * fx, y + h * fy, w * .02, 0, 7); c.fill()
+      }
+  }
+}
+
 function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, font: string) {
   const h = w * aspect
-  let hash = 0
-  for (let i = 0; i < tile.id.length; i++) hash = (hash * 31 + tile.id.charCodeAt(i)) >>> 0
-  const [base, thread] = paletteList[hash % paletteList.length]
+  const [base, thread] = designPalettes.get(tile.design) ?? designPalettes.get("toranj")!
   c.fillStyle = base
   c.fillRect(x, y, w + .5, h + .5)
   if (w < 18) return
   c.strokeStyle = thread
+  c.fillStyle = thread
   c.lineWidth = Math.max(1, w * .03)
   c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
+  if (w >= 36) motif(c, tile.design, x, y, w, h)
   if (w < near) return
   // Up close a tile shows only the sofreh name and its item count.
   c.fillStyle = "#170e19dc"
@@ -58,8 +117,9 @@ function gesture(points: Map<number, Point>) {
 export type CarpetTile = Tile
 
 // The previous giant-sofreh canvas, brought back as a rectangular carpet:
-// every opt-in public sofreh is one tile, pan + pinch/wheel zoom, tap a
-// tile up close to enter that sofreh.
+// every eligible public sofreh (opt-in + built-in design, no custom
+// image) is one tile in its own carpet palette/pattern, pan +
+// pinch/wheel zoom, tap a tile up close to enter that sofreh.
 export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boolean }) {
   const surface = useRef<HTMLCanvasElement>(null)
   const data = given.length ? { tiles: given, demo: !!demo } : undefined

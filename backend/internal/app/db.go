@@ -1034,6 +1034,11 @@ func setSofrehDesign(id, design string, image *string) bool {
 		return false
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		// Switching between a built-in design and a custom photo
+		// changes public-page eligibility.
+		bustPublicPageCache()
+	}
 	return n > 0
 }
 
@@ -3085,6 +3090,7 @@ func setPublic(id string, on bool) bool {
 		carpetCache.Lock()
 		carpetCache.until = time.Time{}
 		carpetCache.Unlock()
+		bustPublicPageCache()
 	}
 	return err == nil
 }
