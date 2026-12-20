@@ -271,17 +271,7 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
     <div dir="rtl" className="rounded-[28px] bg-[#150f18] p-2 text-[#fff2cf] shadow-2xl sm:p-3">
       <div className="relative h-[62svh] min-h-[380px] overflow-hidden rounded-[20px] border border-[#c79959]/50 sm:h-[68svh]">
         <canvas ref={surface} aria-label="سفره‌های عمومی" className="block size-full touch-none cursor-grab active:cursor-grabbing" />
-        <header className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <div className="rounded-xl bg-[#1c111bee] px-4 py-2 shadow-lg">
-            {data && <p className="text-xs text-[#efbf7c]">{data.tiles.length.toLocaleString("fa")} سفره{data.demo && " نمایشی"}</p>}
-          </div>
-        </header>
-        {data?.tiles.length ? (
-          <p className="pointer-events-none absolute inset-x-3 bottom-3 mx-auto w-fit rounded-xl bg-[#1c111bee] px-4 py-2 text-center text-xs leading-6">
-            با کشیدن جابه‌جا شو و با چرخ ماوس یا دو انگشت زوم کن
-            {!data.demo && <><br/>از نزدیک روی سفره بزن تا واردش بشی</>}
-          </p>
-        ) : (
+        {!data?.tiles.length && (
           <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center leading-8">
             {failed ? "دریافت سفره‌ها ممکن نشد. دوباره تلاش کن." : !data ? "در حال چیدن سفره‌ها…" :
               <>سفره‌های عمومی اینجا نمایش داده می‌شن.<br/>از تنظیمات سفره‌ت، «سفره عمومی» رو روشن کن.</>}
