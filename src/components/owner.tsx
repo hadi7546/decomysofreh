@@ -1,6 +1,6 @@
 "use client"
 
-import { AtSignIcon, GlobeIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { FileDownIcon, AtSignIcon, GlobeIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -440,7 +440,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       )}
 
       <section className="order-5 mt-8 space-y-3 lg:mt-6">
-        <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
+          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} />}
+        </div>
         {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
         {/* own scroll box: a long guest list must not stretch the page */}
         <ScrollArea className="max-h-[26rem]">
@@ -1654,5 +1657,83 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
     <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
       <PlayIcon />{t("پخش پیام ویدیویی", "Play video message")}
     </Button>
+  )
+}
+
+// Encrypted PDF of all letters, built entirely in this browser from
+// the already-decrypted messages; the owner picks the file password.
+function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta> }) {
+  const [open, setOpen] = useState(false)
+  const [pw, setPw] = useState("")
+  const [pw2, setPw2] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function run() {
+    if (pw.length < 4) return setError("رمز PDF حداقل ۴ حرف باشه.")
+    if (pw !== pw2) return setError("دو تا رمز یکی نیستن.")
+    setBusy(true)
+    setError(null)
+    try {
+      const { exportLettersPdf } = await import("@/lib/letters-pdf")
+      const letters = items.map((it) => ({
+        guest: it.guest,
+        kind: ITEMS[it.kind],
+        text: it.message && it.message !== "این پیام هنوز باز نشده." ? it.message : "",
+        notes: [
+          ...(it.audioEnc ? ["پیام صوتی داره"] : []),
+          ...(isVideoEnc(it.videoEnc) ? ["پیام ویدیویی داره"] : []),
+          ...(fileMetas[it.id] || it.fileName ? ["عکس یا فایل داره"] : []),
+        ],
+      }))
+      const blob = await exportLettersPdf(sofrehName, letters, pw)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = "namehaye-sofreh.pdf"
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      setOpen(false)
+      setPw("")
+      setPw2("")
+      toastManager.add({ title: "PDF نامه‌ها ساخته شد.", type: "success" })
+    } catch {
+      setError("PDF ساخته نشد، دوباره امتحان کن.")
+    }
+    setBusy(false)
+  }
+
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <FileDownIcon />
+        خروجی PDF رمزشده
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>خروجی PDF نامه‌ها</DialogTitle>
+            <DialogDescription>
+              همهٔ نامه‌ها با قالب و لوگوی سایت توی یه PDF رمزشده میان. فایل همین‌جا توی مرورگرت ساخته می‌شه و رمزش رو خودت انتخاب می‌کنی؛ رمز رو یه جا نگه دار، بدون اون فایل باز نمی‌شه.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="pdf-password">رمز فایل PDF</Label>
+              <Input id="pdf-password" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="pdf-password-2">تکرار رمز</Label>
+              <Input id="pdf-password-2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className="h-11 text-base" aria-invalid={!!error} />
+              {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" size="xl" className="flex-1" onClick={() => setOpen(false)}>بی‌خیال</Button>
+              <Button size="xl" className="flex-1" loading={busy} disabled={!pw || !pw2} onClick={run}>ساختن PDF</Button>
+            </div>
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
+    </>
   )
 }
