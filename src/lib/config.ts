@@ -8,9 +8,9 @@ export const MOVE_WINDOW_MS = 60_000
 // At 16kbps that is about 524 seconds of audio; the recorder stops at 480s
 // so the time stop (which keeps the take) fires just before the size cap
 // (which discards it).
-// Video messages: same 1MB cap as voice and pictures. At 220kbps video
-// + 24kbps audio a full 30s take is about 0.9MB, under the cap.
-export const MAX_VIDEO_RAW = 1024 * 1024
+// Video messages are capped at 2MB. At 450kbps video + 32kbps audio
+// a full 30s take is about 1.8MB, safely under the cap.
+export const MAX_VIDEO_RAW = 2 * 1024 * 1024
 export const MAX_AUDIO_RAW = 1024 * 1024
 // Picture attachments: a 1MB cap keeps letter uploads light; other file
 // types keep the server's 10MB limit.
