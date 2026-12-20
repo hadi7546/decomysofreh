@@ -16,13 +16,10 @@ export type PdfLetter = {
 
 const W = 1240
 const H = 1754
-const GOLD = "#b9822e"
-const GOLD_LIGHT = "#e0aa4e"
-const BURGUNDY = "#7e1620"
-const INK = "#33231a"
-const MUTED = "#8a7663"
+const INK = "#2b2118"
+const MUTED = "#9a8a7a"
 const BG = "#ffffff"
-const HAIR = "rgba(185,130,46,.45)"
+const HAIR = "#e8ded2"
 
 const faNum = (n: number) => n.toLocaleString("fa-IR")
 
@@ -57,188 +54,36 @@ async function loadLogo(): Promise<HTMLImageElement | null> {
   })
 }
 
-type Block = { letter: PdfLetter; lines: string[]; height: number }
-
 export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]): Promise<HTMLCanvasElement[]> {
-  await Promise.all([400, 600, 700, 800].map((w) => document.fonts.load(`${w} 36px Vazirmatn`).catch(() => null)))
+  await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 36px Vazirmatn`).catch(() => null)))
   const logo = await loadLogo()
   const font = (weight: number, size: number) => `${weight} ${size}px Vazirmatn, system-ui, sans-serif`
-
-  const marginX = 84
+  const marginX = 96
   const textW = W - marginX * 2
-  const lineH = 60
-  const headH = 112
-  const measure = document.createElement("canvas").getContext("2d")!
-  measure.font = font(400, 37)
-  const blockHeight = (lines: number, notes: number) => headH + lines * lineH + (notes ? 58 : 0) + 30
-  const blocks: Block[] = letters.map((letter) => {
-    const lines = letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : []
-    return { letter, lines, height: blockHeight(lines.length, letter.notes.length) }
-  })
+  const lineH = 64
+  const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
 
-  // Paginate: cover first, then letters flowing down each page.
-  const top = 208
-  const bottom = H - 150
-  const gap = 44
-  const pageBlocks: Block[][] = []
-  let cur: Block[] = []
-  let y = top
-  for (const b of blocks) {
-    if (b.height > bottom - top) {
-      let rest = [...b.lines]
-      let first = true
-      while (rest.length) {
-        const room = Math.max(1, Math.floor((bottom - top - headH - 30) / lineH))
-        const part = rest.slice(0, room)
-        rest = rest.slice(room)
-        const partBlock: Block = {
-          letter: first ? b.letter : { ...b.letter, guest: b.letter.guest + " (ادامه)", notes: [] },
-          lines: part,
-          height: blockHeight(part.length, first ? b.letter.notes.length : 0),
-        }
-        if (cur.length) pageBlocks.push(cur)
-        pageBlocks.push([partBlock])
-        cur = []
-        first = false
-      }
-      y = top
+  const measure = document.createElement("canvas").getContext("2d")!
+  measure.font = font(400, 38)
+
+  // One letter per page; a very long letter continues on the next page.
+  type Part = { letter: PdfLetter; lines: string[]; continued: boolean; first: boolean }
+  const parts: Part[] = []
+  const linesPerPage = 17
+  for (const letter of letters) {
+    const lines = letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : []
+    if (!lines.length) {
+      parts.push({ letter, lines: [], continued: false, first: true })
       continue
     }
-    if (y + b.height > bottom && cur.length) {
-      pageBlocks.push(cur)
-      cur = []
-      y = top
+    for (let i = 0; i < lines.length; i += linesPerPage) {
+      parts.push({ letter, lines: lines.slice(i, i + linesPerPage), continued: i > 0, first: i === 0 })
     }
-    cur.push(b)
-    y += b.height + gap
   }
-  if (cur.length || !pageBlocks.length) pageBlocks.push(cur)
+  if (!parts.length) parts.push({ letter: { guest: "", kind: "", text: "", notes: [] }, lines: [], continued: false, first: true })
 
-  const total = pageBlocks.length + 1
   const pages: HTMLCanvasElement[] = []
-
-  const diamond = (ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, fill: string) => {
-    ctx.fillStyle = fill
-    ctx.beginPath()
-    ctx.moveTo(cx, cy - r)
-    ctx.lineTo(cx + r, cy)
-    ctx.lineTo(cx, cy + r)
-    ctx.lineTo(cx - r, cy)
-    ctx.closePath()
-    ctx.fill()
-  }
-  // A hairline with a small diamond at its centre, like a carpet motif.
-  const ornament = (ctx: CanvasRenderingContext2D, cx: number, cy: number, half: number) => {
-    ctx.strokeStyle = HAIR
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(cx - half, cy)
-    ctx.lineTo(cx - 26, cy)
-    ctx.moveTo(cx + 26, cy)
-    ctx.lineTo(cx + half, cy)
-    ctx.stroke()
-    diamond(ctx, cx, cy, 11, BURGUNDY)
-    diamond(ctx, cx - half - 4, cy, 6, GOLD_LIGHT)
-    diamond(ctx, cx + half + 4, cy, 6, GOLD_LIGHT)
-  }
-
-  const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
-  const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
-    ctx.beginPath()
-    ctx.roundRect(x, y, w, h, r)
-  }
-  const fitFont = (ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxWidth: number) => {
-    let s = size
-    ctx.font = font(weight, s)
-    while (ctx.measureText(text).width > maxWidth && s > 22) {
-      s -= 2
-      ctx.font = font(weight, s)
-    }
-    return s
-  }
-  // Header and footer follow the clean exam-booklet template Hadi picked:
-  // a gold logo pill on the right, a burgundy title pill on the left, a
-  // thin rule under them, and a footer rule with the page number in a
-  // gold box at its centre, the site on the left and the date on the right.
-  const header = (ctx: CanvasRenderingContext2D) => {
-    // Title pill (left): burgundy shell, white inset, gold side label.
-    roundRect(ctx, marginX + 6, 64, 604, 76, 38)
-    ctx.fillStyle = GOLD_LIGHT
-    ctx.fill()
-    roundRect(ctx, marginX, 58, 604, 76, 38)
-    ctx.fillStyle = BURGUNDY
-    ctx.fill()
-    roundRect(ctx, marginX + 202, 67, 390, 58, 29)
-    ctx.fillStyle = "#ffffff"
-    ctx.fill()
-    ctx.textAlign = "center"
-    ctx.fillStyle = GOLD_LIGHT
-    ctx.font = font(800, 31)
-    ctx.fillText("شب یلدا", marginX + 101, 109)
-    const title = `نامه‌های سفرهٔ ${sofrehName}`
-    fitFont(ctx, title, 700, 34, 356)
-    ctx.fillStyle = BURGUNDY
-    ctx.fillText(title, marginX + 397, 109)
-    // Logo pill (right).
-    roundRect(ctx, W - marginX - 396, 58, 396, 76, 38)
-    const grad = ctx.createLinearGradient(W - marginX - 396, 58, W - marginX, 134)
-    grad.addColorStop(0, "#f6c453")
-    grad.addColorStop(1, "#e8a93d")
-    ctx.fillStyle = grad
-    ctx.fill()
-    if (logo) ctx.drawImage(logo, W - marginX - 82, 64, 64, 64)
-    ctx.fillStyle = BURGUNDY
-    ctx.font = font(800, 40)
-    ctx.fillText("سفره‌مو بچین", W - marginX - 238, 112)
-    // Thin rules under the header.
-    ctx.strokeStyle = BURGUNDY
-    ctx.lineWidth = 3
-    ctx.beginPath()
-    ctx.moveTo(marginX, 158)
-    ctx.lineTo(W - marginX, 158)
-    ctx.stroke()
-    ctx.strokeStyle = GOLD_LIGHT
-    ctx.lineWidth = 1.5
-    ctx.beginPath()
-    ctx.moveTo(marginX, 165)
-    ctx.lineTo(W - marginX, 165)
-    ctx.stroke()
-  }
-  const footer = (ctx: CanvasRenderingContext2D, page: number) => {
-    const fy = H - 84
-    ctx.strokeStyle = BURGUNDY
-    ctx.lineWidth = 2.5
-    ctx.beginPath()
-    ctx.moveTo(marginX, fy)
-    ctx.lineTo(W - marginX, fy)
-    ctx.stroke()
-    // Site pill (left) and date pill (right) sitting on the rule.
-    for (const x of [marginX, W - marginX - 252]) {
-      roundRect(ctx, x, fy - 22, 252, 44, 22)
-      ctx.fillStyle = BURGUNDY
-      ctx.fill()
-      ctx.strokeStyle = GOLD_LIGHT
-      ctx.lineWidth = 2
-      ctx.stroke()
-    }
-    ctx.textAlign = "center"
-    ctx.direction = "ltr"
-    ctx.fillStyle = "#ffffff"
-    ctx.font = font(600, 25)
-    ctx.fillText("decomysofreh.ir", marginX + 126, fy + 9)
-    ctx.direction = "rtl"
-    ctx.fillStyle = GOLD_LIGHT
-    fitFont(ctx, date, 600, 26, 220)
-    ctx.fillText(date, W - marginX - 126, fy + 9)
-    // Page number in a gold box at the centre of the rule.
-    roundRect(ctx, W / 2 - 31, fy - 31, 62, 62, 16)
-    ctx.fillStyle = "#f2c14e"
-    ctx.fill()
-    ctx.fillStyle = BURGUNDY
-    ctx.font = font(800, 34)
-    ctx.fillText(faNum(page), W / 2, fy + 13)
-  }
-  const newPage = () => {
+  const newPage = (page: number) => {
     const c = document.createElement("canvas")
     c.width = W
     c.height = H
@@ -246,65 +91,71 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
     ctx.fillStyle = BG
     ctx.fillRect(0, 0, W, H)
     ctx.direction = "rtl"
-    ctx.textAlign = "center"
-    header(ctx)
+    // Header: small logo and site name, one hairline.
+    if (logo) ctx.drawImage(logo, W - marginX - 44, 64, 44, 44)
+    ctx.textAlign = "right"
+    ctx.fillStyle = INK
+    ctx.font = font(700, 30)
+    ctx.fillText("سفره‌مو بچین", W - marginX - 58, 97)
+    ctx.strokeStyle = HAIR
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(marginX, 140)
+    ctx.lineTo(W - marginX, 140)
+    ctx.stroke()
+    // Footer: site and page number, muted.
+    ctx.font = font(400, 24)
+    ctx.fillStyle = MUTED
+    ctx.textAlign = "left"
+    ctx.direction = "ltr"
+    ctx.fillText("decomysofreh.ir", marginX, H - 72)
+    ctx.direction = "rtl"
+    ctx.textAlign = "right"
+    ctx.fillText(faNum(page), W - marginX, H - 72)
     return { c, ctx }
   }
-  // Cover
+
+  // Cover: logo, title, count and date. Nothing else.
   {
-    const { c, ctx } = newPage()
-    if (logo) ctx.drawImage(logo, W / 2 - 170, 330, 340, 340)
-    ctx.fillStyle = BURGUNDY
-    ctx.font = font(800, 86)
-    ctx.fillText("سفره‌مو بچین", W / 2, 800)
-    ornament(ctx, W / 2, 862, 250)
+    const { c, ctx } = newPage(1)
+    ctx.textAlign = "center"
+    if (logo) ctx.drawImage(logo, W / 2 - 80, 520, 160, 160)
     ctx.fillStyle = INK
-    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 260)
-    ctx.font = font(700, 58)
-    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 982 + i * 90))
-    const afterTitle = 982 + titleLines.length * 90
-    ctx.font = font(400, 38)
-    ctx.fillStyle = MUTED
-    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, afterTitle + 58)
+    ctx.font = font(700, 56)
+    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
+    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 800 + i * 84))
     ctx.font = font(400, 32)
-    ctx.fillText("این فایل رمزشده‌ست و فقط با رمزی که خودت گذاشتی باز می‌شه.", W / 2, afterTitle + 148)
-    footer(ctx, 1)
+    ctx.fillStyle = MUTED
+    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, 800 + titleLines.length * 84 + 30)
     pages.push(c)
   }
 
-  pageBlocks.forEach((blks, pi) => {
-    const { c, ctx } = newPage()
-    let cy = top
-    blks.forEach((b) => {
-      // Name bar: burgundy strip, guest on the right, item on the left.
-      roundRect(ctx, marginX, cy, textW, 66, 10)
-      ctx.fillStyle = BURGUNDY
-      ctx.fill()
-      diamond(ctx, W - marginX - 38, cy + 33, 10, GOLD_LIGHT)
-      ctx.textAlign = "right"
-      ctx.fillStyle = "#ffffff"
-      fitFont(ctx, b.letter.guest, 800, 40, textW - 360)
-      ctx.fillText(b.letter.guest, W - marginX - 66, cy + 47)
-      ctx.textAlign = "left"
-      ctx.fillStyle = GOLD_LIGHT
-      ctx.font = font(600, 30)
-      ctx.fillText(b.letter.kind, marginX + 28, cy + 46)
+  parts.forEach((part, i) => {
+    const { c, ctx } = newPage(i + 2)
+    let y = 300
+    if (part.letter.guest) {
       ctx.textAlign = "right"
       ctx.fillStyle = INK
-      ctx.font = font(400, 37)
-      b.lines.forEach((line, i) => ctx.fillText(line, W - marginX - 6, cy + headH + 22 + i * lineH))
-      if (b.letter.notes.length) {
-        const ny = cy + headH + b.lines.length * lineH + 18
-        roundRect(ctx, marginX, ny, textW, 56, 10)
-        ctx.fillStyle = "#f7ecd7"
-        ctx.fill()
-        ctx.fillStyle = BURGUNDY
-        ctx.font = font(600, 30)
-        ctx.fillText(b.letter.notes.join(" · "), W - marginX - 28, ny + 39)
+      ctx.font = font(700, 46)
+      ctx.fillText(part.continued ? `${part.letter.guest} (ادامه)` : part.letter.guest, W - marginX, y)
+      y += 58
+      if (part.first && part.letter.kind) {
+        ctx.font = font(400, 28)
+        ctx.fillStyle = MUTED
+        ctx.fillText(part.letter.kind, W - marginX, y)
+        y += 30
       }
-      cy += b.height + gap
-    })
-    footer(ctx, pi + 2)
+      y += 46
+    }
+    ctx.fillStyle = INK
+    ctx.font = font(400, 38)
+    ctx.textAlign = "right"
+    part.lines.forEach((line, j) => ctx.fillText(line, W - marginX, y + j * lineH))
+    if (part.first && part.letter.notes.length) {
+      ctx.font = font(400, 28)
+      ctx.fillStyle = MUTED
+      ctx.fillText(part.letter.notes.join(" · "), W - marginX, y + part.lines.length * lineH + 44)
+    }
     pages.push(c)
   })
 
