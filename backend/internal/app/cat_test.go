@@ -12,7 +12,7 @@ import (
 // grants it chain-wide, and the owner can then toggle it off/on.
 func TestPaidCatEffect(t *testing.T) {
 	setupTicketTest(t)
-	_, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username) VALUES ('p0','s','h','Hadi','toranj',1,'p0',0,'pk','hadi_2026'),('p1','s','h','Hadi','toranj',2,'p0',1,'pk',NULL)")
+	_, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username) VALUES ('p0','s','h','Hadi','toranj',1,'p0',0,'pk','hadi'),('p1','s','h','Hadi','toranj',2,'p0',1,'pk',NULL)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestPaidCatEffect(t *testing.T) {
 		t.Fatal(err)
 	}
 	applyVerifiedOrder(orderID)
-	if stalePaidOrder(catKind, 200000) || !stalePaidOrder(catKind, 150000) || getSofreh("p0").SnowPaid {
+	if !stalePaidOrder(catKind, 200000) || getSofreh("p0").SnowPaid {
 		t.Fatal("wrong effect or price")
 	}
 	for _, pid := range []string{"p0", "p1"} {

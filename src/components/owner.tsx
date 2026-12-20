@@ -276,10 +276,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
-      <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
-        if (catPaid) setPreview(null)
-        setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
-      }} />
+      {username?.toLowerCase() === "hadi" && (
+        <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
+          if (catPaid) setPreview(null)
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
+        }} />
+      )}
       <PaidEffect kind="snow" id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={() => startPreview("snow")} onChanged={(snowPaid, snowEnabled) => {
           if (snowPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled } })) } : d))

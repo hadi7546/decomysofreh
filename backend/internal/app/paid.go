@@ -61,6 +61,11 @@ func paidItemPrices() map[string]int64 {
 // grants snow_paid chain-wide instead of unlocking a placement.
 const catKind = "cat"
 const catPrice int64 = 200000
+const catOnlyUsername = "hadi"
+
+func catAllowedForSofreh(id string) bool {
+	return strings.EqualFold(sofrehOwnerUsername(id), catOnlyUsername)
+}
 const snowKind = "snow"
 const snowPrice int64 = 150000
 
@@ -72,7 +77,7 @@ func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 // orders already paid stay usable.
 func stalePaidOrder(kind string, amount int64) bool {
 	if kind == catKind {
-		return amount != catPrice
+		return true
 	}
 	if kind == snowKind {
 		return amount != snowPrice
@@ -93,6 +98,9 @@ func applyVerifiedOrder(orderID string) {
 		return
 	}
 	if kind == catKind {
+		if !catAllowedForSofreh(sofrehID) {
+			return
+		}
 		group := groupIDOf(sofrehID)
 		if group == "" {
 			group = sofrehID
@@ -635,6 +643,10 @@ func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
+	if kind == catKind && !catAllowedForSofreh(id) {
+		bad(w, "این آراستنی در دسترس نیست.", 403)
+		return
+	}
 	paid, enabled, price := sofreh.SnowPaid, sofreh.SnowEnabled, snowPrice
 	if kind == catKind {
 		paid, enabled, price = sofreh.CatPaid, sofreh.Cat, catPrice
@@ -687,6 +699,10 @@ func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if kind == catKind && !catAllowedForSofreh(id) {
+		bad(w, "این آراستنی در دسترس نیست.", 403)
 		return
 	}
 	paid, save := sofreh.SnowPaid, setSnowEnabled
