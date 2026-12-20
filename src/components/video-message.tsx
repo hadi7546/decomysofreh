@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { VideoIcon, UploadIcon } from "lucide-react"
+import { VideoIcon, UploadIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
 import { MAX_VIDEO_RAW } from "@/lib/config"
 import { validateVideoBlob } from "@/lib/filecheck"
 import { sealVideo } from "@/lib/e2e"
@@ -27,6 +27,82 @@ function duration(blob: Blob): Promise<number> {
     el.onerror = () => finish(NaN)
     el.src = url
   })
+}
+
+
+function clock(n: number, fa: boolean) {
+  const v = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0))
+  const text = Math.floor(v / 60) + ":" + String(v % 60).padStart(2, "0")
+  return fa ? text.replace(/\d/g, d => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]) : text
+}
+
+// Circular Telegram-style player: tap to play/pause, gold progress ring
+// around the circle (tap/drag on the ring to seek), time pill at bottom.
+export function VideoPlayer({ src, fa = true, autoPlay = false, size = "w-64" }: { src: string; fa?: boolean; autoPlay?: boolean; size?: string }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [time, setTime] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [ended, setEnded] = useState(false)
+  const progress = total > 0 ? Math.min(1, time / total) : 0
+  const R = 48, C = 2 * Math.PI * R
+
+  function toggle() {
+    const el = ref.current
+    if (!el) return
+    if (el.paused || el.ended) { if (el.ended) el.currentTime = 0; void el.play() } else el.pause()
+  }
+  function seek(e: React.PointerEvent<SVGSVGElement>) {
+    const el = ref.current
+    if (!el || !total) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const angle = Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2)
+    const frac = ((angle + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)
+    el.currentTime = frac * total
+    setTime(el.currentTime)
+  }
+
+  return (
+    <div className={`relative mx-auto aspect-square ${size} max-w-full select-none`} dir="ltr">
+      <video ref={ref} src={src} playsInline autoPlay={autoPlay} muted={muted}
+        className="absolute inset-[3%] h-[94%] w-[94%] cursor-pointer rounded-full object-cover shadow-[0_18px_50px_rgba(0,0,0,.55)] ring-1 ring-white/15"
+        onClick={toggle}
+        onPlay={() => { setPlaying(true); setEnded(false) }}
+        onPause={() => setPlaying(false)}
+        onEnded={() => { setPlaying(false); setEnded(true) }}
+        onTimeUpdate={e => setTime(e.currentTarget.currentTime)}
+        onLoadedMetadata={e => setTotal(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)}
+        onDurationChange={e => setTotal(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0)} />
+      <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90">
+        <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="2.4" />
+        <circle cx="50" cy="50" r={R} fill="none" stroke="#e7b45a" strokeWidth="2.4" strokeLinecap="round"
+          strokeDasharray={C} strokeDashoffset={C * (1 - progress)} className="transition-[stroke-dashoffset] duration-150" />
+      </svg>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full cursor-pointer" onPointerDown={seek} aria-hidden>
+        <circle cx="50" cy="50" r={R} fill="none" stroke="transparent" strokeWidth="9" />
+      </svg>
+      {!playing && (
+        <button type="button" onClick={toggle} aria-label={fa ? "پخش" : "Play"}
+          className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition hover:scale-105 hover:bg-black/60">
+          {ended ? <PlayIcon className="size-7 translate-x-0.5" /> : <PlayIcon className="size-7 translate-x-0.5" />}
+        </button>
+      )}
+      {playing && (
+        <button type="button" onClick={toggle} aria-label={fa ? "توقف" : "Pause"}
+          className="absolute left-1/2 top-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white opacity-0 transition hover:bg-black/35 hover:opacity-100 focus:opacity-100">
+          <PauseIcon className="size-7" />
+        </button>
+      )}
+      <div className="absolute bottom-[7%] left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold tabular-nums text-white backdrop-blur-sm">
+        <span>{clock(time, fa)}</span><span className="opacity-50">/</span><span className="opacity-80">{clock(total, fa)}</span>
+        <button type="button" aria-label={fa ? (muted ? "صدا روشن" : "بی‌صدا") : (muted ? "Unmute" : "Mute")}
+          onClick={() => setMuted(m => !m)} className="ms-0.5 grid place-items-center rounded-full p-0.5 hover:bg-white/20">
+          {muted ? <VolumeXIcon className="size-3.5" /> : <Volume2Icon className="size-3.5" />}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export function useVideoMessage(t: (fa: string, en: string) => string, open: boolean, pubKey: string | null, allowed: boolean | undefined, disabled: boolean, existing?: boolean) {
@@ -156,7 +232,14 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       <Label>{editing ? t("ویدیومسیج", "Video message") : t("یه ویدیومسیج هم بذار (اختیاری)", "Add a video message too (optional)")}</Label>
       {stream ? (
         <>
-          <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="mx-auto aspect-square w-56 max-w-full rounded-full object-cover" />
+          <div className="relative mx-auto aspect-square w-56 max-w-full" dir="ltr">
+            <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="absolute inset-[3%] h-[94%] w-[94%] rounded-full object-cover ring-1 ring-white/15" />
+            <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90">
+              <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="2.4" />
+              <circle cx="50" cy="50" r="48" fill="none" stroke="#e5484d" strokeWidth="2.4" strokeLinecap="round" strokeDasharray={2 * Math.PI * 48} strokeDashoffset={2 * Math.PI * 48 * (1 - elapsed / seconds)} className="transition-[stroke-dashoffset] duration-500" />
+            </svg>
+            <span className="absolute left-1/2 top-[8%] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white"><span className="size-2 animate-pulse rounded-full bg-red-500" />{clock(elapsed, t("fa", "en") === "fa")} / {clock(seconds, t("fa", "en") === "fa")}</span>
+          </div>
           <Button type="button" className="w-full" onClick={() => {
             const rec = recorder.current
             if (rec?.state === "recording") rec.stop()
@@ -164,7 +247,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
         </>
       ) : (
         <>
-          {blob && url && <video controls playsInline src={url} className="mx-auto aspect-square w-56 max-w-full rounded-full object-cover" />}
+          {blob && url && <VideoPlayer src={url} fa={t("fa", "en") === "fa"} size="w-56" />}
           <p className="text-xs text-muted-foreground">
             {remove ? t("ویدیومسیجت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه ویدیومسیج گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۳ مگابایت", "Up to 30 seconds and 3 MB")}
           </p>
