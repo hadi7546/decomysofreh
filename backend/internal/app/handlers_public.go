@@ -817,7 +817,7 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		meta, valid := isVideoEnc(videoMeta)
 		if sofreh.PubKey == nil || !videoEnabledForSofreh(sofrehID) || !valid || video == nil {
 			cleanupNew()
-			bad(w, "ویدیومسیج معتبر نیست یا ضبط ویدیو فعلاً خاموشه.", 400)
+			bad(w, "پیام ویدیویی معتبر نیست یا ضبط ویدیو فعلاً خاموشه.", 400)
 			return
 		}
 		if len(video.data) == 0 || len(video.data) > maxVideoSealed {
