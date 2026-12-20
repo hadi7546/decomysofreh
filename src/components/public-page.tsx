@@ -94,19 +94,7 @@ export function PublicPage() {
         <a href="/" className="rounded-xl bg-gold px-4 py-2 text-sm font-bold text-background">سفره بنداز</a>
       </header>
 
-      <section className="py-8 text-center">
-        <p className="mx-auto max-w-md leading-8 text-foreground/75">
-          تا الان <b className="text-gold">{fa(data.total)}</b> سفره انداخته شده.
-          این‌ها سفره‌هایی‌ان که صاحبشون عمومی‌شون کرده و از طرح‌های خود سایت استفاده می‌کنن.
-        </p>
-        <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
-          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5"><b className="text-gold">{fa(data.publicCount)}</b> سفرهٔ عمومی</span>
-          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5"><b className="text-gold">{fa(data.totalItems)}</b> چیدنی</span>
-          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5">میانگین <b className="text-gold">{data.publicCount ? fa(Math.round(data.totalItems / data.publicCount)) : "۰"}</b> چیدنی در هر سفره</span>
-        </div>
-      </section>
-
-      <section className="pb-12">
+      <section className="pt-6 pb-12">
         <PublicCarpet tiles={carpetTiles} demo={!data.tiles?.length} />
         <p className="mt-3 text-center text-sm text-foreground/60">
           هر خونهٔ این فرش یه سفرهٔ عمومیه؛ {fa(data.publicCount)} سفره کنار هم.
