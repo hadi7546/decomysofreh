@@ -1536,7 +1536,7 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
     }
   }
 
-  return url ? <video controls playsInline autoPlay src={url} className="max-h-72 w-full rounded-lg" /> : (
+  return url ? <video controls playsInline autoPlay src={url} className="mx-auto aspect-square w-64 max-w-full rounded-full object-cover" /> : (
     <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
       <PlayIcon />{t("پخش ویدیومسیج", "Play video message")}
     </Button>
