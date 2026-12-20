@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, DECOR_BUNDLE_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideoEnc, openVideoBytes, type VideoEnc, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -276,6 +276,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
+      {!sofreh.catPaid && !sofreh.snowPaid && (
+        <PaidEffect kind="bundle" id={id} paid={false} enabled={false} onPreview={() => startPreview("snow")} onChanged={() => {
+          setPreview(null)
+          setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true } })) } : d))
+        }} />
+      )}
       <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} onPositionChanged={(catPosition) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPosition }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPosition } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
           if (catPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
@@ -936,10 +942,11 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
 // Paid effects go through the same Daramet order flow as paid items: create order,
 // one bottom sheet to pay on Daramet with the exact amount and code,
 // then claim; the server grants the effect only after verification.
-function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, onPositionChanged }: { kind: "snow" | "cat"; id: string; paid: boolean; enabled: boolean; position?: CatPosition; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void; onPositionChanged?: (position: CatPosition) => void }) {
+function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, onPositionChanged }: { kind: "snow" | "cat" | "bundle"; id: string; paid: boolean; enabled: boolean; position?: CatPosition; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void; onPositionChanged?: (position: CatPosition) => void }) {
   const cat = kind === "cat"
-  const title = cat ? "گربهٔ پشمالو" : "برف روی سفره ❄️"
-  const price = cat ? CAT_PRICE : SNOW_PRICE
+  const bundle = kind === "bundle"
+  const title = bundle ? "هر دو با هم ❄️🐱" : cat ? "گربهٔ پشمالو" : "برف روی سفره ❄️"
+  const price = bundle ? DECOR_BUNDLE_PRICE : cat ? CAT_PRICE : SNOW_PRICE
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -1092,15 +1099,15 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
   }
 
   return (
-    <div className="rounded-2xl border bg-card p-4">
+    <div className={cn("rounded-2xl border bg-card p-4", bundle && "border-2 border-gold bg-gold/10 shadow-[0_0_35px_-14px_var(--gold)]")}>
       <div className="flex items-center gap-3.5">
         <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", paid && enabled ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
-          {cat ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-5" />}
+          {cat || bundle ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">{title}</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            {cat && (!paid || enabled) ? "یه گوشهٔ صفحهٔ مهمون‌ها خوابیده؛ با فشار دادنش می‌تونی نازش کنی." : paid
+            {bundle ? "برف و گربهٔ پشمالو با هم، " + fa(SNOW_PRICE + CAT_PRICE - DECOR_BUNDLE_PRICE) + " تومان ارزون‌تر از خرید جدا. هزینه‌ش برای سایته." : cat && (!paid || enabled) ? "یه گوشهٔ صفحهٔ مهمون‌ها خوابیده؛ با فشار دادنش می‌تونی نازش کنی." : paid
               ? enabled
                 ? "روی کل صفحه سفره‌ت برف می‌باره و مهمون‌ها هم می‌بیننش."
                 : "خریداری شده؛ هر وقت خواستی روشنش کن."
@@ -1124,9 +1131,8 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
               {busy && <Spinner className="size-3 text-neutral-700" />}
             </span>
           </button>
-        ) : (
-          <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(price)} تومان</span>
-        )}
+        ) : bundle ? <span className="shrink-0 text-left"><span className="block text-xs text-muted-foreground line-through">{fa(SNOW_PRICE + CAT_PRICE)}</span><span className="block text-base font-extrabold text-[#e7b45a]">{fa(price)} تومان</span></span> : <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(price)} تومان</span>
+        }
       </div>
       {cat && (
         <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="رنگ گربه">
@@ -1168,7 +1174,7 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
         <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
-              {cat ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-7" />}
+              {cat || bundle ? <CatArt variant={catVariant} /> : <SnowflakeIcon className="size-7" />}
             </span>
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">

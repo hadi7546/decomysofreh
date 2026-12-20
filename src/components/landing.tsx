@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, CAT_PRICE, designImage, ITEMS, LIMITS, SNOW_PRICE, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CARPETS, CAT_PRICE, DECOR_BUNDLE_PRICE, designImage, ITEMS, LIMITS, SNOW_PRICE, type CarpetKey, type ItemKind } from "@/lib/catalog"
 import { CatArt } from "@/components/cat-art"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { PasswordChecklist, passwordChecks } from "@/components/password-checklist"
@@ -675,6 +675,14 @@ function DecorShowcase({ f, onContinue }: { f: Form; onContinue: () => void }) {
         ))}
       </div>
       <div className="grid gap-2.5">
+        <div className="flex items-center gap-3.5 rounded-2xl border-2 border-gold bg-gold/15 p-3.5 shadow-[0_0_35px_-12px_var(--gold)]">
+          <span className="relative grid size-11 shrink-0 place-items-center rounded-xl border border-gold/50 bg-gold/15 px-1"><span className="block w-9"><CatArt /></span><SnowflakeIcon className="absolute -end-1.5 -top-1.5 size-4 text-white drop-shadow" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-extrabold">هر دو با هم ❄️🐱</p>
+            <p className="mt-0.5 text-xs leading-5 text-muted-foreground">برف و گربهٔ پشمالو با هم؛ {fa(SNOW_PRICE + CAT_PRICE - DECOR_BUNDLE_PRICE)} تومان ارزون‌تر از خرید جدا.</p>
+          </div>
+          <span className="shrink-0 text-left"><span className="block text-xs text-muted-foreground line-through">{fa(SNOW_PRICE + CAT_PRICE)}</span><span className="block text-base font-extrabold text-[#e7b45a]">{fa(DECOR_BUNDLE_PRICE)} تومان</span></span>
+        </div>
         <div className="flex items-center gap-3.5 rounded-2xl border border-gold/35 bg-gold/8 p-3.5">
           <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-gold/35 bg-gold/10 text-gold"><SnowflakeIcon className="size-5" /></span>
           <div className="min-w-0 flex-1">

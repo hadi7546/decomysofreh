@@ -93,6 +93,7 @@ export type Sofreh = { id: string; username?: string | null; name: string; desig
 // Snow effect: a paid owner extra, bought in the effects section.
 export const SNOW_PRICE = 150000
 export const CAT_PRICE = 200000
+export const DECOR_BUNDLE_PRICE = 250000
 export type CatPosition = "bottom-left" | "bottom-right" | "middle-left" | "middle-right" | "top-left" | "top-right"
 export const CAT_POSITIONS: { id: CatPosition; label: string }[] = [
   { id: "top-right", label: "بالای راست" },

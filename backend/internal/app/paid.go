@@ -65,6 +65,10 @@ const catPrice int64 = 200000
 const snowKind = "snow"
 const snowPrice int64 = 150000
 
+// Bundle: snow + cat together for 250,000 (instead of 350,000).
+const bundleKind = "bundle"
+const bundlePrice int64 = 250000
+
 func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 
 // stalePaidOrder: an unverified order priced before the admin changed
@@ -78,6 +82,9 @@ func stalePaidOrder(kind string, amount int64) bool {
 	if kind == snowKind {
 		return amount != snowPrice
 	}
+	if kind == bundleKind {
+		return amount != bundlePrice
+	}
 	cur, paid := paidItemPrices()[kind]
 	return !paid || amount != cur || !itemPlaceable(kind)
 }
@@ -90,10 +97,20 @@ func applyVerifiedOrder(orderID string) {
 	if err := sqldbRead.QueryRow("SELECT kind, sofreh_id, status FROM paid_order WHERE id=?", orderID).Scan(&kind, &sofrehID, &status); err != nil {
 		return
 	}
-	if status != "verified" || (kind != snowKind && kind != catKind) {
+	if status != "verified" || (kind != snowKind && kind != catKind && kind != bundleKind) {
 		return
 	}
-	if kind == catKind {
+	if kind == bundleKind {
+		grantSnow(sofrehID)
+		group := groupIDOf(sofrehID)
+		if group == "" {
+			group = sofrehID
+		}
+		if _, err := sqldb.Exec("UPDATE sofreh SET cat_paid=1, cat=1 WHERE group_id=? OR id=?", group, group); err != nil {
+			return
+		}
+		boardCacheBust(group)
+	} else if kind == catKind {
 		group := groupIDOf(sofrehID)
 		if group == "" {
 			group = sofrehID
@@ -624,6 +641,10 @@ func handleOwnerCatOrder(w http.ResponseWriter, r *http.Request) {
 	handleEffectOrder(w, r, catKind)
 }
 
+func handleOwnerBundleOrder(w http.ResponseWriter, r *http.Request) {
+	handleEffectOrder(w, r, bundleKind)
+}
+
 func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 	id := r.PathValue("id")
 	sofreh := getSofreh(id)
@@ -639,6 +660,13 @@ func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 	paid, enabled, price := sofreh.SnowPaid, sofreh.SnowEnabled, snowPrice
 	if kind == catKind {
 		paid, enabled, price = sofreh.CatPaid, sofreh.Cat, catPrice
+	}
+	if kind == bundleKind {
+		paid, enabled, price = sofreh.SnowPaid && sofreh.CatPaid, sofreh.SnowEnabled && sofreh.Cat, bundlePrice
+		if !paid && (sofreh.SnowPaid || sofreh.CatPaid) {
+			bad(w, "یکی از آراستنی‌ها رو قبلاً خریدی؛ اون یکی رو جدا بخر.", 409)
+			return
+		}
 	}
 	if paid {
 		writeJSON(w, 200, map[string]any{"ok": true, kind + "Paid": true, kind + "Enabled": enabled})
