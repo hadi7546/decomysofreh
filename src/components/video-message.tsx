@@ -132,9 +132,15 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       recorder.current = rec
       setElapsed(0)
       setStream(camera)
-    } catch {
+    } catch (e) {
       camera?.getTracks().forEach(track => track.stop())
-      if (generation.current === token) error(t("ضبط نشد. دسترسی دوربین و میکروفون رو چک کن یا فایل انتخاب کن.", "Could not record. Check camera and microphone permissions or choose a file."))
+      if (generation.current !== token) return
+      const name = e instanceof DOMException ? e.name : ""
+      error(name === "NotAllowedError" || name === "SecurityError"
+        ? t("دسترسی دوربین و میکروفون داده نشد. از تنظیمات مرورگر اجازه بده یا فایل انتخاب کن.", "Camera and microphone access was denied. Allow it in browser settings or choose a file.")
+        : name === "NotFoundError" || name === "OverconstrainedError"
+          ? t("دوربین یا میکروفونی پیدا نشد. فایل انتخاب کن.", "No camera or microphone found. Choose a file.")
+          : t("ضبط نشد. دوباره امتحان کن یا فایل انتخاب کن.", "Could not record. Try again or choose a file."))
     }
   }
 
