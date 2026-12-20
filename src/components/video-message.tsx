@@ -66,7 +66,7 @@ export function VideoPlayer({ src, fa = true, autoPlay = false, size = "w-64" }:
   return (
     <div className={`relative mx-auto aspect-square ${size} max-w-full select-none`} dir="ltr">
       <video ref={ref} src={src} playsInline autoPlay={autoPlay} muted={muted}
-        className="absolute inset-[3%] h-[94%] w-[94%] cursor-pointer rounded-full object-cover shadow-[0_18px_50px_rgba(0,0,0,.55)] ring-1 ring-white/15"
+        className="absolute inset-[3%] h-[94%] w-[94%] -scale-x-100 cursor-pointer rounded-full object-cover shadow-[0_18px_50px_rgba(0,0,0,.55)] ring-1 ring-white/15"
         onClick={toggle}
         onPlay={() => { setPlaying(true); setEnded(false) }}
         onPause={() => setPlaying(false)}
@@ -233,7 +233,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       {stream ? (
         <>
           <div className="relative mx-auto aspect-square w-56 max-w-full" dir="ltr">
-            <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="absolute inset-[3%] h-[94%] w-[94%] rounded-full object-cover ring-1 ring-white/15" />
+            <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="absolute inset-[3%] h-[94%] w-[94%] -scale-x-100 rounded-full object-cover ring-1 ring-white/15" />
             <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90">
               <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="2.4" />
               <circle cx="50" cy="50" r="48" fill="none" stroke="#e5484d" strokeWidth="2.4" strokeLinecap="round" strokeDasharray={2 * Math.PI * 48} strokeDashoffset={2 * Math.PI * 48 * (1 - elapsed / seconds)} className="transition-[stroke-dashoffset] duration-500" />
