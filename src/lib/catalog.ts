@@ -88,7 +88,7 @@ export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; gue
 // settings. "fa" is the default; "en" renders the shared guest page
 // (and its share text/card) in English. Home and owner stay Persian.
 export type SofrehLanguage = "fa" | "en"
-export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean; public?: boolean; language?: SofrehLanguage; cat?: boolean; catPaid?: boolean; catPosition?: CatPosition; snow?: boolean; snowPaid?: boolean; snowEnabled?: boolean }
+export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean; public?: boolean; language?: SofrehLanguage; cat?: boolean; catPaid?: boolean; catPosition?: CatPosition; catMovable?: boolean; catX?: number | null; catY?: number | null; snow?: boolean; snowPaid?: boolean; snowEnabled?: boolean }
 
 // Snow effect: a paid owner extra, bought in the effects section.
 export const SNOW_PRICE = 150000

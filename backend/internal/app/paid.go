@@ -698,17 +698,46 @@ func handleOwnerCatPosition(w http.ResponseWriter, r *http.Request) {
 	}
 	v, _, ok := readJSONValue(r, maxJSONBody)
 	b, isObj := jsonObject(v)
-	position, isStr := b["position"].(string)
-	if !ok || !isObj || !isStr || !validCatPosition(position) {
+	if !ok || !isObj {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	if !setCatPosition(id, position) {
+	// Legacy corner picker: {position}.
+	if position, isStr := b["position"].(string); isStr {
+		if !validCatPosition(position) {
+			bad(w, "درخواست نامعتبره.", 400)
+			return
+		}
+		if !setCatPosition(id, position) {
+			bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]any{"ok": true, "catPosition": position})
+		return
+	}
+	// Owner preview picker: {movable, x?, y?} with x/y as percents.
+	movable, isBool := b["movable"].(bool)
+	if !isBool {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	var px, py *float64
+	xv, hasX := b["x"].(float64)
+	yv, hasY := b["y"].(float64)
+	if hasX != hasY || (hasX && (xv < 0 || xv > 100 || yv < 0 || yv > 100)) {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if hasX {
+		px, py = &xv, &yv
+	}
+	if !setCatSettings(id, movable, px, py) {
 		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, "catPosition": position})
+	writeJSON(w, 200, map[string]any{"ok": true, "catMovable": movable, "catX": px, "catY": py})
 }
 
 func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {

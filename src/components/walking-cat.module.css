@@ -49,3 +49,5 @@
   44% { transform: scale(.978, 1.023); }
   90% { transform: scale(1); }
 }
+
+.cat[data-movable="false"] { cursor: pointer; }
