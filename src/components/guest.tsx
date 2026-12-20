@@ -1117,6 +1117,9 @@ function WriteDrawer({
   const { en, t, num, size, err } = useLang()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
+  // mobile bottom sheet: page 1 is name + text letter, page 2 the
+  // optional non-text letter, so the two never get mixed up
+  const [page, setPage] = useState<1 | 2>(1)
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
@@ -1189,7 +1192,10 @@ function WriteDrawer({
 
   // closing the drawer mid-recording stops the mic; the finished take, if any, is kept
   useEffect(() => {
-    if (!open) stopRec(false)
+    if (!open) {
+      stopRec(false)
+      setPage(1)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open ])
 
@@ -1502,6 +1508,12 @@ function WriteDrawer({
         {falDrawer}
       </>
     )
+  const hasSecondPage = !!(recorder || video.box || filePicker || draft.kind === "divan")
+  function goNext() {
+    if (!guest.trim() || !message.trim())
+      return toastManager.add({ title: t("اول اسمت و نامهٔ متنی رو بنویس.", "Write your name and the text letter first."), type: "error" })
+    setPage(2)
+  }
   return (
     <>
       <Drawer open={open} onOpenChange={onOpenChange}>
@@ -1512,15 +1524,24 @@ function WriteDrawer({
                 <div className="space-y-2">
                   <DrawerTitle className="text-xl">{en ? "A message for " + sofreh.name : "یه پیام برای " + sofreh.name}</DrawerTitle>
                   <DrawerDescription>{en ? "Your message stays sealed until sunset on Yalda night, December 21, and only " + sofreh.name + " will read it." : "پیامت تا غروب ۳۰ آذر، شب یلدا، قفله و فقط خود " + sofreh.name + " می‌خونه‌اش."}</DrawerDescription>
+                  {hasSecondPage && (
+                    <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground" aria-label={t("صفحهٔ " + num(page) + " از " + num(2), "Page " + page + " of 2")}>
+                      <span className={"h-1.5 flex-1 rounded-full " + (page >= 1 ? "bg-gold" : "bg-muted")} />
+                      <span className={"h-1.5 flex-1 rounded-full " + (page >= 2 ? "bg-gold" : "bg-muted")} />
+                      <span className="tabular-nums">{num(page)} / {num(2)}</span>
+                    </div>
+                  )}
                 </div>
                 {expandButton}
               </div>
             </DrawerHeader>
             <DrawerPanel className="space-y-3">
+              {page === 1 && (
+                <>
               <section className="space-y-2 rounded-2xl border bg-muted/40 p-3">
                 <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid size-5 place-items-center rounded-full bg-gold/20 text-xs text-gold">{num(1)}</span>{t("اسمت", "Your name")}</h3>
                 <Label htmlFor="guest" className="sr-only">{t("اسمت", "Your name")}</Label>
-                <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 bg-background text-base" autoComplete="given-name" />
+                <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && hasSecondPage) { e.preventDefault(); goNext() } }} className="h-11 bg-background text-base" autoComplete="given-name" />
               </section>
               <section className="space-y-2 rounded-2xl border bg-muted/40 p-3">
                 <div className="flex items-baseline justify-between">
@@ -1532,8 +1553,10 @@ function WriteDrawer({
                 <p className="text-xs text-muted-foreground">{t("پیامت رو اینجا بنویس.", "Write your message here.")}</p>
                 <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox + " bg-background"} />
               </section>
+                </>
+              )}
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-              {(recorder || video.box || filePicker) && (
+              {page === 2 && (recorder || video.box || filePicker) && (
                 <section className="space-y-4 rounded-2xl border bg-muted/40 p-3">
                   <div className="space-y-1">
                     <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid size-5 place-items-center rounded-full bg-gold/20 text-xs text-gold">{num(3)}</span>{t("نامهٔ غیرمتنی (اختیاری)", "Non-text letter (optional)")}</h3>
@@ -1544,7 +1567,7 @@ function WriteDrawer({
                   {filePicker}
                 </section>
               )}
-              {draft.kind !== "divan" ? null : fal ? (
+              {page !== 2 || draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
                   <button type="button" className="min-w-0 flex-1 text-start" onClick={() => setFalOpen(true)}>
@@ -1563,9 +1586,24 @@ function WriteDrawer({
               )}
             </DrawerPanel>
             <DrawerFooter>
-              <Button type="submit" size="xl" className="w-full" disabled={video.busy} loading={busy === "send"}>
-                {t("بذار روی سفره", "Place it on the sofreh")}
-              </Button>
+              {hasSecondPage && page === 1 ? (
+                <Button type="button" size="xl" className="w-full" onClick={goNext}>
+                  {t("ادامه", "Continue")}
+                </Button>
+              ) : hasSecondPage ? (
+                <div className="flex w-full gap-2">
+                  <Button type="button" variant="outline" size="xl" className="shrink-0" disabled={video.busy || busy === "send"} onClick={() => setPage(1)}>
+                    {t("برگشت", "Back")}
+                  </Button>
+                  <Button type="submit" size="xl" className="flex-1" disabled={video.busy} loading={busy === "send"}>
+                    {t("بذار روی سفره", "Place it on the sofreh")}
+                  </Button>
+                </div>
+              ) : (
+                <Button type="submit" size="xl" className="w-full" disabled={video.busy} loading={busy === "send"}>
+                  {t("بذار روی سفره", "Place it on the sofreh")}
+                </Button>
+              )}
             </DrawerFooter>
           </form>
         </DrawerPopup>
