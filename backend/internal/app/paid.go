@@ -66,6 +66,7 @@ const catOnlyUsername = "hadi"
 func catAllowedForSofreh(id string) bool {
 	return strings.EqualFold(sofrehOwnerUsername(id), catOnlyUsername)
 }
+
 const snowKind = "snow"
 const snowPrice int64 = 150000
 
@@ -687,6 +688,39 @@ func handleOwnerSnow(w http.ResponseWriter, r *http.Request) {
 
 func handleOwnerCat(w http.ResponseWriter, r *http.Request) {
 	handleEffect(w, r, catKind)
+}
+
+// POST /api/sofreh/{id}/owner/cat-position {position}: where the cat
+// sits on the guest page; guests read it from the board payload.
+func handleOwnerCatPosition(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	sofreh := getSofreh(id)
+	if sofreh == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 401, map[string]string{"error": "وارد نشده‌ای."})
+		return
+	}
+	if rateLimited(r, "owner-settings", 60, 10*60*1000) {
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return
+	}
+	if !catAllowedForSofreh(id) || !sofreh.CatPaid {
+		bad(w, "این آراستنی در دسترس نیست.", 403)
+		return
+	}
+	v, _, ok := readJSONValue(r, maxJSONBody)
+	b, isObj := jsonObject(v)
+	position, isStr := b["position"].(string)
+	if !ok || !isObj || !isStr || !validCatPosition(position) {
+		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if !setCatPosition(id, position) {
+		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, map[string]any{"ok": true, "catPosition": position})
 }
 
 func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {

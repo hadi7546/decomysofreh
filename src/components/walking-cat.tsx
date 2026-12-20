@@ -1,8 +1,9 @@
 "use client"
 
-import { useEffect, useState, type PointerEvent } from "react"
+import { useEffect, useRef, useState, type PointerEvent } from "react"
 import { animate, cancelFrame, frame, type MotionValue, useMotionValue, useSpring, useTransform } from "motion/react"
 import { CatArt, HAPPY_EYES, SLEEPING_EYES, type CatVariant } from "./cat-art"
+import type { CatPosition } from "@/lib/catalog"
 import styles from "./walking-cat.module.css"
 
 // All pivots are in the artwork's 64-unit viewBox.
@@ -96,12 +97,80 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-export function WalkingCat({ label, variant }: { label: string; variant?: CatVariant }) {
+// Cute petting sound, synthesized so no audio file ships: a soft
+// meow chirp on press, then a gentle purr while held. Fades out on
+// release; never plays when motion is paused (reduced-motion/hidden).
+function usePurr(held: boolean, paused: boolean) {
+  const nodes = useRef<{ ctx: AudioContext; gain: GainNode } | null>(null)
+  useEffect(() => {
+    if (!held || paused) return
+    const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return
+    const ctx = new AC()
+    void ctx.resume().catch(() => {})
+    const gain = ctx.createGain()
+    gain.gain.value = 0
+    gain.connect(ctx.destination)
+    // Meow: quick pitch scoop, very quiet.
+    const meow = ctx.createOscillator()
+    const meowGain = ctx.createGain()
+    meow.type = "sine"
+    meow.frequency.setValueAtTime(640, ctx.currentTime)
+    meow.frequency.exponentialRampToValueAtTime(920, ctx.currentTime + .12)
+    meow.frequency.exponentialRampToValueAtTime(560, ctx.currentTime + .34)
+    meowGain.gain.setValueAtTime(0, ctx.currentTime)
+    meowGain.gain.linearRampToValueAtTime(.035, ctx.currentTime + .07)
+    meowGain.gain.linearRampToValueAtTime(0, ctx.currentTime + .36)
+    meow.connect(meowGain).connect(gain)
+    meow.start()
+    meow.stop(ctx.currentTime + .4)
+    // Purr: lowpassed noise amplitude-modulated at purr rate.
+    const len = ctx.sampleRate * 2
+    const buffer = ctx.createBuffer(1, len, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1
+      last = (last + .04 * white) / 1.04
+      data[i] = last * 3.2
+    }
+    const noise = ctx.createBufferSource()
+    noise.buffer = buffer
+    noise.loop = true
+    const low = ctx.createBiquadFilter()
+    low.type = "lowpass"
+    low.frequency.value = 420
+    const purrGain = ctx.createGain()
+    purrGain.gain.value = .55
+    const lfo = ctx.createOscillator()
+    lfo.frequency.value = 24
+    const lfoGain = ctx.createGain()
+    lfoGain.gain.value = .45
+    lfo.connect(lfoGain).connect(purrGain.gain)
+    noise.connect(low).connect(purrGain).connect(gain)
+    noise.start()
+    lfo.start()
+    gain.gain.linearRampToValueAtTime(.07, ctx.currentTime + .25)
+    nodes.current = { ctx, gain }
+    return () => {
+      const n = nodes.current
+      nodes.current = null
+      if (!n) return
+      n.gain.gain.cancelScheduledValues(n.ctx.currentTime)
+      n.gain.gain.setValueAtTime(n.gain.gain.value, n.ctx.currentTime)
+      n.gain.gain.linearRampToValueAtTime(0, n.ctx.currentTime + .22)
+      window.setTimeout(() => void n.ctx.close().catch(() => {}), 300)
+    }
+  }, [held, paused])
+}
+
+export function WalkingCat({ label, variant, position = "bottom-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
   const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
   const [contact, setContact] = useState<number | string | null>(null)
   const [motionPaused, setMotionPaused] = useState(true)
   const held = contact !== null
   const rig = useCatRig(held, motionPaused)
+  usePurr(held, motionPaused)
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -138,7 +207,7 @@ export function WalkingCat({ label, variant }: { label: string; variant?: CatVar
   }
 
   return (
-    <button type="button" className={styles.cat} aria-label={label}
+    <button type="button" className={styles.cat} data-position={position} aria-label={label}
       onPointerDown={e => {
         if (held || e.button !== 0 || !e.isPrimary) return
         e.currentTarget.setPointerCapture(e.pointerId)

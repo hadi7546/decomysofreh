@@ -194,11 +194,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
     setPages((ps) => {
       const known = new Map(ps.map((p) => [p.sofreh.id, p]))
-      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; cat?: boolean; snow?: boolean; items: PublicItem[] }) => {
+      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; cat?: boolean; catPosition?: Sofreh["catPosition"]; snow?: boolean; items: PublicItem[] }) => {
         const old = known.get(p.id)
         return old
-          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames, cat: !!p.cat, snow: !!p.snow }, items: p.items }
-          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames, cat: !!p.cat, snow: !!p.snow }, items: p.items }
+          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames, cat: !!p.cat, catPosition: p.catPosition, snow: !!p.snow }, items: p.items }
+          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames, cat: !!p.cat, catPosition: p.catPosition, snow: !!p.snow }, items: p.items }
       })
     })
   })
@@ -572,7 +572,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       {pages[0]?.sofreh.snow && <SnowOverlay />}
-      {pages[0]?.sofreh.cat && step === "view" && <WalkingCat label={t("نوازش گربه", "Pet the cat")} />}
+      {pages[0]?.sofreh.cat && step === "view" && <WalkingCat label={t("نوازش گربه", "Pet the cat")} position={pages[0]?.sofreh.catPosition} />}
       <header className="flex h-10 items-center justify-between gap-3">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" />

@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, CAT_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -277,7 +277,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const effectsFields = (
     <div className="grid gap-3">
       {username?.toLowerCase() === "hadi" && (
-        <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
+        <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "bottom-left"} onPositionChanged={(catPosition) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPosition }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPosition } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
           if (catPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
         }} />
@@ -327,7 +327,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       {(sofreh.snow || preview === "snow") && <SnowOverlay />}
-      {preview === "cat" && <WalkingCat label="نوازش گربه" />}
+      {preview === "cat" && <WalkingCat label="نوازش گربه" position={sofreh.catPosition} />}
       {preview && (
         <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-gold/40 bg-card/95 p-3 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] backdrop-blur" role="status">
           <div className="flex items-start gap-2.5">
@@ -866,7 +866,7 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
 // Paid effects go through the same Daramet order flow as paid items: create order,
 // one bottom sheet to pay on Daramet with the exact amount and code,
 // then claim; the server grants the effect only after verification.
-function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "snow" | "cat"; id: string; paid: boolean; enabled: boolean; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void }) {
+function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, onPositionChanged }: { kind: "snow" | "cat"; id: string; paid: boolean; enabled: boolean; position?: CatPosition; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void; onPositionChanged?: (position: CatPosition) => void }) {
   const cat = kind === "cat"
   const title = cat ? "گربهٔ پشمالو" : "برف روی سفره ❄️"
   const price = cat ? CAT_PRICE : SNOW_PRICE
@@ -883,6 +883,23 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
   function pickVariant(v: CatVariant) {
     setCatVariant(v)
     try { localStorage.setItem("yalda-cat-variant", v) } catch {}
+  }
+  async function pickPosition(next: CatPosition) {
+    if (busy || next === position) return
+    const prev = position ?? "bottom-left"
+    onPositionChanged?.(next)
+    setBusy(true)
+    const res = await fetch("/api/sofreh/" + id + "/owner/cat-position", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ position: next }),
+    }).catch(() => null)
+    const data = await res?.json().catch(() => null)
+    setBusy(false)
+    if (!res?.ok || !data?.ok) {
+      onPositionChanged?.(prev)
+      toastManager.add({ title: data?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
+    }
   }
 
   // An effect order survives closing the sheet / reloading, so paying on
@@ -1050,6 +1067,19 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
               {v.label}
             </button>
           ))}
+        </div>
+      )}
+      {cat && paid && (
+        <div className="mt-3">
+          <p className="mb-2 text-xs font-bold text-muted-foreground">جای گربه روی صفحه</p>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="جای گربه">
+            {CAT_POSITIONS.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={position === p.id} disabled={busy} onClick={() => pickPosition(p.id)}
+                className={cn("cursor-pointer rounded-xl border px-2 py-2.5 text-xs font-bold transition-colors disabled:opacity-60", position === p.id ? "border-gold/60 bg-gold/10" : "bg-muted/30 hover:bg-muted/60")}>
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {!paid && (

@@ -108,20 +108,21 @@ func boardCacheDeleteLocked(key string) {
 }
 
 type boardPage struct {
-	ID        string       `json:"id"`
-	Design    string       `json:"design"`
-	Image     *string      `json:"image"`
-	HideNames bool         `json:"hideNames"`
-	Cat       bool         `json:"cat"`
-	Snow      bool         `json:"snow"`
-	Items     []PublicItem `json:"items"`
+	ID          string       `json:"id"`
+	Design      string       `json:"design"`
+	Image       *string      `json:"image"`
+	HideNames   bool         `json:"hideNames"`
+	Cat         bool         `json:"cat"`
+	CatPosition string       `json:"catPosition"`
+	Snow        bool         `json:"snow"`
+	Items       []PublicItem `json:"items"`
 }
 
 // Read all pages and visible items in one SQLite snapshot. Keep the report
 // filter in the join so pages with no visible items still appear.
 func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
 	rows, err := sqldbRead.QueryContext(ctx, `
-		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat AND EXISTS (SELECT 1 FROM sofreh owner WHERE COALESCE(owner.group_id, owner.id) = COALESCE(NULLIF(root.group_id,''),root.id) AND lower(owner.username) = 'hadi'),
+		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat AND EXISTS (SELECT 1 FROM sofreh owner WHERE COALESCE(owner.group_id, owner.id) = COALESCE(NULLIF(root.group_id,''),root.id) AND lower(owner.username) = 'hadi'), s.cat_position,
 		       i.id, i.kind, i.x, i.y, CASE WHEN s.hide_names THEN '' ELSE i.guest END, i.admin_item
 		FROM sofreh root
 		JOIN sofreh s ON s.group_id = COALESCE(NULLIF(root.group_id,''),root.id)
@@ -140,7 +141,7 @@ func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
 		var kind, guest sql.NullString
 		var x, y sql.NullFloat64
 		var admin sql.NullBool
-		if err := rows.Scan(&p.ID, &p.Design, &p.Image, &p.HideNames, &p.Snow, &p.Cat, &itemID, &kind, &x, &y, &guest, &admin); err != nil {
+		if err := rows.Scan(&p.ID, &p.Design, &p.Image, &p.HideNames, &p.Snow, &p.Cat, &p.CatPosition, &itemID, &kind, &x, &y, &guest, &admin); err != nil {
 			return nil, err
 		}
 		if len(pages) == 0 || pages[len(pages)-1].ID != p.ID {

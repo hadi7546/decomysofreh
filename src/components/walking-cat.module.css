@@ -18,7 +18,16 @@
 }
 @media (min-width: 1024px) {
   .cat { left: 14px; bottom: 0; }
+  .cat[data-position="bottom-right"] { right: 14px; }
+  .cat[data-position="middle-left"], .cat[data-position="middle-right"] { bottom: auto; }
+  .cat[data-position="top-left"], .cat[data-position="top-right"] { bottom: auto; }
 }
+.cat[data-position="bottom-right"] { left: auto; right: 4px; }
+.cat[data-position="middle-left"] { bottom: auto; top: 50%; transform: translateY(-50%); }
+.cat[data-position="middle-right"] { left: auto; right: 4px; bottom: auto; top: 50%; transform: translateY(-50%); }
+.cat[data-position="top-left"] { bottom: auto; top: 104px; }
+.cat[data-position="top-right"] { left: auto; right: 4px; bottom: auto; top: 104px; }
+.cat[data-position$="-right"] svg { transform: scaleX(-1); }
 .cat:focus-visible { outline: 3px solid #e7b45a; outline-offset: 4px; border-radius: 24px; }
 .body { display: block; transform-origin: 53% 92%; }
 .body svg > g { pointer-events: visiblePainted; }

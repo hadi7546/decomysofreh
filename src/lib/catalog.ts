@@ -88,11 +88,20 @@ export type PublicItem = { id: string; kind: ItemKind; x: number; y: number; gue
 // settings. "fa" is the default; "en" renders the shared guest page
 // (and its share text/card) in English. Home and owner stay Persian.
 export type SofrehLanguage = "fa" | "en"
-export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean; public?: boolean; language?: SofrehLanguage; cat?: boolean; catPaid?: boolean; snow?: boolean; snowPaid?: boolean; snowEnabled?: boolean }
+export type Sofreh = { id: string; username?: string | null; name: string; design: CarpetKey | "upload"; image: string | null; pubKey: string | null; hideNames: boolean; usernameShare?: boolean; public?: boolean; language?: SofrehLanguage; cat?: boolean; catPaid?: boolean; catPosition?: CatPosition; snow?: boolean; snowPaid?: boolean; snowEnabled?: boolean }
 
 // Snow effect: a paid owner extra, bought in the effects section.
 export const SNOW_PRICE = 150000
 export const CAT_PRICE = 200000
+export type CatPosition = "bottom-left" | "bottom-right" | "middle-left" | "middle-right" | "top-left" | "top-right"
+export const CAT_POSITIONS: { id: CatPosition; label: string }[] = [
+  { id: "top-right", label: "بالای راست" },
+  { id: "top-left", label: "بالای چپ" },
+  { id: "middle-right", label: "وسط راست" },
+  { id: "middle-left", label: "وسط چپ" },
+  { id: "bottom-right", label: "پایین راست" },
+  { id: "bottom-left", label: "پایین چپ" },
+]
 
 
 // English names for the same items, shown when the owner set the

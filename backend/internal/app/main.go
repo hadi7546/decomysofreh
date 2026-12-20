@@ -224,6 +224,7 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/public", handleOwnerPublic)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/cat-order", handleOwnerCatOrder)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/cat", handleOwnerCat)
+	mux.HandleFunc("POST /api/sofreh/{id}/owner/cat-position", handleOwnerCatPosition)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/username-share", handleOwnerUsernameShare)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/language", handleOwnerLanguage)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/snow-order", handleOwnerSnowOrder)
