@@ -268,8 +268,8 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
   },[data])
 
   return (
-    <div dir="rtl" className="rounded-[28px] bg-[#150f18] p-2 text-[#fff2cf] shadow-2xl sm:p-3">
-      <div className="relative h-[62svh] min-h-[380px] overflow-hidden rounded-[20px] border border-[#c79959]/50 sm:h-[68svh]">
+    <div dir="rtl" className="text-[#fff2cf]">
+      <div className="relative h-[calc(100svh-80px)] min-h-[380px] w-full overflow-hidden">
         <canvas ref={surface} aria-label="سفره‌های عمومی" className="block size-full touch-none cursor-grab active:cursor-grabbing" />
         {!data?.tiles.length && (
           <div className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center leading-8">
