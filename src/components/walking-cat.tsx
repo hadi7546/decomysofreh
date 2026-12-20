@@ -1,80 +1,168 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { motion, useAnimationControls, useReducedMotion } from "motion/react"
-import { CatArt, type CatVariant } from "./cat-art"
+import { useEffect, useState, type PointerEvent } from "react"
+import { animate, cancelFrame, frame, type MotionValue, useMotionValue, useSpring, useTransform } from "motion/react"
+import { CatArt, HAPPY_EYES, SLEEPING_EYES, type CatVariant } from "./cat-art"
 import styles from "./walking-cat.module.css"
 
-const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
+// All pivots are in the artwork's 64-unit viewBox.
+function joint(transform: MotionValue<string>, x: number, y: number) {
+  return { transform, transformBox: "view-box" as const, originX: `${x}px`, originY: `${y}px` }
+}
+
+function usePaw(knead: MotionValue<number>, weight: MotionValue<number>, side: number) {
+  return joint(useTransform(() => {
+    const press = side * knead.get()
+    const sink = Math.max(0, press)
+    const lift = Math.max(0, -press)
+    const reach = weight.get() + sink
+    return `translate(${-.8 * reach}px, ${sink - 1.6 * lift}px) rotate(${side * lift * 6}deg) scale(${1 + .14 * sink}, ${1 - .19 * sink})`
+  }), 0, 0)
+}
+
+function useCatRig(held: boolean, motionPaused: boolean) {
+  const pressure = useMotionValue(0)
+  const time = useMotionValue(0)
+  const aim = useSpring(0, { stiffness: 130, damping: 21 })
+  const ears = useSpring(pressure, { stiffness: 290, damping: 18 })
+  const weight = useSpring(pressure, { stiffness: 90, damping: 15 })
+  const swing = useSpring(pressure, { stiffness: 115, damping: 7 })
+
+  useEffect(() => {
+    if (motionPaused) {
+      pressure.jump(0)
+      ears.jump(0)
+      weight.jump(0)
+      swing.jump(0)
+      aim.jump(0)
+      return
+    }
+    if (!held) {
+      if (pressure.get() === 0) return
+      // Carry a short tap into a small nuzzle even if it ended before the first frame.
+      const velocity = Math.max(pressure.getVelocity(), 9 * (1 - pressure.get()))
+      const settle = animate(pressure, 0, { type: "spring", stiffness: 42, damping: 13, velocity })
+      return () => settle.stop()
+    }
+
+    // Keep the phase across strokes so a new press can interrupt the settle.
+    const tick = ({ delta }: { delta: number }) => time.set(time.get() + delta / 1000)
+    frame.update(tick, true)
+    if (pressure.get() === 0) pressure.set(.01)
+    const lean = animate(pressure, 1, { type: "spring", stiffness: 180, damping: 22 })
+    return () => {
+      cancelFrame(tick)
+      lean.stop()
+    }
+  }, [held, motionPaused, pressure, time, aim, ears, weight, swing])
+
+  const rub = useTransform(time, t => Math.sin(3.4 * t + .4 * Math.sin(1.7 * t)))
+  const purr = useTransform(time, t => .13 * Math.sin(106 * t) * (.75 + .25 * Math.cos(4 * t)))
+  const knead = useTransform(() => {
+    const t = time.get()
+    return weight.get() * Math.sin(4.8 * t + .38 * Math.sin(2.1 * t))
+  })
+  const head = useTransform(() => {
+    const lift = pressure.get()
+    const x = lift * (aim.get() + 1.1 * rub.get() + purr.get())
+    const y = 8 - lift * (6.8 + .7 * rub.get() - purr.get())
+    const tilt = -7 + lift * (9 + 3 * rub.get() + aim.get())
+    return `translate(${x}px, ${y}px) rotate(${tilt}deg)`
+  })
+  const body = useTransform(() => {
+    const sink = weight.get() * (.08 + .009 * Math.cos(3.1 * time.get()))
+    return `scale(${1 + sink * .55}, ${1 - sink})`
+  })
+  const tail = useTransform(() => {
+    const t = time.get()
+    const thump = (.5 - .5 * Math.cos(2.7 * t + .5 * Math.sin(1.3 * t))) ** 2
+    return `rotate(${weight.get() * (12 * thump - 2)}deg)`
+  })
+  const eyes = useTransform(pressure, [0, .5], [SLEEPING_EYES, HAPPY_EYES])
+
+  return {
+    aim,
+    head: joint(head, 25, 24),
+    body: joint(body, 34, 59),
+    tail: joint(tail, 56, 44),
+    leftEar: joint(useTransform(() => `rotate(${ears.get() * (-19 + 2 * rub.get())}deg)`), 14, 18),
+    rightEar: joint(useTransform(() => `rotate(${ears.get() * (17 + 3 * rub.get())}deg)`), 38, 18),
+    bell: joint(useTransform(() => `rotate(${35 * (swing.get() - pressure.get()) - 5 * knead.get()}deg)`), 24, 39),
+    leftPaw: usePaw(knead, weight, 1),
+    rightPaw: usePaw(knead, weight, -1),
+    eyes: motionPaused && held ? HAPPY_EYES : eyes,
+  }
+}
+
+export type CatRig = ReturnType<typeof useCatRig>
 
 export function WalkingCat({ label, variant }: { label: string; variant?: CatVariant }) {
-  const reduced = useReducedMotion()
-  const controls = useAnimationControls()
-  const [standing, setStanding] = useState(false)
   const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
+  const [contact, setContact] = useState<number | string | null>(null)
+  const [motionPaused, setMotionPaused] = useState(true)
+  const held = contact !== null
+  const rig = useCatRig(held, motionPaused)
+
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const release = () => setContact(null)
+    const syncMotion = () => {
+      if (document.hidden) release()
+      setMotionPaused(document.hidden || preference.matches)
+    }
+    syncMotion()
+    preference.addEventListener("change", syncMotion)
+    document.addEventListener("visibilitychange", syncMotion)
+    window.addEventListener("blur", release)
+    return () => {
+      preference.removeEventListener("change", syncMotion)
+      document.removeEventListener("visibilitychange", syncMotion)
+      window.removeEventListener("blur", release)
+    }
+  }, [])
+
   useEffect(() => {
     const v = localStorage.getItem("yalda-cat-variant")
     if (v === "cream" || v === "black" || v === "garfield") setStoredVariant(v)
   }, [])
-  const [awake, setAwake] = useState(false)
-  const busy = useRef(false)
-  const timers = useRef<number[]>([])
 
-  useEffect(() => () => { timers.current.forEach(clearTimeout) }, [])
+  function followHand(e: PointerEvent<HTMLButtonElement>) {
+    if (motionPaused) return
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    const x = (e.clientX - left) / width
+    rig.aim.set(Math.max(-1.5, Math.min(3, (x - .39) * 8)))
+  }
 
-  async function play() {
-    if (busy.current) return
-    busy.current = true
-    setAwake(true)
-    if (reduced) {
-      await wait(1600)
-      setAwake(false)
-      busy.current = false
-      return
-    }
-    // Squash, then push itself upright.
-    await controls.start({ scaleY: 0.88, scaleX: 1.1, rotate: 0, y: 0, x: 0, transition: { type: "spring", stiffness: 420, damping: 18 } })
-    setStanding(true)
-    await controls.start({
-      scaleY: [1.12, 0.96, 1], scaleX: [0.92, 1.04, 1], y: [0, -16, -10], rotate: [0, -4, 2],
-      transition: { duration: 0.55, ease: [0.2, 0.9, 0.3, 1.2] },
-    })
-    // Wobble grows: it really cannot control itself.
-    await controls.start({
-      rotate: [2, -7, 9, -14, 18, -24, 30],
-      x: [0, -3, 4, -6, 8, -9, 11],
-      y: [-10, -12, -9, -13, -8, -12, -6],
-      scaleY: [1, 1.03, 0.97, 1.04, 0.96, 1.03, 0.98],
-      transition: { duration: 1.45, ease: "easeInOut" },
-    })
-    // Tips past the point of no return and flops over.
-    await controls.start({
-      rotate: [30, 58, 86, 76, 84, 80],
-      x: [11, 26, 38, 36, 38, 37],
-      y: [-6, 2, 10, 4, 9, 8],
-      scaleY: [0.98, 1.05, 0.82, 1.08, 0.94, 1],
-      scaleX: [1, 0.96, 1.16, 0.94, 1.05, 1],
-      transition: { duration: 0.85, ease: [0.5, 0, 0.8, 1] },
-    })
-    await wait(650)
-    // Settles back into the curled sleeping pose.
-    setStanding(false)
-    setAwake(false)
-    await controls.start({
-      rotate: 0, x: 0, y: 0, scaleY: [0.86, 1.05, 1], scaleX: [1.12, 0.97, 1],
-      transition: { type: "spring", stiffness: 190, damping: 13, mass: 1 },
-    })
-    busy.current = false
+  function releasePointer(e: PointerEvent<HTMLButtonElement>) {
+    if (contact === e.pointerId) setContact(null)
   }
 
   return (
     <button type="button" className={styles.cat} aria-label={label}
-      onPointerDown={(e) => { if (e.button === 0 && e.isPrimary) void play() }}
-      onContextMenu={(e) => e.preventDefault()}
-      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); void play() } }}>
-      <motion.span className={styles.body} animate={controls} initial={{ rotate: 0, x: 0, y: 0, scaleX: 1, scaleY: 1 }}>
-        <span className={styles.breath}><CatArt awake={awake} standing={standing} variant={variant ?? storedVariant} /></span>
-      </motion.span>
+      onPointerDown={e => {
+        if (held || e.button !== 0 || !e.isPrimary) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        setContact(e.pointerId)
+        followHand(e)
+      }}
+      onPointerMove={e => { if (contact === e.pointerId) followHand(e) }}
+      onPointerUp={releasePointer}
+      onPointerCancel={releasePointer}
+      onLostPointerCapture={releasePointer}
+      onContextMenu={e => e.preventDefault()}
+      onBlur={() => setContact(null)}
+      onKeyDown={e => {
+        if (e.key !== " " && e.key !== "Enter") return
+        e.preventDefault()
+        if (!held && !e.repeat) {
+          rig.aim.set(0)
+          setContact(e.key)
+        }
+      }}
+      onKeyUp={e => { if (contact === e.key) setContact(null) }}>
+      <span className={styles.body} data-paused={held || motionPaused}>
+        <CatArt rig={rig} variant={variant ?? storedVariant} />
+      </span>
     </button>
   )
 }

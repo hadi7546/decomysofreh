@@ -8,7 +8,7 @@
   background: none;
   border: 0;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
   pointer-events: none;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -20,13 +20,15 @@
   .cat { left: 14px; bottom: 0; }
 }
 .cat:focus-visible { outline: 3px solid #e7b45a; outline-offset: 4px; border-radius: 24px; }
-.body, .breath { display: block; transform-origin: bottom; }
-.breath svg > * { pointer-events: visiblePainted; }
+.body { display: block; transform-origin: 53% 92%; }
+.body svg > g { pointer-events: visiblePainted; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .breath { animation: breathe 2.3s ease-in-out infinite alternate; }
+  .body { animation: breathe 4.4s ease-in-out infinite; }
+  .body[data-paused="true"] { animation-play-state: paused; }
 }
 
 @keyframes breathe {
-  to { transform: scaleY(1.02); }
+  44% { transform: scale(.978, 1.023); }
+  90% { transform: scale(1); }
 }
