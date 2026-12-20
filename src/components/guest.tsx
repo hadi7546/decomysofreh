@@ -1516,24 +1516,34 @@ function WriteDrawer({
                 {expandButton}
               </div>
             </DrawerHeader>
-            <DrawerPanel className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="guest">{t("اسمت", "Your name")}</Label>
-                <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 text-base" autoComplete="given-name" />
-              </div>
-              <div className="space-y-2">
+            <DrawerPanel className="space-y-3">
+              <section className="space-y-2 rounded-2xl border bg-muted/40 p-3">
+                <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid size-5 place-items-center rounded-full bg-gold/20 text-xs text-gold">{num(1)}</span>{t("اسمت", "Your name")}</h3>
+                <Label htmlFor="guest" className="sr-only">{t("اسمت", "Your name")}</Label>
+                <Input id="guest" required maxLength={LIMITS.name} value={guest} onChange={(e) => setGuest(e.target.value)} className="h-11 bg-background text-base" autoComplete="given-name" />
+              </section>
+              <section className="space-y-2 rounded-2xl border bg-muted/40 p-3">
                 <div className="flex items-baseline justify-between">
-                  <Label htmlFor="message">{t("پیامت", "Your message")}</Label>
+                  <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid size-5 place-items-center rounded-full bg-gold/20 text-xs text-gold">{num(2)}</span><Label htmlFor="message">{t("نامهٔ متنی", "Text letter")}</Label></h3>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {num([...message].length)} / {num(LIMITS.message)}
                   </span>
                 </div>
-                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox} />
-              </div>
+                <p className="text-xs text-muted-foreground">{t("پیامت رو اینجا بنویس.", "Write your message here.")}</p>
+                <Textarea id="message" required maxLength={LIMITS.message} value={message} onChange={(e) => setMessage(e.target.value)} className={messageBox + " bg-background"} />
+              </section>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
-              {recorder}
-              {video.box}
-              {filePicker}
+              {(recorder || video.box || filePicker) && (
+                <section className="space-y-4 rounded-2xl border bg-muted/40 p-3">
+                  <div className="space-y-1">
+                    <h3 className="flex items-center gap-2 text-sm font-bold"><span className="grid size-5 place-items-center rounded-full bg-gold/20 text-xs text-gold">{num(3)}</span>{t("نامهٔ غیرمتنی (اختیاری)", "Non-text letter (optional)")}</h3>
+                    <p className="text-xs text-muted-foreground">{t("صدا، ویدیو یا عکس هم می‌تونی کنار نامه‌ت بذاری.", "You can also add a voice note, video or picture beside your letter.")}</p>
+                  </div>
+                  {recorder}
+                  {video.box}
+                  {filePicker}
+                </section>
+              )}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
                   <ItemArt kind="divan" className="w-10 shrink-0" />
