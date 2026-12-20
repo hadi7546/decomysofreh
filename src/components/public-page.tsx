@@ -1,13 +1,15 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { Logo } from "@/components/logo"
-import { designPalettes, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
+import { decodeDots, designPalettes, itemColors, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
+import { ITEMS, type ItemKind } from "@/lib/catalog"
 
-type Tile = { id: string; name: string; items: number; design: string }
-type Wire = [string, string, number, string]
-type Data = { total: number; publicCount: number; top: Tile[]; tiles?: CarpetTile[] }
+type Tile = { id: string; name: string; items: number; design: string; dots?: string }
+type Wire = [string, string, number, string, string]
+type ItemStat = { kind: string; count: number }
+type Data = { total: number; publicCount: number; totalItems: number; itemStats: ItemStat[]; top: Tile[]; tiles?: CarpetTile[] }
 
 // Preview seed (real top sofrehs + eligible count, 2026-12-20) so the
 // local preview renders without a backend. Production data comes from
@@ -16,11 +18,19 @@ type Data = { total: number; publicCount: number; top: Tile[]; tiles?: CarpetTil
 const SEED: Data = {
   total: 69856,
   publicCount: 1010,
+  totalItems: 48213,
+  itemStats: [
+    ["watermelon", 6120], ["pomegranate", 5844], ["ajil", 5210], ["divan", 4932], ["tea", 4105],
+    ["candle", 3860], ["shirini", 3544], ["tangerine", 2980], ["persimmon", 2611], ["termeh", 2204],
+    ["basloogh", 1987], ["masghati", 1640], ["pumpkin", 1322], ["beetroot", 980], ["teaglass", 864],
+    ["chocolate", 742], ["flowerpot", 618], ["pinecone", 450],
+  ].map(([kind, count]) => ({ kind: kind as string, count: count as number })),
   top: [
     ["پسرچادری", 480, "balochi"], ["ژیـلـآ", 267, "toranj"], ["NaNa", 260, "kashan"], ["برای محا", 227, "golvani"],
     ["ریحانه .", 220, "termeh"], ["آدسای", 220, "balochi"], ["ساحل", 191, "toranj"], ["مسلك .", 182, "kashan"],
     ["خورشید", 167, "golvani"], ["راوینا", 155, "lori"], ["سپهر", 153, "gelim"], ["مهشوف", 152, "qashqai"],
-  ].map(([name, items, design], i) => ({ id: "seed" + i, name: name as string, items: items as number, design: design as string })),
+  ].map(([name, items, design], i) => ({ id: "seed" + i, name: name as string, items: items as number, design: design as string,
+    dots: sampleTiles(1)[0].dots })),
 }
 
 const fa = (n: number) => n.toLocaleString("fa-IR")
@@ -49,6 +59,10 @@ function TileCard({ t, rank }: { t: Tile; rank?: number }) {
     <a href={"/s/" + t.id} className="group relative block overflow-hidden rounded-2xl border border-foreground/10" style={carpetStyle(t.design)}>
       {/* Palette + pattern of the built-in design; custom uploaded images never reach this page. */}
       <span className="block aspect-[3/4] w-full" />
+      {decodeDots(t.dots).map((d, i) => (
+        <span key={i} className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-white/70"
+          style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, backgroundColor: itemColors[d.kind] }} />
+      ))}
       {rank !== undefined && (
         <span className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-gold backdrop-blur">
           {fa(rank + 1)}
@@ -67,9 +81,11 @@ export function PublicPage() {
   useEffect(() => {
     fetch("/api/public-page")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d?.top?.length) { const un = ([id, name, items, design]: Wire): Tile => ({ id, name, items, design }); setData({ total: d.total, publicCount: d.publicCount, top: d.top.map(un), tiles: d.tiles?.map(un) }) } })
+      .then((d) => { if (d?.top?.length) { const un = ([id, name, items, design, dots]: Wire): Tile => ({ id, name, items, design, dots }); setData({ total: d.total, publicCount: d.publicCount, totalItems: d.totalItems ?? 0, itemStats: d.itemStats ?? [], top: d.top.map(un), tiles: d.tiles?.map(un) }) } })
       .catch(() => {})
   }, [])
+
+  const carpetTiles = useMemo(() => data.tiles?.length ? data.tiles : sampleTiles(1010), [data.tiles])
 
   return (
     <main className="mx-auto w-full max-w-6xl px-5 pt-5 pb-16">
@@ -89,10 +105,39 @@ export function PublicPage() {
       </section>
 
       <section className="pb-12">
-        <PublicCarpet tiles={data.tiles?.length ? data.tiles : sampleTiles(1010)} demo={!data.tiles?.length} />
+        <PublicCarpet tiles={carpetTiles} demo={!data.tiles?.length} />
         <p className="mt-3 text-center text-sm text-foreground/60">
           هر خونهٔ این فرش یه سفرهٔ عمومیه؛ {fa(data.publicCount)} سفره کنار هم.
         </p>
+      </section>
+
+      <section className="pb-12">
+        <h2 className="text-xl font-extrabold">آمار چیدنی‌ها</h2>
+        <p className="mt-2 text-sm text-foreground/70">
+          روی این {fa(data.publicCount)} سفرهٔ عمومی، <b className="text-gold">{fa(data.totalItems)}</b> چیدنی چیده شده
+          {data.publicCount > 0 && <>؛ میانگین هر سفره {fa(Math.round(data.totalItems / data.publicCount))} چیدنی</>}.
+          نقطه‌های رنگی روی هر سفره، جای خود چیدنی‌هاست.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+          {data.itemStats.map((st) => {
+            const share = data.totalItems ? (st.count / data.totalItems) * 100 : 0
+            return (
+              <div key={st.kind} className="rounded-2xl border border-foreground/10 bg-foreground/[.03] px-3.5 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-sm font-bold">
+                    <span className="size-2.5 shrink-0 rounded-full ring-1 ring-white/40" style={{ backgroundColor: itemColors[st.kind] }} />
+                    {ITEMS[st.kind as ItemKind] ?? st.kind}
+                  </span>
+                  <span className="text-sm text-gold">{fa(st.count)}</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(2, share)}%`, backgroundColor: itemColors[st.kind] }} />
+                </div>
+                <p className="mt-1.5 text-xs text-foreground/55">{share.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪ از چیدنی‌ها</p>
+              </div>
+            )
+          })}
+        </div>
       </section>
 
       <section>

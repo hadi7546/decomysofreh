@@ -2,7 +2,30 @@
 
 import { useEffect, useRef } from "react"
 
-export type Tile = { id: string; name: string; items: number; design: string }
+export type Tile = { id: string; name: string; items: number; design: string; dots?: string }
+// Wire order matches backend publicItemKinds; one color per item kind.
+export const itemKinds = ["watermelon","pomegranate","ajil","tangerine","persimmon","beetroot","candle","tea","teaglass","divan","shirini","basloogh","masghati","pumpkin","termeh","chocolate","pinecone","flowerpot"] as const
+export const itemColors: Record<string, string> = {
+  watermelon: "#e5484d", pomegranate: "#c81e3a", ajil: "#d9a441", tangerine: "#f08c2e",
+  persimmon: "#e86a17", beetroot: "#a4133c", candle: "#ffd166", tea: "#8a5a2b",
+  teaglass: "#e0a458", divan: "#3e7cb1", shirini: "#f4a7c3", basloogh: "#e8dcc3",
+  masghati: "#f2e3a1", pumpkin: "#dd7e1f", termeh: "#2a9d8f", chocolate: "#7b4b2a",
+  pinecone: "#f5c542", flowerpot: "#e56b9f",
+}
+const dotsCache = new Map<string, { x: number; y: number; kind: string }[]>()
+export function decodeDots(dots?: string): { x: number; y: number; kind: string }[] {
+  if (!dots) return []
+  const hit = dotsCache.get(dots)
+  if (hit) return hit
+  try {
+    const bin = atob(dots)
+    const out = []
+    for (let i = 0; i + 2 < bin.length; i += 3)
+      out.push({ x: bin.charCodeAt(i) / 255, y: bin.charCodeAt(i + 1) / 255, kind: itemKinds[bin.charCodeAt(i + 2)] ?? "ajil" })
+    dotsCache.set(dots, out)
+    return out
+  } catch { return [] }
+}
 type Point = { x: number; y: number }
 export const designPalettes = new Map([
   ["toranj", ["#922e3b", "#efbb70"]],
@@ -29,9 +52,14 @@ export function sampleTiles(count: number): Tile[] {
   let seed = 1403
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32
   const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
-  return Array.from({ length: count }, (_, i) => ({ id: String(i),
-    name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
-    items: Math.floor(rand() * 200), design: pick(sampleDesigns) }))
+  return Array.from({ length: count }, (_, i) => {
+    const items = Math.floor(rand() * 200)
+    const bytes = Array.from({ length: Math.min(items, 35) * 3 }, (_, j) =>
+      j % 3 === 2 ? Math.floor(rand() * itemKinds.length) : Math.floor(20 + rand() * 215))
+    return { id: String(i),
+      name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
+      items, design: pick(sampleDesigns), dots: btoa(String.fromCharCode(...bytes)) }
+  })
 }
 
 // A cheap motif per built-in design so tiles read as their own carpet
@@ -97,6 +125,17 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   c.lineWidth = Math.max(1, w * .03)
   c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
   if (w >= 36) motif(c, tile.design, x, y, w, h)
+  // Items as colored dots at their real positions on the sofreh.
+  if (w >= 24 && tile.dots) {
+    const r = Math.max(1.1, w * .02)
+    for (const d of decodeDots(tile.dots)) {
+      c.beginPath()
+      c.arc(x + d.x * w, y + d.y * h, r, 0, 7)
+      c.fillStyle = itemColors[d.kind]
+      c.fill()
+      if (w >= near) { c.lineWidth = 1; c.strokeStyle = "#fff8e7cc"; c.stroke() }
+    }
+  }
   if (w < near) return
   // Up close a tile shows only the sofreh name and its item count.
   c.fillStyle = "#170e19dc"

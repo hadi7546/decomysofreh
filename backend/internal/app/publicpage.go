@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"sync"
@@ -18,14 +20,24 @@ import (
 // ever leave the server. One query, payload cached in memory for
 // 5 minutes, so the page stays cheap under the Yalda-night surge.
 
-type publicPageTile [4]any // id, name, items, design
+type publicPageTile [5]any // id, name, items, design, dots (base64: x,y,kind bytes per item)
+
+type publicItemStat struct {
+	Kind  string `json:"kind"`
+	Count int    `json:"count"`
+}
 
 type publicPageData struct {
 	Total       int              `json:"total"`
 	PublicCount int              `json:"publicCount"`
+	TotalItems  int              `json:"totalItems"`
+	ItemStats   []publicItemStat `json:"itemStats"`
 	Top         []publicPageTile `json:"top"`
 	Tiles       []publicPageTile `json:"tiles"`
 }
+
+// Item kinds in wire order; the frontend maps the index to a name/color.
+var publicItemKinds = []string{"watermelon", "pomegranate", "ajil", "tangerine", "persimmon", "beetroot", "candle", "tea", "teaglass", "divan", "shirini", "basloogh", "masghati", "pumpkin", "termeh", "chocolate", "pinecone", "flowerpot"}
 
 var publicPageCache struct {
 	sync.Mutex
@@ -83,9 +95,68 @@ func publicPageJSON() ([]byte, error) {
 		if err := rows.Scan(&id, &name, &items, &design); err != nil {
 			return nil, err
 		}
-		data.Tiles = append(data.Tiles, publicPageTile{id, name, items, design})
+		data.Tiles = append(data.Tiles, publicPageTile{id, name, items, design, ""})
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Item dots: real positions, capped per sofreh, packed 3 bytes/dot
+	// (x, y as 0-255, kind index) and base64'd to keep payload small.
+	kindIdx := map[string]byte{}
+	for i, k := range publicItemKinds {
+		kindIdx[k] = byte(i)
+	}
+	byID := map[string]int{}
+	for i, t := range data.Tiles {
+		byID[t[0].(string)] = i
+	}
+	dots := make([][]byte, len(data.Tiles))
+	irows, err := sqldbRead.Query(`
+		SELECT s.group_id, i.kind, i.x, i.y FROM sofreh s JOIN item i ON i.sofreh_id = s.id
+		WHERE ` + eligiblePublic + ` ORDER BY i.created_at`)
+	if err != nil {
+		return nil, err
+	}
+	for irows.Next() {
+		var gid, kind string
+		var x, y float64
+		if err := irows.Scan(&gid, &kind, &x, &y); err != nil {
+			irows.Close()
+			return nil, err
+		}
+		data.TotalItems++
+		if ti, ok := byID[gid]; ok && len(dots[ti]) < 35*3 {
+			clamp := func(v float64) byte { return byte(math.Max(0, math.Min(255, math.Round(v*255)))) }
+			dots[ti] = append(dots[ti], clamp(x), clamp(y), kindIdx[kind])
+		}
+	}
+	if err := irows.Err(); err != nil {
+		irows.Close()
+		return nil, err
+	}
+	irows.Close()
+	for i := range data.Tiles {
+		if len(dots[i]) > 0 {
+			data.Tiles[i][4] = base64.StdEncoding.EncodeToString(dots[i])
+		}
+	}
+	// Per-kind stats across the eligible public sofrehs.
+	data.ItemStats = []publicItemStat{}
+	srows, err := sqldbRead.Query(`
+		SELECT i.kind, COUNT(*) FROM sofreh s JOIN item i ON i.sofreh_id = s.id
+		WHERE ` + eligiblePublic + ` GROUP BY i.kind ORDER BY COUNT(*) DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer srows.Close()
+	for srows.Next() {
+		var st publicItemStat
+		if err := srows.Scan(&st.Kind, &st.Count); err != nil {
+			return nil, err
+		}
+		data.ItemStats = append(data.ItemStats, st)
+	}
+	if err := srows.Err(); err != nil {
 		return nil, err
 	}
 	ranked := make([]publicPageTile, len(data.Tiles))
