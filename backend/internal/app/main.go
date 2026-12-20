@@ -131,6 +131,7 @@ func Run() {
 		// SQLite read pool and competes with public requests at startup.
 		startDarametPoller()
 		startPlusSyncPoller()
+		startPublicSnapshotDaily()
 	}
 	mux := http.NewServeMux()
 	// public
@@ -222,6 +223,8 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/design", handleOwnerDesign)
 	mux.HandleFunc("GET /api/public-sofrehs", handlePublicSofrehs)
 	mux.HandleFunc("GET /api/public-page", handlePublicPage)
+	mux.HandleFunc("GET /api/public-snapshot.jpg", handlePublicSnapshot)
+	mux.HandleFunc("GET /api/public-snapshot.json", handlePublicSnapshotMeta)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/public", handleOwnerPublic)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/cat-order", handleOwnerCatOrder)
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/cat", handleOwnerCat)
