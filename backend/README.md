@@ -133,7 +133,9 @@ All sales routes require an admin session.
   Returns `{ok, fetched, imported, matched, claimsApproved, skipped}`.
   Sync counts only new references as imported. Rows without a reference,
   email or positive amount count as skipped.
-- Set `DARAMET_PANEL_ACCT` to the raw `acct` cookie value only in the
+- Set `DARAMET_PANEL_COOKIE` to the full panel `Cookie` header (preferred;
+  `acct` alone returned an empty sales list), or `DARAMET_PANEL_ACCT` to the
+  raw `acct` cookie value, only in the
   server's private `.env`. Never commit or log it. Missing credentials
   return 503. Panel errors return 502, including expired sessions.
 - `DARAMET_PANEL_BASE_URL` defaults to `https://panel.daramet.com`.
