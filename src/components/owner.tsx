@@ -2,7 +2,7 @@
 
 import { AtSignIcon, GlobeIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
@@ -282,7 +282,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true } })) } : d))
         }} />
       )}
-      <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} onPositionChanged={(catPosition) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPosition }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPosition } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
+      <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} sofrehName={sofreh.name} sofrehImage={sofreh.design === "upload" ? imageSrc(sofreh) : designImage(sofreh.design, 540)} onCatSettingsChanged={(catMovable, catX, catY) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catMovable, catX, catY }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catMovable, catX, catY } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
           if (catPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
         }} />
@@ -334,7 +334,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       {(sofreh.snow || preview === "snow") && <SnowOverlay />}
-      {preview === "cat" && <WalkingCat label="نوازش گربه" position={sofreh.catPosition} />}
+      {preview === "cat" && <WalkingCat label="نوازش گربه" position={sofreh.catPosition} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} />}
       {preview && (
         <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-gold/40 bg-card/95 p-3 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] backdrop-blur" role="status">
           <div className="flex items-start gap-2.5">
@@ -939,10 +939,122 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
   )
 }
 
+
+// Where each legacy corner sits in the preview, as viewport percents,
+// until the owner taps an exact spot.
+const CAT_POINT_FALLBACK: Record<CatPosition, { x: number; y: number }> = {
+  "top-left": { x: 28, y: 20 },
+  "top-right": { x: 78, y: 20 },
+  "middle-left": { x: 14, y: 52 },
+  "middle-right": { x: 86, y: 52 },
+  "bottom-left": { x: 16, y: 84 },
+  "bottom-right": { x: 84, y: 84 },
+}
+
+// Owner picks the cat's spot on a preview of their own sofreh: tap or
+// drag the cat there. The toggle decides whether guests may then drag
+// it around or it stays fixed exactly where the owner put it.
+export function CatPlacePicker({ movable, point, variant, sofrehName, sofrehImage, onSave }: {
+  movable: boolean
+  point: { x: number; y: number }
+  variant: CatVariant
+  sofrehName?: string
+  sofrehImage?: string | null
+  onSave: (movable: boolean, point: { x: number; y: number }) => void
+}) {
+  const [draft, setDraft] = useState(point)
+  const dragging = useRef(false)
+  useEffect(() => { if (!dragging.current) setDraft(point) }, [point.x, point.y]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pointFromEvent(e: React.PointerEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect()
+    return {
+      x: Math.round(Math.max(8, Math.min(92, ((e.clientX - rect.left) / rect.width) * 100)) * 10) / 10,
+      y: Math.round(Math.max(7, Math.min(93, ((e.clientY - rect.top) / rect.height) * 100)) * 10) / 10,
+    }
+  }
+
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-3 rounded-xl border bg-muted/30 px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-bold">مهمون بتونه گربه رو تکون بده</p>
+          <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+            {movable ? "مهمون‌ها می‌تونن گربه رو بکشن هرجا خواستن." : "گربه ثابت می‌مونه همون‌جایی که خودت گذاشتی؛ مهمون فقط می‌تونه نازش کنه."}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={movable}
+          aria-label="مهمون بتونه گربه رو تکون بده"
+          onClick={() => onSave(!movable, draft)}
+          className={cn(
+            "relative h-7 w-12 shrink-0 cursor-pointer rounded-full border transition-colors duration-200 outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            movable ? "border-gold/50 bg-gold" : "border-input bg-muted",
+          )}
+        >
+          <span className={cn("absolute top-1/2 size-5 -translate-y-1/2 rounded-full bg-white shadow transition-all duration-200", movable ? "start-[calc(100%-1.375rem)]" : "start-0.5")} />
+        </button>
+      </div>
+      <p className="mt-3 mb-2 text-xs font-bold text-muted-foreground">جای گربه رو روی سفره‌ت انتخاب کن</p>
+      <div
+        role="slider"
+        aria-label="جای گربه روی سفره"
+        aria-valuetext={`x ${Math.round(draft.x)}، y ${Math.round(draft.y)}`}
+        tabIndex={0}
+        className="relative aspect-[4/5] cursor-pointer touch-none overflow-hidden rounded-2xl border bg-[#1d100c] outline-none select-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        onPointerDown={(e) => {
+          dragging.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDraft(pointFromEvent(e))
+        }}
+        onPointerMove={(e) => { if (dragging.current) setDraft(pointFromEvent(e)) }}
+        onPointerUp={(e) => {
+          if (!dragging.current) return
+          dragging.current = false
+          const next = pointFromEvent(e)
+          setDraft(next)
+          onSave(movable, next)
+        }}
+        onPointerCancel={() => { dragging.current = false; setDraft(point) }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 5 : 2
+          const next = { ...draft }
+          if (e.key === "ArrowLeft") next.x -= step
+          else if (e.key === "ArrowRight") next.x += step
+          else if (e.key === "ArrowUp") next.y -= step
+          else if (e.key === "ArrowDown") next.y += step
+          else return
+          e.preventDefault()
+          next.x = Math.max(8, Math.min(92, next.x))
+          next.y = Math.max(7, Math.min(93, next.y))
+          setDraft(next)
+          onSave(movable, next)
+        }}
+      >
+        <p className="absolute inset-x-0 top-4 px-4 text-center text-base font-bold text-[#f3e2c7]">سفرهٔ {sofrehName ?? "یلدا"}</p>
+        <p className="absolute inset-x-0 top-11 z-10 px-4 text-center text-[11px] text-[#cbb59a]">مهمون‌ها سفره‌ت رو این‌طوری می‌بینن</p>
+        {sofrehImage && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={sofrehImage} alt="" draggable={false} className="absolute inset-x-[14%] bottom-[7%] aspect-[3/4] w-[72%] rounded-md object-cover shadow-[0_18px_40px_rgba(0,0,0,0.55)]" />
+        )}
+        <span
+          className="pointer-events-none absolute w-20 -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_6px_6px_rgba(48,20,6,0.45)]"
+          style={{ left: draft.x + "%", top: draft.y + "%" }}
+        >
+          <CatArt variant={variant} />
+        </span>
+        <span className="absolute inset-x-0 bottom-2 text-center text-[11px] font-bold text-[#e7b45a]">بزن یا بکش تا گربه همون‌جا بشینه</span>
+      </div>
+    </div>
+  )
+}
+
 // Paid effects go through the same Daramet order flow as paid items: create order,
 // one bottom sheet to pay on Daramet with the exact amount and code,
 // then claim; the server grants the effect only after verification.
-function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, onPositionChanged }: { kind: "snow" | "cat" | "bundle"; id: string; paid: boolean; enabled: boolean; position?: CatPosition; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void; onPositionChanged?: (position: CatPosition) => void }) {
+function PaidEffect({ kind, id, paid, enabled, position, movable = true, point, sofrehName, sofrehImage, onPreview, onChanged, onPositionChanged, onCatSettingsChanged }: { kind: "snow" | "cat" | "bundle"; id: string; paid: boolean; enabled: boolean; position?: CatPosition; movable?: boolean; point?: { x: number; y: number } | null; sofrehName?: string; sofrehImage?: string | null; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void; onPositionChanged?: (position: CatPosition) => void; onCatSettingsChanged?: (movable: boolean, x: number, y: number) => void }) {
   const cat = kind === "cat"
   const bundle = kind === "bundle"
   const title = bundle ? "هر دو با هم ❄️🐱" : cat ? "گربهٔ پشمالو" : "برف روی سفره ❄️"
@@ -961,20 +1073,18 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
     setCatVariant(v)
     try { localStorage.setItem("yalda-cat-variant", v) } catch {}
   }
-  async function pickPosition(next: CatPosition) {
-    if (busy || next === position) return
-    const prev = position ?? "top-left"
-    onPositionChanged?.(next)
-    setBusy(true)
+  async function saveCatSettings(nextMovable: boolean, nextPoint: { x: number; y: number }) {
+    const prevMovable = movable
+    const prevPoint = point ?? CAT_POINT_FALLBACK[position ?? "top-left"]
+    onCatSettingsChanged?.(nextMovable, nextPoint.x, nextPoint.y)
     const res = await fetch("/api/sofreh/" + id + "/owner/cat-position", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ position: next }),
+      body: JSON.stringify({ movable: nextMovable, x: nextPoint.x, y: nextPoint.y }),
     }).catch(() => null)
     const data = await res?.json().catch(() => null)
-    setBusy(false)
     if (!res?.ok || !data?.ok) {
-      onPositionChanged?.(prev)
+      onCatSettingsChanged?.(prevMovable, prevPoint.x, prevPoint.y)
       toastManager.add({ title: data?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
     }
   }
@@ -1146,17 +1256,14 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
         </div>
       )}
       {cat && paid && (
-        <div className="mt-3">
-          <p className="mb-2 text-xs font-bold text-muted-foreground">جای گربه روی صفحه</p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="جای گربه">
-            {CAT_POSITIONS.map((p) => (
-              <button key={p.id} type="button" role="radio" aria-checked={position === p.id} disabled={busy} onClick={() => pickPosition(p.id)}
-                className={cn("cursor-pointer rounded-xl border px-2 py-2.5 text-xs font-bold transition-colors disabled:opacity-60", position === p.id ? "border-gold/60 bg-gold/10" : "bg-muted/30 hover:bg-muted/60")}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        <CatPlacePicker
+          movable={movable}
+          point={point ?? CAT_POINT_FALLBACK[position ?? "top-left"]}
+          variant={catVariant}
+          sofrehName={sofrehName}
+          sofrehImage={sofrehImage}
+          onSave={saveCatSettings}
+        />
       )}
       {!paid && (
         <>

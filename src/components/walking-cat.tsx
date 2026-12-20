@@ -120,7 +120,7 @@ function clampToViewport(left: number, top: number, width: number, height: numbe
   }
 }
 
-export function WalkingCat({ label, variant, position = "top-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
+export function WalkingCat({ label, variant, position = "top-left", movable = true, point }: { label: string; variant?: CatVariant; position?: CatPosition; movable?: boolean; point?: { x: number; y: number } | null }) {
   const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
   const [contact, setContact] = useState<number | string | null>(null)
   const [motionPaused, setMotionPaused] = useState(true)
@@ -160,6 +160,8 @@ export function WalkingCat({ label, variant, position = "top-left" }: { label: s
     if (v === "cream" || v === "black" || v === "garfield") setStoredVariant(v)
   }, [])
 
+  useEffect(() => { if (!movable) setDraggedPos(null) }, [movable])
+
   // Keep a dragged cat inside the viewport when the window shrinks/rotates.
   const hasDragged = draggedPos !== null
   useEffect(() => {
@@ -191,6 +193,11 @@ export function WalkingCat({ label, variant, position = "top-left" }: { label: s
   function movePointer(e: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== e.pointerId) return
+    if (!movable) {
+      // Fixed by the owner: pressing still pets, dragging does nothing.
+      if (contact === e.pointerId) followHand(e)
+      return
+    }
     const dx = e.clientX - drag.startX
     const dy = e.clientY - drag.startY
     if (!drag.active) {
@@ -210,8 +217,12 @@ export function WalkingCat({ label, variant, position = "top-left" }: { label: s
   }
 
   return (
-    <button type="button" ref={catRef} className={styles.cat} data-position={position} data-dragging={dragging} aria-label={label}
-      style={draggedPos ? { left: draggedPos.left, top: draggedPos.top, right: "auto", bottom: "auto", transform: "none" } : undefined}
+    <button type="button" ref={catRef} className={styles.cat} data-position={position} data-dragging={dragging} data-movable={movable} aria-label={label}
+      style={draggedPos
+        ? { left: draggedPos.left, top: draggedPos.top, right: "auto", bottom: "auto", transform: "none" }
+        : point
+          ? { left: point.x + "vw", top: point.y + "dvh", right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" }
+          : undefined}
       onPointerDown={e => {
         if (held || dragging || e.button !== 0 || !e.isPrimary) return
         e.currentTarget.setPointerCapture(e.pointerId)

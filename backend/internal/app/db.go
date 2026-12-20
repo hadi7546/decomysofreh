@@ -249,6 +249,9 @@ func openDB() error {
 		"sofreh ADD COLUMN cat_paid INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN cat INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN cat_position TEXT NOT NULL DEFAULT 'top-left'",
+		"sofreh ADD COLUMN cat_movable INTEGER NOT NULL DEFAULT 1",
+		"sofreh ADD COLUMN cat_x REAL",
+		"sofreh ADD COLUMN cat_y REAL",
 		"sofreh ADD COLUMN snow_paid INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN snow_enabled INTEGER NOT NULL DEFAULT 0",
 		"admin_session ADD COLUMN username TEXT",
@@ -461,22 +464,25 @@ type Keys struct {
 }
 
 type Sofreh struct {
-	ID            string  `json:"id"`
-	Username      *string `json:"username"`
-	Name          string  `json:"name"`
-	Design        string  `json:"design"`
-	Image         *string `json:"image"`
-	PubKey        *string `json:"pubKey"`
-	HideNames     bool    `json:"hideNames"`
-	Public        bool    `json:"public"`
-	UsernameShare bool    `json:"usernameShare"`
-	Language      string  `json:"language"`
-	CatPaid       bool    `json:"catPaid"`
-	Cat           bool    `json:"cat"`
-	CatPosition   string  `json:"catPosition"`
-	Snow          bool    `json:"snow"`
-	SnowPaid      bool    `json:"snowPaid"`
-	SnowEnabled   bool    `json:"snowEnabled"`
+	ID            string   `json:"id"`
+	Username      *string  `json:"username"`
+	Name          string   `json:"name"`
+	Design        string   `json:"design"`
+	Image         *string  `json:"image"`
+	PubKey        *string  `json:"pubKey"`
+	HideNames     bool     `json:"hideNames"`
+	Public        bool     `json:"public"`
+	UsernameShare bool     `json:"usernameShare"`
+	Language      string   `json:"language"`
+	CatPaid       bool     `json:"catPaid"`
+	Cat           bool     `json:"cat"`
+	CatPosition   string   `json:"catPosition"`
+	CatMovable    bool     `json:"catMovable"`
+	CatX          *float64 `json:"catX"`
+	CatY          *float64 `json:"catY"`
+	Snow          bool     `json:"snow"`
+	SnowPaid      bool     `json:"snowPaid"`
+	SnowEnabled   bool     `json:"snowEnabled"`
 }
 
 // ── Settings + sofreh cap ──────────────────────────────────────────
@@ -920,9 +926,10 @@ func migrateSofreh(id string, k Keys) error {
 func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	var s Sofreh
 	var image, pub, username sql.NullString
-	var hide, share, snowPaid, snowEnabled int
+	var hide, share, snowPaid, snowEnabled, catMovable int
+	var catX, catY sql.NullFloat64
 	var language sql.NullString
-	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &s.Public, &language, &snowPaid, &snowEnabled, &s.CatPaid, &s.Cat, &s.CatPosition); err != nil {
+	if err := scan(&s.ID, &username, &s.Name, &s.Design, &image, &pub, &hide, &share, &s.Public, &language, &snowPaid, &snowEnabled, &s.CatPaid, &s.Cat, &s.CatPosition, &catMovable, &catX, &catY); err != nil {
 		return nil, err
 	}
 	s.Username = nullStr(username)
@@ -933,6 +940,11 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	s.SnowPaid = snowPaid != 0
 	s.SnowEnabled = snowEnabled != 0
 	s.Snow = s.SnowPaid && s.SnowEnabled
+	s.CatMovable = catMovable != 0
+	if catX.Valid && catY.Valid {
+		x, y := catX.Float64, catY.Float64
+		s.CatX, s.CatY = &x, &y
+	}
 	if !validCatPosition(s.CatPosition) {
 		s.CatPosition = "top-left"
 	}
@@ -943,7 +955,7 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	return &s, nil
 }
 
-const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, is_public, language, snow_paid, snow_enabled, cat_paid, cat, cat_position"
+const sofrehCols = "id, username, name, design, image, pub_key, hide_names, username_share, is_public, language, snow_paid, snow_enabled, cat_paid, cat, cat_position, cat_movable, cat_x, cat_y"
 
 func getSofreh(id string) *Sofreh {
 	if hidden[id] {
@@ -1000,12 +1012,13 @@ func sofrehPagesOn(db *sql.DB, id string) []Sofreh {
 func createContinuation(s Sofreh) (string, error) {
 	var ownerSalt, ownerHash string
 	var kdf, pub, wrapped, group sql.NullString
-	var catPaid, cat bool
+	var catPaid, cat, catMovable bool
 	var catPosition sql.NullString
+	var catX, catY sql.NullFloat64
 	var hide, snowPaid, snowEnabled int
 	var language sql.NullString
-	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names, language, snow_paid, snow_enabled, cat_paid, cat, cat_position FROM sofreh WHERE id = ?", s.ID).
-		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide, &language, &snowPaid, &snowEnabled, &catPaid, &cat, &catPosition)
+	err := sqldb.QueryRow("SELECT owner_salt, owner_hash, kdf_salt, pub_key, wrapped_key, group_id, hide_names, language, snow_paid, snow_enabled, cat_paid, cat, cat_position, cat_movable, cat_x, cat_y FROM sofreh WHERE id = ?", s.ID).
+		Scan(&ownerSalt, &ownerHash, &kdf, &pub, &wrapped, &group, &hide, &language, &snowPaid, &snowEnabled, &catPaid, &cat, &catPosition, &catMovable, &catX, &catY)
 	if err != nil {
 		return "", err
 	}
@@ -1022,8 +1035,8 @@ func createContinuation(s Sofreh) (string, error) {
 	if language.Valid && language.String == "en" {
 		lang = "en"
 	}
-	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language, snow_paid, snow_enabled, cat_paid, cat, cat_position, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT is_public FROM sofreh WHERE id=?))",
-		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang, snowPaid, snowEnabled, catPaid, cat, catPosition.String, groupID)
+	_, err = sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, kdf_salt, pub_key, wrapped_key, group_id, page, hide_names, language, snow_paid, snow_enabled, cat_paid, cat, cat_position, cat_movable, cat_x, cat_y, is_public) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT is_public FROM sofreh WHERE id=?))",
+		id, ownerSalt, ownerHash, s.Name, s.Design, s.Image, nowMs(), nullStr(kdf), nullStr(pub), nullStr(wrapped), groupID, maxPage+1, hide, lang, snowPaid, snowEnabled, catPaid, cat, catPosition.String, catMovable, catX, catY, groupID)
 	return id, err
 }
 
@@ -3207,6 +3220,29 @@ func validCatPosition(p string) bool {
 		return true
 	}
 	return false
+}
+
+// setCatSettings stores whether guests may drag the cat and, when the
+// owner tapped a spot on the sofreh preview, that exact point (percent
+// of the guest viewport). A nil point keeps the saved corner position.
+func setCatSettings(id string, movable bool, x, y *float64) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	var res sql.Result
+	var err error
+	if x != nil && y != nil {
+		res, err = sqldb.Exec("UPDATE sofreh SET cat_movable = ?, cat_x = ?, cat_y = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", movable, *x, *y, group, group)
+	} else {
+		res, err = sqldb.Exec("UPDATE sofreh SET cat_movable = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", movable, group, group)
+	}
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	boardCacheBust(group)
+	return n > 0
 }
 
 func setCatPosition(id, position string) bool {

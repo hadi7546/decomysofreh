@@ -109,6 +109,18 @@ func TestPaidCatEffect(t *testing.T) {
 	if err != nil || len(board) == 0 || board[0].CatPosition != "top-right" || getSofreh("p1").CatPosition != "top-right" {
 		t.Fatalf("board position: %+v %v", board, err)
 	}
+	// Owner can fix the cat where they tapped on the sofreh preview and
+	// stop guests dragging it; it sticks chain-wide and on the board.
+	if rec := post("/api/sofreh/p0/owner/cat-position", `{"movable":false,"x":38.5,"y":22}`, token, handleOwnerCatPosition); rec.Code != 200 {
+		t.Fatalf("cat settings %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("/api/sofreh/p0/owner/cat-position", `{"movable":false,"x":140,"y":22}`, token, handleOwnerCatPosition); rec.Code != 400 {
+		t.Fatalf("bad cat point %d", rec.Code)
+	}
+	board, err = loadBoardPages(t.Context(), "p0")
+	if err != nil || len(board) == 0 || board[0].CatMovable || board[0].CatX == nil || *board[0].CatX != 38.5 || getSofreh("p1").CatMovable {
+		t.Fatalf("board cat settings: %+v %v", board, err)
+	}
 	// Buying again is a no-op success, not a second charge.
 	if rec := post("/api/sofreh/p0/owner/cat-order", ``, token, handleOwnerCatOrder); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"catPaid":true`) {
 		t.Fatalf("rebuy = %d %s", rec.Code, rec.Body.String())

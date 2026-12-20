@@ -114,6 +114,9 @@ type boardPage struct {
 	HideNames   bool         `json:"hideNames"`
 	Cat         bool         `json:"cat"`
 	CatPosition string       `json:"catPosition"`
+	CatMovable  bool         `json:"catMovable"`
+	CatX        *float64     `json:"catX"`
+	CatY        *float64     `json:"catY"`
 	Snow        bool         `json:"snow"`
 	Items       []PublicItem `json:"items"`
 }
@@ -122,7 +125,7 @@ type boardPage struct {
 // filter in the join so pages with no visible items still appear.
 func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
 	rows, err := sqldbRead.QueryContext(ctx, `
-		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat, s.cat_position,
+		SELECT s.id, s.design, s.image, s.hide_names, s.snow_paid AND s.snow_enabled, s.cat_paid AND s.cat, s.cat_position, s.cat_movable, s.cat_x, s.cat_y,
 		       i.id, i.kind, i.x, i.y, CASE WHEN s.hide_names THEN '' ELSE i.guest END, i.admin_item
 		FROM sofreh root
 		JOIN sofreh s ON s.group_id = COALESCE(NULLIF(root.group_id,''),root.id)
@@ -139,10 +142,14 @@ func loadBoardPages(ctx context.Context, id string) ([]boardPage, error) {
 		var p boardPage
 		var itemID sql.NullString
 		var kind, guest sql.NullString
-		var x, y sql.NullFloat64
+		var x, y, catX, catY sql.NullFloat64
 		var admin sql.NullBool
-		if err := rows.Scan(&p.ID, &p.Design, &p.Image, &p.HideNames, &p.Snow, &p.Cat, &p.CatPosition, &itemID, &kind, &x, &y, &guest, &admin); err != nil {
+		if err := rows.Scan(&p.ID, &p.Design, &p.Image, &p.HideNames, &p.Snow, &p.Cat, &p.CatPosition, &p.CatMovable, &catX, &catY, &itemID, &kind, &x, &y, &guest, &admin); err != nil {
 			return nil, err
+		}
+		if catX.Valid && catY.Valid {
+			xv, yv := catX.Float64, catY.Float64
+			p.CatX, p.CatY = &xv, &yv
 		}
 		if len(pages) == 0 || pages[len(pages)-1].ID != p.ID {
 			p.Items = []PublicItem{}
