@@ -11,7 +11,7 @@ import { ITEMS, type ItemKind } from "@/lib/catalog"
 import { parseSofrehId } from "@/lib/find"
 import { readMySofreh, type Mine } from "@/lib/my-sofreh"
 
-type GiftInfo = { kind: ItemKind | "snow"; status: "open" | "used" | "revoked" | "expired"; sofrehId?: string; sofrehName?: string; expiresAt?: number }
+type GiftInfo = { kind: ItemKind | "snow" | "cat"; status: "open" | "used" | "revoked" | "expired"; sofrehId?: string; sofrehName?: string; expiresAt?: number }
 
 export function GiftLink({ token }: { token: string }) {
   const [info, setInfo] = useState<GiftInfo | null>(null)
@@ -34,12 +34,12 @@ export function GiftLink({ token }: { token: string }) {
       .catch(() => setError("اینترنت قطع شد، دوباره امتحان کن."))
   }, [token])
 
-  async function redeemSnow(id: string) {
+  async function redeemDecor(id: string) {
     setPickError(""); setBusy(true)
     const res = await fetch("/api/gift/" + encodeURIComponent(token) + "/redeem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sofrehId: id }) }).catch(() => null)
     const d = await res?.json().catch(() => null)
     setBusy(false)
-    if (!res?.ok) return setPickError(d?.error ?? "برف فعال نشد، دوباره امتحان کن.")
+    if (!res?.ok) return setPickError(d?.error ?? "آراستنی فعال نشد، دوباره امتحان کن.")
     setDone({ sofrehId: d.sofrehId, sofrehName: d.sofrehName || "" })
   }
 
@@ -65,18 +65,20 @@ export function GiftLink({ token }: { token: string }) {
       setBusy(false)
       return setPickError("این سفره پیدا نشد. لینک سفره رو دوباره چک کن.")
     }
-    if (info?.kind === "snow") { setBusy(false); return redeemSnow(id!) }
+    if (info?.kind === "snow" || info?.kind === "cat") { setBusy(false); return redeemDecor(id!) }
     location.href = "/s/" + id + "?gift=" + encodeURIComponent(token)
   }
 
-  const name = info ? (info.kind === "snow" ? "برف روی سفره" : ITEMS[info.kind] ?? info.kind) : ""
+  const name = info ? (info.kind === "snow" ? "برف روی سفره" : info.kind === "cat" ? "گربهٔ پشمالو" : ITEMS[info.kind] ?? info.kind) : ""
+  const isDecor = info?.kind === "snow" || info?.kind === "cat"
+  const decorIcon = info?.kind === "cat" ? "🐱" : "❄️"
   return (
     <div className="mx-auto w-full max-w-md rounded-3xl border bg-card p-6 text-center">
       {done ? (
         <>
-          <div className="text-8xl" aria-hidden>❄️</div>
-          <h1 className="mt-4 text-2xl font-extrabold">برف روی سفره‌ات روشن شد! 🎁</h1>
-          <p className="mt-2 text-[15px] leading-7 text-muted-foreground">حالا روی سفره‌ی {done.sofrehName || "یلدا"} برف می‌باره؛ مهمون‌ها هم می‌بیننش.</p>
+          <div className="text-8xl" aria-hidden>{decorIcon}</div>
+          <h1 className="mt-4 text-2xl font-extrabold">{name} روی سفره‌ات روشن شد! 🎁</h1>
+          <p className="mt-2 text-[15px] leading-7 text-muted-foreground">حالا مهمون‌های سفره‌ی {done.sofrehName || "یلدا"} هم می‌بیننش.</p>
           <Button size="xl" className="mt-5 w-full" onClick={() => { location.href = "/s/" + done.sofrehId }}>برو سفره رو ببین</Button>
         </>
       ) : !info && !error ? (
@@ -85,7 +87,7 @@ export function GiftLink({ token }: { token: string }) {
         <p role="alert" className="py-8 text-lg font-bold">{error}</p>
       ) : info && info.status !== "open" ? (
         <>
-          {info.kind === "snow" ? <div className="text-7xl opacity-60" aria-hidden>❄️</div> : <ItemArt kind={info.kind} className="item-shadow mx-auto w-24 opacity-60" />}
+          {isDecor ? <div className="text-7xl opacity-60" aria-hidden>{decorIcon}</div> : <ItemArt kind={info.kind as ItemKind} className="item-shadow mx-auto w-24 opacity-60" />}
           <h1 className="mt-4 text-2xl font-extrabold">{info.status === "used" ? "این هدیه قبلاً استفاده شده" : info.status === "expired" ? "مهلت این لینک هدیه تموم شده" : "این لینک هدیه لغو شده"}</h1>
           <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
             {info.status === "used" ? "هر لینک هدیه فقط یه بار کار می‌کنه." : info.status === "expired" ? "مهلت این لینک تموم شده." : "اگه فکر می‌کنی اشتباه شده، از کسی که لینک رو برات فرستاده بپرس."}
@@ -93,11 +95,11 @@ export function GiftLink({ token }: { token: string }) {
         </>
       ) : info ? (
         <>
-          {info.kind === "snow" ? <div className="text-8xl" aria-hidden>❄️</div> : <ItemArt kind={info.kind} className="item-shadow mx-auto w-28" />}
+          {isDecor ? <div className="text-8xl" aria-hidden>{decorIcon}</div> : <ItemArt kind={info.kind as ItemKind} className="item-shadow mx-auto w-28" />}
           <h1 className="mt-4 text-2xl font-extrabold">یه {name} هدیه گرفتی! 🎁</h1>
           <p className="mt-2 text-[15px] leading-7 text-muted-foreground">
-            {info.kind === "snow"
-              ? <>این برف هدیه‌ست و لازم نیست براش پولی بدی. لینک یا نام کاربری سفره‌ات رو بنویس تا برف روش روشن بشه.</>
+            {isDecor
+              ? <>این آراستنی هدیه‌ست و لازم نیست براش پولی بدی. لینک یا نام کاربری سفره‌ات رو بنویس تا روش روشن بشه.</>
               : info.sofrehId
                 ? <>این {name} هدیه‌ست و لازم نیست براش پولی بدی. روی سفره‌ی {info.sofrehName || "یلدا"} چیده می‌شه؛ نامه‌ت رو هم همون‌جا می‌نویسی.</>
                 : <>این {name} هدیه‌ست و لازم نیست براش پولی بدی. لینک یا نام کاربری سفره‌ای که دوست داری روش بذاری رو بنویس.</>}
@@ -105,9 +107,9 @@ export function GiftLink({ token }: { token: string }) {
           {info.sofrehId ? (
             <Button size="xl" className="mt-5 w-full" onClick={() => { location.href = "/s/" + info.sofrehId + "?gift=" + encodeURIComponent(token) }}>برو بچینش</Button>
           ) : null}
-          {info.kind === "snow" && mine && (
+          {isDecor && mine && (
             <div className="mt-5">
-              <Button size="xl" className="w-full" loading={busy} disabled={busy} onClick={() => redeemSnow(mine.id)}>روی سفره خودم روشن کن ❄️</Button>
+              <Button size="xl" className="w-full" loading={busy} disabled={busy} onClick={() => redeemDecor(mine.id)}>روی سفره خودم روشن کن {decorIcon}</Button>
               <p className="mt-2 text-sm text-muted-foreground">سفره‌ی {mine.name}</p>
               {pickError && <p role="alert" className="mt-2 text-sm text-destructive">{pickError}</p>}
               <p className="mt-4 text-xs text-muted-foreground">یا برای یه سفره دیگه:</p>
@@ -117,7 +119,7 @@ export function GiftLink({ token }: { token: string }) {
             <Label htmlFor="gift-sofreh">لینک یا نام کاربری سفره</Label>
             <Input id="gift-sofreh" dir="ltr" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://decomysofreh.ir/s/… یا @username" value={value} onChange={(e) => setValue(e.target.value)} className="h-12 text-left" />
             {pickError && <p role="alert" className="text-sm text-destructive">{pickError}</p>}
-            <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!value.trim() || busy}>{info.kind === "snow" ? "برف رو روشن کن ❄️" : "برو بچینش"}</Button>
+            <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!value.trim() || busy}>{isDecor ? name + " رو روشن کن " + decorIcon : "برو بچینش"}</Button>
           </form>)}
           <p className="mt-3 text-xs text-muted-foreground">این لینک فقط یه بار کار می‌کنه.</p>
         </>

@@ -60,7 +60,7 @@ func listGiftLinks() []giftLink {
 	out := []giftLink{}
 	rows, err := sqldbRead.Query(`SELECT g.id, g.token, g.kind, g.note, g.created_at, g.revoked_at, g.used_at,
 		COALESCE(g.placed_guest, ''), COALESCE(r.id, s.id, ''), COALESCE(r.name, s.name, ''), COALESCE(g.order_id,''), g.expires_at, g.token_hashed,
-		CASE WHEN g.used_at IS NOT NULL AND g.kind <> 'snow' AND i.id IS NULL THEN 1 ELSE 0 END
+		CASE WHEN g.used_at IS NOT NULL AND g.kind NOT IN ('snow','cat') AND i.id IS NULL THEN 1 ELSE 0 END
 		FROM gift_link g
 		LEFT JOIN sofreh s ON s.id = g.sofreh_id
 		LEFT JOIN sofreh r ON r.id = s.group_id
@@ -118,8 +118,8 @@ func handleAdminGiftCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _, _ := decodeJSONCapped(r, maxJSONBody)
 	kind, _ := body["kind"].(string)
-	if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind {
-		bad(w, "فقط چیدنی‌های پولی و برف روی سفره رو می‌شه هدیه داد.", 400)
+	if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind && kind != catKind {
+		bad(w, "فقط چیدنی‌های پولی و آراستنی‌ها رو می‌شه هدیه داد.", 400)
 		return
 	}
 	note, _ := body["note"].(string)
@@ -293,7 +293,7 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 		bad(w, giftError(st), 410)
 		return
 	}
-	if g.Kind != snowKind {
+	if g.Kind != snowKind && g.Kind != catKind {
 		bad(w, "این هدیه یه چیدنیه؛ روی سفره بچینش.", 400)
 		return
 	}
@@ -305,7 +305,7 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sofreh.Language == "en" {
-		bad(w, "برف روی سفره فعلاً برای سفره‌های فارسیه.", 403)
+		bad(w, "آراستنی‌ها فعلاً برای سفره‌های فارسی‌ان.", 403)
 		return
 	}
 	groupID := groupIDOf(sofrehID)
@@ -316,8 +316,12 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این لینک هدیه برای یه سفره‌ی دیگه‌ست.", 403)
 		return
 	}
-	if sofreh.SnowPaid {
-		bad(w, "برف روی این سفره از قبل فعاله؛ هدیه‌ت رو نگه دار برای یه سفره‌ی دیگه.", 409)
+	already := sofreh.SnowPaid
+	if g.Kind == catKind {
+		already = sofreh.CatPaid
+	}
+	if already {
+		bad(w, "این آراستنی روی این سفره از قبل فعاله؛ هدیه‌ت رو نگه دار برای یه سفره‌ی دیگه.", 409)
 		return
 	}
 	tx, err := sqldb.Begin()
@@ -338,7 +342,11 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 		bad(w, giftError("used"), 410)
 		return
 	}
-	if _, err := tx.Exec("UPDATE sofreh SET snow_paid=1, snow_enabled=1 WHERE (group_id=? OR id=?) AND deleted_at IS NULL", groupID, groupID); err != nil {
+	activate := "UPDATE sofreh SET snow_paid=1, snow_enabled=1 WHERE (group_id=? OR id=?) AND deleted_at IS NULL"
+	if g.Kind == catKind {
+		activate = "UPDATE sofreh SET cat_paid=1, cat=1 WHERE (group_id=? OR id=?) AND deleted_at IS NULL"
+	}
+	if _, err := tx.Exec(activate, groupID, groupID); err != nil {
 		w.WriteHeader(500)
 		return
 	}
@@ -349,7 +357,7 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 	// A purchase gift link spends its order too, exactly once.
 	_, _ = sqldb.Exec(`UPDATE paid_order SET status='redeemed', redeemed_at=?
 		WHERE id=(SELECT order_id FROM gift_link WHERE id=?) AND status='verified'`, nowMs(), g.ID)
-	writeJSON(w, 200, map[string]any{"ok": true, "sofrehId": groupID, "sofrehName": sofreh.Name, "snow": true})
+	writeJSON(w, 200, map[string]any{"ok": true, "sofrehId": groupID, "sofrehName": sofreh.Name, "kind": g.Kind})
 }
 
 func giftError(status string) string {

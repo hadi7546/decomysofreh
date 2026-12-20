@@ -170,3 +170,36 @@ func TestSnowGiftRedeem(t *testing.T) {
 		t.Fatalf("item redeem = %d", code)
 	}
 }
+
+// Cat gift: same redeem path as snow, activates cat chain-wide once.
+func TestCatGiftRedeem(t *testing.T) {
+	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
+	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
+	dataDir = t.TempDir()
+	if err := openDB(); err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	defer sqldbRead.Close()
+	ensureGiftSchema()
+	if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page) VALUES ('s1','s','h','هادی','toranj',1,'s1',0)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqldb.Exec("INSERT INTO gift_link (id, token, kind, note, created_at) VALUES ('g1','cattok','cat','',1)"); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/gift/cattok/redeem", strings.NewReader(`{"sofrehId":"s1"}`))
+	req.SetPathValue("token", "cattok")
+	rec := httptest.NewRecorder()
+	handleGiftRedeem(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("cat redeem = %d %s", rec.Code, rec.Body.String())
+	}
+	var paid, enabled int
+	if err := sqldbRead.QueryRow("SELECT cat_paid, cat FROM sofreh WHERE id='s1'").Scan(&paid, &enabled); err != nil || paid != 1 || enabled != 1 {
+		t.Fatalf("cat flags = %d %d %v", paid, enabled, err)
+	}
+	if lookupGift("cattok").Status != "used" {
+		t.Fatal("cat gift should be used")
+	}
+}

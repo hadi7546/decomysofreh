@@ -98,8 +98,8 @@ func handleAdminGroupGiftCreate(w http.ResponseWriter, r *http.Request) {
 	total := 0
 	counts := map[string]int{}
 	for kind, raw := range items {
-		if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind {
-			bad(w, "فقط چیدنی‌های پولی و برف روی سفره رو می‌شه تو هدیه گروهی گذاشت.", 400)
+		if _, ok := paidItemPrices()[kind]; !ok && kind != snowKind && kind != catKind {
+			bad(w, "فقط چیدنی‌های پولی و آراستنی‌ها رو می‌شه تو هدیه گروهی گذاشت.", 400)
 			return
 		}
 		n := int(raw.(float64))

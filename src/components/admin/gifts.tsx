@@ -14,9 +14,9 @@ import { SectionCard } from "@/components/admin/primitives"
 type GiftLink = { id: string; token: string; kind: string; note: string; createdAt: number; status: "open" | "used" | "revoked" | "expired"; orderId?: string; expiresAt?: number; usedAt?: number; placedGuest?: string; sofrehId?: string; sofrehName?: string; itemGone?: boolean }
 
 const GIFT_STATUS: Record<GiftLink["status"], string> = { open: "استفاده‌نشده", used: "استفاده شده", revoked: "لغوشده", expired: "منقضی‌شده" }
-const giftName = (kind: string) => kind === "snow" ? "برف روی سفره ❄️" : (ITEMS[kind as ItemKind] ?? kind)
-const GiftArt = ({ kind, className }: { kind: string; className?: string }) => kind === "snow"
-  ? <span className={"grid place-items-center text-2xl " + (className ?? "")} aria-hidden>❄️</span>
+const giftName = (kind: string) => kind === "snow" ? "برف روی سفره ❄️" : kind === "cat" ? "گربهٔ پشمالو 🐱" : (ITEMS[kind as ItemKind] ?? kind)
+const GiftArt = ({ kind, className }: { kind: string; className?: string }) => kind === "snow" || kind === "cat"
+  ? <span className={"grid place-items-center text-2xl " + (className ?? "")} aria-hidden>{kind === "snow" ? "❄️" : "🐱"}</span>
   : <ItemArt kind={kind as ItemKind} className={className} />
 
 function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: GiftLink[]) => void }) {
@@ -48,7 +48,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
     onChange(d.gifts ?? [])
   }
   return (
-    <SectionCard title="هدیه با لینک" description="یه چیدنی پولی یا برف روی سفره رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ گیرنده چیدنی رو روی سفره‌ای که دوست داره می‌ذاره یا برف رو روی سفره خودش روشن می‌کنه.">
+    <SectionCard title="هدیه با لینک" description="یه چیدنی پولی یا آراستنی رو هدیه بده. هر لینک فقط یه بار کار می‌کنه؛ گیرنده چیدنی رو روی سفره‌ای که دوست داره می‌ذاره یا آراستنی رو روی سفره خودش روشن می‌کنه.">
       <div className="flex flex-wrap items-end gap-2">
         <div className="grid w-full grid-cols-3 gap-2 sm:grid-cols-6 xl:grid-cols-3">
           {(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => (
@@ -62,6 +62,11 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
             className={"flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-xs " + (kind === "snow" ? "border-primary bg-primary/10 font-bold" : "bg-muted/30")}>
             <span className="grid size-9 place-items-center text-2xl" aria-hidden>❄️</span>
             برف روی سفره
+          </button>
+          <button type="button" onClick={() => setKind("cat")} aria-pressed={kind === "cat"}
+            className={"flex flex-col items-center gap-1 rounded-xl border px-3 py-2 text-xs " + (kind === "cat" ? "border-primary bg-primary/10 font-bold" : "bg-muted/30")}>
+            <span className="grid size-9 place-items-center text-2xl" aria-hidden>🐱</span>
+            گربهٔ پشمالو
           </button>
         </div>
         <div className="min-w-40 flex-1">
@@ -89,7 +94,7 @@ function GiftLinks({ list, onChange }: { list: GiftLink[] | null; onChange: (g: 
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{giftName(g.kind)}{g.note && <span className="font-normal text-muted-foreground"> · یادداشت: {g.note}</span>}</span>
                   <span className="block text-xs text-muted-foreground">{new Date(g.createdAt).toLocaleString("fa-IR")}
-                    {g.status === "used" && <> · {g.kind === "snow" ? "فعال شد روی:" : "گذاشت: " + (g.placedGuest || "بی‌نام") + " · روی:"} <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
+                    {g.status === "used" && <> · {(g.kind === "snow" || g.kind === "cat") ? "فعال شد روی:" : "گذاشت: " + (g.placedGuest || "بی‌نام") + " · روی:"} <a href={"/s/" + g.sofrehId} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{g.sofrehName || "سفره"}</a>{g.itemGone && " (از سفره حذف شده)"}</>}
                   </span>
                   {g.status === "open" && g.token && <span dir="ltr" className="block truncate text-left font-mono text-xs text-muted-foreground">{linkOf(g)}</span>}{g.orderId && <span className="block text-xs text-muted-foreground">لینک گیفت خرید</span>}
                 </span>
@@ -131,11 +136,12 @@ function GroupGifts() {
     if (!r?.ok) return setError(d?.error ?? "بسته نشد.")
     setList(d.campaigns ?? [])
   }
-  return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ چیدنی پولی یا برف روی سفره. هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
+  return <SectionCard title="هدیه گروهی" description="یه صفحه بساز با چند تا هدیه؛ چیدنی پولی یا آراستنی. هر کی واردش بشه و دکمه رو بزنه، یکی شانسی گیرش میاد و لینک گیفت می‌گیره. هر نفر فقط یکی.">
     <div className="space-y-3">
       <Input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="عنوان، مثلاً هدیه شب یلدا" />
       <div className="grid gap-2 sm:grid-cols-2">{(Object.keys(PAID_ITEMS) as ItemKind[]).map((k) => <label key={k} className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><ItemArt kind={k} className="size-8" /><span className="flex-1">{ITEMS[k]}</span><Input type="number" min={0} max={100} value={counts[k] ?? 0} onChange={(e) => setCounts({ ...counts, [k]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>)}
-      <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><span className="grid size-8 place-items-center text-2xl" aria-hidden>❄️</span><span className="flex-1">برف روی سفره</span><Input type="number" min={0} max={100} value={counts.snow ?? 0} onChange={(e) => setCounts({ ...counts, snow: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label></div>
+      <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><span className="grid size-8 place-items-center text-2xl" aria-hidden>❄️</span><span className="flex-1">برف روی سفره</span><Input type="number" min={0} max={100} value={counts.snow ?? 0} onChange={(e) => setCounts({ ...counts, snow: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label>
+      <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs"><span className="grid size-8 place-items-center text-2xl" aria-hidden>🐱</span><span className="flex-1">گربهٔ پشمالو</span><Input type="number" min={0} max={100} value={counts.cat ?? 0} onChange={(e) => setCounts({ ...counts, cat: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })} className="w-16 shrink-0" /></label></div>
       <div className="flex items-center gap-2"><Button disabled={busy || total === 0} onClick={create}><Gift className="size-4" /> ساخت هدیه گروهی ({fa(total)} تا)</Button>{error && <span role="alert" className="text-sm text-destructive">{error}</span>}</div>
     </div>
     <div className="mt-4 border-t pt-2">{failed ? <Button variant="outline" onClick={retry}>تلاش دوباره برای دریافت گروه‌ها</Button> : list == null ? <Spinner /> : list.length === 0 ? <p className="py-2 text-sm text-muted-foreground">هنوز هدیه گروهی نساختی.</p> : <div className="divide-y">{list.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-2 py-3 text-sm">
