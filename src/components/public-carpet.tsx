@@ -1,9 +1,8 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { CARPETS, CDN_BASE, designImage, type CarpetKey } from "@/lib/catalog"
 
-type Tile = { id: string; name: string; design: string; image?: string | null; snow: boolean }
+type Tile = { id: string; name: string; items: number }
 type Point = { x: number; y: number }
 const palettes = new Map([
   ["toranj", ["#922e3b", "#efbb70"]],
@@ -16,82 +15,39 @@ const palettes = new Map([
   ["golvani", ["#244842", "#e8b76e"]],
 ])
 const near = 150
-// Real carpet art from the CDN, decoded once and shared by every tile:
-// 8 carpets total, however many sofrehs are on screen. Items are not drawn.
-// Uploaded sofreh photos load lazily, only when their tile is visible.
-const art = new Map<string, HTMLImageElement>()
-let artReady: (() => void) | undefined
-function loadArt(key: string, src: string) {
-  let img = art.get(key)
-  if (img) return img
-  img = new Image()
-  img.decoding = "async"
-  img.onload = () => artReady?.()
-  img.src = src
-  art.set(key, img)
-  return img
-}
-function preloadArt() {
-  for (const k of Object.keys(CARPETS) as CarpetKey[]) loadArt("d:" + k, designImage(k, 240))
-}
-const ready = (img?: HTMLImageElement) => !!img && img.complete && img.naturalWidth > 0
 const aspect = 4 / 3
 
 export function sampleTiles(count: number): Tile[] {
   let seed = 1403
   const rand = () => (seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32
-  const designs = [...palettes.keys()]
   const pick = (list: string[]) => list[Math.floor(rand() * list.length)]
   return Array.from({ length: count }, (_, i) => ({ id: String(i),
     name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
-    design: pick(designs), snow: rand() < .12 }))
+    items: Math.floor(rand() * 200) }))
 }
 
+const paletteList = [...palettes.values()]
 function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, font: string) {
   const h = w * aspect
-  const [base, thread] = palettes.get(tile.design) ?? ["#59355a", "#edc899"]
+  let hash = 0
+  for (let i = 0; i < tile.id.length; i++) hash = (hash * 31 + tile.id.charCodeAt(i)) >>> 0
+  const [base, thread] = paletteList[hash % paletteList.length]
   c.fillStyle = base
-  c.fillRect(x,y,w+.5,h+.5)
-  const carpet = tile.design === "upload"
-    ? (tile.image ? loadArt("u:" + tile.id, CDN_BASE + "/api/sofreh/" + tile.id + "/image?v=" + tile.image.replace(/\.webp$/, "")) : undefined)
-    : art.get("d:" + tile.design)
-  if (ready(carpet)) {
-    // cover-fit, like the board
-    const scale = Math.max(w / carpet!.naturalWidth, h / carpet!.naturalHeight)
-    const sw = w / scale, sh = h / scale
-    c.drawImage(carpet!, (carpet!.naturalWidth - sw) / 2, (carpet!.naturalHeight - sh) / 2, sw, sh, x, y, w + .5, h + .5)
-    if (w < 46) return
-    paintLabel(c, tile, x, y, w, h, font)
-    return
-  }
+  c.fillRect(x, y, w + .5, h + .5)
+  if (w < 18) return
   c.strokeStyle = thread
-  c.lineWidth = w*.035
-  c.strokeRect(x+w*.044,y+w*.044,w*.912,h-w*.088)
-  c.fillStyle = thread
-  for (let i=1; i<=3; i++) {
-    c.fillRect(x+w*(i/4-.025),y,w*.05,w*.09)
-    c.fillRect(x+w*(i/4-.025),y+h-w*.09,w*.05,w*.09)
-  }
-  if (w < 46) return
-  c.lineWidth = w*.009
-  c.strokeRect(x+w*.083,y+w*.083,w*.834,h-w*.166)
-  c.beginPath()
-  c.moveTo(x+w*.5,y+h*.22)
-  c.lineTo(x+w*.79,y+h*.5)
-  c.lineTo(x+w*.5,y+h*.78)
-  c.lineTo(x+w*.21,y+h*.5)
-  c.closePath()
-  c.stroke()
-  paintLabel(c, tile, x, y, w, h, font)
-}
-
-function paintLabel(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w: number, h: number, font: string) {
+  c.lineWidth = Math.max(1, w * .03)
+  c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
   if (w < near) return
+  // Up close a tile shows only the sofreh name and its item count.
   c.fillStyle = "#170e19dc"
-  c.fillRect(x+.095*w,y+h*.83,.81*w,h*.095)
+  c.fillRect(x + .07 * w, y + h * .76, .86 * w, h * .18)
   c.fillStyle = "#fff4d6"
-  c.font = "bold "+Math.min(24,w*.077)+"px "+font
-  c.fillText((tile.snow ? "❄ " : "") + tile.name,x+w/2,y+h*.88,w*.75)
+  c.font = "bold " + Math.min(24, w * .085) + "px " + font
+  c.fillText(tile.name, x + w / 2, y + h * .825, w * .8)
+  c.font = Math.min(20, w * .07) + "px " + font
+  c.fillStyle = "#efbf7c"
+  c.fillText(tile.items.toLocaleString("fa") + " چیدنی", x + w / 2, y + h * .9, w * .8)
 }
 
 function gesture(points: Map<number, Point>) {
@@ -112,7 +68,6 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
   useEffect(() => {
     if (!data?.tiles.length) return
     const {tiles,demo} = data
-    preloadArt()
     const canvas = surface.current!
     const c = canvas.getContext("2d")!
     const font = getComputedStyle(canvas).fontFamily
@@ -196,9 +151,8 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
       const tile=tiles[row*cols+col]
       if(col>=0 && col<cols && tile) location.assign("/s/"+encodeURIComponent(tile.id))
     },{signal})
-    artReady = () => { if(!signal.aborted) refresh() }
     document.fonts.ready.then(()=>{ if(!signal.aborted) refresh() })
-    return ()=>{ events.abort(); observer.disconnect(); cancelAnimationFrame(frame); artReady = undefined }
+    return ()=>{ events.abort(); observer.disconnect(); cancelAnimationFrame(frame); }
   },[data])
 
   return (

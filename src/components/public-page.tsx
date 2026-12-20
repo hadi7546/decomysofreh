@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react"
 
 import { Logo } from "@/components/logo"
-import { CARPETS, designImage, type CarpetKey } from "@/lib/catalog"
 import { PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
 
-type Tile = { id: string; name: string; design: string; items: number }
-type Data = { total: number; publicCount: number; top: Tile[]; recent: Tile[]; tiles?: CarpetTile[] }
+type Tile = { id: string; name: string; items: number }
+type Wire = [string, string, number]
+type Data = { total: number; publicCount: number; top: Tile[]; tiles?: CarpetTile[] }
 
 // Preview seed (real top sofrehs, 2026-12-20) so the local preview renders
 // without a backend. Production data comes from /api/public-page, which
@@ -16,29 +16,20 @@ const SEED: Data = {
   total: 69856,
   publicCount: 1067,
   top: [
-    ["پسرچادری", "balochi", 480], ["ژیـلـآ", "kashan", 267], ["NaNa", "balochi", 260],
-    ["برای محا", "kashan", 227], ["ریحانه .", "toranj", 220], ["آدسای", "balochi", 220],
-    ["ساحل", "kashan", 191], ["مسلك .", "lori", 182], ["خورشید", "termeh", 167],
-    ["راوینا", "balochi", 155], ["سپهر", "gelim", 153], ["مهشوف", "golvani", 152],
-  ].map(([name, design, items], i) => ({ id: "seed" + i, name: name as string, design: design as string, items: items as number })),
-  recent: [],
+    ["پسرچادری", 480], ["ژیـلـآ", 267], ["NaNa", 260], ["برای محا", 227],
+    ["ریحانه .", 220], ["آدسای", 220], ["ساحل", 191], ["مسلك .", 182],
+    ["خورشید", 167], ["راوینا", 155], ["سپهر", 153], ["مهشوف", 152],
+  ].map(([name, items], i) => ({ id: "seed" + i, name: name as string, items: items as number })),
 }
-SEED.recent = [...SEED.top].reverse()
 
 const fa = (n: number) => n.toLocaleString("fa-IR")
-const carpet = (d: string): CarpetKey => (d in CARPETS ? (d as CarpetKey) : "toranj")
-const TINT: Record<string, string> = {
-  toranj: "linear-gradient(160deg,#7a1f2b,#4a121c)", kashan: "linear-gradient(160deg,#274156,#16232f)",
-  qashqai: "linear-gradient(160deg,#8a4b1f,#54300f)", termeh: "linear-gradient(160deg,#5b2a4a,#35182c)",
-  gelim: "linear-gradient(160deg,#6b5a2a,#40361a)", lori: "linear-gradient(160deg,#3f5a3a,#24351f)",
-  balochi: "linear-gradient(160deg,#7a2e1d,#4a1c10)", golvani: "linear-gradient(160deg,#2a5a5e,#173638)",
-}
+const TINTS = ["#7a1f2b","#274156","#8a4b1f","#5b2a4a","#6b5a2a","#3f5a3a","#7a2e1d","#2a5a5e"]
+const tint = (id: string) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return TINTS[h % TINTS.length] }
 
 function TileCard({ t, rank }: { t: Tile; rank?: number }) {
   return (
-    <a href={"/s/" + t.id} className="group relative block overflow-hidden rounded-2xl border border-foreground/10" style={{ background: TINT[carpet(t.design)] }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={designImage(carpet(t.design), 240)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.opacity = "0" }} className="aspect-[3/4] w-full object-cover transition duration-300 group-hover:scale-[1.03]" />
+    <a href={"/s/" + t.id} className="group relative block overflow-hidden rounded-2xl border border-foreground/10" style={{ background: tint(t.id) }}>
+      <span className="block aspect-[3/4] w-full" />
       {rank !== undefined && (
         <span className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-gold backdrop-blur">
           {fa(rank + 1)}
@@ -57,7 +48,7 @@ export function PublicPage() {
   useEffect(() => {
     fetch("/api/public-page")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (d && d.top?.length) setData(d) })
+      .then((d) => { if (d?.top?.length) { const un = ([id, name, items]: Wire): Tile => ({ id, name, items }); setData({ total: d.total, publicCount: d.publicCount, top: d.top.map(un), tiles: d.tiles?.map(un) }) } })
       .catch(() => {})
   }, [])
 
@@ -92,13 +83,6 @@ export function PublicPage() {
         </div>
       </section>
 
-      <section className="mt-12">
-        <h2 className="text-xl font-extrabold">تازه‌ترین سفره‌های عمومی</h2>
-        <p className="mt-1 text-sm text-foreground/60">{fa(data.publicCount)} سفره عمومی شده؛ روی هرکدوم بزن و یه چیدنی روش بذار.</p>
-        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          {data.recent.slice(0, 24).map((t) => <TileCard key={t.id} t={t} />)}
-        </div>
-      </section>
     </main>
   )
 }
