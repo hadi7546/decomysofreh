@@ -40,14 +40,7 @@
 .body { display: block; transform-origin: 53% 92%; }
 .body svg > g { pointer-events: visiblePainted; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .body { animation: breathe 4.4s ease-in-out infinite; }
-  .body[data-paused="true"] { animation-play-state: paused; }
-}
-
-@keyframes breathe {
-  44% { transform: scale(.978, 1.023); }
-  90% { transform: scale(1); }
-}
+/* Idle breathing lives in the rig (walking-cat.tsx) so it can fade
+   into the petting motion and respect reduced motion. */
 
 .cat[data-movable="false"] { cursor: pointer; }
