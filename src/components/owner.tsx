@@ -1013,7 +1013,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold">{title}</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            {cat && (!paid || enabled) ? "یه گوشهٔ صفحهٔ مهمون‌ها خوابیده؛ فشارش بدی بیدار می‌شه، وایمیسته و می‌فته." : paid
+            {cat && (!paid || enabled) ? "یه گوشهٔ صفحهٔ مهمون‌ها خوابیده؛ با فشار دادنش می‌تونی نازش کنی." : paid
               ? enabled
                 ? "روی کل صفحه سفره‌ت برف می‌باره و مهمون‌ها هم می‌بیننش."
                 : "خریداری شده؛ هر وقت خواستی روشنش کن."
