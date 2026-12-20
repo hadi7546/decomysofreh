@@ -14,19 +14,12 @@
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
-  background: url("/kitten-walk.webp") var(--frame, 0% 0%) / 300% 300% no-repeat;
-  translate: 0 var(--ground, 0%);
-  transform-origin: 50% 93%;
+  background: url("/kitten-walk.webp") 0 0 / 300% 300% no-repeat;
 }
 .cat[data-right="true"] .kitten { scale: -1 1; }
-.cat[data-rest] .kitten { background-image: url("/kitten-rest.webp"); }
-.cat::before {
-  content: "";
-  position: absolute;
-  inset: 84% 10% -2%;
-  background: radial-gradient(ellipse, #18090066, transparent 70%);
-  pointer-events: none;
-}
+.cat canvas { display: none; width: 100%; }
+.cat[data-ready] canvas { display: block; }
+.cat[data-ready] .kitten { display: none; }
 .heart {
   position: absolute;
   top: 0;
@@ -39,9 +32,6 @@
 .cat[data-right="true"] .heart { left: 66%; }
 .cat[data-pet] .heart { animation: heart 1.8s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
-  .cat[data-walk="false"] .kitten { animation: breathe 3s ease-in-out infinite; }
-  .cat[data-pet] .kitten { animation: breathe 1.6s ease-in-out infinite; }
   .cat[data-pet] .heart { translate: 0 -18px; transition: translate 1.7s ease-out; }
 }
-@keyframes breathe { 50% { transform: scaleY(1.02); } }
 @keyframes heart { 12%, 60% { opacity: 1; } }
