@@ -251,19 +251,17 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// browser, so only E2E sofrehs can take one (like voice notes).
 	allowFile := fileUploadEnabled() && sofreh.PubKey != nil
 	allowAudio := sofreh.PubKey != nil && audioEnabled()
+	allowVideo := sofreh.PubKey != nil && videoEnabledForSofreh(id)
 
 	var b map[string]any
-	var file, audio *formFile
-	var audioMeta, fileMeta any
+	var file, audio, video *formFile
+	var audioMeta, videoMeta, fileMeta any
 	if isForm {
-		if !allowFile && !allowAudio {
+		if !allowFile && !allowAudio && !allowVideo {
 			bad(w, "روی این سفره نمی‌شه فایل ضمیمه کرد.", 400)
 			return
 		}
-		capBytes := int64(maxAudioSealed) + 200_000
-		if allowFile {
-			capBytes = int64(max(maxAudioSealed, maxPicSealed)) + 200_000
-		}
+		capBytes := int64(maxAudioSealed+maxVideoSealed+maxPicSealed) + 200_000
 		if formReadsInFlight.Add(1) > maxFormReads {
 			formReadsInFlight.Add(-1)
 			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
@@ -316,9 +314,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			b["website"] = true // a File value is truthy in Node
 		}
 		audioMeta = parseJSONField("audioEnc")
+		videoMeta = parseJSONField("videoEnc")
 		fileMeta = parseJSONField("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
+		video = form.files["video"]
 	} else {
 		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
 		if !ok {
@@ -506,6 +506,27 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		}
 		audioEncVal = &meta
 	}
+	var videoEncVal *VideoEnc
+	if video != nil || jsTruthy(videoMeta) {
+		if sofreh.PubKey == nil {
+			bad(w, "روی این سفره نمی‌شه ویدیو ضبط کرد.", 400)
+			return
+		}
+		if !videoEnabledForSofreh(id) {
+			bad(w, "ضبط ویدیو فعلاً خاموشه.", 400)
+			return
+		}
+		meta, metaOK := isVideoEnc(videoMeta)
+		if video == nil || !metaOK {
+			bad(w, "ویدیو کامل نیست. دوباره ضبط کن.", 400)
+			return
+		}
+		if len(video.data) == 0 || len(video.data) > maxVideoSealed {
+			bad(w, "ویدیو باید کمتر از ۳ مگابایت باشه.", 413)
+			return
+		}
+		videoEncVal = &meta
+	}
 	// Store file/audio under random hex names (never user-supplied names);
 	// the original file name stays only in the DB. A write failure here
 	// throws in Node (500, no cleanup of an already-written first file).
@@ -554,7 +575,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var vStored, vEnc *string
 	cleanup := func() {
+		if vStored != nil {
+			_ = os.Remove(filepath.Join(videoDir(), *vStored))
+		}
 		if fStored != nil {
 			_ = os.Remove(filepath.Join(fileDir(), *fStored))
 		}
@@ -566,6 +591,14 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if videoEncVal != nil {
+		vStored, vEnc = storeVideo(video, *videoEncVal)
+		if vStored == nil {
+			cleanup()
+			w.WriteHeader(500)
+			return
+		}
+	}
 	// Atomic section: duplicate re-check + page pick + spot + insert,
 	// serialized by placementMu (Node gets this from synchronous
 	// execution). The earlier checks are only a fast path.
@@ -623,7 +656,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: itemGuestHash,
 		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType, FileEnc: fEnc,
-		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin && gift == nil,
+		AudioStored: aStored, AudioEnc: aEnc, VideoStored: vStored, VideoEnc: vEnc, Admin: isAdmin && gift == nil,
 	})
 	if err == nil && gift != nil {
 		_, _ = sqldb.Exec("UPDATE item SET gift_id=? WHERE id=?", gift.ID, itemID)
@@ -872,6 +905,7 @@ func handleOwnerView(w http.ResponseWriter, r *http.Request) {
 				m["enc"] = safeJSON(it.Enc)
 				m["encAppend"] = safeJSON(it.EncAppend)
 				m["audioEnc"] = safeJSON(it.AudioEnc)
+				m["videoEnc"] = safeJSON(it.VideoEnc)
 				m["fileEnc"] = safeJSON(it.FileEnc)
 				if it.FileEnc == nil {
 					// legacy plaintext attachment

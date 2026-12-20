@@ -75,6 +75,10 @@ async function audioKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, us
   return deriveAesKey(secret, epkRaw, "sofreh audio v1", usage)
 }
 
+async function videoKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
+  return deriveAesKey(secret, epkRaw, "sofreh video v1", usage)
+}
+
 async function fileKey(secret: ArrayBuffer, epkRaw: Uint8Array<ArrayBuffer>, usage: KeyUsage) {
   return deriveAesKey(secret, epkRaw, "sofreh file v1", usage)
 }
@@ -102,6 +106,7 @@ export async function open(priv: CryptoKey, s: Sealed) {
 // HKDF info string, so a sealed audio can never be mistaken for a sealed message.
 export type SealedBytes = { epk: string; iv: string; ct: Uint8Array<ArrayBuffer> }
 export type AudioEnc = { epk: string; iv: string; mime: string }
+export type VideoEnc = { epk: string; iv: string; mime: string }
 
 async function sealBytesWith(
   pubKey: string,
@@ -137,6 +142,14 @@ export async function sealBytes(pubKey: string, bytes: Uint8Array<ArrayBuffer>):
 
 export async function openBytes(priv: CryptoKey, meta: AudioEnc, ctBytes: Uint8Array<ArrayBuffer>) {
   return openBytesWith(priv, meta, ctBytes, audioKey)
+}
+
+export async function sealVideo(pubKey: string, bytes: Uint8Array<ArrayBuffer>): Promise<SealedBytes> {
+  return sealBytesWith(pubKey, bytes, videoKey)
+}
+
+export async function openVideoBytes(priv: CryptoKey, meta: VideoEnc, ctBytes: Uint8Array<ArrayBuffer>) {
+  return openBytesWith(priv, meta, ctBytes, videoKey)
 }
 
 // Attached pictures: same construction, separate HKDF info ("sofreh file
@@ -182,6 +195,10 @@ export function isSealed(v: unknown): v is Sealed {
 export function isAudioEnc(v: unknown): v is AudioEnc {
   const s = v as AudioEnc
   return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && typeof s.mime === "string" && s.mime.startsWith("audio/") && s.mime.length <= 100
+}
+export function isVideoEnc(v: unknown): v is VideoEnc {
+  const s = v as VideoEnc
+  return !!s && typeof s === "object" && isB64u(s.epk, 87, 87) && isB64u(s.iv, 16, 16) && typeof s.mime === "string" && s.mime.startsWith("video/") && s.mime.length > 6 && s.mime.length <= 100
 }
 
 export function isWrapped(v: unknown) {

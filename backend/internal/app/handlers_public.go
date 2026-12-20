@@ -356,7 +356,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 	var minePlacedAt *int64
 	var mineMoveStartedAt *int64
 	var mineGuest *string
-	mineHasAudio, mineHasFile := false, false
+	mineHasVideo, mineHasAudio, mineHasFile := false, false, false
 	if guest := readCookie(r, guestCookie); guest != "" {
 		groupID := groupIDOf(id)
 		if groupID == "" {
@@ -364,11 +364,11 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		}
 		// Read ownership and attachment flags from the same SQLite snapshot.
 		err := sqldbRead.QueryRowContext(r.Context(), `SELECT i.id,i.created_at,i.move_started_at,i.guest,
-			i.audio_stored IS NOT NULL,i.file_stored IS NOT NULL
+			i.video_stored IS NOT NULL,i.audio_stored IS NOT NULL,i.file_stored IS NOT NULL
 			FROM item i JOIN sofreh s ON s.id=i.sofreh_id
 			WHERE (s.group_id=? OR s.id=?) AND i.guest_hash=?
 			ORDER BY i.created_at DESC LIMIT 1`, groupID, groupID, hashToken(guest)).
-			Scan(&mineID, &minePlacedAt, &mineMoveStartedAt, &mineGuest, &mineHasAudio, &mineHasFile)
+			Scan(&mineID, &minePlacedAt, &mineMoveStartedAt, &mineGuest, &mineHasVideo, &mineHasAudio, &mineHasFile)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			w.WriteHeader(500)
 			return
@@ -384,6 +384,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"mineMoveStartedAt": mineMoveStartedAt,
 		"mineGuest":         mineGuest,
 		"mineHasAudio":      mineHasAudio,
+		"mineHasVideo":      mineHasVideo,
 		"mineHasFile":       mineHasFile,
 		"unlocked":          nowMs() >= unlockAtMs,
 		// Only ever true for the caller's own valid admin session;
@@ -394,6 +395,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"pubKey":            sofreh.PubKey,
 		"allowFile":         fileUploadEnabled(),
 		"allowAudio":        audioEnabled(),
+		"allowVideo":        videoEnabledForSofreh(id),
 		"allowPaid":         paidVisibleForSofreh(r, id),
 		"paidFree":          admin,
 		"prices":            prices,
@@ -569,15 +571,15 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b map[string]any
-	var file, audio *formFile
-	var audioMeta, fileMeta any
+	var file, audio, video *formFile
+	var audioMeta, videoMeta, fileMeta any
 	if strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") {
 		if formReadsInFlight.Add(1) > maxFormReads {
 			formReadsInFlight.Add(-1)
 			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 			return
 		}
-		form, tooLarge, ok := readFormCapped(r, int64(maxAudioSealed+maxPicSealed)+200_000)
+		form, tooLarge, ok := readFormCapped(r, int64(maxVideoSealed+maxAudioSealed+maxPicSealed)+200_000)
 		formReadsInFlight.Add(-1)
 		if !ok {
 			if tooLarge {
@@ -605,12 +607,15 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			"appendEnc":     parseJSONField("appendEnc"),
 			"appendMessage": formFieldOrNil(form, "appendMessage"),
 			"audioAction":   formFieldOrNil(form, "audioAction"),
+			"videoAction":   formFieldOrNil(form, "videoAction"),
 			"fileAction":    formFieldOrNil(form, "fileAction"),
 		}
 		audioMeta = parseJSONField("audioEnc")
+		videoMeta = parseJSONField("videoEnc")
 		fileMeta = parseJSONField("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
+		video = form.files["video"]
 	} else {
 		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
 		if !ok {
@@ -642,7 +647,8 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	}
 	audioAction, okA := action("audioAction")
 	fileAction, okF := action("fileAction")
-	if !okA || !okF {
+	videoAction, okV := action("videoAction")
+	if !okV || !okA || !okF {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
@@ -721,10 +727,13 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// New media: same gates and sealed caps as placement.
-	var newAudioStored, newAudioEnc, newFileStored, newFileEnc *string
+	var newVideoStored, newVideoEnc, newAudioStored, newAudioEnc, newFileStored, newFileEnc *string
 	var newFileSize *int64
 	var newFileS3Key string
 	cleanupNew := func() {
+		if newVideoStored != nil {
+			_ = os.Remove(filepath.Join(videoDir(), *newVideoStored))
+		}
 		if newFileStored != nil {
 			_ = os.Remove(filepath.Join(fileDir(), *newFileStored))
 		}
@@ -804,10 +813,30 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if videoAction == "replace" {
+		meta, valid := isVideoEnc(videoMeta)
+		if sofreh.PubKey == nil || !videoEnabledForSofreh(sofrehID) || !valid || video == nil {
+			cleanupNew()
+			bad(w, "ویدیومسیج معتبر نیست یا ضبط ویدیو فعلاً خاموشه.", 400)
+			return
+		}
+		if len(video.data) == 0 || len(video.data) > maxVideoSealed {
+			cleanupNew()
+			bad(w, "ویدیو باید حداکثر ۳ مگابایت باشه.", 413)
+			return
+		}
+		newVideoStored, newVideoEnc = storeVideo(video, meta)
+		if newVideoStored == nil {
+			cleanupNew()
+			w.WriteHeader(500)
+			return
+		}
+	}
 	placementMu.Lock()
-	pageID, old, hasAudio, hasFile, found, owned := editOwnItem(id, guestHash, editOwnItemInput{
+	pageID, old, hasVideo, hasAudio, hasFile, found, owned := editOwnItem(id, guestHash, editOwnItemInput{
 		Guest: guest, LetterMode: mode, Message: message, Enc: encStr,
 		AudioAction: audioAction, AudioStored: newAudioStored, AudioEnc: newAudioEnc,
+		VideoAction: videoAction, VideoStored: newVideoStored, VideoEnc: newVideoEnc,
 		FileAction: fileAction, FileStored: newFileStored, FileSize: newFileSize, FileEnc: newFileEnc,
 	})
 	placementMu.Unlock()
@@ -824,7 +853,7 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	eraseStoredObjects(old)
 	boardCacheBust(pageID)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest, "hasAudio": hasAudio, "hasFile": hasFile})
+	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest, "hasVideo": hasVideo, "hasAudio": hasAudio, "hasFile": hasFile})
 }
 
 // ── GET /api/design/{key}?w= — carpet raster ───────────────────────
@@ -1194,7 +1223,28 @@ func handleOwnerRestore(w http.ResponseWriter, r *http.Request) {
 // ── GET /api/item/{id}/audio — sealed voice (owner, after unlock) ──
 
 func handleItemAudio(w http.ResponseWriter, r *http.Request) {
-	item := getItemAudio(r.PathValue("id"))
+	handleItemMedia(w, r, false)
+}
+func handleItemVideo(w http.ResponseWriter, r *http.Request) {
+	handleItemMedia(w, r, true)
+}
+func storeVideo(video *formFile, meta VideoEnc) (*string, *string) {
+	stored := newHex(16)
+	path := filepath.Join(videoDir(), stored)
+	if err := os.WriteFile(path, video.data, 0o644); err != nil {
+		_ = os.Remove(path)
+		return nil, nil
+	}
+	enc, _ := json.Marshal(meta)
+	es := string(enc)
+	return &stored, &es
+}
+func handleItemMedia(w http.ResponseWriter, r *http.Request, video bool) {
+	prefix, dir := "audio/", audioDir()
+	if video {
+		prefix, dir = "video/", videoDir()
+	}
+	item := getItemMedia(r.PathValue("id"), video)
 	if item == nil {
 		w.WriteHeader(404)
 		return
@@ -1209,7 +1259,7 @@ func handleItemAudio(w http.ResponseWriter, r *http.Request) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	if item.AudioStored == nil || item.AudioEnc == nil || item.Reported != 0 {
+	if item.Stored == nil || item.Enc == nil || item.Reported != 0 {
 		w.WriteHeader(404)
 		return
 	}
@@ -1217,11 +1267,11 @@ func handleItemAudio(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	if !fileStoredRe.MatchString(*item.AudioStored) {
+	if !fileStoredRe.MatchString(*item.Stored) {
 		w.WriteHeader(404)
 		return
 	}
-	body, ok := storedBytes("audio/"+*item.AudioStored, filepath.Join(audioDir(), *item.AudioStored))
+	body, ok := storedBytes(prefix+*item.Stored, filepath.Join(dir, *item.Stored))
 	if !ok {
 		w.WriteHeader(404)
 		return

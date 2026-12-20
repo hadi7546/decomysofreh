@@ -79,6 +79,34 @@ func isAudioEnc(v any) (AudioEnc, bool) {
 	return a, true
 }
 
+// VideoEnc is the sealed-video-note metadata stored in item.video_enc:
+// ephemeral ECDH pubkey + IV (b64url) and the plaintext mime type. The
+// sealed bytes themselves live in DATA_DIR/video/<32hex>.
+type VideoEnc struct {
+	Epk  string `json:"epk"`
+	Iv   string `json:"iv"`
+	Mime string `json:"mime"`
+}
+
+// isVideoEnc mirrors e2e.ts: epk 87, iv 16 (both b64url), mime a string
+// starting "video/" of at most 100 chars.
+func isVideoEnc(v any) (VideoEnc, bool) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return VideoEnc{}, false
+	}
+	a := VideoEnc{
+		Epk:  strVal(m["epk"]),
+		Iv:   strVal(m["iv"]),
+		Mime: strVal(m["mime"]),
+	}
+	if !isB64u(a.Epk, 87, 87) || !isB64u(a.Iv, 16, 16) ||
+		!strings.HasPrefix(a.Mime, "video/") || len(a.Mime) <= 6 || len(a.Mime) > 100 {
+		return VideoEnc{}, false
+	}
+	return a, true
+}
+
 // FileEnc is the sealed-attachment metadata stored in item.file_enc:
 // ephemeral ECDH pubkey + IV for the sealed bytes in DATA_DIR/files/<hex>,
 // plus the file name/mime/size sealed separately (meta) so the server

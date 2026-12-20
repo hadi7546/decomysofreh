@@ -1,5 +1,6 @@
 "use client"
 
+import { useVideoMessage } from "./video-message"
 import { useVisiblePoll } from "@/hooks/use-visible-poll"
 
 import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -97,7 +98,7 @@ function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasVideo, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowVideo?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasVideo?: boolean; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   const en = sofreh.language === "en"
   const t = (faText: string, enText: string) => (en ? enText : faText)
@@ -125,6 +126,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [editOpen, setEditOpen] = useState(false)
   const [mineGuest, setMineGuest] = useState<string | null>(initialMineGuest ?? null)
   const [mineHasAudio, setMineHasAudio] = useState(!!initialMineHasAudio)
+  const [mineHasVideo, setMineHasVideo] = useState(!!initialMineHasVideo)
   const [mineHasFile, setMineHasFile] = useState(!!initialMineHasFile)
   const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
@@ -845,11 +847,14 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           desktop={desktop}
           allowFile={allowFile}
           allowAudio={allowAudio}
+          allowVideo={allowVideo}
           hasAudio={mineHasAudio}
+          hasVideo={mineHasVideo}
           hasFile={mineHasFile}
-          onSaved={(guest, hasAudio, hasFile) => {
+          onSaved={(guest, hasVideo, hasAudio, hasFile) => {
             setMineGuest(guest)
             setMineHasAudio(hasAudio)
+            setMineHasVideo(hasVideo)
             setMineHasFile(hasFile)
             setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, guest } : it)) })))
           }}
@@ -944,12 +949,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           inline={desktop}
           allowFile={allowFile}
           allowAudio={allowAudio}
+          allowVideo={allowVideo}
           paidOrder={paidPrices[draft.kind] ? unlocked[draft.kind] : undefined}
           giftToken={gift && gift.kind === draft.kind ? gift.token : undefined}
           prices={paidPrices}
           expanded={letterExpanded}
           onExpandedChange={setLetterExpanded}
-          onDone={(id, guest, sofrehId, x, y, hasAudio, hasFile) => {
+          onDone={(id, guest, sofrehId, x, y, hasVideo, hasAudio, hasFile) => {
             if (Math.hypot(x - draft.x, (y - draft.y) * (4 / 3)) > 0.02) nudgeToast()
             setPages((ps) => {
               const idx = ps.findIndex((p) => p.sofreh.id === sofrehId)
@@ -963,6 +969,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
               setMineId(id)
               setMineGuest(guest)
               setMineHasAudio(hasAudio)
+              setMineHasVideo(hasVideo)
               setMineHasFile(hasFile)
               setMineMoveStartedAt(null)
             } else {
@@ -1085,6 +1092,7 @@ function WriteDrawer({
   inline,
   allowFile,
   allowAudio,
+  allowVideo,
   paidOrder,
   giftToken,
   prices,
@@ -1095,10 +1103,11 @@ function WriteDrawer({
   onOpenChange: (o: boolean) => void
   sofreh: Sofreh
   draft: { kind: ItemKind; x: number; y: number }
-  onDone: (id: string, guest: string, sofrehId: string, x: number, y: number, hasAudio: boolean, hasFile: boolean) => void
+  onDone: (id: string, guest: string, sofrehId: string, x: number, y: number, hasVideo: boolean, hasAudio: boolean, hasFile: boolean) => void
   inline?: boolean
   allowFile?: boolean
   allowAudio?: boolean
+  allowVideo?: boolean
   paidOrder?: { id: string; token: string }
   giftToken?: string
   prices: PaidPrices
@@ -1288,14 +1297,17 @@ function WriteDrawer({
     setFalOpen(true)
   }
 
+  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, !!busy || recState === "recording")
+
   async function send(e: React.FormEvent) {
     e.preventDefault()
+    if (video.busy) return
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
     setBusy("send")
     let res: Response | null
     const hasAudio = !!recBlob && !!sofreh.pubKey
-    if (allowFile || hasAudio) {
+    if (allowFile || hasAudio || video.blob) {
       // multipart: the file rides along with the placement fields
       const form = new FormData()
       form.append("kind", draft.kind)
@@ -1322,6 +1334,7 @@ function WriteDrawer({
         form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
         form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
       }
+      await video.append(form)
       if (hasAudio && recBlob && sofreh.pubKey) {
         const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
         form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
@@ -1339,7 +1352,7 @@ function WriteDrawer({
     setBusy(null)
     if (!res?.ok || !data?.id) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     writeSavedLetter(data.id, guest.trim(), message.trim())
-    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, hasAudio, !!(file && sofreh.pubKey))
+    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, !!video.blob, hasAudio, !!(file && sofreh.pubKey))
   }
 
   // optional picture attach while the admin toggle is on; the
@@ -1405,7 +1418,7 @@ function WriteDrawer({
         </div>
       ) : (
         <>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+          <Button type="button" variant="outline" size="xl" className="w-full" disabled={video.busy} onClick={startRec}>
             <MicIcon />
             {t("ضبط صدا", "Record a voice message")}
           </Button>
@@ -1459,6 +1472,7 @@ function WriteDrawer({
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {recorder}
+              {video.box}
               {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="flex items-center gap-3 rounded-xl border bg-muted p-3">
@@ -1479,7 +1493,7 @@ function WriteDrawer({
               )}
             </div>
 
-              <Button type="submit" size="xl" className="mt-3 w-full" loading={busy === "send"}>
+              <Button type="submit" size="xl" className="mt-3 w-full" disabled={video.busy} loading={busy === "send"}>
                 {t("بذار روی سفره", "Place it on the sofreh")}
               </Button>
           </form>
@@ -1518,6 +1532,7 @@ function WriteDrawer({
               </div>
               <input ref={honey} tabIndex={-1} autoComplete="off" aria-hidden className="absolute h-0 w-0 opacity-0" />
               {recorder}
+              {video.box}
               {filePicker}
               {draft.kind !== "divan" ? null : fal ? (
                 <div className="mb-3 flex items-center gap-3 rounded-xl border bg-muted p-3">
@@ -1538,7 +1553,7 @@ function WriteDrawer({
               )}
             </DrawerPanel>
             <DrawerFooter>
-              <Button type="submit" size="xl" className="w-full" loading={busy === "send"}>
+              <Button type="submit" size="xl" className="w-full" disabled={video.busy} loading={busy === "send"}>
                 {t("بذار روی سفره", "Place it on the sofreh")}
               </Button>
             </DrawerFooter>
@@ -1650,7 +1665,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
 // public key, exactly like placement. Prefill comes from the copy
 // kept on this device at placement; without it the guest appends a
 // new chunk instead of replacing a letter they cannot read back.
-function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowAudio, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowAudio?: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasAudio: boolean, hasFile: boolean) => void }) {
+function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowVideo, allowAudio, hasVideo, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowVideo?: boolean; allowAudio?: boolean; hasVideo: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasVideo: boolean, hasAudio: boolean, hasFile: boolean) => void }) {
   const { t, num, size, err } = useLang()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
@@ -1814,9 +1829,11 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     setRecState("idle")
   }
 
+  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, busy || recState === "recording", hasVideo)
+
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || video.busy) return
     if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس.", "Write a message."), type: "error" })
     setBusy(true)
     const form = new FormData()
@@ -1828,6 +1845,8 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
       else form.append("appendMessage", message.trim())
     }
+    form.append("videoAction", video.action)
+    await video.append(form)
     form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
     if (recBlob && sofreh.pubKey) {
       const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
@@ -1849,7 +1868,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     setBusy(false)
     if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
-    onSaved(guest.trim(), !!data.hasAudio, !!data.hasFile)
+    onSaved(guest.trim(), !!data.hasVideo, !!data.hasAudio, !!data.hasFile)
     onOpenChange(false)
     toastManager.add({ title: t("نامه‌ات ویرایش شد.", "Your letter was updated."), type: "success" })
   }
@@ -1892,7 +1911,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
           <p className="text-sm font-bold">{t("یه پیام صوتی گذاشتی.", "You added a voice message.")}</p>
           <div className="flex gap-2">
             {allowAudio && (
-              <Button type="button" variant="outline" size="xl" className="flex-1" onClick={startRec}>
+              <Button type="button" variant="outline" size="xl" className="flex-1" disabled={video.busy} onClick={startRec}>
                 <MicIcon />
                 {t("دوباره ضبط کن", "Record again")}
               </Button>
@@ -1904,7 +1923,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
           </div>
         </div>
       ) : allowAudio ? (
-        <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+        <Button type="button" variant="outline" size="xl" className="w-full" disabled={video.busy} onClick={startRec}>
           <MicIcon />
           {t("ضبط صدا", "Record a voice message")}
         </Button>
@@ -1977,13 +1996,14 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       </div>
       {!hadSaved && <p className="text-sm leading-6 text-muted-foreground">{t("متن قبلی نامه‌ات روی این گوشی نیست؛ چیزی که اینجا بنویسی به آخر نامه‌ات اضافه می‌شه و قبلی پاک نمی‌شه.", "Your earlier letter is not on this device. What you write here is added to the end of it, and the earlier part is not erased.")}</p>}
       {voiceBox}
+      {video.box}
       {picBox}
       <p className="text-sm leading-6 text-muted-foreground">{t("تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.", "You can edit it until the letters open on Yalda night.")}</p>
       <div className="flex gap-2">
         <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
           {t("بیخیال", "Never mind")}
         </Button>
-        <Button type="submit" size="xl" className="flex-1" loading={busy}>
+        <Button type="submit" size="xl" className="flex-1" disabled={video.busy} loading={busy}>
           {t("ذخیره کن", "Save")}
         </Button>
       </div>

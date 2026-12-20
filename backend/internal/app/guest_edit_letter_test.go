@@ -97,7 +97,7 @@ func TestGuestEditMediaAndAppend(t *testing.T) {
 	exec("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, enc, created_at, guest_hash, audio_stored, audio_enc, file_stored, file_enc, file_name, file_size) VALUES ('i0','p0','tea',0.5,0.5,'مهمون','','{\"main\":1}',1,'mine',?,'{\"a\":1}',?,'{\"f\":1}','old.jpg',10)", oldAudio, oldFile)
 
 	// Foreign guest cannot delete media or append.
-	if _, _, _, _, found, owned := editOwnItem("i0", "theirs", editOwnItemInput{Guest: "x", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"}); !found || owned {
+	if _, _, _, _, _, found, owned := editOwnItem("i0", "theirs", editOwnItemInput{Guest: "x", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"}); !found || owned {
 		t.Fatalf("foreign media edit: found=%v owned=%v", found, owned)
 	}
 	// Append keeps the main sealed letter and stacks chunks.
@@ -105,7 +105,7 @@ func TestGuestEditMediaAndAppend(t *testing.T) {
 	chunk2 := `{"epk":"e2","iv":"i2","ct":"c2"}`
 	for _, c := range []string{chunk1, chunk2} {
 		cc := c
-		if _, _, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "append", Enc: &cc, AudioAction: "keep", FileAction: "keep"}); !found || !owned || !hasA || !hasF {
+		if _, _, _, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "append", Enc: &cc, AudioAction: "keep", FileAction: "keep"}); !found || !owned || !hasA || !hasF {
 			t.Fatalf("append: found=%v owned=%v hasA=%v hasF=%v", found, owned, hasA, hasF)
 		}
 	}
@@ -117,7 +117,7 @@ func TestGuestEditMediaAndAppend(t *testing.T) {
 		t.Fatalf("append stored main=%q append=%q", mainEnc, appendEnc)
 	}
 	// Delete voice + picture: columns cleared, old objects reported.
-	_, old, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"})
+	_, old, _, hasA, hasF, found, owned := editOwnItem("i0", "mine", editOwnItemInput{Guest: "مهمون", LetterMode: "keep", AudioAction: "delete", FileAction: "delete"})
 	if !found || !owned || hasA || hasF || len(old) != 2 {
 		t.Fatalf("delete media: found=%v owned=%v hasA=%v hasF=%v old=%v", found, owned, hasA, hasF, old)
 	}
@@ -132,7 +132,7 @@ func TestGuestEditMediaAndAppend(t *testing.T) {
 	newAudio, newAudioEnc := "cccccccccccccccccccccccccccccccc", `{"a":2}`
 	newFile, newFileEnc := "dddddddddddddddddddddddddddddddd", `{"f":2}`
 	var newSize int64 = 123
-	_, old, hasA, hasF, found, owned = editOwnItem("i0", "mine", editOwnItemInput{
+	_, old, _, hasA, hasF, found, owned = editOwnItem("i0", "mine", editOwnItemInput{
 		Guest: "مهمون", LetterMode: "keep",
 		AudioAction: "replace", AudioStored: &newAudio, AudioEnc: &newAudioEnc,
 		FileAction: "replace", FileStored: &newFile, FileSize: &newSize, FileEnc: &newFileEnc,
@@ -143,5 +143,42 @@ func TestGuestEditMediaAndAppend(t *testing.T) {
 	var gotA, gotF string
 	if err := sqldb.QueryRow("SELECT audio_stored, file_stored FROM item WHERE id='i0'").Scan(&gotA, &gotF); err != nil || gotA != newAudio || gotF != newFile {
 		t.Fatalf("replaced stored: %q %q %v", gotA, gotF, err)
+	}
+
+	for _, step := range []struct {
+		action, name, removed string
+		has                   bool
+	}{
+		{"replace", oldAudio, "", true},
+		{"keep", "", "", true},
+		{"replace", newAudio, "video/" + oldAudio, true},
+		{"delete", "", "video/" + newAudio, false},
+	} {
+		_, objects, hasVideo, audio, file, found, owned := editOwnItem("i0", "mine", editOwnItemInput{
+			Guest: "مهمون", LetterMode: "keep", AudioAction: "keep", FileAction: "keep", VideoAction: step.action, VideoStored: &step.name, VideoEnc: &newAudioEnc,
+		})
+		if !owned || !found || !audio || !file || hasVideo != step.has || (step.removed == "" && len(objects) != 0) || (step.removed != "" && (len(objects) != 1 || objects[0].Key != step.removed)) {
+			t.Fatalf("video %s: hasVideo=%v old=%v", step.action, hasVideo, objects)
+		}
+	}
+}
+
+func TestVideoEnc(t *testing.T) {
+	epk, iv := strings.Repeat("A", 87), strings.Repeat("B", 16)
+	for _, tc := range []struct {
+		key, nonce, mime string
+		want             bool
+	}{
+		{epk, iv, "video/mp4", true},
+		{epk, iv, "video/webm;codecs=vp8,opus", true},
+		{epk, iv, "audio/webm", false},
+		{epk, iv, "video/", false},
+		{epk, iv, "video/" + strings.Repeat("x", 95), false},
+		{epk[1:], iv, "video/mp4", false},
+		{epk, iv[1:] + "!", "video/mp4", false},
+	} {
+		if _, ok := isVideoEnc(map[string]any{"epk": tc.key, "iv": tc.nonce, "mime": tc.mime}); ok != tc.want {
+			t.Errorf("unexpected validation for %+v", tc)
+		}
 	}
 }
