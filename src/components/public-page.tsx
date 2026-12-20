@@ -4,9 +4,10 @@ import { useEffect, useState } from "react"
 
 import { Logo } from "@/components/logo"
 import { CARPETS, designImage, type CarpetKey } from "@/lib/catalog"
+import { PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
 
 type Tile = { id: string; name: string; design: string; items: number }
-type Data = { total: number; publicCount: number; top: Tile[]; recent: Tile[] }
+type Data = { total: number; publicCount: number; top: Tile[]; recent: Tile[]; tiles?: CarpetTile[] }
 
 // Preview seed (real top sofrehs, 2026-12-20) so the local preview renders
 // without a backend. Production data comes from /api/public-page, which
@@ -61,7 +62,7 @@ export function PublicPage() {
   }, [])
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-5 pt-5 pb-16">
+    <main className="mx-auto w-full max-w-6xl px-5 pt-5 pb-16">
       <header className="flex h-10 items-center justify-between">
         <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
           <Logo className="size-6" /> سفره‌مو بچین
@@ -74,6 +75,13 @@ export function PublicPage() {
         <p className="mx-auto mt-3 max-w-md leading-8 text-foreground/75">
           تا الان <b className="text-gold">{fa(data.total)}</b> سفره انداخته شده.
           این‌ها سفره‌هایی‌ان که صاحبشون عمومی‌شون کرده.
+        </p>
+      </section>
+
+      <section className="pb-12">
+        <PublicCarpet tiles={data.tiles?.length ? data.tiles : sampleTiles(1067)} demo={!data.tiles?.length} />
+        <p className="mt-3 text-center text-sm text-foreground/60">
+          هر خونهٔ این فرش یه سفرهٔ عمومیه؛ {fa(data.publicCount)} سفره کنار هم.
         </p>
       </section>
 

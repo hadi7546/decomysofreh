@@ -20,11 +20,20 @@ type publicPageSofreh struct {
 	Items  int    `json:"items"`
 }
 
+type publicPageTile struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Design string  `json:"design"`
+	Image  *string `json:"image"`
+	Snow   bool    `json:"snow"`
+}
+
 type publicPageData struct {
 	Total       int                `json:"total"`
 	PublicCount int                `json:"publicCount"`
 	Top         []publicPageSofreh `json:"top"`
 	Recent      []publicPageSofreh `json:"recent"`
+	Tiles       []publicPageTile   `json:"tiles"`
 }
 
 var publicPageCache struct {
@@ -76,6 +85,28 @@ func publicPageJSON() ([]byte, error) {
 		return nil, err
 	}
 	if data.Recent, err = publicPageQuery("MIN(s.created_at) DESC", 48); err != nil {
+		return nil, err
+	}
+	// Carpet tiles: every opt-in public sofreh, capped so the payload
+	// stays small; the canvas draws the 8 shared carpet arts, not items.
+	rows, err := sqldbRead.Query(`
+		SELECT s.group_id, MIN(s.name), MIN(s.design), MIN(s.image),
+		       MAX(s.snow_paid AND s.snow_enabled)
+		FROM sofreh s WHERE s.is_public = 1 AND s.deleted_at IS NULL
+		GROUP BY s.group_id ORDER BY MIN(s.created_at) DESC LIMIT 2000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	data.Tiles = []publicPageTile{}
+	for rows.Next() {
+		var t publicPageTile
+		if err := rows.Scan(&t.ID, &t.Name, &t.Design, &t.Image, &t.Snow); err != nil {
+			return nil, err
+		}
+		data.Tiles = append(data.Tiles, t)
+	}
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	body, err := json.Marshal(data)
