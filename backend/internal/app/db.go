@@ -510,6 +510,20 @@ func videoEnabled() bool {
 	return v == nil || *v != "0"
 }
 
+// Video messages are enabled only on @tara_mas for now (Hadi, 2026-12-20).
+func videoEnabledForSofreh(id string) bool {
+	if !videoEnabled() {
+		return false
+	}
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	var username sql.NullString
+	err := sqldbRead.QueryRow("SELECT username FROM sofreh WHERE (group_id = ? OR id = ?) AND username IS NOT NULL LIMIT 1", group, group).Scan(&username)
+	return err == nil && username.Valid && username.String == "tara_mas"
+}
+
 // Carpet-matched page background is off unless the admin turned it on.
 func carpetThemeEnabled() bool {
 	v := getSetting("carpet_theme_enabled")

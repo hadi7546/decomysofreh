@@ -395,7 +395,7 @@ func handleMine(w http.ResponseWriter, r *http.Request) {
 		"pubKey":            sofreh.PubKey,
 		"allowFile":         fileUploadEnabled(),
 		"allowAudio":        audioEnabled(),
-		"allowVideo":        videoEnabled(),
+		"allowVideo":        videoEnabledForSofreh(id),
 		"allowPaid":         paidVisibleForSofreh(r, id),
 		"paidFree":          admin,
 		"prices":            prices,
@@ -815,7 +815,7 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	}
 	if videoAction == "replace" {
 		meta, valid := isVideoEnc(videoMeta)
-		if sofreh.PubKey == nil || !videoEnabled() || !valid || video == nil {
+		if sofreh.PubKey == nil || !videoEnabledForSofreh(sofrehID) || !valid || video == nil {
 			cleanupNew()
 			bad(w, "ویدیومسیج معتبر نیست یا ضبط ویدیو فعلاً خاموشه.", 400)
 			return

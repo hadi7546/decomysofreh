@@ -251,7 +251,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	// browser, so only E2E sofrehs can take one (like voice notes).
 	allowFile := fileUploadEnabled() && sofreh.PubKey != nil
 	allowAudio := sofreh.PubKey != nil && audioEnabled()
-	allowVideo := sofreh.PubKey != nil && videoEnabled()
+	allowVideo := sofreh.PubKey != nil && videoEnabledForSofreh(id)
 
 	var b map[string]any
 	var file, audio, video *formFile
@@ -512,7 +512,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			bad(w, "روی این سفره نمی‌شه ویدیو ضبط کرد.", 400)
 			return
 		}
-		if !videoEnabled() {
+		if !videoEnabledForSofreh(id) {
 			bad(w, "ضبط ویدیو فعلاً خاموشه.", 400)
 			return
 		}
