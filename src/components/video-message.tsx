@@ -216,7 +216,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
             </svg>
             <span className="absolute left-1/2 top-[8%] flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white"><span className="size-2 animate-pulse rounded-full bg-red-500" />{clock(elapsed, t("fa", "en") === "fa")} / {clock(seconds, t("fa", "en") === "fa")}</span>
           </div>
-          <Button type="button" className="w-full" onClick={() => {
+          <Button type="button" size="xl" className="w-full" onClick={() => {
             const rec = recorder.current
             if (rec?.state === "recording") rec.stop()
           }}>{t("توقف", "Stop")} · {elapsed.toLocaleString(t("fa", "en"))} / {t("۳۰ ثانیه", "30 seconds")}</Button>
@@ -229,9 +229,9 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
           </p>
           <div className="flex flex-wrap gap-2">
             {allowed && <>
-              <Button type="button" variant="outline" className="flex-1" disabled={disabled || busy} onClick={record}><VideoIcon />{blob || existing ? t("ضبط دوباره", "Record again") : t("ضبط ویدیو", "Record video")}</Button>
+              <Button type="button" variant="outline" size="xl" className="flex-1" disabled={disabled || busy} onClick={record}><VideoIcon />{blob || existing ? t("ضبط دوباره", "Record again") : t("ضبط ویدیو", "Record video")}</Button>
             </>}
-            {(blob || existing) && <Button type="button" variant="ghost" disabled={disabled || busy} onClick={() => blob ? setBlob(null) : setRemove(!remove)}>
+            {(blob || existing) && <Button type="button" variant="ghost" size="xl" disabled={disabled || busy} onClick={() => blob ? setBlob(null) : setRemove(!remove)}>
               {remove ? t("لغو حذف", "Undo") : blob && existing ? t("حذف ویدیوی تازه", "Discard replacement") : t("حذف ویدیو", "Delete video")}
             </Button>}
           </div>
