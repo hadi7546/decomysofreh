@@ -309,6 +309,7 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 	// the pubKey requirement is enforced by the placement route).
 	allowFile := fileUploadEnabled()
 	allowAudio := audioEnabled()
+	allowVideo := videoEnabled()
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{
 		// id+name of the requested page, for generateMetadata
@@ -321,6 +322,7 @@ func handlePageGuest(w http.ResponseWriter, r *http.Request) {
 		"canPlaceMore":      adminSignedIn(r),
 		"allowFile":         allowFile,
 		"allowAudio":        allowAudio,
+		"allowVideo":        allowVideo,
 		"themeVars":         pageThemeVars(sofreh),
 	})
 }

@@ -50,6 +50,11 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	exec(`INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, reported) VALUES
 	('later','p1','tea',0,0,'g','second',4,'g4',0),
 	('early','p1','tea',0,0,'g','first',1,'g5',1)`)
+	stored, enc := storeVideo(&formFile{data: []byte("sealed-video")}, VideoEnc{Epk: strings.Repeat("A", 87), Iv: strings.Repeat("B", 16), Mime: "video/mp4"})
+	if stored == nil {
+		t.Fatal("store video")
+	}
+	exec("UPDATE item SET video_stored=?,video_enc=? WHERE id='iaud'", stored, enc)
 	// Session minted on the continuation page p1 only.
 	token := "testtoken123"
 	exec("INSERT INTO session (token_hash, sofreh_id, expires_at) VALUES (?, 'p1', ?)", hashToken(token), nowMs()+3600_000)
@@ -74,6 +79,9 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	}
 	if rec := get(handleItemAudio, "/api/item/iaud/audio", "iaud"); rec.Code != 404 {
 		t.Fatalf("audio before unlock = %d, want 404", rec.Code)
+	}
+	if rec := get(handleItemVideo, "/api/item/iaud/video", "iaud"); rec.Code != 404 {
+		t.Fatalf("video before unlock = %d", rec.Code)
 	}
 	// Owner view needs a session for the exact page; mint one for p0 too
 	// via direct insert (login would rotate p1's).
@@ -112,7 +120,7 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 		}
 		return rec.Body.String()
 	}
-	if body := ownerView(false); strings.Contains(body, "old.jpg") || strings.Contains(body, "fileEnc") {
+	if body := ownerView(false); strings.Contains(body, "videoEnc") || strings.Contains(body, "old.jpg") || strings.Contains(body, "fileEnc") {
 		t.Fatalf("owner view before unlock leaks attachment metadata: %s", body)
 	}
 
@@ -127,8 +135,15 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	if rec := get(handleItemAudio, "/api/item/iaud/audio", "iaud"); rec.Code != 200 {
 		t.Fatalf("audio via group session = %d, want 200", rec.Code)
 	}
-	if body := ownerView(true); !strings.Contains(body, "old.jpg") || !strings.Contains(body, "fileEnc") {
+	if body := ownerView(true); !strings.Contains(body, "video/mp4") || !strings.Contains(body, "old.jpg") || !strings.Contains(body, "fileEnc") {
 		t.Fatalf("owner view after unlock missing attachment metadata: %s", body)
+	}
+	if rec := get(handleItemVideo, "/api/item/iaud/video", "iaud"); rec.Code != 200 || rec.Body.String() != "sealed-video" {
+		t.Fatalf("video after unlock = %d %q", rec.Code, rec.Body.String())
+	}
+	exec("UPDATE item SET reported=1 WHERE id='iaud'")
+	if rec := get(handleItemVideo, "/api/item/iaud/video", "iaud"); rec.Code != 404 {
+		t.Fatalf("reported video = %d", rec.Code)
 	}
 	// No session at all: 401.
 	req := httptest.NewRequest("GET", "/api/item/ienc/file", nil)

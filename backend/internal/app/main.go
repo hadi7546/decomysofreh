@@ -50,6 +50,8 @@ const (
 	maxItems       = 35 // per physical page
 	maxPic         = 1024 * 1024
 	maxPicSealed   = maxPic + 1024 // sealed picture: plaintext cap + GCM tag
+	maxVideoRaw    = 3 * 1024 * 1024
+	maxVideoSealed = maxVideoRaw + 1024
 	maxAudioRaw    = 1024 * 1024
 	maxAudioSealed = maxAudioRaw + 1024
 	moveWindowMs   = 60_000
@@ -237,6 +239,7 @@ func Run() {
 	mux.HandleFunc("POST /api/sofreh/{id}/owner/restore", handleOwnerRestore)
 	mux.HandleFunc("GET /api/item/{id}/file", handleItemFile)
 	mux.HandleFunc("GET /api/item/{id}/audio", handleItemAudio)
+	mux.HandleFunc("GET /api/item/{id}/video", handleItemVideo)
 	// admin (unauthenticated = empty 404, checked inside each handler)
 	mux.HandleFunc("POST /api/admin/login", handleAdminLogin)
 	mux.HandleFunc("POST /api/admin/logout", handleAdminLogout)

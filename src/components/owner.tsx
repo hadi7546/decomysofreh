@@ -26,14 +26,14 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
-import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
+import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideoEnc, openVideoBytes, type VideoEnc, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 
-type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
+type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; videoEnc?: VideoEnc | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
 // An attached picture is previewed inline; anything else stays a download.
 const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
@@ -460,6 +460,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                       پیام صوتی
                     </span>
                   )}
+                  {unlocked && isVideoEnc(it.videoEnc) && (
+                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
+                      <PlayIcon className="size-4 shrink-0" />
+                      {sofreh.language === "en" ? "Video message" : "ویدیومسیج"}
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
@@ -545,7 +551,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </DialogPopup>
       </Dialog>
 
-      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
+      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -1318,6 +1324,7 @@ function UnlockKey({ onPassword }: { onPassword: (password: string) => Promise<b
 }
 
 function ItemDrawer({
+  english,
   item,
   unlocked,
   unlockAt,
@@ -1331,6 +1338,7 @@ function ItemDrawer({
   onLoadFile,
   onClose,
 }: {
+  english: boolean
   item: OwnerItem | null
   unlocked: boolean
   unlockAt: number
@@ -1419,6 +1427,7 @@ function ItemDrawer({
                     </Button>
                   )
                 )}
+                {unlocked && priv && isVideoEnc(item.videoEnc) && <OwnerVideo key={item.id} id={item.id} meta={item.videoEnc} priv={priv} english={english} />}
                 {unlocked && item.falId ? (
                   <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
                     <ScrollTextIcon />
@@ -1435,3 +1444,37 @@ function ItemDrawer({
   )
 }
 
+
+function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; meta: VideoEnc; english: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [blob, setBlob] = useState<Blob | null>(null)
+  const [url, setUrl] = useState("")
+  const t = (fa: string, en: string) => english ? en : fa
+
+  useEffect(() => {
+    if (!blob) return
+    const src = URL.createObjectURL(blob)
+    setUrl(src)
+    return () => URL.revokeObjectURL(src)
+  }, [blob])
+
+  async function play() {
+    setBusy(true)
+    try {
+      const res = await fetch("/api/item/" + id + "/video")
+      if (!res.ok) throw new Error()
+      const bytes = await openVideoBytes(priv, meta, new Uint8Array(await res.arrayBuffer()))
+      setBlob(new Blob([bytes], { type: meta.mime }))
+    } catch {
+      toastManager.add({ title: t("ویدیو باز نشد، دوباره امتحان کن.", "Could not open the video. Try again."), type: "error" })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return url ? <video controls playsInline autoPlay src={url} className="max-h-72 w-full rounded-lg" /> : (
+    <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
+      <PlayIcon />{t("پخش ویدیومسیج", "Play video message")}
+    </Button>
+  )
+}
