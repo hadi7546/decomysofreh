@@ -129,7 +129,8 @@ in the owner's signed-in browser and submits rows to the import route.
 All sales routes require an admin session.
 
 - `POST /api/admin/plus-sales/sync` manually fetches all periods and products
-  from the panel (up to 100 pages). There is no sales poller.
+  from the panel (up to 100 pages). A poller also syncs every
+  5 minutes when panel credentials are configured.
   Returns `{ok, fetched, imported, matched, claimsApproved, skipped}`.
   Sync counts only new references as imported. Rows without a reference,
   email or positive amount count as skipped.

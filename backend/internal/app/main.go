@@ -130,6 +130,7 @@ func Run() {
 		// Load admin reports on demand. Starting them together fills the
 		// SQLite read pool and competes with public requests at startup.
 		startDarametPoller()
+		startPlusSyncPoller()
 	}
 	mux := http.NewServeMux()
 	// public
