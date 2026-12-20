@@ -1,10 +1,7 @@
 package app
 
-// Daramet Plus API layer (our side). Daramet has no official Plus
-// sales API and its terms forbid scraping the panel, so this is the
-// documented internal API: admin imports Plus sales (JSON or CSV),
-// and payment claims / gift orders auto-match by email, item and
-// amount. One sale verifies exactly one claim/order, atomically.
+// Admin imports and manual panel sync share sale storage and matching.
+// One sale verifies exactly one claim/order.
 //
 //	POST /api/admin/plus-sales/import
 //	  {sales:[{ref,productId,kind,amount,email,purchasedAt}]}
@@ -15,6 +12,8 @@ package app
 //	  unmatched imported sale matches email + kind + amount floor.
 
 import (
+	"context"
+	"database/sql"
 	"encoding/csv"
 	"net/http"
 	"strconv"
@@ -60,7 +59,44 @@ func parsePlusSalesCSV(text string) ([]plusSaleIn, bool) {
 }
 
 func importPlusSales(sales []plusSaleIn) (int, bool) {
+	_, ok := storePlusSales(sales)
+	if !ok {
+		return 0, false
+	}
+	return len(sales), true
+}
+
+type plusCounts struct {
+	OK             bool `json:"ok"`
+	Imported       int  `json:"imported"`
+	Matched        int  `json:"matched"`
+	ClaimsApproved int  `json:"claimsApproved"`
+}
+
+func importAndMatchPlusSales(ctx context.Context, sales []plusSaleIn) plusCounts {
+	n, ok := storePlusSales(sales)
+	if !ok {
+		return plusCounts{}
+	}
+	return plusCounts{OK: true, Imported: n, Matched: matchOpenGiftOrders(ctx), ClaimsApproved: autoApproveClaims()}
+}
+
+func storePlusSales(sales []plusSaleIn) (int, bool) {
+	inserted := 0
+	// Plus fields stay out of the public catalog. Read saved codes only here.
+	overrides := itemConfigOverrides()
+	kinds := make(map[string]string)
+	for _, item := range defaultItemCatalog {
+		if id := overrides[item.kind].PlusProductID; id != nil {
+			if code := strings.TrimSpace(*id); code != "" {
+				kinds[code] = item.kind
+			}
+		}
+	}
 	for _, s := range sales {
+		if s.Kind == "" {
+			s.Kind = kinds[s.ProductID]
+		}
 		if s.Ref == "" || len(s.Ref) > 200 || s.Amount <= 0 {
 			return 0, false
 		}
@@ -69,20 +105,31 @@ func importPlusSales(sales []plusSaleIn) (int, bool) {
 				return 0, false
 			}
 		}
-		if _, err := sqldb.Exec(`INSERT INTO plus_sale
+		id := newID()
+		var stored string
+		err := sqldb.QueryRow(`INSERT INTO plus_sale
 			(id, daramet_ref, product_id, kind, amount, buyer_email_hash, purchased_at, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(daramet_ref) DO UPDATE SET
 				product_id=excluded.product_id, kind=excluded.kind,
 				amount=excluded.amount, buyer_email_hash=excluded.buyer_email_hash,
 				purchased_at=excluded.purchased_at
-			WHERE plus_sale.matched_order_id IS NULL`,
-			newID(), s.Ref, s.ProductID, s.Kind, s.Amount,
-			emailHash(s.Email), s.PurchasedAt, nowMs()); err != nil {
+			WHERE plus_sale.matched_order_id IS NULL RETURNING id`,
+			id, s.Ref, s.ProductID, s.Kind, s.Amount,
+			emailHash(s.Email), s.PurchasedAt, nowMs()).Scan(&stored)
+		// Matched sales are excluded by the update predicate and return no row.
+		if err == sql.ErrNoRows {
+			continue
+		}
+		if err != nil {
 			return 0, false
 		}
+		// Updates retain the original ID.
+		if stored == id {
+			inserted++
+		}
 	}
-	return len(sales), true
+	return inserted, true
 }
 
 // approvePaymentClaim verifies the claim's order / mints its gift

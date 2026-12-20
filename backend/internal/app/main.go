@@ -269,6 +269,7 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("DELETE /api/admin/accounts", handleAdminAccounts)
+	registerPlusSalesRoutes(mux)
 	mux.HandleFunc("POST /api/admin/paid-orders", handleAdminPaidOrderUpdate)
 	mux.HandleFunc("GET /api/admin/gifts", handleAdminGiftList)
 	mux.HandleFunc("POST /api/admin/gifts", handleAdminGiftCreate)
@@ -325,4 +326,10 @@ func Run() {
 		IdleTimeout:       120 * time.Second,
 	}
 	log.Fatal(srv.ListenAndServe())
+}
+
+func registerPlusSalesRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/admin/plus-sales/sync", handleAdminPlusSync)
+	mux.HandleFunc("POST /api/admin/plus-sales/import", handleAdminPlusSalesImport)
+	mux.HandleFunc("GET /api/admin/plus-sales", handleAdminPlusSales)
 }

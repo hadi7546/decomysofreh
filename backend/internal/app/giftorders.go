@@ -803,14 +803,14 @@ func handleAdminPlusSalesImport(w http.ResponseWriter, r *http.Request) {
 			sales = append(sales, sale)
 		}
 	}
-	imported, ok := importPlusSales(sales)
-	if !ok {
+	counts := importAndMatchPlusSales(r.Context(), sales)
+	if !counts.OK {
 		bad(w, "هر فروش مرجع و مبلغ مثبت و چیدنی معتبر می‌خواد.", 400)
 		return
 	}
-	matched := matchOpenGiftOrders(r.Context())
-	claimsApproved := autoApproveClaims()
-	writeJSON(w, 200, map[string]any{"ok": true, "imported": imported, "matched": matched, "claimsApproved": claimsApproved})
+	// Manual import reports accepted rows, including retries.
+	counts.Imported = len(sales)
+	writeJSON(w, 200, counts)
 }
 
 // matchOpenGiftOrders retries verification for every open gift order

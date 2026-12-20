@@ -124,14 +124,31 @@ E2E test suite against it.
 
 ## Daramet Plus API (our side)
 
-Daramet has no official Plus sales API and its terms forbid scraping
-the panel, so sales enter through this documented internal API and
-auto-match payment claims / gift orders by email, item and amount.
-One sale verifies exactly one claim/order, atomically.
+Muse reads [panel sales](https://panel.daramet.com/services/retail/sells)
+in the owner's signed-in browser and submits rows to the import route.
+All sales routes require an admin session.
+
+- `POST /api/admin/plus-sales/sync` manually fetches all periods and products
+  from the panel (up to 100 pages). There is no sales poller.
+  Returns `{ok, fetched, imported, matched, claimsApproved, skipped}`.
+  Sync counts only new references as imported. Rows without a reference,
+  email or positive amount count as skipped.
+- Set `DARAMET_PANEL_ACCT` to the raw `acct` cookie value only in the
+  server's private `.env`. Never commit or log it. Missing credentials
+  return 503. Panel errors return 502, including expired sessions.
+- `DARAMET_PANEL_BASE_URL` defaults to `https://panel.daramet.com`.
+  Override only for trusted tests with dummy credentials.
+
+Send the 11-digit tracking code as a string in `ref`, the integer Toman
+amount in `amount`, and a Unix millisecond timestamp in `purchasedAt`.
+An empty `kind` uses the stored item configuration's `plusProductId` mapping
+when available and stays empty otherwise. Import is idempotent by tracking
+code. A retry can update an unmatched sale. Matched sales remain unchanged
+and cannot approve another claim or order.
 
 - `POST /api/admin/plus-sales/import` (admin session)
-  - JSON: `{"sales":[{"ref":"SALE1","email":"sara@example.com","amount":50000,"kind":"chocolate","productId":"EJK-827","purchasedAt":0}]}`
-  - or CSV: `{"csv":"ref,email,amount,kind,productId\nSALE1,sara@example.com,50000,chocolate,EJK-827"}`
+  - JSON: `{"sales":[{"ref":"01234567890","email":"sara@example.com","amount":50000,"kind":"","productId":"EJK-827","purchasedAt":1797800000000}]}`
+  - or CSV: `{"csv":"ref,email,amount,kind,productId\n01234567890,sara@example.com,50000,chocolate,EJK-827"}`
   - Returns `{ok, imported, matched, claimsApproved}`.
 - `GET /api/admin/plus-sales` (admin session) — imported sales.
 - `POST /api/payment-claims {"email":"..."}` — buyer return page,
