@@ -10,7 +10,7 @@ import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
 import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, SofrehLanguage, ThemeVars } from "@/lib/catalog"
 
-type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; snow?: boolean; items: PublicItem[] }[] }
+type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; cat?: boolean; snow?: boolean; items: PublicItem[] }[] }
 type MinePayload = {
   mineId: string | null
   minePlacedAt: number | null
@@ -122,7 +122,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
           kind: "ready",
           data: {
             pages: board.pages.map((p) => ({
-              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames, snow: !!p.snow, language: mine.language === "en" ? "en" : "fa" },
+              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames, cat: !!p.cat, snow: !!p.snow, language: mine.language === "en" ? "en" : "fa" },
               items: p.items,
             })),
             allowFile: mine.allowFile,
