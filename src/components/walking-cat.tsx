@@ -98,44 +98,48 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-// Real recorded kitten mew, only at full press, no purr.
-// "Maullido de gata hembra joven.ogg", Wikimedia Commons, CC0:
-// https://commons.wikimedia.org/wiki/File:Maullido_de_gata_hembra_joven.ogg
-// Trimmed, loudness-normalized, transcoded to public/cat-meow3.mp3.
-function useMeow(held: boolean, pressure: MotionValue<number>) {
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-  useEffect(() => {
-    const audio = new Audio("/cat-meow3.mp3")
-    audio.preload = "auto"
-    audio.volume = 1
-    audioRef.current = audio
-    return () => { audio.pause() }
-  }, [])
-  useEffect(() => {
-    if (!held) return
-    let meowed = false
-    return pressure.on("change", value => {
-      if (meowed || value < 0.95) return
-      meowed = true
-      const audio = audioRef.current
-      if (!audio) return
-      audio.currentTime = 0
-      void audio.play().catch(() => {})
-    })
-  }, [held, pressure])
+// Press-and-hold pets the cat; moving past this many px turns the press
+// into a drag so guests can park the cat anywhere in the viewport.
+const DRAG_THRESHOLD = 8
+
+type DragState = {
+  pointerId: number
+  startX: number
+  startY: number
+  left: number
+  top: number
+  width: number
+  height: number
+  active: boolean
+}
+
+function clampToViewport(left: number, top: number, width: number, height: number) {
+  return {
+    left: Math.max(0, Math.min(left, Math.max(0, window.innerWidth - width))),
+    top: Math.max(0, Math.min(top, Math.max(0, window.innerHeight - height))),
+  }
 }
 
 export function WalkingCat({ label, variant, position = "bottom-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
   const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
   const [contact, setContact] = useState<number | string | null>(null)
   const [motionPaused, setMotionPaused] = useState(true)
+  // Once dragged, the cat keeps an explicit viewport position instead of
+  // the owner's chosen corner; null means it still sits in that corner.
+  const [draggedPos, setDraggedPos] = useState<{ left: number; top: number } | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const dragRef = useRef<DragState | null>(null)
+  const catRef = useRef<HTMLButtonElement | null>(null)
   const held = contact !== null
   const rig = useCatRig(held, motionPaused)
-  useMeow(held, rig.pressure)
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const release = () => setContact(null)
+    const release = () => {
+      setContact(null)
+      dragRef.current = null
+      setDragging(false)
+    }
     const syncMotion = () => {
       if (document.hidden) release()
       setMotionPaused(document.hidden || preference.matches)
@@ -156,6 +160,19 @@ export function WalkingCat({ label, variant, position = "bottom-left" }: { label
     if (v === "cream" || v === "black" || v === "garfield") setStoredVariant(v)
   }, [])
 
+  // Keep a dragged cat inside the viewport when the window shrinks/rotates.
+  const hasDragged = draggedPos !== null
+  useEffect(() => {
+    if (!hasDragged) return
+    const clamp = () => {
+      const rect = catRef.current?.getBoundingClientRect()
+      if (!rect) return
+      setDraggedPos(prev => prev ? clampToViewport(prev.left, prev.top, rect.width, rect.height) : prev)
+    }
+    window.addEventListener("resize", clamp)
+    return () => window.removeEventListener("resize", clamp)
+  }, [hasDragged])
+
   function followHand(e: PointerEvent<HTMLButtonElement>) {
     if (motionPaused) return
     const { left, width } = e.currentTarget.getBoundingClientRect()
@@ -165,20 +182,58 @@ export function WalkingCat({ label, variant, position = "bottom-left" }: { label
 
   function releasePointer(e: PointerEvent<HTMLButtonElement>) {
     if (contact === e.pointerId) setContact(null)
+    if (dragRef.current?.pointerId === e.pointerId) {
+      dragRef.current = null
+      setDragging(false)
+    }
+  }
+
+  function movePointer(e: PointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== e.pointerId) return
+    const dx = e.clientX - drag.startX
+    const dy = e.clientY - drag.startY
+    if (!drag.active) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) {
+        // Still a press: keep petting, head follows the hand.
+        if (contact === e.pointerId) followHand(e)
+        return
+      }
+      // Past the threshold it is a drag, not a pet: end the petting
+      // animation and carry the cat instead.
+      drag.active = true
+      setDragging(true)
+      setContact(null)
+    }
+    e.preventDefault()
+    setDraggedPos(clampToViewport(drag.left + dx, drag.top + dy, drag.width, drag.height))
   }
 
   return (
-    <button type="button" className={styles.cat} data-position={position} aria-label={label}
+    <button type="button" ref={catRef} className={styles.cat} data-position={position} data-dragging={dragging} aria-label={label}
+      style={draggedPos ? { left: draggedPos.left, top: draggedPos.top, right: "auto", bottom: "auto", transform: "none" } : undefined}
       onPointerDown={e => {
-        if (held || e.button !== 0 || !e.isPrimary) return
+        if (held || dragging || e.button !== 0 || !e.isPrimary) return
         e.currentTarget.setPointerCapture(e.pointerId)
+        const rect = e.currentTarget.getBoundingClientRect()
+        dragRef.current = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          left: rect.left,
+          top: rect.top,
+          width: rect.width,
+          height: rect.height,
+          active: false,
+        }
         setContact(e.pointerId)
         followHand(e)
       }}
-      onPointerMove={e => { if (contact === e.pointerId) followHand(e) }}
+      onPointerMove={movePointer}
       onPointerUp={releasePointer}
       onPointerCancel={releasePointer}
       onLostPointerCapture={releasePointer}
+      onDragStart={e => e.preventDefault()}
       onContextMenu={e => e.preventDefault()}
       onBlur={() => setContact(null)}
       onKeyDown={e => {

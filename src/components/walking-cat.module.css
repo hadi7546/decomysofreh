@@ -7,7 +7,7 @@
   padding: 0;
   background: none;
   border: 0;
-  cursor: pointer;
+  cursor: grab;
   touch-action: none;
   pointer-events: none;
   -webkit-touch-callout: none;
@@ -28,6 +28,7 @@
 .cat[data-position="top-left"] { bottom: auto; top: 104px; }
 .cat[data-position="top-right"] { left: auto; right: 4px; bottom: auto; top: 104px; }
 .cat[data-position$="-right"] svg { transform: scaleX(-1); }
+.cat[data-dragging="true"] { cursor: grabbing; }
 .cat:focus-visible { outline: 3px solid #e7b45a; outline-offset: 4px; border-radius: 24px; }
 .body { display: block; transform-origin: 53% 92%; }
 .body svg > g { pointer-events: visiblePainted; }
