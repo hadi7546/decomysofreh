@@ -97,14 +97,14 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-// Real recorded meow on press, no purr. "Meow.ogg" by Dan Crosby
-// (his cat Silas), Wikimedia Commons, CC BY-SA 3.0:
-// https://commons.wikimedia.org/wiki/File:Meow.ogg
-// Normalized and transcoded to public/cat-meow.mp3.
+// Real recorded kitten mew on press, no purr.
+// "Maullido de gata hembra joven.ogg", Wikimedia Commons, CC0:
+// https://commons.wikimedia.org/wiki/File:Maullido_de_gata_hembra_joven.ogg
+// Trimmed, loudness-normalized, transcoded to public/cat-meow2.mp3.
 function useMeow(held: boolean) {
   useEffect(() => {
     if (!held) return
-    const audio = new Audio("/cat-meow.mp3")
+    const audio = new Audio("/cat-meow2.mp3")
     audio.volume = 0.9
     void audio.play().catch(() => {})
     return () => { audio.pause() }
