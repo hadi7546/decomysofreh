@@ -61,6 +61,8 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [preview, setPreview] = useState<"snow" | "cat" | null>(null)
+  const [decorPromoOff, setDecorPromoOff] = useState(false)
+  useEffect(() => { setDecorPromoOff(localStorage.getItem("decor-promo-off-" + id) === "1") }, [id])
 
   function startPreview(kind: "snow" | "cat") {
     setPreview(kind)
@@ -437,6 +439,26 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             return !!k
           }} />
         </div>
+      )}
+
+      {sofreh.language !== "en" && !decorPromoOff && !(sofreh.catPaid && sofreh.snowPaid) && (
+        <section className="order-4 mt-6 overflow-hidden rounded-2xl border-2 border-gold/60 bg-gold/10 p-4 shadow-[0_0_35px_-12px_var(--gold)] lg:mt-6" aria-label="آراستنی‌های سفره">
+          <div className="flex items-start gap-3">
+            <span className="relative grid size-12 shrink-0 place-items-center rounded-xl border border-gold/50 bg-gold/15 px-1"><span className="block w-10"><CatArt /></span><SnowflakeIcon className="absolute -end-1.5 -top-1.5 size-4 text-white drop-shadow" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-gold">آراستنی‌های سفره</p>
+              <h2 className="mt-0.5 text-lg font-extrabold">سفره‌ت رو قشنگ‌تر کن ❄️🐱</h2>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">برف روی سفره‌ت بباره یا یه گربهٔ پشمالو یه گوشه‌ش بخوابه؛ مهمون‌ها هم می‌بیننش و می‌تونن نازش کنن.</p>
+              <p className="mt-2 text-sm">
+                {!sofreh.catPaid && !sofreh.snowPaid ? <><span className="text-muted-foreground line-through">{fa(SNOW_PRICE + CAT_PRICE)}</span>{" "}<strong className="text-[#e7b45a]">هر دو با هم {fa(DECOR_BUNDLE_PRICE)} تومان</strong></> : !sofreh.catPaid ? <strong className="text-[#e7b45a]">گربهٔ پشمالو {fa(CAT_PRICE)} تومان</strong> : <strong className="text-[#e7b45a]">برف روی سفره {fa(SNOW_PRICE)} تومان</strong>}
+              </p>
+            </div>
+            <button type="button" aria-label="بستن تبلیغ آراستنی‌ها" onClick={() => { localStorage.setItem("decor-promo-off-" + id, "1"); setDecorPromoOff(true) }} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition hover:bg-muted">
+              <XIcon className="size-4" />
+            </button>
+          </div>
+          <Button size="xl" className="mt-3 w-full" onClick={() => setTab("arastani")}>دیدن و خرید آراستنی‌ها</Button>
+        </section>
       )}
 
       <section className="order-5 mt-8 space-y-3 lg:mt-6">
