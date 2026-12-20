@@ -96,7 +96,7 @@ func TestPaidCatEffect(t *testing.T) {
 		t.Fatalf("continuation cat = %+v", s)
 	}
 	// Owner picks where the cat sits; it sticks chain-wide and on the board.
-	if s := getSofreh("p0"); s.CatPosition != "bottom-left" {
+	if s := getSofreh("p0"); s.CatPosition != "top-left" {
 		t.Fatalf("default position %q", s.CatPosition)
 	}
 	if rec := post("/api/sofreh/p0/owner/cat-position", `{"position":"top-right"}`, token, handleOwnerCatPosition); rec.Code != 200 {

@@ -3,7 +3,7 @@
   left: 4px;
   bottom: 104px;
   z-index: 15;
-  width: clamp(90px, 28vw, 120px);
+  width: clamp(72px, 22vw, 96px);
   padding: 0;
   background: none;
   border: 0;
@@ -17,7 +17,7 @@
   filter: drop-shadow(0 6px 6px #30140640);
 }
 @media (min-width: 1024px) {
-  .cat { left: 14px; bottom: 0; }
+  .cat { left: 14px; bottom: 0; width: 120px; }
   .cat[data-position="bottom-right"] { right: 14px; }
   .cat[data-position="middle-left"], .cat[data-position="middle-right"] { bottom: auto; }
   .cat[data-position="top-left"], .cat[data-position="top-right"] { bottom: auto; }

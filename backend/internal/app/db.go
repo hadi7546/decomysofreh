@@ -245,7 +245,7 @@ func openDB() error {
 		"sofreh ADD COLUMN language TEXT NOT NULL DEFAULT 'fa'",
 		"sofreh ADD COLUMN cat_paid INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN cat INTEGER NOT NULL DEFAULT 0",
-		"sofreh ADD COLUMN cat_position TEXT NOT NULL DEFAULT 'bottom-left'",
+		"sofreh ADD COLUMN cat_position TEXT NOT NULL DEFAULT 'top-left'",
 		"sofreh ADD COLUMN snow_paid INTEGER NOT NULL DEFAULT 0",
 		"sofreh ADD COLUMN snow_enabled INTEGER NOT NULL DEFAULT 0",
 		"admin_session ADD COLUMN username TEXT",
@@ -913,7 +913,7 @@ func scanSofreh(scan func(...any) error) (*Sofreh, error) {
 	s.SnowEnabled = snowEnabled != 0
 	s.Snow = s.SnowPaid && s.SnowEnabled
 	if !validCatPosition(s.CatPosition) {
-		s.CatPosition = "bottom-left"
+		s.CatPosition = "top-left"
 	}
 	s.Language = "fa"
 	if language.Valid && language.String == "en" {

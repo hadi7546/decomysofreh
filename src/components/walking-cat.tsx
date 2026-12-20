@@ -120,7 +120,7 @@ function clampToViewport(left: number, top: number, width: number, height: numbe
   }
 }
 
-export function WalkingCat({ label, variant, position = "bottom-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
+export function WalkingCat({ label, variant, position = "top-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
   const [storedVariant, setStoredVariant] = useState<CatVariant>("cream")
   const [contact, setContact] = useState<number | string | null>(null)
   const [motionPaused, setMotionPaused] = useState(true)

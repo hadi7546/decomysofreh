@@ -61,10 +61,10 @@ func paidItemPrices() map[string]int64 {
 // grants snow_paid chain-wide instead of unlocking a placement.
 const catKind = "cat"
 const catPrice int64 = 200000
-const catOnlyUsername = "hadi"
+var catOnlyUsernames = map[string]bool{"hadi": true, "tara_mas": true}
 
 func catAllowedForSofreh(id string) bool {
-	return strings.EqualFold(sofrehOwnerUsername(id), catOnlyUsername)
+	return catOnlyUsernames[strings.ToLower(sofrehOwnerUsername(id))]
 }
 
 const snowKind = "snow"

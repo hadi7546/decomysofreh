@@ -276,8 +276,8 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
-      {username?.toLowerCase() === "hadi" && (
-        <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "bottom-left"} onPositionChanged={(catPosition) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPosition }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPosition } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
+      {["hadi", "tara_mas"].includes(username?.toLowerCase() ?? "") && (
+        <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} onPositionChanged={(catPosition) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPosition }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPosition } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
           if (catPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
         }} />
@@ -886,7 +886,7 @@ function PaidEffect({ kind, id, paid, enabled, position, onPreview, onChanged, o
   }
   async function pickPosition(next: CatPosition) {
     if (busy || next === position) return
-    const prev = position ?? "bottom-left"
+    const prev = position ?? "top-left"
     onPositionChanged?.(next)
     setBusy(true)
     const res = await fetch("/api/sofreh/" + id + "/owner/cat-position", {
