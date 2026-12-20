@@ -3,54 +3,44 @@
   top: 54px;
   left: 10px;
   z-index: 15;
-  width: clamp(110px, 14vw, 158px);
+  width: clamp(128px, 15vw, 180px);
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
   border-radius: 50%;
-  filter: drop-shadow(0 4px 3px #30140635);
+  filter: drop-shadow(0 3px 3px #24100d50);
 }
-.cat svg { overflow: visible; }
-.cat[data-right="true"] svg { scale: -1 1; }
-.cat [data-part] { transform-box: fill-box; transform-origin: center bottom; }
-.cat [data-part="tail"] { transform-origin: 10% 85%; }
-.cat [data-part="bell"] { transform-origin: top; }
-.cat span {
+.kitten {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  background: url("/kitten-walk.webp") var(--frame, 0% 0%) / 300% 300% no-repeat;
+  transform-origin: 50% 93%;
+}
+.cat[data-right="true"] .kitten { scale: -1 1; }
+/* The curled-up kitten faces the opposite way in the last cell. */
+.cat[data-pet] .kitten { background-position: 100% 100%; scale: -1 1; }
+.cat[data-pet][data-right="true"] .kitten { scale: 1 1; }
+.heart {
   position: absolute;
-  top: 6%;
-  left: 42%;
-  color: #ee3957;
-  font-size: 24px;
+  top: 0;
+  left: 23%;
+  color: #ff4861;
+  font-size: 23px;
   opacity: 0;
   pointer-events: none;
 }
-.cat[data-pet] span { animation: heart 1s ease-out; }
+.cat[data-right="true"] .heart { left: 66%; }
+.cat[data-pet] .heart { animation: heart 1.8s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
-  .cat [data-part="eyes"] { transform-origin: center; animation: blink 4s infinite; }
-  .cat[data-pet] [data-part="eyes"] { animation: closeEyes 1s; }
-  .cat [data-part="body"] { animation: breathe 3s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="head"] { animation: nod .3s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="tail"] { animation: wag .6s ease-in-out infinite; }
-  .cat[data-walk="true"] [data-part="bell"] { animation: swing .6s infinite; }
-  .cat[data-pet] [data-part="head"] { animation: nuzzle .75s ease-in-out; }
-  .cat[data-pet] [data-part="body"] { animation: ripple .65s .1s ease-in-out; }
-  .cat[data-pet] [data-part="tail"] { animation: wag .55s .25s ease-in-out; }
-  .cat[data-pet] [data-part="bell"] { animation: swing .6s; }
-  .cat[data-pet] span { translate: 0 -25px; transition: translate .95s ease-out; }
+  .cat[data-walk="false"] .kitten { animation: breathe 3s ease-in-out infinite; }
+  .cat[data-pet] .kitten { animation: cuddle 1.8s ease-in-out; }
+  .cat[data-pet] .heart { translate: 0 -18px; transition: translate 1.7s ease-out; }
 }
-@keyframes blink { 0%, 91%, 98%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
-@keyframes closeEyes { 15%, 80% { transform: scaleY(.1); } }
-@keyframes breathe { 50% { transform: scaleY(1.035); } }
-@keyframes nod { 50% { transform: translateY(-5%) rotate(-2deg); } }
-@keyframes wag { 50% { transform: rotate(9deg); } }
-@keyframes swing { 25% { transform: rotate(19deg); } 75% { transform: rotate(-19deg); } }
-@keyframes nuzzle {
-  35% { transform: rotate(-9deg) scale(1.04, .91); }
-  70% { transform: rotate(5deg) scale(.98, 1.05); }
+@keyframes breathe { 50% { transform: scaleY(1.02); } }
+@keyframes cuddle {
+  12% { transform: scale(1.035, .92); }
+  31%, 68% { transform: scale(.99, 1.04); }
+  48%, 84% { transform: scale(1.015, .97); }
 }
-@keyframes ripple {
-  25% { transform: scale(1.06, .87); }
-  55% { transform: scale(.96, 1.12) skewX(-5deg); }
-  80% { transform: scale(1.02, .97); }
-}
-@keyframes heart { 15%, 65% { opacity: 1; } }
+@keyframes heart { 12%, 60% { opacity: 1; } }

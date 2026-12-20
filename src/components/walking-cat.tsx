@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { animateLegs, CatArt } from "./cat-art"
+import { CatArt } from "./cat-art"
 import styles from "./walking-cat.module.css"
 
 export function WalkingCat({ label }: { label: string }) {
@@ -11,13 +11,15 @@ export function WalkingCat({ label }: { label: string }) {
   useEffect(() => {
     const cat = ref.current!
     const reduced = matchMedia("(prefers-reduced-motion: reduce)")
-    const legs = cat.querySelectorAll<SVGGElement>("[data-leg]")
-    let cycle = 0, stride = 0
-    function gait(distance: number, dt: number) {
-      if (!distance && !stride) return
-      stride = distance ? Math.min(1, stride + dt * 7) : Math.max(0, stride - dt * 6)
-      cycle = (cycle + distance * 240 / (size * 86)) % 1
-      animateLegs(legs, cycle, stride)
+    // The first eight cells form one stride. The last is reserved for petting.
+    const sprite = cat.querySelector<HTMLElement>("." + styles.kitten)!
+    let cycle = 0, previous = 0
+    function gait(distance: number) {
+      cycle = distance ? (cycle + distance / (size * .55)) % 1 : 0
+      const cell = Math.floor(cycle * 8)
+      if (cell === previous) return
+      previous = cell
+      sprite.style.setProperty("--frame", (cell % 3) * 50 + "% " + Math.floor(cell / 3) * 50 + "%")
     }
 
     let width = 0, height = 0, size = 0
@@ -32,7 +34,7 @@ export function WalkingCat({ label }: { label: string }) {
       y = targetY = height * 0.88
       cat.style.translate = x + "px " + y + "px"
       cat.dataset.walk = "false"
-      gait(0, 1)
+      gait(0)
       cancelAnimationFrame(frame)
       if (!reduced.matches) frame = requestAnimationFrame(move)
     }
@@ -50,7 +52,7 @@ export function WalkingCat({ label }: { label: string }) {
       const dt = Math.min(50, now - last) / 1000
       last = now
       if (now < restUntil.current || cat.matches(":focus-visible")) {
-        gait(0, dt)
+        gait(0)
         cat.dataset.walk = "false"
         return
       }
@@ -64,14 +66,14 @@ export function WalkingCat({ label }: { label: string }) {
       const distance = Math.hypot(dx, dy)
       const gap = following ? size * 0.84 : 1
       if (distance <= gap + 0.5) {
-        gait(0, dt)
+        gait(0)
         cat.dataset.walk = "false"
         return
       }
       cat.dataset.walk = "true"
       if (Math.abs(dx) > 5) cat.dataset.right = String(dx > 0)
       const step = Math.min(distance - gap, dt * (following ? size * 1.14 : size * .53))
-      gait(step, dt)
+      gait(step)
       x += dx * step / distance
       y += dy * step / distance
       cat.style.translate = x + "px " + y + "px"
@@ -91,7 +93,7 @@ export function WalkingCat({ label }: { label: string }) {
 
   function pet() {
     const cat = ref.current!
-    restUntil.current = performance.now() + 1400
+    restUntil.current = performance.now() + 1900
     cat.dataset.walk = "false"
     cat.dataset.pet = "true"
     for (const animation of cat.getAnimations({ subtree: true })) animation.currentTime = 0
@@ -104,7 +106,7 @@ export function WalkingCat({ label }: { label: string }) {
         if (event.target === event.currentTarget.lastElementChild) delete event.currentTarget.dataset.pet
       }}>
       <CatArt />
-      <span aria-hidden="true">♥</span>
+      <span className={styles.heart} aria-hidden="true">♥</span>
     </button>
   )
 }
