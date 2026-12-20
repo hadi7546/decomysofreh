@@ -365,6 +365,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setMine(readMySofreh())
   }, [])
+  // decorations come after the password: once the sofreh exists,
+  // show the showcase once before handing over the link
+  useEffect(() => {
+    if (f.made) setDecorStep(true)
+  }, [f.made])
 
   const uploaded = f.tab === "upload" && !!f.preview
 
@@ -433,7 +438,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           {showForm || f.made ? (
             <>
               {!f.made && (
-                <button type="button" onClick={() => swap("panel-out", () => passwordStep ? (setPasswordStep(false), setDecorStep(true)) : decorStep ? setDecorStep(false) : setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
+                <button type="button" onClick={() => swap("panel-out", () => passwordStep ? setPasswordStep(false) : setShowForm(false))} className="mb-5 inline-flex items-center gap-1 text-sm text-muted-foreground transition hover:text-foreground">
                   <ArrowRightIcon className="size-4" />
                   بازگشت
                 </button>
@@ -636,10 +641,10 @@ function CreateDone({ made, unlockAt, button = true }: { made: Mine; unlockAt: n
 }
 
 
-// Ad-like showcase of the paid decorations, shown once during creation
-// between the design step and the password step. It never blocks: both
-// buttons continue to the password, and buying happens after creation
-// from the owner آراستنی‌ها tab.
+// Ad-like showcase of the paid decorations, shown once after the
+// sofreh is created (password already taken) and before the link.
+// It never blocks: both buttons continue to the link, and buying
+// happens from the owner آراستنی‌ها tab.
 function DecorShowcase({ f, onContinue }: { f: Form; onContinue: () => void }) {
   const [preview, setPreview] = useState<"snow" | "cat" | "both">("both")
   const uploaded = f.tab === "upload" && !!f.preview
@@ -700,10 +705,10 @@ function DecorShowcase({ f, onContinue }: { f: Form; onContinue: () => void }) {
           <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(CAT_PRICE)} تومان</span>
         </div>
       </div>
-      <p className="text-center text-xs leading-5 text-muted-foreground">خریدش بعد از ساختن سفره، از تب «آراستنی‌ها»ی صفحهٔ خودته. هزینه‌ش برای سایته.</p>
+      <p className="text-center text-xs leading-5 text-muted-foreground">سفره‌ت ساخته شد. خریدش از تب «آراستنی‌ها»ی صفحهٔ خودته. هزینه‌ش برای سایته.</p>
       <div className="flex gap-3">
         <Button type="button" size="xl" variant="outline" className="flex-1" onClick={onContinue}>فعلاً نه</Button>
-        <Button type="button" size="xl" className="flex-[2]" onClick={onContinue}>ادامه ساخت سفره</Button>
+        <Button type="button" size="xl" className="flex-[2]" onClick={onContinue}>گرفتن لینک سفره</Button>
       </div>
     </div>
   )
@@ -740,6 +745,13 @@ function PasswordForm({ f, back, idPrefix, inline = false }: { f: Form; back: ()
 }
 
 function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep, decorStep, setDecorStep }: { f: Form; unlockAt: number; passwordStep: boolean; setPasswordStep: (v: boolean) => void; decorStep: boolean; setDecorStep: (v: boolean) => void }) {
+  if (f.made && decorStep) {
+    return (
+      <section className="stagger space-y-5" aria-labelledby="inline-decor-title">
+        <DecorShowcase f={f} onContinue={() => swap("panel-in", () => setDecorStep(false))} />
+      </section>
+    )
+  }
   if (f.made) {
     return (
       <section className="space-y-5" aria-labelledby="inline-done-title">
@@ -755,19 +767,12 @@ function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep, decorStep, s
     return (
       <section className="stagger space-y-5" aria-labelledby="inline-password-title">
         <h2 id="inline-password-title" className="text-2xl font-extrabold">رمز سفره‌ت</h2>
-        <PasswordForm f={f} back={() => swap("panel-out", () => { setPasswordStep(false); setDecorStep(true) })} idPrefix="d-" inline />
-      </section>
-    )
-  }
-  if (decorStep) {
-    return (
-      <section className="stagger space-y-5" aria-labelledby="inline-decor-title">
-        <DecorShowcase f={f} onContinue={() => swap("panel-in", () => { setDecorStep(false); setPasswordStep(true) })} />
+        <PasswordForm f={f} back={() => swap("panel-out", () => setPasswordStep(false))} idPrefix="d-" inline />
       </section>
     )
   }
   return (
-    <form noValidate onSubmit={(e) => f.continueToPassword(e, () => swap("panel-in", () => setDecorStep(true)))} className="stagger space-y-5" aria-labelledby="inline-create-title">
+    <form noValidate onSubmit={(e) => f.continueToPassword(e, () => swap("panel-in", () => setPasswordStep(true)))} className="stagger space-y-5" aria-labelledby="inline-create-title">
       <h2 id="inline-create-title" className="sr-only">ساختن سفره</h2>
       <CreateFields f={f} idPrefix="d-" />
       <Button type="submit" size="xl" className="w-full">ادامه</Button>
@@ -777,13 +782,13 @@ function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep, decorStep, s
 
 function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOpenChange: (o: boolean) => void; unlockAt: number; f: Form }) {
   const [passwordOpen, setPasswordOpen] = useState(false)
-  const [decorOpen, setDecorOpen] = useState(false)
-  if (decorOpen && !f.made) {
+  const [decorSeen, setDecorSeen] = useState(false)
+  if (f.made && !decorSeen) {
     return (
-      <Drawer key="decor" open={open} onOpenChange={(value) => { if (!value) setDecorOpen(false) }}>
+      <Drawer key="decor" open={open} onOpenChange={(value) => { if (!value) setDecorSeen(true) }}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerPanel>
-            <DecorShowcase f={f} onContinue={() => { setDecorOpen(false); setPasswordOpen(true) }} />
+            <DecorShowcase f={f} onContinue={() => setDecorSeen(true)} />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -797,7 +802,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
             <DrawerTitle className="text-xl">رمز سفره‌ت</DrawerTitle>
           </DrawerHeader>
           <DrawerPanel>
-            <PasswordForm f={f} back={() => { setPasswordOpen(false); setDecorOpen(true) }} idPrefix="" />
+            <PasswordForm f={f} back={() => setPasswordOpen(false)} idPrefix="" />
           </DrawerPanel>
         </DrawerPopup>
       </Drawer>
@@ -822,7 +827,7 @@ function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOp
             </DrawerFooter>
           </>
         ) : (
-          <form noValidate onSubmit={(e) => f.continueToPassword(e, () => setDecorOpen(true))} className="contents">
+          <form noValidate onSubmit={(e) => f.continueToPassword(e, () => setPasswordOpen(true))} className="contents">
             <DrawerHeader>
               <DrawerTitle className="text-xl">سفره‌ی تو</DrawerTitle>
               <DrawerDescription>پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، برات باز می‌شن.</DrawerDescription>
