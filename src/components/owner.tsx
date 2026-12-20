@@ -13,6 +13,7 @@ import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { WalkingCat } from "./walking-cat"
+import { VideoPlayer } from "./video-message"
 import { CatArt, CAT_VARIANTS, type CatVariant } from "./cat-art"
 import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
@@ -1649,7 +1650,7 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
     }
   }
 
-  return url ? <video controls playsInline autoPlay src={url} className="mx-auto aspect-square w-64 max-w-full rounded-full object-cover" /> : (
+  return url ? <VideoPlayer src={url} fa={!english} autoPlay /> : (
     <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
       <PlayIcon />{t("پخش ویدیومسیج", "Play video message")}
     </Button>
