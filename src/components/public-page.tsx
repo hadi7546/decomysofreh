@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 
 import { Logo } from "@/components/logo"
-import { decodeDots, designPalettes, itemColors, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
+import { designPalettes, itemColors, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
 import { designImage, itemArtImage, ITEMS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
 type Tile = { id: string; name: string; items: number; design: string; dots?: string }
@@ -61,13 +61,6 @@ function TileCard({ t, rank }: { t: Tile; rank?: number }) {
       {/* The real built-in carpet art; custom uploaded images never reach this page. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={designImage(t.design as CarpetKey, 540)} alt="" loading="lazy" className="block aspect-[3/4] w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none" }} />
-      {decodeDots(t.dots).slice(0, 35).map((d, i) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img key={i} src={itemArtImage(d.kind as ItemKind)} alt="" loading="lazy"
-          className="absolute w-[17%] -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(0,0,0,.45)]"
-          style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%` }}
-          onError={(e) => { e.currentTarget.style.display = "none" }} />
-      ))}
       {rank !== undefined && (
         <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-gold backdrop-blur">
           {medal && <span className="text-sm leading-none">{medal}</span>}{fa(rank + 1)}
@@ -127,7 +120,7 @@ export function PublicPage() {
         <p className="mt-2 text-sm text-foreground/70">
           روی این {fa(data.publicCount)} سفرهٔ عمومی، <b className="text-gold">{fa(data.totalItems)}</b> چیدنی چیده شده
           {data.publicCount > 0 && <>؛ میانگین هر سفره {fa(Math.round(data.totalItems / data.publicCount))} چیدنی</>}.
-          از دور چیدنی‌ها مرواریدهای رنگی‌ان و از نزدیک خودِ آیکونشون روی سفره دیده می‌شه.
+          
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {data.itemStats.map((st) => {

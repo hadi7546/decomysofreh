@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react"
 
-import { designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { designImage, type CarpetKey } from "@/lib/catalog"
 
 export type Tile = { id: string; name: string; items: number; design: string; dots?: string }
 // Wire order matches backend publicItemKinds; one color per item kind.
@@ -53,27 +53,6 @@ function art(src: string): HTMLImageElement | undefined {
     artCache.set(src, img)
   }
   return img.complete && img.naturalWidth ? img : undefined
-}
-// Glowing-pearl sprite per item color, pre-rendered once: far tiles
-// drawImage these instead of building 35k gradients a frame.
-const pearlCache = new Map<string, HTMLCanvasElement>()
-function pearl(color: string): HTMLCanvasElement {
-  let sprite = pearlCache.get(color)
-  if (!sprite) {
-    sprite = document.createElement("canvas")
-    sprite.width = sprite.height = 32
-    const g = sprite.getContext("2d")!
-    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
-    grad.addColorStop(0, "#fffbeedd")
-    grad.addColorStop(.28, color)
-    grad.addColorStop(.55, color + "88")
-    grad.addColorStop(1, color + "00")
-    g.fillStyle = grad
-    g.fillRect(0, 0, 32, 32)
-    g.beginPath(); g.arc(13, 12, 3.2, 0, 7); g.fillStyle = "#ffffffcc"; g.fill()
-    pearlCache.set(color, sprite)
-  }
-  return sprite
 }
 const near = 150
 const aspect = 4 / 3
@@ -157,9 +136,8 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   const [base, thread] = designPalettes.get(tile.design) ?? designPalettes.get("toranj")!
   c.fillStyle = base
   c.fillRect(x, y, w + .5, h + .5)
-  if (w < 18) return
-  // The real built-in carpet art once loaded; palette + motif before.
-  const carpet = w >= 28 ? art(designImage(tile.design as CarpetKey, 240)) : undefined
+    // The real built-in carpet art once loaded; palette + motif before.
+  const carpet = art(designImage(tile.design as CarpetKey, 240))
   if (carpet) {
     c.drawImage(carpet, x, y, w + .5, h + .5)
   } else {
@@ -168,23 +146,6 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
     c.lineWidth = Math.max(1, w * .03)
     c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
     if (w >= 36) motif(c, tile.design, x, y, w, h)
-  }
-  // Items at their real positions: glowing pearls from afar, the
-  // actual item icon up close.
-  if (w >= 24 && tile.dots) {
-    for (const d of decodeDots(tile.dots)) {
-      const px = x + d.x * w, py = y + d.y * h
-      const icon = w >= 92 ? art(itemArtImage(d.kind as ItemKind)) : undefined
-      if (icon) {
-        const s = w * .17
-        c.beginPath(); c.ellipse(px, py + s * .38, s * .34, s * .12, 0, 0, 7)
-        c.fillStyle = "#00000038"; c.fill()
-        c.drawImage(icon, px - s / 2, py - s / 2, s, s)
-      } else {
-        const s = Math.max(5, w * .11)
-        c.drawImage(pearl(itemColors[d.kind]), px - s / 2, py - s / 2, s, s)
-      }
-    }
   }
   if (w < near) return
   // Up close a tile shows only the sofreh name and its item count.
@@ -250,7 +211,7 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
       width=canvas.clientWidth
       height=canvas.clientHeight
       if(!w) {
-        w=Math.min(260,Math.max(32,Math.min(width*.88/cols,height*.78/rows/aspect)))
+        w=Math.min(width*.96/cols,height*.92/rows/aspect)
         x-=cols*w/2
         y-=rows*w*aspect/2
       }
