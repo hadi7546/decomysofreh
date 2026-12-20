@@ -83,6 +83,7 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
   return {
     aim,
+    pressure,
     head: joint(head, 25, 24),
     body: joint(body, 34, 59),
     tail: joint(tail, 56, 44),
@@ -97,18 +98,31 @@ function useCatRig(held: boolean, motionPaused: boolean) {
 
 export type CatRig = ReturnType<typeof useCatRig>
 
-// Real recorded kitten mew on press, no purr.
+// Real recorded kitten mew, only at full press, no purr.
 // "Maullido de gata hembra joven.ogg", Wikimedia Commons, CC0:
 // https://commons.wikimedia.org/wiki/File:Maullido_de_gata_hembra_joven.ogg
-// Trimmed, loudness-normalized, transcoded to public/cat-meow2.mp3.
-function useMeow(held: boolean) {
+// Trimmed, loudness-normalized, transcoded to public/cat-meow3.mp3.
+function useMeow(held: boolean, pressure: MotionValue<number>) {
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  useEffect(() => {
+    const audio = new Audio("/cat-meow3.mp3")
+    audio.preload = "auto"
+    audio.volume = 1
+    audioRef.current = audio
+    return () => { audio.pause() }
+  }, [])
   useEffect(() => {
     if (!held) return
-    const audio = new Audio("/cat-meow2.mp3")
-    audio.volume = 0.9
-    void audio.play().catch(() => {})
-    return () => { audio.pause() }
-  }, [held])
+    let meowed = false
+    return pressure.on("change", value => {
+      if (meowed || value < 0.95) return
+      meowed = true
+      const audio = audioRef.current
+      if (!audio) return
+      audio.currentTime = 0
+      void audio.play().catch(() => {})
+    })
+  }, [held, pressure])
 }
 
 export function WalkingCat({ label, variant, position = "bottom-left" }: { label: string; variant?: CatVariant; position?: CatPosition }) {
@@ -117,7 +131,7 @@ export function WalkingCat({ label, variant, position = "bottom-left" }: { label
   const [motionPaused, setMotionPaused] = useState(true)
   const held = contact !== null
   const rig = useCatRig(held, motionPaused)
-  useMeow(held)
+  useMeow(held, rig.pressure)
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
