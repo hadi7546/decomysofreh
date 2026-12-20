@@ -12,8 +12,6 @@ import { PushNotify, PushPrompt } from "@/components/push-notify"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
-import { WalkingCat } from "./walking-cat"
-import { CatArt } from "./cat-art"
 import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
 import { ThemeVarsProvider } from "@/components/theme-context"
@@ -25,7 +23,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, CAT_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
+import { CARPETS, designImage, ITEMS, SNOW_PRICE, humanSize, type CarpetKey, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
@@ -59,10 +57,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<"snow" | "cat" | null>(null)
+  // Snow preview before buying: full-page snow on the owner's own
+  // sofreh, only in this browser. Guests never see it and nothing is
+  // saved on the server; it stays on until the owner closes it.
+  const [snowPreview, setSnowPreview] = useState(false)
 
-  function startPreview(kind: "snow" | "cat") {
-    setPreview(kind)
+  function startSnowPreview() {
+    setSnowPreview(true)
     setTab("sofreh")
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
@@ -276,12 +277,8 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
-      <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
-        if (catPaid) setPreview(null)
-        setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
-      }} />
-      <PaidEffect kind="snow" id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={() => startPreview("snow")} onChanged={(snowPaid, snowEnabled) => {
-          if (snowPaid) setPreview(null)
+      <SnowEffect id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={startSnowPreview} onChanged={(snowPaid, snowEnabled) => {
+          if (snowPaid) setSnowPreview(false)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled } })) } : d))
       }} />
     </div>
@@ -324,21 +321,20 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      {(sofreh.snow || preview === "snow") && <SnowOverlay />}
-      {preview === "cat" && <WalkingCat label="نوازش گربه" />}
-      {preview && (
+      {(sofreh.snow || snowPreview) && <SnowOverlay />}
+      {snowPreview && !sofreh.snow && (
         <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-gold/40 bg-card/95 p-3 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] backdrop-blur" role="status">
           <div className="flex items-start gap-2.5">
-            {preview === "cat" ? <span className="w-9"><CatArt /></span> : <SnowflakeIcon className="mt-0.5 size-5 shrink-0 text-gold" />}
+            <SnowflakeIcon className="mt-0.5 size-5 shrink-0 text-gold" />
             <p className="min-w-0 flex-1 text-sm leading-6">
-              <strong className="font-bold">پیش‌نمایش {preview === "cat" ? "گربهٔ پشمالو" : "برف ❄️"}</strong> فقط برای توئه و مهمون‌ها نمی‌بیننش؛ تا وقتی خودت نبندیش می‌مونه.
+              <strong className="font-bold">پیش‌نمایش برف ❄️</strong> فقط برای توئه و مهمون‌ها نمی‌بیننش؛ تا وقتی خودت نبندیش می‌مونه.
             </p>
-            <button type="button" aria-label="بستن پیش‌نمایش" onClick={() => setPreview(null)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition hover:bg-muted">
+            <button type="button" aria-label="بستن پیش‌نمایش" onClick={() => setSnowPreview(false)} className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition hover:bg-muted">
               <XIcon className="size-4" />
             </button>
           </div>
-          <Button size="lg" className="mt-2.5 w-full" onClick={() => { setPreview(null); setTab("arastani") }}>
-            خرید {preview === "cat" ? "گربهٔ پشمالو" : "برف روی سفره"}
+          <Button size="lg" className="mt-2.5 w-full" onClick={() => { setSnowPreview(false); setTab("arastani") }}>
+            خرید برف روی سفره
           </Button>
         </div>
       )}
@@ -861,20 +857,18 @@ function LanguagePicker({ id, initial, onChanged }: { id: string; initial: Sofre
   )
 }
 
-// Paid effects go through the same Daramet order flow as paid items: create order,
+// Snow effect: a paid owner extra (150,000 Toman). Buying goes
+// through the same Daramet order flow as paid items: create order,
 // one bottom sheet to pay on Daramet with the exact amount and code,
-// then claim; the server grants the effect only after verification.
-function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "snow" | "cat"; id: string; paid: boolean; enabled: boolean; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void }) {
-  const cat = kind === "cat"
-  const title = cat ? "گربهٔ پشمالو" : "برف روی سفره ❄️"
-  const price = cat ? CAT_PRICE : SNOW_PRICE
+// then claim; the server grants snow only after verification.
+function SnowEffect({ id, paid, enabled, onPreview, onChanged }: { id: string; paid: boolean; enabled: boolean; onPreview: () => void; onChanged: (paid: boolean, enabled: boolean) => void }) {
   const [busy, setBusy] = useState(false)
   const [order, setOrder] = useState<{ id: string; code: string; token: string; darametUrl: string } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [status, setStatus] = useState<"idle" | "pending" | "mismatch">("idle")
-  const storeKey = "yalda-" + kind + "-order:" + id
+  const storeKey = "yalda-snow-order:" + id
 
-  // An effect order survives closing the sheet / reloading, so paying on
+  // A snow order survives closing the sheet / reloading, so paying on
   // Daramet and coming back resumes the same order instead of minting
   // a fresh unpaid one every tap.
   useEffect(() => {
@@ -888,8 +882,8 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, paid])
 
-  // Auto-verify in the background while an effect order is open, like the
-  // paid-item sheet: returning from Daramet unlocks the effect on its own,
+  // Auto-verify in the background while a snow order is open, like the
+  // paid-item sheet: returning from Daramet unlocks snow on its own,
   // without needing the check button. Backoff keeps Daramet traffic
   // under the server gate.
   useEffect(() => {
@@ -910,7 +904,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
         setOrder(null)
         setSheetOpen(false)
         onChanged(true, true)
-        toastManager.add({ title: "پرداخت تأیید شد، " + title + " فعال شد.", type: "success" })
+        toastManager.add({ title: "پرداخت تأیید شد، برف روی صفحه سفره‌ت اومد ❄️", type: "success" })
       } else if (data?.reason === "amount_mismatch") setStatus("mismatch")
     }
     let delay = 6000
@@ -939,7 +933,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
     if (busy) return
     const next = !enabled
     setBusy(true)
-    const res = await fetch("/api/sofreh/" + id + "/owner/" + kind, {
+    const res = await fetch("/api/sofreh/" + id + "/owner/snow", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: next }),
@@ -947,19 +941,19 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok || !data?.ok) return toastManager.add({ title: data?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
-    onChanged(true, data[kind + "Enabled"])
+    onChanged(true, data.snowEnabled)
   }
 
   async function startOrder() {
     if (busy) return
     setBusy(true)
-    const res = await fetch("/api/sofreh/" + id + "/owner/" + kind + "-order", { method: "POST" }).catch(() => null)
+    const res = await fetch("/api/sofreh/" + id + "/owner/snow-order", { method: "POST" }).catch(() => null)
     const data = await res?.json().catch(() => null)
     setBusy(false)
     if (!res?.ok) return toastManager.add({ title: data?.error ?? "سفارش ساخته نشد، دوباره امتحان کن.", type: "error" })
-    if (data[kind + "Paid"]) {
-      onChanged(true, data[kind + "Enabled"] ?? true)
-      return toastManager.add({ title: title + " قبلاً خریداری شده.", type: "success" })
+    if (data.snowPaid) {
+      onChanged(true, data.snowEnabled ?? true)
+      return toastManager.add({ title: "برف روی صفحه سفره‌ت فعاله ❄️", type: "success" })
     }
     const fresh = { id: data.order.id, code: data.order.code, token: data.token, darametUrl: data.darametUrl }
     setOrder(fresh)
@@ -984,7 +978,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
         setOrder(null)
         setSheetOpen(false)
         onChanged(true, true)
-        return toastManager.add({ title: "پرداخت تأیید شد، " + title + " فعال شد.", type: "success" })
+        return toastManager.add({ title: "پرداخت تأیید شد، برف روی صفحه سفره‌ت اومد ❄️", type: "success" })
       }
       if (data?.reason === "amount_mismatch") setStatus("mismatch")
       else setStatus("pending")
@@ -997,12 +991,12 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
     <div className="rounded-2xl border bg-card p-4">
       <div className="flex items-center gap-3.5">
         <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl border transition-colors", paid && enabled ? "border-gold/35 bg-gold/10 text-gold" : "bg-muted/40 text-muted-foreground")}>
-          {cat ? <CatArt /> : <SnowflakeIcon className="size-5" />}
+          <SnowflakeIcon className="size-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-bold">{title}</p>
+          <p className="text-sm font-bold">برف روی سفره ❄️</p>
           <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-            {cat && (!paid || enabled) ? "توی صفحهٔ مهمون‌ها قدم می‌زنه، دنبال موس میاد و با لمس کردنش می‌تونی نازش کنی." : paid
+            {paid
               ? enabled
                 ? "روی کل صفحه سفره‌ت برف می‌باره و مهمون‌ها هم می‌بیننش."
                 : "خریداری شده؛ هر وقت خواستی روشنش کن."
@@ -1014,7 +1008,7 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
             type="button"
             role="switch"
             aria-checked={enabled}
-            aria-label={title}
+            aria-label="برف روی سفره"
             disabled={busy}
             onClick={toggle}
             className={cn(
@@ -1027,18 +1021,18 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
             </span>
           </button>
         ) : (
-          <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(price)} تومان</span>
+          <span className="shrink-0 text-sm font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</span>
         )}
       </div>
       {!paid && (
         <>
           <Button size="xl" variant="outline" className="mt-3 w-full" onClick={onPreview}>
             <EyeIcon />
-            پیش‌نمایش {title}
+            پیش‌نمایش برف روی سفره‌ام
           </Button>
           <p className="mt-1.5 text-center text-xs text-muted-foreground">قبل از خرید، روی سفره خودت ببینش.</p>
           <Button size="xl" className="mt-2.5 w-full" loading={busy && !order} onClick={() => (order ? setSheetOpen(true) : startOrder())}>
-            {(order ? "ادامه پرداخت " : "خرید ") + title}
+            {order ? "ادامه پرداخت برف" : "خرید برف روی سفره"}
           </Button>
         </>
       )}
@@ -1046,11 +1040,11 @@ function PaidEffect({ kind, id, paid, enabled, onPreview, onChanged }: { kind: "
         <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             <span className="mb-1 grid size-14 place-items-center rounded-full bg-gold/15 text-gold">
-              {cat ? <CatArt /> : <SnowflakeIcon className="size-7" />}
+              <SnowflakeIcon className="size-7" />
             </span>
             <DrawerTitle className="text-xl">پرداخت تو دارمت</DrawerTitle>
             <DrawerDescription className="text-[15px] font-normal leading-7 text-foreground">
-              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای خود سایته.</strong> توی دارمت دقیقاً <strong className="font-bold text-[#e7b45a]">{fa(price)} تومان</strong> پرداخت کنید و <strong className="font-bold text-[#e7b45a]">مبلغ و متن دونیت رو تغییر ندید</strong> تا تأیید خودکار به مشکل نخوره. کد سفارشتون <span dir="ltr" className="font-mono font-bold">{order?.code}</span> ـه و با زدن دکمه پرداخت کپی هم می‌شه.
+              صفحه‌ای که بهش منتقل می‌شید صفحه دونیت به سایته، <strong className="font-bold text-[#e7b45a]">یعنی هزینه‌ای که پرداخت می‌کنید برای خود سایته.</strong> توی دارمت دقیقاً <strong className="font-bold text-[#e7b45a]">{fa(SNOW_PRICE)} تومان</strong> پرداخت کنید و <strong className="font-bold text-[#e7b45a]">مبلغ و متن دونیت رو تغییر ندید</strong> تا تأیید خودکار به مشکل نخوره. کد سفارشتون <span dir="ltr" className="font-mono font-bold">{order?.code}</span> ـه و با زدن دکمه پرداخت کپی هم می‌شه.
             </DrawerDescription>
           </DrawerHeader>
           <DrawerFooter className="flex-col gap-2 sm:flex-col">

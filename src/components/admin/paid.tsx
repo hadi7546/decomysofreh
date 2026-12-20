@@ -18,7 +18,7 @@ type Placement = { itemId: string; kind: string; guest: string; guestKey: string
 type Activity = { id: string; code: string; kind: string; amount: number; status: string; createdAt: number; payClickedAt?: number; guest: string; nameKnown: boolean; sofrehId: string; sofrehName: string; placed: boolean }
 type SnowOrder = { id: string; code: string; amount: number; status: string; createdAt: number; sofrehId: string; sofrehName: string; username?: string | null }
 type SnowSales = { price: number; total: number; pending: number; sold: number; rejected: number; revenue: number; activeSofrehs: number; orders: SnowOrder[] }
-const kindLabel = (kind: string) => kind === "cat" ? "گربهٔ پشمالو" : kind === "snow" ? "برف روی سفره ❄️" : (ITEMS[kind as ItemKind] ?? kind)
+const kindLabel = (kind: string) => kind === "snow" ? "برف روی سفره ❄️" : (ITEMS[kind as ItemKind] ?? kind)
 const STATUS: Record<string, string> = { pending: "در انتظار پرداخت", claimed: "گفته پرداخت کرده", verified: "تأییدشده", rejected: "ردشده", used: "چیده شده", redeemed: "چیده شده", expired: "منقضی", refunded: "برگشت‌خورده", manual_review: "بررسی دستی" }
 
 function kindsText(kinds: Record<string, number>) {

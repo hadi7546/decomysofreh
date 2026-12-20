@@ -59,8 +59,6 @@ func paidItemPrices() map[string]int64 {
 // bought from sofreh settings through the same Daramet order flow as
 // paid items. It is not a placeable item: a verified snow order
 // grants snow_paid chain-wide instead of unlocking a placement.
-const catKind = "cat"
-const catPrice int64 = 200000
 const snowKind = "snow"
 const snowPrice int64 = 150000
 
@@ -71,9 +69,6 @@ func darametTokenSet() bool { return os.Getenv("DARAMET_API_TOKEN") != "" }
 // price from a cached page / saved localStorage order. Verified
 // orders already paid stay usable.
 func stalePaidOrder(kind string, amount int64) bool {
-	if kind == catKind {
-		return amount != catPrice
-	}
 	if kind == snowKind {
 		return amount != snowPrice
 	}
@@ -82,32 +77,17 @@ func stalePaidOrder(kind string, amount int64) bool {
 }
 
 // applyVerifiedOrder runs the side effect of a verified order. Paid
-// effects grant chain-wide and spend the order. Paid
+// effect (snow) grants chain-wide and spend the order. Paid
 // items stay 'verified' until placement consumes them.
 func applyVerifiedOrder(orderID string) {
 	var kind, sofrehID, status string
 	if err := sqldbRead.QueryRow("SELECT kind, sofreh_id, status FROM paid_order WHERE id=?", orderID).Scan(&kind, &sofrehID, &status); err != nil {
 		return
 	}
-	if status != "verified" || (kind != snowKind && kind != catKind) {
+	if status != "verified" || kind != snowKind {
 		return
 	}
-	if kind == catKind {
-		group := groupIDOf(sofrehID)
-		if group == "" {
-			group = sofrehID
-		}
-		res, err := sqldb.Exec("UPDATE sofreh SET cat_paid=1, cat=1 WHERE group_id=? OR id=?", group, group)
-		if err != nil {
-			return
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return
-		}
-		boardCacheBust(group)
-	} else {
-		grantSnow(sofrehID)
-	}
+	grantSnow(sofrehID)
 	_, _ = sqldb.Exec("UPDATE paid_order SET status='used' WHERE id=? AND status='verified'", orderID)
 }
 
@@ -615,15 +595,10 @@ func listPaidActivity() []paidActivity {
 	return out
 }
 
+// POST /api/sofreh/{id}/owner/snow-order: the owner buys the snow
+// effect for their sofreh. Same Daramet order shape as paid items;
+// the existing claim endpoint verifies payment and grants snow.
 func handleOwnerSnowOrder(w http.ResponseWriter, r *http.Request) {
-	handleEffectOrder(w, r, snowKind)
-}
-
-func handleOwnerCatOrder(w http.ResponseWriter, r *http.Request) {
-	handleEffectOrder(w, r, catKind)
-}
-
-func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 	id := r.PathValue("id")
 	sofreh := getSofreh(id)
 	if sofreh == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
@@ -635,21 +610,17 @@ func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	paid, enabled, price := sofreh.SnowPaid, sofreh.SnowEnabled, snowPrice
-	if kind == catKind {
-		paid, enabled, price = sofreh.CatPaid, sofreh.Cat, catPrice
-	}
-	if paid {
-		writeJSON(w, 200, map[string]any{"ok": true, kind + "Paid": true, kind + "Enabled": enabled})
+	if sofreh.SnowPaid {
+		writeJSON(w, 200, map[string]any{"ok": true, "snowPaid": true, "snowEnabled": sofreh.SnowEnabled})
 		return
 	}
 	if sofreh.Language == "en" {
-		bad(w, "این آراستنی فعلاً برای سفره‌های فارسیه.", 403)
+		bad(w, "برف روی سفره فعلاً برای سفره‌های فارسیه.", 403)
 		return
 	}
 	order := paidOrder{
 		ID: newID(), Code: "YL-" + strings.ToUpper(newHex(3)),
-		SofrehID: id, Kind: kind, Amount: price, Status: "pending", CreatedAt: nowMs(),
+		SofrehID: id, Kind: snowKind, Amount: snowPrice, Status: "pending", CreatedAt: nowMs(),
 	}
 	token := newToken()
 	guestHash := ""
@@ -657,27 +628,19 @@ func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 		guestHash = hashToken(v)
 	}
 	_, err := sqldb.Exec("INSERT INTO paid_order (id, code, token_hash, sofreh_id, group_id, kind, amount, guest_hash, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
-		order.ID, order.Code, hashToken(token), id, groupIDOf(id), kind, price, guestHash, order.CreatedAt)
+		order.ID, order.Code, hashToken(token), id, groupIDOf(id), snowKind, snowPrice, guestHash, order.CreatedAt)
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
 	writeJSON(w, 200, map[string]any{
 		"order": order, "token": token,
-		"darametUrl": darametPayURL(price, order.Code),
+		"darametUrl": darametPayURL(snowPrice, order.Code),
 	})
 }
 
 // POST /api/sofreh/{id}/owner/snow {enabled}: toggle after purchase.
 func handleOwnerSnow(w http.ResponseWriter, r *http.Request) {
-	handleEffect(w, r, snowKind)
-}
-
-func handleOwnerCat(w http.ResponseWriter, r *http.Request) {
-	handleEffect(w, r, catKind)
-}
-
-func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {
 	id := r.PathValue("id")
 	sofreh := getSofreh(id)
 	if sofreh == nil || !hasGroupSession(id, readCookie(r, ownerCookie)) {
@@ -689,12 +652,8 @@ func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return
 	}
-	paid, save := sofreh.SnowPaid, setSnowEnabled
-	if kind == catKind {
-		paid, save = sofreh.CatPaid, setCat
-	}
-	if !paid {
-		bad(w, "این آراستنی هنوز خریداری نشده.", 403)
+	if !sofreh.SnowPaid {
+		bad(w, "برف روی سفره هنوز خریداری نشده.", 403)
 		return
 	}
 	v, _, ok := readJSONValue(r, maxJSONBody)
@@ -704,10 +663,10 @@ func handleEffect(w http.ResponseWriter, r *http.Request, kind string) {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	if !save(id, enabled) {
+	if !setSnowEnabled(id, enabled) {
 		bad(w, "ثبت نشد، دوباره امتحان کن.", 500)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, kind + "Paid": true, kind + "Enabled": enabled})
+	writeJSON(w, 200, map[string]any{"ok": true, "snowPaid": true, "snowEnabled": enabled})
 }
