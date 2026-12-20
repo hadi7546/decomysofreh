@@ -273,7 +273,6 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
         <canvas ref={surface} aria-label="سفره‌های عمومی" className="block size-full touch-none cursor-grab active:cursor-grabbing" />
         <header className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
           <div className="rounded-xl bg-[#1c111bee] px-4 py-2 shadow-lg">
-            <h1 className="font-bold">همه سفره‌ها، یک سفره</h1>
             {data && <p className="text-xs text-[#efbf7c]">{data.tiles.length.toLocaleString("fa")} سفره{data.demo && " نمایشی"}</p>}
           </div>
         </header>

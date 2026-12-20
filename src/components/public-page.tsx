@@ -94,10 +94,8 @@ export function PublicPage() {
         <a href="/" className="rounded-xl bg-gold px-4 py-2 text-sm font-bold text-background">سفره بنداز</a>
       </header>
 
-      <section className="py-10 text-center">
-        <p className="text-gold" aria-hidden>✦ ❦ ✦</p>
-        <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">سفره‌های یلدا</h1>
-        <p className="mx-auto mt-3 max-w-md leading-8 text-foreground/75">
+      <section className="py-8 text-center">
+        <p className="mx-auto max-w-md leading-8 text-foreground/75">
           تا الان <b className="text-gold">{fa(data.total)}</b> سفره انداخته شده.
           این‌ها سفره‌هایی‌ان که صاحبشون عمومی‌شون کرده و از طرح‌های خود سایت استفاده می‌کنن.
         </p>
