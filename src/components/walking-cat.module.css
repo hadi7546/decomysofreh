@@ -8,25 +8,31 @@
   touch-action: manipulation;
   user-select: none;
   border-radius: 50%;
-  filter: drop-shadow(0 3px 3px #24100d50);
+  isolation: isolate;
 }
 .kitten {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
   background: url("/kitten-walk.webp") var(--frame, 0% 0%) / 300% 300% no-repeat;
+  translate: 0 var(--ground, 0%);
   transform-origin: 50% 93%;
 }
 .cat[data-right="true"] .kitten { scale: -1 1; }
-/* The curled-up kitten faces the opposite way in the last cell. */
-.cat[data-pet] .kitten { background-position: 100% 100%; scale: -1 1; }
-.cat[data-pet][data-right="true"] .kitten { scale: 1 1; }
+.cat[data-rest] .kitten { background-image: url("/kitten-rest.webp"); }
+.cat::before {
+  content: "";
+  position: absolute;
+  inset: 84% 10% -2%;
+  background: radial-gradient(ellipse, #18090066, transparent 70%);
+  pointer-events: none;
+}
 .heart {
   position: absolute;
   top: 0;
   left: 23%;
   color: #ff4861;
-  font-size: 23px;
+  font-size: 17px;
   opacity: 0;
   pointer-events: none;
 }
@@ -34,13 +40,8 @@
 .cat[data-pet] .heart { animation: heart 1.8s ease-out; }
 @media (prefers-reduced-motion: no-preference) {
   .cat[data-walk="false"] .kitten { animation: breathe 3s ease-in-out infinite; }
-  .cat[data-pet] .kitten { animation: cuddle 1.8s ease-in-out; }
+  .cat[data-pet] .kitten { animation: breathe 1.6s ease-in-out infinite; }
   .cat[data-pet] .heart { translate: 0 -18px; transition: translate 1.7s ease-out; }
 }
 @keyframes breathe { 50% { transform: scaleY(1.02); } }
-@keyframes cuddle {
-  12% { transform: scale(1.035, .92); }
-  31%, 68% { transform: scale(.99, 1.04); }
-  48%, 84% { transform: scale(1.015, .97); }
-}
 @keyframes heart { 12%, 60% { opacity: 1; } }
