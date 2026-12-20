@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 
 import { Logo } from "@/components/logo"
 import { decodeDots, designPalettes, itemColors, PublicCarpet, sampleTiles, type CarpetTile } from "@/components/public-carpet"
-import { ITEMS, type ItemKind } from "@/lib/catalog"
+import { designImage, itemArtImage, ITEMS, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
 type Tile = { id: string; name: string; items: number; design: string; dots?: string }
 type Wire = [string, string, number, string, string]
@@ -55,22 +55,27 @@ function carpetStyle(design: string): React.CSSProperties {
 }
 
 function TileCard({ t, rank }: { t: Tile; rank?: number }) {
+  const medal = ["🥇", "🥈", "🥉"][rank ?? 9]
   return (
-    <a href={"/s/" + t.id} className="group relative block overflow-hidden rounded-2xl border border-foreground/10" style={carpetStyle(t.design)}>
-      {/* Palette + pattern of the built-in design; custom uploaded images never reach this page. */}
-      <span className="block aspect-[3/4] w-full" />
-      {decodeDots(t.dots).map((d, i) => (
-        <span key={i} className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-1 ring-white/70"
-          style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%`, backgroundColor: itemColors[d.kind] }} />
+    <a href={"/s/" + t.id} className="group relative block overflow-hidden rounded-2xl border border-gold/25 shadow-lg shadow-black/30 transition duration-300 hover:-translate-y-1 hover:border-gold/60 hover:shadow-gold/10" style={carpetStyle(t.design)}>
+      {/* The real built-in carpet art; custom uploaded images never reach this page. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={designImage(t.design as CarpetKey, 540)} alt="" loading="lazy" className="block aspect-[3/4] w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none" }} />
+      {decodeDots(t.dots).slice(0, 35).map((d, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={i} src={itemArtImage(d.kind as ItemKind)} alt="" loading="lazy"
+          className="absolute w-[17%] -translate-x-1/2 -translate-y-1/2 drop-shadow-[0_2px_2px_rgba(0,0,0,.45)]"
+          style={{ left: `${d.x * 100}%`, top: `${d.y * 100}%` }}
+          onError={(e) => { e.currentTarget.style.display = "none" }} />
       ))}
       {rank !== undefined && (
-        <span className="absolute top-2 right-2 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-gold backdrop-blur">
-          {fa(rank + 1)}
+        <span className="absolute top-2 right-2 flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-gold backdrop-blur">
+          {medal && <span className="text-sm leading-none">{medal}</span>}{fa(rank + 1)}
         </span>
       )}
-      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-3 pt-8 pb-2.5 text-white">
+      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pt-10 pb-2.5 text-white">
         <span className="block truncate text-sm font-bold">{t.name}</span>
-        <span className="block text-xs text-white/80">{fa(t.items)} چیدنی</span>
+        <span className="block text-xs text-gold/90">{fa(t.items)} چیدنی</span>
       </span>
     </a>
   )
@@ -97,11 +102,17 @@ export function PublicPage() {
       </header>
 
       <section className="py-10 text-center">
-        <h1 className="text-3xl font-extrabold sm:text-4xl">سفره‌های یلدا</h1>
+        <p className="text-gold" aria-hidden>✦ ❦ ✦</p>
+        <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">سفره‌های یلدا</h1>
         <p className="mx-auto mt-3 max-w-md leading-8 text-foreground/75">
           تا الان <b className="text-gold">{fa(data.total)}</b> سفره انداخته شده.
           این‌ها سفره‌هایی‌ان که صاحبشون عمومی‌شون کرده و از طرح‌های خود سایت استفاده می‌کنن.
         </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
+          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5"><b className="text-gold">{fa(data.publicCount)}</b> سفرهٔ عمومی</span>
+          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5"><b className="text-gold">{fa(data.totalItems)}</b> چیدنی</span>
+          <span className="rounded-full border border-gold/30 bg-gold/10 px-3.5 py-1.5">میانگین <b className="text-gold">{data.publicCount ? fa(Math.round(data.totalItems / data.publicCount)) : "۰"}</b> چیدنی در هر سفره</span>
+        </div>
       </section>
 
       <section className="pb-12">
@@ -116,22 +127,23 @@ export function PublicPage() {
         <p className="mt-2 text-sm text-foreground/70">
           روی این {fa(data.publicCount)} سفرهٔ عمومی، <b className="text-gold">{fa(data.totalItems)}</b> چیدنی چیده شده
           {data.publicCount > 0 && <>؛ میانگین هر سفره {fa(Math.round(data.totalItems / data.publicCount))} چیدنی</>}.
-          نقطه‌های رنگی روی هر سفره، جای خود چیدنی‌هاست.
+          از دور چیدنی‌ها مرواریدهای رنگی‌ان و از نزدیک خودِ آیکونشون روی سفره دیده می‌شه.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
           {data.itemStats.map((st) => {
             const share = data.totalItems ? (st.count / data.totalItems) * 100 : 0
             return (
-              <div key={st.kind} className="rounded-2xl border border-foreground/10 bg-foreground/[.03] px-3.5 py-3">
+              <div key={st.kind} className="rounded-2xl border border-foreground/10 bg-gradient-to-b from-foreground/[.05] to-transparent px-3.5 py-3 transition hover:border-gold/40">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-bold">
-                    <span className="size-2.5 shrink-0 rounded-full ring-1 ring-white/40" style={{ backgroundColor: itemColors[st.kind] }} />
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={itemArtImage(st.kind as ItemKind)} alt="" loading="lazy" className="size-9 shrink-0 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,.4)]" onError={(e) => { e.currentTarget.style.display = "none" }} />
                     {ITEMS[st.kind as ItemKind] ?? st.kind}
                   </span>
-                  <span className="text-sm text-gold">{fa(st.count)}</span>
+                  <span className="text-sm font-bold text-gold">{fa(st.count)}</span>
                 </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10">
-                  <div className="h-full rounded-full" style={{ width: `${Math.max(2, share)}%`, backgroundColor: itemColors[st.kind] }} />
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-foreground/10">
+                  <div className="h-full rounded-full" style={{ width: `${Math.max(2, share)}%`, background: `linear-gradient(90deg, ${itemColors[st.kind]}88, ${itemColors[st.kind]})` }} />
                 </div>
                 <p className="mt-1.5 text-xs text-foreground/55">{share.toLocaleString("fa-IR", { maximumFractionDigits: 1 })}٪ از چیدنی‌ها</p>
               </div>

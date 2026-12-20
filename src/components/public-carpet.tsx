@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react"
 
+import { designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+
 export type Tile = { id: string; name: string; items: number; design: string; dots?: string }
 // Wire order matches backend publicItemKinds; one color per item kind.
 export const itemKinds = ["watermelon","pomegranate","ajil","tangerine","persimmon","beetroot","candle","tea","teaglass","divan","shirini","basloogh","masghati","pumpkin","termeh","chocolate","pinecone","flowerpot"] as const
@@ -37,6 +39,42 @@ export const designPalettes = new Map([
   ["balochi", ["#392840", "#e57c59"]],
   ["golvani", ["#244842", "#e8b76e"]],
 ])
+// Real art, loaded once: 8 built-in carpet designs + 18 item icons
+// from the CDN (immutable, year-cached). Tiles fall back to palette +
+// motif until an image arrives, so first paint never waits on network.
+const artCache = new Map<string, HTMLImageElement>()
+let artReady: (() => void) | undefined
+function art(src: string): HTMLImageElement | undefined {
+  let img = artCache.get(src)
+  if (!img) {
+    img = new Image()
+    img.onload = () => artReady?.()
+    img.src = src
+    artCache.set(src, img)
+  }
+  return img.complete && img.naturalWidth ? img : undefined
+}
+// Glowing-pearl sprite per item color, pre-rendered once: far tiles
+// drawImage these instead of building 35k gradients a frame.
+const pearlCache = new Map<string, HTMLCanvasElement>()
+function pearl(color: string): HTMLCanvasElement {
+  let sprite = pearlCache.get(color)
+  if (!sprite) {
+    sprite = document.createElement("canvas")
+    sprite.width = sprite.height = 32
+    const g = sprite.getContext("2d")!
+    const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16)
+    grad.addColorStop(0, "#fffbeedd")
+    grad.addColorStop(.28, color)
+    grad.addColorStop(.55, color + "88")
+    grad.addColorStop(1, color + "00")
+    g.fillStyle = grad
+    g.fillRect(0, 0, 32, 32)
+    g.beginPath(); g.arc(13, 12, 3.2, 0, 7); g.fillStyle = "#ffffffcc"; g.fill()
+    pearlCache.set(color, sprite)
+  }
+  return sprite
+}
 const near = 150
 const aspect = 4 / 3
 
@@ -120,26 +158,39 @@ function paint(c: CanvasRenderingContext2D, tile: Tile, x: number, y: number, w:
   c.fillStyle = base
   c.fillRect(x, y, w + .5, h + .5)
   if (w < 18) return
-  c.strokeStyle = thread
-  c.fillStyle = thread
-  c.lineWidth = Math.max(1, w * .03)
-  c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
-  if (w >= 36) motif(c, tile.design, x, y, w, h)
-  // Items as colored dots at their real positions on the sofreh.
+  // The real built-in carpet art once loaded; palette + motif before.
+  const carpet = w >= 28 ? art(designImage(tile.design as CarpetKey, 240)) : undefined
+  if (carpet) {
+    c.drawImage(carpet, x, y, w + .5, h + .5)
+  } else {
+    c.strokeStyle = thread
+    c.fillStyle = thread
+    c.lineWidth = Math.max(1, w * .03)
+    c.strokeRect(x + w * .06, y + w * .06, w * .88, h - w * .12)
+    if (w >= 36) motif(c, tile.design, x, y, w, h)
+  }
+  // Items at their real positions: glowing pearls from afar, the
+  // actual item icon up close.
   if (w >= 24 && tile.dots) {
-    const r = Math.max(1.1, w * .02)
     for (const d of decodeDots(tile.dots)) {
-      c.beginPath()
-      c.arc(x + d.x * w, y + d.y * h, r, 0, 7)
-      c.fillStyle = itemColors[d.kind]
-      c.fill()
-      if (w >= near) { c.lineWidth = 1; c.strokeStyle = "#fff8e7cc"; c.stroke() }
+      const px = x + d.x * w, py = y + d.y * h
+      const icon = w >= 92 ? art(itemArtImage(d.kind as ItemKind)) : undefined
+      if (icon) {
+        const s = w * .17
+        c.beginPath(); c.ellipse(px, py + s * .38, s * .34, s * .12, 0, 0, 7)
+        c.fillStyle = "#00000038"; c.fill()
+        c.drawImage(icon, px - s / 2, py - s / 2, s, s)
+      } else {
+        const s = Math.max(5, w * .11)
+        c.drawImage(pearl(itemColors[d.kind]), px - s / 2, py - s / 2, s, s)
+      }
     }
   }
   if (w < near) return
   // Up close a tile shows only the sofreh name and its item count.
-  c.fillStyle = "#170e19dc"
-  c.fillRect(x + .07 * w, y + h * .76, .86 * w, h * .18)
+  c.fillStyle = "#170e19d9"
+  c.beginPath(); c.roundRect(x + .07 * w, y + h * .76, .86 * w, h * .18, w * .045); c.fill()
+  c.strokeStyle = "#efbf7c66"; c.lineWidth = 1; c.stroke()
   c.fillStyle = "#fff4d6"
   c.font = "bold " + Math.min(24, w * .085) + "px " + font
   c.fillText(tile.name, x + w / 2, y + h * .825, w * .8)
@@ -170,6 +221,7 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
     const canvas = surface.current!
     const c = canvas.getContext("2d")!
     const font = getComputedStyle(canvas).fontFamily
+    artReady = () => refresh()
     const cols = Math.ceil(Math.sqrt(tiles.length*aspect))
     const rows = Math.ceil(tiles.length/cols)
     let width=0,height=0,x=0,y=0,w=0,frame=0
@@ -251,7 +303,7 @@ export function PublicCarpet({ tiles: given, demo }: { tiles: Tile[]; demo?: boo
       if(col>=0 && col<cols && tile) location.assign("/s/"+encodeURIComponent(tile.id))
     },{signal})
     document.fonts.ready.then(()=>{ if(!signal.aborted) refresh() })
-    return ()=>{ events.abort(); observer.disconnect(); cancelAnimationFrame(frame); }
+    return ()=>{ artReady = undefined; events.abort(); observer.disconnect(); cancelAnimationFrame(frame); }
   },[data])
 
   return (
