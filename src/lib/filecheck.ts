@@ -17,9 +17,22 @@ export function isExecutableBytes(head: Uint8Array): boolean {
 // WebM (EBML), MP4 (ftyp box), Ogg, and RIFF/WAVE.
 export function looksLikeAudio(mime: string, head: Uint8Array): boolean {
   if (!mime.startsWith("audio/")) return false
+  return isVideoContainer(head) || isWave(head)
+}
+
+// WebM (EBML), MP4 or MOV (ftyp), Ogg.
+function isVideoContainer(head: Uint8Array): boolean {
   if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return true
   if (head.length >= 8 && head[4] === 0x66 && head[5] === 0x74 && head[6] === 0x79 && head[7] === 0x70) return true
   if (head.length >= 4 && head[0] === 0x4f && head[1] === 0x67 && head[2] === 0x67 && head[3] === 0x53) return true
+  return false
+}
+
+export async function validateVideoBlob(blob: Blob): Promise<boolean> {
+  return blob.type.startsWith("video/") && blob.type.length > 6 && blob.type.length <= 100 && isVideoContainer(new Uint8Array(await blob.slice(0, 8).arrayBuffer()))
+}
+
+function isWave(head: Uint8Array): boolean {
   if (head.length >= 12 && head[0] === 0x52 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x46 && head[8] === 0x57 && head[9] === 0x41 && head[10] === 0x56 && head[11] === 0x45) return true
   return false
 }

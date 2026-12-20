@@ -17,6 +17,7 @@ type MinePayload = {
   mineMoveStartedAt: number | null
   mineGuest?: string | null
   mineHasAudio?: boolean
+  mineHasVideo?: boolean
   mineHasFile?: boolean
   unlocked?: boolean
   canPlaceMore?: boolean
@@ -25,6 +26,7 @@ type MinePayload = {
   pubKey: string | null
   allowFile: boolean
   allowAudio: boolean
+  allowVideo: boolean
   allowPaid?: boolean
   paidFree?: boolean
   prices?: PaidPrices
@@ -35,6 +37,7 @@ type GuestData = {
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile: boolean
   allowAudio: boolean
+  allowVideo: boolean
   allowPaid: boolean
   paidFree: boolean
   prices?: PaidPrices
@@ -44,6 +47,7 @@ type GuestData = {
   mineMoveStartedAt: number | null
   mineGuest: string | null
   mineHasAudio: boolean
+  mineHasVideo: boolean
   mineHasFile: boolean
   unlocked: boolean
   canPlaceMore: boolean
@@ -52,6 +56,7 @@ type BoardProps = {
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile?: boolean
   allowAudio?: boolean
+  allowVideo?: boolean
   allowPaid?: boolean
   paidFree?: boolean
   prices?: PaidPrices
@@ -61,6 +66,7 @@ type BoardProps = {
   initialMineMoveStartedAt: number | null
   initialMineGuest?: string | null
   initialMineHasAudio?: boolean
+  initialMineHasVideo?: boolean
   initialMineHasFile?: boolean
   unlocked?: boolean
   canPlaceMore?: boolean
@@ -127,6 +133,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
             })),
             allowFile: mine.allowFile,
             allowAudio: mine.allowAudio,
+            allowVideo: mine.allowVideo,
             allowPaid: !!mine.allowPaid,
             paidFree: !!mine.paidFree,
             prices: mine.prices,
@@ -136,6 +143,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
             mineMoveStartedAt: mine.mineMoveStartedAt ?? null,
             mineGuest: mine.mineGuest ?? null,
             mineHasAudio: !!mine.mineHasAudio,
+            mineHasVideo: !!mine.mineHasVideo,
             mineHasFile: !!mine.mineHasFile,
             unlocked: !!mine.unlocked,
             canPlaceMore: !!mine.canPlaceMore,
@@ -158,7 +166,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
     if (signal.aborted || !res?.ok) return
     const mine = (await res.json().catch(() => null)) as MinePayload | null
     if (signal.aborted || !mine) return
-    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio, pages: s.data.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language: mine.language === "en" ? ("en" as const) : ("fa" as const) } })) } } : s))
+    setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio, allowVideo: mine.allowVideo, pages: s.data.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, language: mine.language === "en" ? ("en" as const) : ("fa" as const) } })) } } : s))
   }, { immediate: false, onFocus: true })
 
   if (state.kind === "notfound") return <SofrehNotFound />
@@ -177,7 +185,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowVideo={d.allowVideo} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasVideo={d.mineHasVideo} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
       {d.canPlaceMore && <AdminSofrehPanel id={id} />}
     </>
   )
