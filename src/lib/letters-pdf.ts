@@ -21,7 +21,7 @@ const GOLD_LIGHT = "#e0aa4e"
 const BURGUNDY = "#7e1620"
 const INK = "#33231a"
 const MUTED = "#8a7663"
-const BG = "#fffdf7"
+const BG = "#ffffff"
 const HAIR = "rgba(185,130,46,.45)"
 
 const faNum = (n: number) => n.toLocaleString("fa-IR")
@@ -64,10 +64,10 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
   const logo = await loadLogo()
   const font = (weight: number, size: number) => `${weight} ${size}px Vazirmatn, system-ui, sans-serif`
 
-  const marginX = 140
+  const marginX = 84
   const textW = W - marginX * 2
   const lineH = 60
-  const headH = 88
+  const headH = 112
   const measure = document.createElement("canvas").getContext("2d")!
   measure.font = font(400, 37)
   const blockHeight = (lines: number, notes: number) => headH + lines * lineH + (notes ? 58 : 0) + 30
@@ -77,9 +77,9 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
   })
 
   // Paginate: cover first, then letters flowing down each page.
-  const top = 238
+  const top = 208
   const bottom = H - 150
-  const gap = 52
+  const gap = 44
   const pageBlocks: Block[][] = []
   let cur: Block[] = []
   let y = top
@@ -142,6 +142,102 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
     diamond(ctx, cx + half + 4, cy, 6, GOLD_LIGHT)
   }
 
+  const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
+  const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, r)
+  }
+  const fitFont = (ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxWidth: number) => {
+    let s = size
+    ctx.font = font(weight, s)
+    while (ctx.measureText(text).width > maxWidth && s > 22) {
+      s -= 2
+      ctx.font = font(weight, s)
+    }
+    return s
+  }
+  // Header and footer follow the clean exam-booklet template Hadi picked:
+  // a gold logo pill on the right, a burgundy title pill on the left, a
+  // thin rule under them, and a footer rule with the page number in a
+  // gold box at its centre, the site on the left and the date on the right.
+  const header = (ctx: CanvasRenderingContext2D) => {
+    // Title pill (left): burgundy shell, white inset, gold side label.
+    roundRect(ctx, marginX + 6, 64, 604, 76, 38)
+    ctx.fillStyle = GOLD_LIGHT
+    ctx.fill()
+    roundRect(ctx, marginX, 58, 604, 76, 38)
+    ctx.fillStyle = BURGUNDY
+    ctx.fill()
+    roundRect(ctx, marginX + 202, 67, 390, 58, 29)
+    ctx.fillStyle = "#ffffff"
+    ctx.fill()
+    ctx.textAlign = "center"
+    ctx.fillStyle = GOLD_LIGHT
+    ctx.font = font(800, 31)
+    ctx.fillText("شب یلدا", marginX + 101, 109)
+    const title = `نامه‌های سفرهٔ ${sofrehName}`
+    fitFont(ctx, title, 700, 34, 356)
+    ctx.fillStyle = BURGUNDY
+    ctx.fillText(title, marginX + 397, 109)
+    // Logo pill (right).
+    roundRect(ctx, W - marginX - 396, 58, 396, 76, 38)
+    const grad = ctx.createLinearGradient(W - marginX - 396, 58, W - marginX, 134)
+    grad.addColorStop(0, "#f6c453")
+    grad.addColorStop(1, "#e8a93d")
+    ctx.fillStyle = grad
+    ctx.fill()
+    if (logo) ctx.drawImage(logo, W - marginX - 82, 64, 64, 64)
+    ctx.fillStyle = BURGUNDY
+    ctx.font = font(800, 40)
+    ctx.fillText("سفره‌مو بچین", W - marginX - 238, 112)
+    // Thin rules under the header.
+    ctx.strokeStyle = BURGUNDY
+    ctx.lineWidth = 3
+    ctx.beginPath()
+    ctx.moveTo(marginX, 158)
+    ctx.lineTo(W - marginX, 158)
+    ctx.stroke()
+    ctx.strokeStyle = GOLD_LIGHT
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(marginX, 165)
+    ctx.lineTo(W - marginX, 165)
+    ctx.stroke()
+  }
+  const footer = (ctx: CanvasRenderingContext2D, page: number) => {
+    const fy = H - 84
+    ctx.strokeStyle = BURGUNDY
+    ctx.lineWidth = 2.5
+    ctx.beginPath()
+    ctx.moveTo(marginX, fy)
+    ctx.lineTo(W - marginX, fy)
+    ctx.stroke()
+    // Site pill (left) and date pill (right) sitting on the rule.
+    for (const x of [marginX, W - marginX - 252]) {
+      roundRect(ctx, x, fy - 22, 252, 44, 22)
+      ctx.fillStyle = BURGUNDY
+      ctx.fill()
+      ctx.strokeStyle = GOLD_LIGHT
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    ctx.textAlign = "center"
+    ctx.direction = "ltr"
+    ctx.fillStyle = "#ffffff"
+    ctx.font = font(600, 25)
+    ctx.fillText("decomysofreh.ir", marginX + 126, fy + 9)
+    ctx.direction = "rtl"
+    ctx.fillStyle = GOLD_LIGHT
+    fitFont(ctx, date, 600, 26, 220)
+    ctx.fillText(date, W - marginX - 126, fy + 9)
+    // Page number in a gold box at the centre of the rule.
+    roundRect(ctx, W / 2 - 31, fy - 31, 62, 62, 16)
+    ctx.fillStyle = "#f2c14e"
+    ctx.fill()
+    ctx.fillStyle = BURGUNDY
+    ctx.font = font(800, 34)
+    ctx.fillText(faNum(page), W / 2, fy + 13)
+  }
   const newPage = () => {
     const c = document.createElement("canvas")
     c.width = W
@@ -149,97 +245,62 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
     const ctx = c.getContext("2d")!
     ctx.fillStyle = BG
     ctx.fillRect(0, 0, W, H)
-    // Double gold frame with diamond corners, echoing a carpet border.
-    ctx.strokeStyle = GOLD
-    ctx.lineWidth = 3
-    ctx.strokeRect(46, 46, W - 92, H - 92)
-    ctx.strokeStyle = HAIR
-    ctx.lineWidth = 1.5
-    ctx.strokeRect(62, 62, W - 124, H - 124)
-    for (const [cx, cy] of [[46, 46], [W - 46, 46], [46, H - 46], [W - 46, H - 46]] as const) {
-      diamond(ctx, cx, cy, 13, BG)
-      diamond(ctx, cx, cy, 10, BURGUNDY)
-      diamond(ctx, cx, cy, 4, GOLD_LIGHT)
-    }
     ctx.direction = "rtl"
     ctx.textAlign = "center"
+    header(ctx)
     return { c, ctx }
   }
-  const footer = (ctx: CanvasRenderingContext2D, page: number) => {
-    ctx.font = font(400, 27)
-    ctx.fillStyle = MUTED
-    ctx.textAlign = "center"
-    ctx.fillText(`decomysofreh.ir · صفحهٔ ${faNum(page)} از ${faNum(total)}`, W / 2, H - 96)
-  }
-
   // Cover
   {
     const { c, ctx } = newPage()
-    ornament(ctx, W / 2, 215, 190)
-    if (logo) ctx.drawImage(logo, W / 2 - 165, 285, 330, 330)
+    if (logo) ctx.drawImage(logo, W / 2 - 170, 330, 340, 340)
     ctx.fillStyle = BURGUNDY
-    ctx.font = font(800, 82)
-    ctx.fillText("سفره‌مو بچین", W / 2, 760)
-    ornament(ctx, W / 2, 835, 240)
+    ctx.font = font(800, 86)
+    ctx.fillText("سفره‌مو بچین", W / 2, 800)
+    ornament(ctx, W / 2, 862, 250)
     ctx.fillStyle = INK
-    ctx.font = font(700, 56)
-    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
-    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 960 + i * 86))
-    const afterTitle = 960 + titleLines.length * 86
-    ctx.font = font(400, 37)
+    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 260)
+    ctx.font = font(700, 58)
+    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 982 + i * 90))
+    const afterTitle = 982 + titleLines.length * 90
+    ctx.font = font(400, 38)
     ctx.fillStyle = MUTED
-    const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
-    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, afterTitle + 55)
-    ctx.font = font(400, 31)
-    ctx.fillText("این فایل رمزشده‌ست و فقط با رمزی که خودت گذاشتی باز می‌شه.", W / 2, afterTitle + 140)
-    ornament(ctx, W / 2, H - 215, 190)
+    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, afterTitle + 58)
+    ctx.font = font(400, 32)
+    ctx.fillText("این فایل رمزشده‌ست و فقط با رمزی که خودت گذاشتی باز می‌شه.", W / 2, afterTitle + 148)
     footer(ctx, 1)
     pages.push(c)
   }
 
   pageBlocks.forEach((blks, pi) => {
     const { c, ctx } = newPage()
-    // header
-    if (logo) ctx.drawImage(logo, W - 205, 92, 72, 72)
-    ctx.textAlign = "right"
-    ctx.fillStyle = BURGUNDY
-    ctx.font = font(800, 38)
-    ctx.fillText("سفره‌مو بچین", W - 220, 142)
-    ctx.textAlign = "left"
-    ctx.fillStyle = MUTED
-    ctx.font = font(400, 30)
-    ctx.fillText(`سفرهٔ ${sofrehName}`, marginX, 142)
-    ornament(ctx, W / 2, 205, W / 2 - marginX - 10)
-
     let cy = top
-    blks.forEach((b, bi) => {
-      if (bi > 0) ornament(ctx, W / 2, cy - gap / 2, 170)
-      ctx.textAlign = "right"
+    blks.forEach((b) => {
+      // Name bar: burgundy strip, guest on the right, item on the left.
+      roundRect(ctx, marginX, cy, textW, 66, 10)
       ctx.fillStyle = BURGUNDY
-      ctx.font = font(800, 44)
-      ctx.fillText(b.letter.guest, W - marginX, cy + 48)
+      ctx.fill()
+      diamond(ctx, W - marginX - 38, cy + 33, 10, GOLD_LIGHT)
+      ctx.textAlign = "right"
+      ctx.fillStyle = "#ffffff"
+      fitFont(ctx, b.letter.guest, 800, 40, textW - 360)
+      ctx.fillText(b.letter.guest, W - marginX - 66, cy + 47)
       ctx.textAlign = "left"
-      ctx.fillStyle = GOLD
-      ctx.font = font(600, 29)
-      ctx.fillText(b.letter.kind, marginX, cy + 48)
-      ctx.strokeStyle = HAIR
-      ctx.lineWidth = 1.5
-      ctx.beginPath()
-      ctx.moveTo(marginX, cy + 74)
-      ctx.lineTo(W - marginX, cy + 74)
-      ctx.stroke()
-      diamond(ctx, W - marginX, cy + 74, 6, GOLD_LIGHT)
+      ctx.fillStyle = GOLD_LIGHT
+      ctx.font = font(600, 30)
+      ctx.fillText(b.letter.kind, marginX + 28, cy + 46)
       ctx.textAlign = "right"
       ctx.fillStyle = INK
       ctx.font = font(400, 37)
-      b.lines.forEach((line, i) => ctx.fillText(line, W - marginX, cy + headH + 34 + i * lineH))
+      b.lines.forEach((line, i) => ctx.fillText(line, W - marginX - 6, cy + headH + 22 + i * lineH))
       if (b.letter.notes.length) {
-        const ny = cy + headH + b.lines.length * lineH + 52
-        ctx.fillStyle = GOLD
+        const ny = cy + headH + b.lines.length * lineH + 18
+        roundRect(ctx, marginX, ny, textW, 56, 10)
+        ctx.fillStyle = "#f7ecd7"
+        ctx.fill()
+        ctx.fillStyle = BURGUNDY
         ctx.font = font(600, 30)
-        const note = b.letter.notes.join(" · ")
-        ctx.fillText(note, W - marginX - 30, ny)
-        diamond(ctx, W - marginX - 12, ny - 10, 7, BURGUNDY)
+        ctx.fillText(b.letter.notes.join(" · "), W - marginX - 28, ny + 39)
       }
       cy += b.height + gap
     })
