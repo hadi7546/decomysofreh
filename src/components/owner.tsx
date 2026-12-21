@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -228,6 +228,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   }, [reelsOpen, scrollReels])
   // Hafez ghazals for divan items, fetched once per fal id for reels/exports
   const [falMap, setFalMap] = useState<Record<number, Ghazal>>({})
+  const [falFailed, setFalFailed] = useState<Record<number, boolean>>({})
+  const [readerExpanded, setReaderExpanded] = useState<Record<string, boolean>>({})
+  const [tafsirExpanded, setTafsirExpanded] = useState<Record<string, boolean>>({})
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [onboardingSlide, setOnboardingSlide] = useState(0)
 
@@ -433,7 +436,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     if (!it.falId) return null
     if (falMap[it.falId]) return falMap[it.falId]
     const ghazal = await fetchFal(it.falId)
-    if (ghazal) setFalMap((m) => ({ ...m, [ghazal.id]: ghazal }))
+    if (ghazal) {
+      setFalMap((m) => ({ ...m, [ghazal.id]: ghazal }))
+      setFalFailed((m) => ({ ...m, [it.falId!]: false }))
+    } else {
+      setFalFailed((m) => ({ ...m, [it.falId!]: true }))
+    }
     return ghazal
   }
 
@@ -880,70 +888,137 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       )}
 
       {reelsOpen && unlocked && (
-        <div ref={reelsRef} className="fixed inset-0 z-[60] snap-y snap-mandatory overflow-y-auto bg-[#0d0a08] bg-[radial-gradient(70rem_45rem_at_50%_-10%,rgba(231,180,90,0.14),transparent_60%)] text-[#f6eddd] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="dialog" aria-label="خواندن پیام‌ها">
+        <div ref={reelsRef} className="fixed inset-0 z-[60] snap-y snap-proximity overflow-y-auto bg-[#0d0a08] bg-[radial-gradient(70rem_45rem_at_50%_-10%,rgba(231,180,90,0.14),transparent_60%)] text-[#f6eddd] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="dialog" aria-label="خواندن پیام‌ها">
           <button type="button" aria-label="بستن" onClick={() => setReelsOpen(false)} className="fixed top-5 end-5 z-10 flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur transition hover:bg-white/20"><XIcon className="size-6" /></button>
           <div className="fixed bottom-8 start-8 z-10 hidden flex-col gap-2 lg:flex">
             <button type="button" aria-label="پیام قبلی" onClick={() => scrollReels(-1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronUpIcon className="size-6" /></button>
             <button type="button" aria-label="پیام بعدی" onClick={() => scrollReels(1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronDownIcon className="size-6" /></button>
           </div>
-          {items.map((it, i) => (
-            <section key={it.id} className="relative flex h-dvh snap-start snap-always flex-col items-center overflow-hidden px-6 pt-14 pb-8 text-center sm:px-8 lg:px-16 lg:py-10">
-              {/* Wide, quiet card on desktop so the letter gets real room;
-                  mobile keeps the full-screen reel. */}
+          {items.map((it, i) => {
+            const longMessage = (it.message?.length ?? 0) > 420
+            const expanded = !!readerExpanded[it.id]
+            const fal = it.falId ? falMap[it.falId] : undefined
+            const longTafsir = (fal?.summary?.length ?? 0) > 360
+            const tafsirOpen = !!tafsirExpanded[it.id]
+            const fileMeta = fileMetas[it.id]
+            const fileIsImage = fileMeta ? fileMeta.mime.startsWith("image/") || isImageName(fileMeta.name) : it.fileName ? isImageName(it.fileName) : false
+            const hasMedia = hasPhoto(it) || !!it.audioEnc || isVideoEnc(it.videoEnc) || !!it.fileEnc || !!it.fileName
+            return (
+            <section key={it.id} className="relative flex h-dvh snap-start flex-col items-center overflow-hidden px-6 pt-14 pb-6 text-center sm:px-8 lg:px-16 lg:py-10">
               <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center lg:max-w-3xl lg:rounded-[2rem] lg:border lg:border-white/10 lg:bg-white/[0.035] lg:px-16 lg:py-10 lg:shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
                 <div className="flex w-full shrink-0 items-center gap-4">
                   <span className="h-px flex-1 bg-gradient-to-l from-[#e7b45a]/50 to-transparent" />
                   <p className="rounded-full border border-[#e7b45a]/30 bg-[#e7b45a]/10 px-3.5 py-1 text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(items.length)}</p>
                   <span className="h-px flex-1 bg-gradient-to-r from-[#e7b45a]/50 to-transparent" />
                 </div>
-                <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasPhoto(it) ? "mt-4 h-16 w-16 object-contain sm:h-20 sm:w-20 lg:h-24 lg:w-24" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28 lg:h-32 lg:w-32")} />
-                <h3 className="mt-4 text-[28px] leading-tight font-extrabold lg:text-4xl">{it.guest}</h3>
-                <p className="mt-1.5 text-sm text-[#cfbea6] lg:text-[15px]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
+                <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasMedia ? "mt-3 h-14 w-14 object-contain sm:h-16 sm:w-16 lg:h-20 lg:w-20" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28 lg:h-32 lg:w-32")} />
+                <h3 className="mt-3 max-w-full truncate text-[26px] leading-tight font-extrabold lg:text-4xl">{it.guest}</h3>
+                <p className="mt-1 text-sm text-[#cfbea6] lg:text-[15px]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
                 {hasPhoto(it) && (it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file") && (
-                  // Attached photo with room around it; no frame/border.
-                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-5 max-h-[23dvh] w-full shrink-0 rounded-3xl object-contain lg:max-h-[30dvh]" />
+                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-4 max-h-[20dvh] w-full shrink-0 rounded-3xl object-contain lg:max-h-[26dvh]" />
                 )}
-                {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-5 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
-                {it.audioEnc && (audioUrls[it.id] ? (
-                  <audio className="mt-5 w-full shrink-0 lg:max-w-md" controls autoPlay={false} src={audioUrls[it.id]} />
+                {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-4 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
+                {!fileIsImage && it.fileEnc && key && (
+                  fileUrls[it.id] && fileMeta ? (
+                    <a href={fileUrls[it.id]} download={fileMeta.name} className="mt-4 flex w-full shrink-0 items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-start text-[15px] font-bold text-[#e7b45a] transition hover:bg-white/10 lg:max-w-md">
+                      <PaperclipIcon className="size-5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{fileMeta.name}</span>
+                      <span className="shrink-0 text-sm font-normal text-[#cfbea6]">{humanSize(fileMeta.size)}</span>
+                    </a>
+                  ) : (
+                    <Button variant="outline" size="xl" className="mt-4 w-full shrink-0 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10 lg:max-w-md" loading={fileBusy === it.id} onClick={() => void loadFile(it)}>
+                      <PaperclipIcon /> باز کردن فایل ضمیمه
+                    </Button>
+                  )
+                )}
+                {!fileIsImage && !it.fileEnc && it.fileName && it.fileSize != null && (
+                  <a href={"/api/item/" + it.id + "/file"} className="mt-4 flex w-full shrink-0 items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-start text-[15px] font-bold text-[#e7b45a] transition hover:bg-white/10 lg:max-w-md">
+                    <PaperclipIcon className="size-5 shrink-0" />
+                    <span className="min-w-0 flex-1 truncate">{it.fileName}</span>
+                    <span className="shrink-0 text-sm font-normal text-[#cfbea6]">{humanSize(it.fileSize)}</span>
+                  </a>
+                )}
+                {it.audioEnc && key && (audioUrls[it.id] ? (
+                  <audio className="mt-4 w-full shrink-0 lg:max-w-md" controls autoPlay={false} src={audioUrls[it.id]} />
                 ) : (
-                  <Button size="xl" className="mt-5 w-full shrink-0 lg:max-w-md" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
+                  <Button size="xl" className="mt-4 w-full shrink-0 lg:max-w-md" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
                 ))}
                 {key && isVideoEnc(it.videoEnc) && (
-                  <div className="mt-5 w-full shrink-0">
+                  <div className="mt-4 w-full shrink-0 lg:max-w-md">
                     <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
                   </div>
                 )}
-                <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2.5rem),transparent)] [scrollbar-color:rgba(231,180,90,0.45)_transparent] [scrollbar-width:thin] lg:mt-8 lg:max-w-2xl lg:px-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#e7b45a]/40 [&::-webkit-scrollbar-track]:bg-transparent">
-                  <p className="pb-10 text-start text-[18px] leading-9 whitespace-pre-wrap lg:text-[20px] lg:leading-10">{it.message}</p>
+                {!key && (it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc) && (
+                  <p className="mt-4 shrink-0 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm leading-6 text-[#cfbea6]">برای شنیدن و دیدن ضمیمه‌ها، اول با رمزت قفل پیام‌ها رو باز کن.</p>
+                )}
+                <div className="mt-5 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 [scrollbar-color:rgba(231,180,90,0.45)_transparent] [scrollbar-width:thin] lg:mt-7 lg:max-w-2xl lg:px-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#e7b45a]/40 [&::-webkit-scrollbar-track]:bg-transparent">
+                  <p className={"text-start text-[18px] leading-9 whitespace-pre-wrap lg:text-[20px] lg:leading-10 " + (longMessage && !expanded ? "line-clamp-6" : "")}>{it.message}</p>
+                  {longMessage && (
+                    <button type="button" aria-expanded={expanded} onClick={() => setReaderExpanded((m) => ({ ...m, [it.id]: !expanded }))} className="mt-3 inline-flex items-center gap-1 rounded-full border border-[#e7b45a]/35 bg-[#e7b45a]/10 px-4 py-1.5 text-sm font-bold text-[#e7b45a] transition hover:bg-[#e7b45a]/20">
+                      {expanded ? "کمتر" : "بیشتر"}
+                      <ChevronDownIcon className={"size-4 transition " + (expanded ? "rotate-180" : "")} />
+                    </button>
+                  )}
                   {it.kind === "divan" && !it.falId && (
-                    <p className="mt-12 pb-4 text-sm text-[#cfbea6]">این مهمون فالی کنار پیامش نگرفته.</p>
+                    <p className="mt-10 pb-4 text-sm text-[#cfbea6]">این مهمون فالی کنار پیامش نگرفته.</p>
                   )}
                   {it.falId && (
-                    falMap[it.falId] ? (
-                      <div className="mt-12 pb-14 text-center">
+                    fal ? (
+                      <div className="mt-10 border-t border-white/10 pt-8 pb-10 text-center">
                         <p className="text-xl font-extrabold text-[#e7b45a]">فال حافظ</p>
-                        <p className="mt-2 text-sm text-[#cfbea6]">{falMap[it.falId].title}، از گنجور</p>
-                        <div className="mt-8 space-y-6">
-                          {falMap[it.falId].couplets.map(([a, b], ci) => (
-                            <p key={ci} className="text-[17px] leading-9">
+                        <p className="mt-2 text-sm text-[#cfbea6]">{fal.title}، از گنجور</p>
+                        <div className="mt-7 space-y-6">
+                          {fal.couplets.map(([a, b], ci) => (
+                            <p key={ci} className="text-[17px] leading-9 lg:text-lg lg:leading-10">
                               {a}
                               <br />
-                              {b}
+                              <span className="text-[#f6eddd]/85">{b}</span>
                             </p>
                           ))}
                         </div>
-                        {falMap[it.falId].summary && <p className="mt-10 text-[15px] leading-8 text-[#cfbea6]">{falMap[it.falId].summary}</p>}
+                        {fal.summary && (
+                          <div className="mt-9 rounded-3xl border border-white/10 bg-white/[0.04] p-5 text-start">
+                            <p className="font-extrabold text-[#e7b45a]">تفسیر</p>
+                            <p className={"mt-2 text-[15px] leading-8 text-[#f6eddd]/90 " + (longTafsir && !tafsirOpen ? "line-clamp-4" : "")}>{fal.summary}</p>
+                            {longTafsir && (
+                              <button type="button" aria-expanded={tafsirOpen} onClick={() => setTafsirExpanded((m) => ({ ...m, [it.id]: !tafsirOpen }))} className="mt-3 inline-flex items-center gap-1 text-sm font-bold text-[#e7b45a]">
+                                {tafsirOpen ? "کمتر" : "بیشتر"}
+                                <ChevronDownIcon className={"size-4 transition " + (tafsirOpen ? "rotate-180" : "")} />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : falFailed[it.falId] ? (
+                      <div className="mt-10 pb-6">
+                        <p className="text-sm text-[#cfbea6]">فال حافظ باز نشد.</p>
+                        <Button variant="outline" size="lg" className="mt-3 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10" onClick={() => { setFalFailed((m) => ({ ...m, [it.falId!]: false })); void falFor(it) }}>
+                          <BookOpenIcon /> دوباره باز کن
+                        </Button>
                       </div>
                     ) : (
-                      <p className="mt-12 pb-4 text-sm text-[#cfbea6]">دارم فال حافظ رو باز می‌کنم…</p>
+                      <p className="mt-10 pb-4 text-sm text-[#cfbea6]">دارم فال حافظ رو باز می‌کنم…</p>
                     )
                   )}
                 </div>
-                <p className="mt-4 flex shrink-0 items-center gap-1.5 text-xs text-[#cfbea6]"><ChevronDownIcon className="size-4 animate-bounce text-[#e7b45a]" />{i + 1 < items.length ? "اسکرول کن تا پیام بعدی" : "آخرین پیام بود"}</p>
+                <div className={"mt-4 grid w-full shrink-0 gap-2 lg:max-w-2xl " + (it.audioEnc ? "grid-cols-3" : "grid-cols-2")}>
+                  <Button size="lg" className="min-w-0 px-2" disabled={!!exportBusy} onClick={() => void exportMessageLink(it)}>
+                    <Share2Icon /> اشتراک‌گذاری
+                  </Button>
+                  <Button variant="outline" size="lg" className="min-w-0 border-white/20 bg-transparent px-2 text-[#f6eddd] hover:bg-white/10" loading={exportBusy === "image:" + it.id} disabled={!!exportBusy && exportBusy !== "image:" + it.id} onClick={() => void exportMessageImage(it)}>
+                    <ImageDownIcon /> عکس پیام
+                  </Button>
+                  {it.audioEnc && (
+                    <Button variant="outline" size="lg" className="min-w-0 border-white/20 bg-transparent px-2 text-[#f6eddd] hover:bg-white/10" loading={exportBusy === "voice:" + it.id} disabled={!!exportBusy && exportBusy !== "voice:" + it.id} onClick={() => void exportVoiceVideo(it)}>
+                      <ClapperboardIcon /> ویدیوی صدا
+                    </Button>
+                  )}
+                </div>
+                <p className="mt-3 flex shrink-0 items-center gap-1.5 text-xs text-[#cfbea6]"><ChevronDownIcon className="size-4 animate-bounce text-[#e7b45a]" />{i + 1 < items.length ? "اسکرول کن تا پیام بعدی" : "آخرین پیام بود"}</p>
               </div>
             </section>
-          ))}
+            )
+          })}
         </div>
       )}
       <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDelete={deleteItem} onClose={() => setOpen(null)} />
