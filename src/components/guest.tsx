@@ -1175,7 +1175,7 @@ function WriteDrawer({
   function stopRec(tooBig: boolean) {
     if (tooBig) {
       recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
+      toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
     }
     const rec = recRef.current
     if (rec && rec.state !== "inactive") {
@@ -1309,7 +1309,7 @@ function WriteDrawer({
     e.preventDefault()
     if (video.busy) return
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
-    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
+    if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
     setBusy("send")
     let res: Response | null
     const hasAudio = !!recBlob && !!sofreh.pubKey
@@ -1428,7 +1428,7 @@ function WriteDrawer({
             <MicIcon />
             {t("ضبط صدا", "Record a voice message")}
           </Button>
-          <p className="text-xs text-muted-foreground">{t("حداکثر ۱ مگابایت، حدود ۸ دقیقه.", "Up to 1 MB, about 8 minutes.")}</p>
+          <p className="text-xs text-muted-foreground">{t("حداکثر ۵ مگابایت، حدود ۸ دقیقه.", "Up to 5 MB, about 8 minutes.")}</p>
         </>
       )}
     </div>
@@ -1777,7 +1777,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   function stopRec(tooBig: boolean) {
     if (tooBig) {
       recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد.", "The voice note went over 1 MB."), type: "error" })
+      toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
     }
     const rec = recRef.current
     if (rec && rec.state !== "inactive") {

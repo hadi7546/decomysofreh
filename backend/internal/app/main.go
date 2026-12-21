@@ -52,7 +52,7 @@ const (
 	maxPicSealed   = maxPic + 1024 // sealed picture: plaintext cap + GCM tag
 	maxVideoRaw    = 2 * 1024 * 1024
 	maxVideoSealed = maxVideoRaw + 1024
-	maxAudioRaw    = 1024 * 1024
+	maxAudioRaw    = 5 * 1024 * 1024
 	maxAudioSealed = maxAudioRaw + 1024
 	moveWindowMs   = 60_000
 	kdfIters       = 600_000
