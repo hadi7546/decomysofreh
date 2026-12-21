@@ -63,6 +63,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falBusy, setFalBusy] = useState(false)
   const [falFailed, setFalFailed] = useState(false)
+  const [falOpen, setFalOpen] = useState(false)
   const [lockDone, setLockDone] = useState(false)
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -80,7 +81,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
     const res = await fetch("/api/fal").catch(() => null)
     const ghazal = res?.ok ? ((await res.json().catch(() => null)) as Ghazal | null) : null
     setFalBusy(false)
-    if (ghazal) setFal(ghazal)
+    if (ghazal) { setFal(ghazal); setFalOpen(true) }
     else setFalFailed(true)
   }
   return (
@@ -111,13 +112,13 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
             key={s.title}
             className={"flex w-full shrink-0 snap-center flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center sm:px-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" + (i === 0 ? " onboarding-welcome" : i === slide ? " onboarding-page-in" : "")}
           >
-            {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : (
+            {s.icon ? <s.icon className={("fal" in s && s.fal ? "size-24 sm:size-32" : "size-16 sm:size-20") + " text-gold"} strokeWidth={1.25} /> : (
 <Logo className="size-36 shrink-0 sm:size-44" />
             )}
-            <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold sm:text-4xl"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
-            <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80 sm:max-w-xl sm:text-lg sm:leading-10">{s.text}</p>
+            <h2 className={(s.icon ? "mt-10" : "mt-12") + ("fal" in s && s.fal ? " text-4xl font-extrabold sm:text-6xl" : " text-3xl font-extrabold sm:text-4xl")}>{i === 0 ? s.title + "، " + name : s.title}</h2>
+            <p className={"mt-5 text-[#f6eddd]/80 " + ("fal" in s && s.fal ? "max-w-2xl text-xl leading-10 sm:text-2xl sm:leading-[3rem]" : "max-w-md text-[17px] leading-9 sm:max-w-xl sm:text-lg sm:leading-10")}>{s.text}</p>
             {"fal" in s && s.fal && !fal && (
-              <div className="mt-8 flex w-full max-w-md flex-col gap-3">
+              <div className="mt-10 flex w-full max-w-xl flex-col gap-3">
                 <Button size="xl" className="w-full" loading={falBusy} onClick={drawFal}>
                   <BookOpenIcon />
                   آره، فال بگیرید
@@ -128,13 +129,11 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
                 {falFailed && <p className="text-sm text-[#f6eddd]/70">فال باز نشد، دوباره امتحان کن.</p>}
               </div>
             )}
-            {"fal" in s && s.fal && fal && (
-              <div
-                className="mt-6 max-h-[46dvh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-[#17110e] p-5 text-start"
-                style={{ "--foreground": "#f6eddd", "--card": "#17110e", "--muted-foreground": "#cfbea6", "--gold": "#e7b45a", "--border": "rgba(246,237,221,0.16)" } as React.CSSProperties}
-              >
-                <FalView key={fal.id} ghazal={fal} animate />
-              </div>
+            {"fal" in s && s.fal && fal && !falOpen && (
+              <Button size="xl" className="mt-10 w-full max-w-xl" onClick={() => setFalOpen(true)}>
+                <BookOpenIcon />
+                دیدن فال
+              </Button>
             )}
           </section>
         ))}
@@ -149,6 +148,25 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
           {last ? "شروع کنیم" : "بعدی"}
         </Button>
       </div>
+      {fal && falOpen && (
+        <div className="absolute inset-0 z-20 flex flex-col overflow-hidden bg-[#0d0a08]" role="dialog" aria-label="فال حافظ">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
+            <span className="inline-flex items-center gap-2 text-base font-bold text-gold sm:text-lg"><Logo className="size-7" />یه فال حافظ از طرف ما</span>
+            <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
+          </div>
+          <div
+            className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto px-5 py-8 text-start sm:px-10 sm:py-12"
+            style={{ "--foreground": "#f6eddd", "--card": "#17110e", "--muted-foreground": "#cfbea6", "--gold": "#e7b45a", "--border": "rgba(246,237,221,0.16)" } as React.CSSProperties}
+          >
+            <FalView key={fal.id} ghazal={fal} animate large />
+          </div>
+          <div className="mx-auto flex w-full max-w-6xl justify-center px-6 pb-8 sm:px-10 sm:pb-10">
+            <Button size="xl" className="w-full max-w-xl" onClick={() => { setFalOpen(false); next() }}>
+              بعدی
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
