@@ -129,7 +129,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     }
   }, [open, editing])
 
-  const tooLarge = t("ویدیو بیشتر از ۲ مگابایت شد.", "The video went over 2 MB.")
+  const tooLarge = t("ویدیو بیشتر از ۵ مگابایت شد.", "The video went over 5 MB.")
   const invalid = t("ویدیو معتبر نیست. دوباره امتحان کن.", "Invalid video. Try again.")
   function error(title: string) {
     toastManager.add({ title, type: "error" })
@@ -158,12 +158,12 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     try {
       const mimeType = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"].find(m => MediaRecorder.isTypeSupported(m))
       if (!mimeType) throw new Error()
-      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20, max: 20 }, facingMode: "user" }, audio: true })
+      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20, max: 20 }, facingMode: "user" }, audio: true })
       if (generation.current !== token) {
         camera.getTracks().forEach(track => track.stop())
         return
       }
-      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 300000, audioBitsPerSecond: 32000 })
+      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 })
       const chunks: Blob[] = []
       let bytes = 0
       let failed = false
@@ -244,7 +244,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
             </Button>}
           </div>
           <p className="text-xs text-muted-foreground">
-            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۴۵ ثانیه و ۲ مگابایت", "Up to 45 seconds and 2 MB")}
+            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۴۵ ثانیه و ۵ مگابایت", "Up to 45 seconds and 5 MB")}
           </p>
         </>
       )}
