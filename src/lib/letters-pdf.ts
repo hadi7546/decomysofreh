@@ -54,10 +54,24 @@ async function loadLogo(): Promise<HTMLImageElement | null> {
   })
 }
 
+async function loadGandom(): Promise<void> {
+  // Gandom is only needed for the PDF, so it is loaded on demand
+  // instead of shipping with every page.
+  try {
+    if (![...document.fonts].some((f) => f.family === "Gandom")) {
+      const face = new FontFace("Gandom", "url(/fonts/Gandom-FD.woff2) format('woff2')")
+      document.fonts.add(await face.load())
+    }
+    await document.fonts.load("36px Gandom")
+  } catch {
+    // Fall back to the site font if the file cannot load.
+  }
+}
+
 export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]): Promise<HTMLCanvasElement[]> {
-  await Promise.all([400, 600, 700].map((w) => document.fonts.load(`${w} 36px Vazirmatn`).catch(() => null)))
+  await loadGandom()
   const logo = await loadLogo()
-  const font = (weight: number, size: number) => `${weight} ${size}px Vazirmatn, system-ui, sans-serif`
+  const font = (weight: number, size: number) => `${weight} ${size}px Gandom, Vazirmatn, system-ui, sans-serif`
   const marginX = 96
   const textW = W - marginX * 2
   const lineH = 64
