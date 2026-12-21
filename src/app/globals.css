@@ -267,6 +267,22 @@
 .fal-reveal {
   animation: slide-in-start 220ms var(--motion-ease) both;
 }
+.divan-stage-large {
+  gap: 2.5rem;
+  padding: 2rem 0 3rem;
+}
+.divan-stage-large .divan-book {
+  width: min(21rem, 74vw);
+}
+.divan-stage-large .divan-block {
+  font-size: 1.05rem;
+}
+.divan-stage-large .divan-preview-title {
+  font-size: 0.9rem;
+}
+.divan-stage-large .divan-cover-frame span {
+  font-size: 1.2rem;
+}
 
 /* RTL forms: everything in a form sits on the right, password text stays LTR inside */
 form label,
