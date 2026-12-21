@@ -12,6 +12,7 @@ import (
 // grants it chain-wide, and the owner can then toggle it off/on.
 func TestPaidCatEffect(t *testing.T) {
 	setupTicketTest(t)
+	setSetting("paid_items_enabled", "1")
 	_, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username) VALUES ('p0','s','h','Hadi','toranj',1,'p0',0,'pk','someone_else'),('p1','s','h','Hadi','toranj',2,'p0',1,'pk',NULL)")
 	if err != nil {
 		t.Fatal(err)

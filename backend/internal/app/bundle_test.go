@@ -10,6 +10,7 @@ import (
 // Bundle: one 250,000 Toman order grants snow and cat together.
 func TestPaidDecorBundle(t *testing.T) {
 	setupTicketTest(t)
+	setSetting("paid_items_enabled", "1")
 	if _, err := sqldb.Exec("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, group_id, page, pub_key, username) VALUES ('p0','s','h','Hadi','toranj',1,'p0',0,'pk','hadi_2026'),('p1','s','h','Hadi','toranj',2,'p0',1,'pk',NULL)"); err != nil {
 		t.Fatal(err)
 	}
