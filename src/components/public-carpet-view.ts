@@ -16,8 +16,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const pointers = new Map<number, Point>()
   const paint = createPainter(c, refresh)
-  const number = new Intl.NumberFormat("fa")
-  const labels = tiles.map(tile => tile.name + " · " + number.format(tile.items) + " چیدنی")
+  const labels = tiles.map(tile => tile.name)
   const view = { x: 0, y: 0, w: 0 }
   const target = { ...view }
   let width = 0, height = 0, cols = 0, rows = 0, fit = 0
