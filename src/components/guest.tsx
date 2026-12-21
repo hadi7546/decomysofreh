@@ -51,7 +51,7 @@ function useLang() {
 }
 
 
-type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean; channel?: "donation" | "plus"; productUrl?: string }
+type SavedPayOrder = { kind: ItemKind; id: string; code: string; amount: number; token: string; darametUrl?: string; verified?: boolean; channel?: "donation" | "plus"; productUrl?: string; dismissed?: boolean; payClicked?: boolean }
 
 function payStoreKey(sofrehId: string) {
   return "paid-order:" + sofrehId
@@ -253,7 +253,12 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
     }
     setPayKind(saved.kind)
     setPayOrder({ id: saved.id, code: saved.code, amount: saved.amount, token: saved.token, darametUrl: saved.darametUrl, channel: saved.channel, productUrl: saved.productUrl })
-    setPaySheetOpen(true)
+    // Only reopen on its own for someone who actually went to Daramet
+    // and has not closed the sheet since; an unpaid item they passed
+    // on must not greet them with the sheet on every visit. Picking
+    // the item again reopens it, and background polling still unlocks
+    // it if the payment lands.
+    setPaySheetOpen(!!saved.payClicked && !saved.dismissed)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sofreh.id])
 
@@ -274,6 +279,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
           setStep("place")
           return
         }
+        writeSavedPayOrder(sofreh.id, { ...saved, dismissed: false })
         setPayKind(k)
         setPaySheetOpen(true)
         setPayStatus("idle")
@@ -740,7 +746,15 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
 
 
 
-      <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => setPaySheetOpen(o)}>
+      <Drawer open={paySheetOpen && !!payKind} onOpenChange={(o) => {
+        setPaySheetOpen(o)
+        // Remember the dismissal so the sheet does not auto-reopen on
+        // the next visit; picking the item again still reopens it.
+        if (!o && payKind && payOrder && payStatus !== "verified") {
+          const saved = readSavedPayOrder(sofreh.id)
+          if (saved?.id === payOrder.id) writeSavedPayOrder(sofreh.id, { ...saved, dismissed: true })
+        }
+      }}>
         <DrawerPopup showBar showCloseButton className="mx-auto max-w-md">
           <DrawerHeader className="items-center text-center">
             {payKind && <ItemArt kind={payKind} artRev={artRevOf(payKind)} className="item-shadow mb-1 w-20" />}
@@ -827,7 +841,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
               />
               <span>{t("تایید می‌کنم که هزینه برای سایت است و مبلغ و متن دونیت را تغییر نمی‌دهم", "I confirm that this payment is for the site and I will not change the donation amount or message")}</span>
             </label>
-            <Button size="xl" className={"w-full " + (payOrder && payConfirmChecked ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder || !payConfirmChecked} onClick={(e) => { if (!payConfirmChecked) { e.preventDefault(); return } setPayConfirmOpen(false); setPayConfirmChecked(false); if (payOrder) { navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); if (openDaramet(payOrder.darametUrl ?? "https://daramet.com/decomysofreh")) e.preventDefault() } }} />}>
+            <Button size="xl" className={"w-full " + (payOrder && payConfirmChecked ? "" : "pointer-events-none opacity-50")} render={<a href={payOrder?.darametUrl ?? "https://daramet.com/decomysofreh"} target="_blank" rel="noopener noreferrer" aria-disabled={!payOrder || !payConfirmChecked} onClick={(e) => { if (!payConfirmChecked) { e.preventDefault(); return } setPayConfirmOpen(false); setPayConfirmChecked(false); if (payOrder) { const saved = readSavedPayOrder(sofreh.id); if (saved?.id === payOrder.id) writeSavedPayOrder(sofreh.id, { ...saved, payClicked: true, dismissed: false }); navigator.clipboard?.writeText(payOrder.code).catch(() => {}); void fetch("/api/paid-order/" + payOrder.id + "/pay-click", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: payOrder.token }), keepalive: true }).catch(() => {}); if (openDaramet(payOrder.darametUrl ?? "https://daramet.com/decomysofreh")) e.preventDefault() } }} />}>
               {t("ادامه و پرداخت تو دارمت", "Continue and pay on Daramet")}
             </Button>
             <Button size="xl" variant="outline" className="w-full" onClick={() => { setPayConfirmOpen(false); setPayConfirmChecked(false) }}>
