@@ -92,6 +92,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const recorder = useRef<MediaRecorder | null>(null)
+  const preview = useRef<HTMLVideoElement>(null)
   const generation = useRef(0)
   const editing = existing !== undefined
 
@@ -101,6 +102,16 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     setUrl(src)
     return () => URL.revokeObjectURL(src)
   }, [blob])
+
+  // Attach the camera stream once. An inline ref callback is recreated on
+  // every render (the elapsed timer ticks each second), and reassigning
+  // srcObject makes the preview blink/reload on every tick.
+  useEffect(() => {
+    const el = preview.current
+    if (!el || !stream) return
+    if (el.srcObject !== stream) el.srcObject = stream
+    void el.play().catch(() => {})
+  }, [stream])
 
   useEffect(() => {
     setBusy(false)
@@ -209,7 +220,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       {stream ? (
         <>
           <div className="relative mx-auto aspect-square w-56 max-w-full" dir="ltr">
-            <video muted playsInline autoPlay ref={el => { if (el) el.srcObject = stream }} className="absolute inset-[3%] h-[94%] w-[94%] -scale-x-100 rounded-full object-cover ring-1 ring-white/15" />
+            <video muted playsInline autoPlay ref={preview} className="absolute inset-[3%] h-[94%] w-[94%] -scale-x-100 rounded-full bg-black object-cover ring-1 ring-white/15" />
             <svg viewBox="0 0 100 100" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90">
               <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="2.4" />
               <circle cx="50" cy="50" r="48" fill="none" stroke="#e5484d" strokeWidth="2.4" strokeLinecap="round" strokeDasharray={2 * Math.PI * 48} strokeDashoffset={2 * Math.PI * 48 * (1 - elapsed / seconds)} className="transition-[stroke-dashoffset] duration-500" />
