@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronLeftIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -632,7 +632,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       </nav>
 
       {tab === "sofreh" ? (
-      <div className="flex flex-col lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_24rem] lg:justify-center lg:items-start lg:gap-12">
+      <div className="flex flex-col lg:mt-4 lg:grid lg:grid-cols-[minmax(0,auto)_27rem] lg:justify-center lg:items-start lg:gap-10">
       <section className="contents lg:order-1 lg:block lg:min-w-0">
       <h1 className="mt-4 text-2xl leading-[1.6] font-extrabold lg:mt-0 lg:text-3xl">سفره‌ی یلدای {sofreh.name}</h1>
       {unlocked && items.length > 0 && <p className="mt-1 text-[15px] text-muted-foreground">یلدات مبارک. پیام‌ها پایین سفره‌ان، روی هر کدوم بزن تا کاملش رو بخونی.</p>}
@@ -681,48 +681,45 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </div>
       )}
 
-      <section className="order-5 mt-8 space-y-3 lg:mt-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
+      <section className="order-5 mt-8 lg:mt-6">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold">
+            {unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}
+            {items.length > 0 && <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-[13px] font-bold text-gold">{fa(items.length)}</span>}
+          </h2>
           {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} />}
         </div>
-        {items.length === 0 && <p className="text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
+        {items.length === 0 && <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
         {/* own scroll box: a long guest list must not stretch the page */}
-        <ScrollArea className="max-h-[26rem]">
-        <ul className="space-y-2 pe-3">
-          {items.map((it) => (
+        <ScrollArea className="max-h-[30rem] lg:max-h-[calc(100dvh-17rem)]">
+        <ul className="space-y-2.5 pe-2.5">
+          {items.map((it) => {
+            const file = fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName && it.fileSize != null ? it.fileName + " · " + humanSize(it.fileSize) : null
+            return (
             <li key={it.id}>
-              <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
-                <ItemArt kind={it.kind} className="item-shadow w-11 shrink-0" />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
-                    {it.guest}
+              <button type="button" onClick={() => setOpen(it)} className="group flex w-full items-start gap-3.5 rounded-[1.35rem] border border-border/70 bg-card/80 p-4 text-start shadow-[0_10px_30px_-18px_rgb(0_0_0/0.8)] transition duration-200 hover:-translate-y-0.5 hover:border-gold/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60">
+                <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-muted ring-1 ring-border/60">
+                  <ItemArt kind={it.kind} className="item-shadow w-10" />
+                </span>
+                <span className="min-w-0 flex-1 pt-0.5">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-[17px] leading-7 font-extrabold">{it.guest}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{ITEMS[it.kind]}</span>
                   </span>
-                  <span className="line-clamp-2 text-sm leading-6 text-muted-foreground">{unlocked ? it.message : ITEMS[it.kind]}</span>
-                  {unlocked && (fileMetas[it.id] || (it.fileName && it.fileSize != null)) && (
-                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
-                      <PaperclipIcon className="size-4 shrink-0" />
-                      <span className="truncate">
-                        {fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName + " · " + humanSize(it.fileSize!)}
-                      </span>
-                    </span>
-                  )}
-                  {unlocked && it.audioEnc && (
-                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
-                      <PlayIcon className="size-4 shrink-0" />
-                      پیام صوتی
-                    </span>
-                  )}
-                  {unlocked && isVideoEnc(it.videoEnc) && (
-                    <span className="mt-1 flex items-center gap-1 text-sm font-bold text-gold">
-                      <PlayIcon className="size-4 shrink-0" />
-                      {sofreh.language === "en" ? "Video message" : "پیام ویدیویی"}
+                  <span className="mt-0.5 line-clamp-2 text-[15px] leading-7 text-muted-foreground">{unlocked ? it.message : "نامه‌اش شب یلدا باز می‌شه"}</span>
+                  {unlocked && (file || it.audioEnc || isVideoEnc(it.videoEnc)) && (
+                    <span className="mt-2.5 flex flex-wrap gap-1.5">
+                      {it.audioEnc && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><MicIcon className="size-3.5" />پیام صوتی</span>}
+                      {isVideoEnc(it.videoEnc) && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><VideoIcon className="size-3.5" />{sofreh.language === "en" ? "Video message" : "پیام ویدیویی"}</span>}
+                      {file && <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><PaperclipIcon className="size-3.5 shrink-0" /><span className="truncate">{file}</span></span>}
                     </span>
                   )}
                 </span>
+                <ChevronLeftIcon className="mt-4 size-5 shrink-0 text-muted-foreground/60 transition group-hover:-translate-x-0.5 group-hover:text-gold" />
               </button>
             </li>
-          ))}
+            )
+          })}
         </ul>
         </ScrollArea>
       </section>
