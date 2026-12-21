@@ -1672,7 +1672,7 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
   return (
     <div className="mt-6 rounded-2xl border bg-card p-5 text-center">
       <p className="text-[15px] text-muted-foreground">
-        {count ? fa(count) + " پیام منتظرته." : "هنوز پیامی نیومده."} پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شن.
+        {count ? fa(count) + " پیام منتظرته." : "هنوز پیامی نیومده."} پیام‌ها از ساعت ۶ غروب {jalali(unlockAt)}، شب یلدا، همین‌جا پایین سفره‌ات باز می‌شن؛ روی هر چیدنی بزن تا نامه‌اش رو بخونی.
       </p>
       <div className="mt-4 grid grid-cols-4 gap-2">
         {parts.map(([n, label]) => (
