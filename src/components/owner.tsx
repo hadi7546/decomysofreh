@@ -1667,12 +1667,29 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [readyUrl, setReadyUrl] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  function close(next: boolean) {
+    if (busy) return
+    if (!next && readyUrl) URL.revokeObjectURL(readyUrl)
+    if (!next) setReadyUrl(null)
+    setOpen(next)
+  }
+
+  function download(url: string) {
+    const a = document.createElement("a")
+    a.href = url
+    a.download = "namehaye-sofreh.pdf"
+    a.click()
+  }
 
   async function run() {
     if (pw.length < 4) return setError("رمز PDF حداقل ۴ حرف باشه.")
     if (pw !== pw2) return setError("دو تا رمز یکی نیستن.")
     setBusy(true)
+    setProgress(0)
     setError(null)
     try {
       const { exportLettersPdf } = await import("@/lib/letters-pdf")
@@ -1686,18 +1703,21 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
           ...(fileMetas[it.id] || it.fileName ? ["عکس یا فایل داره"] : []),
         ],
       }))
-      const blob = await exportLettersPdf(sofrehName, letters, pw)
+      const blob = await exportLettersPdf(sofrehName, letters, pw, (done, total) =>
+        setProgress(Math.round((done / total) * 100)),
+      )
       const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
-      a.download = "namehaye-sofreh.pdf"
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
-      setOpen(false)
+      setReadyUrl(url)
+      // Try to start the download right away, but keep the dialog
+      // open with a download button: after a long build some mobile
+      // browsers ignore a programmatic download, and then this tap
+      // is what actually saves the file.
+      download(url)
       setPw("")
       setPw2("")
       toastManager.add({ title: "PDF نامه‌ها ساخته شد.", type: "success" })
-    } catch {
+    } catch (err) {
+      console.error("letters pdf export failed", err)
       setError("PDF ساخته نشد، دوباره امتحان کن.")
     }
     setBusy(false)
@@ -1709,7 +1729,7 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
         <FileDownIcon />
         خروجی PDF رمزشده
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={close}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
             <DialogTitle>خروجی PDF نامه‌ها</DialogTitle>
@@ -1718,19 +1738,34 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="space-y-4">
+            {readyUrl ? (
+              <>
+                <p className="text-sm">PDF ساخته شد و دانلودش شروع شد. اگه دانلود نشد، این دکمه رو بزن:</p>
+                <Button size="xl" className="w-full" onClick={() => download(readyUrl)}>
+                  <FileDownIcon />
+                  دانلود PDF
+                </Button>
+                <Button variant="outline" size="xl" className="w-full" onClick={() => close(false)}>بستن</Button>
+              </>
+            ) : (
+              <>
             <div className="space-y-2">
               <Label htmlFor="pdf-password">رمز فایل PDF</Label>
-              <Input id="pdf-password" type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" />
+              <Input id="pdf-password" type="password" autoComplete="new-password" value={pw} disabled={busy} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="pdf-password-2">تکرار رمز</Label>
-              <Input id="pdf-password-2" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} className="h-11 text-base" aria-invalid={!!error} />
+              <Input id="pdf-password-2" type="password" autoComplete="new-password" value={pw2} disabled={busy} onChange={(e) => setPw2(e.target.value)} className="h-11 text-base" aria-invalid={!!error} />
               {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="xl" className="flex-1" onClick={() => setOpen(false)}>بی‌خیال</Button>
-              <Button size="xl" className="flex-1" loading={busy} disabled={!pw || !pw2} onClick={run}>ساختن PDF</Button>
+              <Button variant="outline" size="xl" className="flex-1" disabled={busy} onClick={() => close(false)}>بی‌خیال</Button>
+              <Button size="xl" className="flex-1" loading={busy} disabled={!pw || !pw2} onClick={run}>
+                {busy ? `در حال ساختن… ${progress.toLocaleString("fa-IR")}٪` : "ساختن PDF"}
+              </Button>
             </div>
+              </>
+            )}
           </DialogPanel>
         </DialogPopup>
       </Dialog>
