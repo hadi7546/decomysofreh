@@ -97,7 +97,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
               <div className="relative shrink-0">
                 <Logo className="size-36 sm:size-44" />
                 <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#e7b45a" strokeWidth="3" strokeLinecap="round"
-                  className="onboarding-lock pointer-events-none absolute inset-0 m-auto hidden size-20">
+                  className="onboarding-lock pointer-events-none absolute inset-0 m-auto size-28 drop-shadow-[0_0_18px_rgba(231,180,90,0.55)] sm:size-32">
                   <path d="M20 31V21a12 12 0 0 1 24 0v10" />
                   <rect x="13" y="30" width="38" height="28" rx="7" fill="#0d0a08" />
                   <circle cx="32" cy="42" r="2" />
