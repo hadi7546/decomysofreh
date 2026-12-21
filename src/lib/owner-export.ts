@@ -1,14 +1,12 @@
 // Owner exports after unlock, rendered entirely on the owner's device:
 // a letter as a picture, a letter as a link (the text rides in the URL
 // fragment, which browsers never send to a server), a voice note as a
-// video with its waveform, and the sofreh filling up as a video.
+// video with its waveform.
 // Nothing here uploads the decrypted letter or voice anywhere.
-import { ITEM_ART_BOX, itemSvg } from "@/components/art/items"
+import { itemSvg } from "@/components/art/items"
 import { LOGO_MARK_SVG } from "@/components/logo"
-import { CDN_BASE, ITEMS, designImage, type ItemKind, type Sofreh } from "@/lib/catalog"
+import { CDN_BASE, ITEMS, type ItemKind, type Sofreh } from "@/lib/catalog"
 
-export type ExportItem = { kind: ItemKind; x: number; y: number; guest: string }
-export type ExportPage = { design: Sofreh["design"]; imageSrc?: string | null; items: ExportItem[] }
 export type FalCard = { title: string; couplets: [string, string][]; summary?: string | null }
 export type MessageCard = { sofrehName: string; guest: string; kind: ItemKind; message: string; photoSrc?: string | null; fal?: FalCard | null }
 
@@ -448,149 +446,6 @@ export async function renderVoiceVideo(
       return new File([file], "sofreh-voice." + ext, { type: file.type })
     }
     return null
-  } catch {
-    return null
-  }
-}
-
-const easeOutBack = (t: number) => {
-  const c = 1.70158
-  const u = t - 1
-  return 1 + (c + 1) * u * u * u + c * u * u
-}
-
-export async function renderSofrehVideo(
-  name: string,
-  pages: ExportPage[],
-  onProgress?: (ratio: number) => void,
-): Promise<File | null> {
-  try {
-    if (!canRecordVideo()) return null
-    const family = await fontFamily()
-    const total = pages.reduce((n, p) => n + p.items.length, 0)
-    const intro = 1100
-    const outro = 1600
-    const perItem = total ? Math.min(520, Math.max(140, 16000 / total)) : 400
-    const pageGap = 700
-    const starts: number[] = []
-    let cursor = intro
-    for (const page of pages) {
-      starts.push(cursor)
-      cursor += Math.max(page.items.length, 1) * perItem + pageGap
-    }
-    const duration = cursor - pageGap + outro
-
-    const W = 720
-    const H = 1280
-    // The board floats on the plain ground with room around it on every
-    // side; no frame, no border strip, spacing instead.
-    const board = { x: 80, y: 288, width: 560, height: 747 }
-    const canvas = document.createElement("canvas")
-    canvas.width = W
-    canvas.height = H
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return null
-
-    const boards = await Promise.all(
-      pages.map((p) => {
-        const src = p.design === "upload" ? p.imageSrc : designImage(p.design, 1080)
-        return src ? loadImage(src) : Promise.resolve(null)
-      }),
-    )
-    const kinds = [...new Set(pages.flatMap((p) => p.items.map((i) => i.kind)))]
-    const art = new Map<string, HTMLImageElement | null>()
-    await Promise.all(
-      kinds.map(async (kind) => {
-        const markup = itemSvg(kind, 270)
-        art.set(kind, markup ? await svgImage(markup) : null)
-      }),
-    )
-    const pom = await svgImage(LOGO_MARK_SVG)
-    const fa = (n: number) => n.toLocaleString("fa-IR")
-
-    const draw = (t: number) => {
-      onProgress?.(Math.min(1, t / duration))
-      backdrop(ctx, W, H)
-      ctx.direction = "rtl"
-      ctx.textAlign = "center"
-      ctx.textBaseline = "top"
-      // Current page: the last one whose turn has started.
-      let pageIndex = 0
-      starts.forEach((s, i) => {
-        if (t >= s - pageGap / 2) pageIndex = i
-      })
-      const page = pages[pageIndex]
-      const pageStart = starts[pageIndex]
-
-      ctx.save()
-      roundRect(ctx, board.x, board.y, board.width, board.height, 28); ctx.clip()
-      const img = boards[pageIndex]
-      if (img && page.design === "upload") {
-        const scale = Math.max(board.width / img.naturalWidth, board.height / img.naturalHeight)
-        const dw = img.naturalWidth * scale
-        const dh = img.naturalHeight * scale
-        ctx.drawImage(img, board.x + (board.width - dw) / 2, board.y + (board.height - dh) / 2, dw, dh)
-      } else if (img) {
-        // Crop to the carpet's plain field only: the design's own border
-        // band would read as a frame around the board.
-        const sx = img.naturalWidth * 0.135
-        const sy = img.naturalHeight * 0.125
-        ctx.drawImage(img, sx, sy, img.naturalWidth - 2 * sx, img.naturalHeight - 2 * sy, board.x, board.y, board.width, board.height)
-      }
-      const gift = ((board.width * 0.15) * ITEM_ART_BOX) / 64
-      page.items.forEach((item, i) => {
-        const local = (t - (pageStart + i * perItem)) / 420
-        if (local <= 0) return
-        const shown = Math.min(1, local)
-        const scale = Math.max(0.01, easeOutBack(shown))
-        const size = gift * scale
-        const cx = board.x + item.x * board.width
-        const cy = board.y + item.y * board.height
-        const itemArt = art.get(item.kind)
-        ctx.globalAlpha = Math.min(1, shown * 1.6)
-        if (itemArt) ctx.drawImage(itemArt, cx - size / 2, cy - size / 2, size, size)
-        // The newest guest's name rides above their gift, then fades.
-        const labelAlpha = local < 1 ? shown : Math.max(0, 1 - (local - 1) * 1.4)
-        if (labelAlpha > 0 && item.guest) {
-          // Bare name above the gift, clear of it; no pill box behind it.
-          ctx.globalAlpha = labelAlpha
-          ctx.font = `700 26px ${family}`
-          ctx.fillStyle = INK
-          ctx.shadowColor = "rgba(13,10,8,0.85)"
-          ctx.shadowBlur = 10
-          ctx.textBaseline = "bottom"
-          ctx.fillText(item.guest, cx, cy - size / 2 - 18)
-          ctx.shadowBlur = 0
-          ctx.textBaseline = "top"
-        }
-        ctx.globalAlpha = 1
-      })
-      ctx.restore()
-
-      if (pom) ctx.drawImage(pom, W / 2 - 32, 64, 64, 64)
-      ctx.font = `800 44px ${family}`
-      ctx.fillStyle = INK
-      ctx.fillText("سفره‌ی یلدای " + name, W / 2, 156)
-      ctx.font = `400 29px ${family}`
-      ctx.fillStyle = MUTED
-      ctx.fillText(total ? fa(total) + " نفر این سفره رو چیدن" : "سفره‌ی یلدا", W / 2, 218)
-
-      if (pages.length > 1) {
-        ctx.font = `700 27px ${family}`
-        ctx.fillStyle = GOLD
-        ctx.fillText("سفره‌ی " + fa(pageIndex + 1) + " از " + fa(pages.length), W / 2, 1064)
-      }
-      ctx.font = `800 34px ${family}`
-      ctx.fillStyle = GOLD
-      ctx.fillText("سفره‌مو بچین", W / 2 + 24, 1112)
-      if (pom) ctx.drawImage(pom, W / 2 - 110, 1106, 44, 44)
-      ctx.direction = "ltr"
-      ctx.font = `700 28px ${family}`
-      ctx.fillStyle = MUTED
-      ctx.fillText("decomysofreh.ir", W / 2, 1164)
-    }
-
-    return recordCanvas(canvas, draw, duration)
   } catch {
     return null
   }
