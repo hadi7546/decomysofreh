@@ -53,25 +53,30 @@ const ONBOARDING_SLIDES = [
 
 function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: number; setSlide: (n: number) => void; onDone: () => void }) {
   const last = slide === ONBOARDING_SLIDES.length - 1
+  useEffect(() => {
+    const prev = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => { document.body.style.overflow = prev }
+  }, [])
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خوش‌آمد شب یلدا">
-      <div className="flex items-center justify-between px-6 pt-6">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خوش‌آمد شب یلدا">
+      <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 pt-6 sm:pt-8">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
         <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
       </div>
       <div
-        className="flex flex-1 snap-x snap-mandatory overflow-x-auto"
+        className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
       >
         {ONBOARDING_SLIDES.map((s, i) => (
-          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-10 py-8 text-center">
-            {s.icon ? <s.icon className="size-16 text-gold" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0" />}
-            <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
-            <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80">{s.text}</p>
+          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-8 py-8 text-center sm:px-12">
+            {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0 sm:size-44" />}
+            <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold sm:text-4xl"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
+            <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80 sm:max-w-xl sm:text-lg sm:leading-10">{s.text}</p>
           </section>
         ))}
       </div>
-      <div className="flex flex-col items-center gap-5 px-6 pb-10">
+      <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-5 px-6 pb-10 sm:pb-12">
         <div className="flex gap-2">
           {ONBOARDING_SLIDES.map((s, i) => (
             <span key={s.title} className={"size-2 rounded-full " + (i === slide ? "bg-gold" : "bg-white/25")} />
