@@ -880,7 +880,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       )}
 
       {reelsOpen && unlocked && (
-        <div ref={reelsRef} className="fixed inset-0 z-50 snap-y snap-mandatory overflow-y-auto bg-[radial-gradient(70rem_45rem_at_50%_-10%,rgba(231,180,90,0.14),transparent_60%),#0d0a08] text-[#f6eddd] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="dialog" aria-label="خواندن پیام‌ها">
+        <div ref={reelsRef} className="fixed inset-0 z-[60] snap-y snap-mandatory overflow-y-auto bg-[#0d0a08] bg-[radial-gradient(70rem_45rem_at_50%_-10%,rgba(231,180,90,0.14),transparent_60%)] text-[#f6eddd] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="dialog" aria-label="خواندن پیام‌ها">
           <button type="button" aria-label="بستن" onClick={() => setReelsOpen(false)} className="fixed top-5 end-5 z-10 flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur transition hover:bg-white/20"><XIcon className="size-6" /></button>
           <div className="fixed bottom-8 start-8 z-10 hidden flex-col gap-2 lg:flex">
             <button type="button" aria-label="پیام قبلی" onClick={() => scrollReels(-1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronUpIcon className="size-6" /></button>
