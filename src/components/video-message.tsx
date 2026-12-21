@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { toastManager } from "@/components/ui/toast"
 
-const seconds = 30
+const seconds = 45
 
 function clock(n: number, fa: boolean) {
   const v = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0))
@@ -147,12 +147,12 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     try {
       const mimeType = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"].find(m => MediaRecorder.isTypeSupported(m))
       if (!mimeType) throw new Error()
-      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 }, facingMode: "user" }, audio: true })
+      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { ideal: 20, max: 20 }, facingMode: "user" }, audio: true })
       if (generation.current !== token) {
         camera.getTracks().forEach(track => track.stop())
         return
       }
-      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 450000, audioBitsPerSecond: 32000 })
+      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 300000, audioBitsPerSecond: 32000 })
       const chunks: Blob[] = []
       let bytes = 0
       let failed = false
@@ -219,7 +219,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
           <Button type="button" size="xl" className="w-full" onClick={() => {
             const rec = recorder.current
             if (rec?.state === "recording") rec.stop()
-          }}>{t("توقف", "Stop")} · {elapsed.toLocaleString(t("fa", "en"))} / {t("۳۰ ثانیه", "30 seconds")}</Button>
+          }}>{t("توقف", "Stop")} · {elapsed.toLocaleString(t("fa", "en"))} / {t("۴۵ ثانیه", "45 seconds")}</Button>
         </>
       ) : (
         <>
@@ -233,7 +233,7 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
             </Button>}
           </div>
           <p className="text-xs text-muted-foreground">
-            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۲ مگابایت", "Up to 30 seconds and 2 MB")}
+            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۴۵ ثانیه و ۲ مگابایت", "Up to 45 seconds and 2 MB")}
           </p>
         </>
       )}
