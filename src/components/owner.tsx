@@ -739,8 +739,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} />}
         </div>
         {items.length === 0 && <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
-        {/* own scroll box: a long guest list must not stretch the page */}
-        <ScrollArea className="max-h-[30rem] lg:max-h-[calc(100dvh-17rem)]">
+        {/* own scroll box: a long guest list must not stretch the page.
+            Base UI sizes scroll content to fit-content, so one wide card
+            (attachment chips, long guest name) widens the whole list past
+            the column and RTL clips every card's left edge; pin it to 0. */}
+        <ScrollArea className="max-h-[30rem] lg:max-h-[calc(100dvh-17rem)] [&_[data-slot=scroll-area-content]]:min-w-0!">
         <ul className="space-y-2.5 pe-2.5">
           {items.map((it) => {
             const file = fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName && it.fileSize != null ? it.fileName + " · " + humanSize(it.fileSize) : null
