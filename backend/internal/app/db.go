@@ -307,6 +307,9 @@ func openDB() error {
 		"CREATE INDEX IF NOT EXISTS paid_order_created ON paid_order(created_at)",
 		"CREATE INDEX IF NOT EXISTS paid_order_channel_status ON paid_order (channel, status, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_page_created ON sofreh (page, created_at, group_id)",
+		// Covering index for the public page's total count: without it
+		// COUNT(page=0) table-looks-up every wide sofreh row (~300ms).
+		"CREATE INDEX IF NOT EXISTS sofreh_page_deleted ON sofreh (page, deleted_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_creator ON sofreh (creator_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referral_code ON sofreh (referral_code_id)",
 		// Admin gallery list: without it the planner walks every

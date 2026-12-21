@@ -15,7 +15,7 @@ export function PublicPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 12000)
+    const timeout = window.setTimeout(() => controller.abort(), 30000)
     let active = true
     async function load() {
       try {

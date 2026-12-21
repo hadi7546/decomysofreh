@@ -56,7 +56,7 @@ func bustPublicPageCache() {
 // eligiblePublic is the one place the public-page rule lives: opt-in,
 // built-in design only, no custom image. Design and image are uniform
 // across a sofreh's pages (setSofrehDesign updates the whole group).
-const eligiblePublic = `s.is_public = 1 AND s.deleted_at IS NULL
+const eligiblePublic = `s.page = 0 AND s.is_public = 1 AND s.deleted_at IS NULL
 	AND s.design IN ('toranj','kashan','qashqai','termeh','gelim','lori','balochi','golvani')
 	AND s.image IS NULL`
 
@@ -68,22 +68,28 @@ func publicPageJSON() ([]byte, error) {
 	}
 	var data publicPageData
 	if err := sqldbRead.QueryRow(
-		`SELECT COUNT(DISTINCT group_id) FROM sofreh WHERE deleted_at IS NULL`,
+		`SELECT COUNT(*) FROM sofreh WHERE page = 0 AND deleted_at IS NULL`,
 	).Scan(&data.Total); err != nil {
 		return nil, err
 	}
 	if err := sqldbRead.QueryRow(
-		`SELECT COUNT(DISTINCT s.group_id) FROM sofreh s WHERE ` + eligiblePublic,
+		`SELECT COUNT(*) FROM sofreh s INDEXED BY sofreh_public WHERE ` + eligiblePublic,
 	).Scan(&data.PublicCount); err != nil {
 		return nil, err
 	}
 	// Every eligible public sofreh, newest first, capped so the payload
 	// stays small. Top ranking is derived from this same scan.
+	// INDEXED BY is load-bearing: without it the planner walks every
+	// page-0 sofreh (79k wide rows) instead of the small partial
+	// sofreh_public index, and the payload took ~18s live, past the
+	// frontend's fetch timeout, so /public never loaded.
 	rows, err := sqldbRead.Query(`
-		SELECT s.group_id, MIN(s.name), COUNT(i.id), MIN(s.design)
-		FROM sofreh s LEFT JOIN item i ON i.sofreh_id = s.id
+		SELECT s.group_id, s.name, s.design,
+			(SELECT COUNT(*) FROM sofreh p JOIN item i ON i.sofreh_id = p.id
+			 WHERE p.group_id = s.group_id)
+		FROM sofreh s INDEXED BY sofreh_public
 		WHERE ` + eligiblePublic + `
-		GROUP BY s.group_id ORDER BY MIN(s.created_at) DESC LIMIT 2000`)
+		ORDER BY s.created_at DESC LIMIT 2000`)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +98,7 @@ func publicPageJSON() ([]byte, error) {
 	for rows.Next() {
 		var id, name, design string
 		var items int
-		if err := rows.Scan(&id, &name, &items, &design); err != nil {
+		if err := rows.Scan(&id, &name, &design, &items); err != nil {
 			return nil, err
 		}
 		data.Tiles = append(data.Tiles, publicPageTile{id, name, items, design, ""})
@@ -111,9 +117,13 @@ func publicPageJSON() ([]byte, error) {
 		byID[t[0].(string)] = i
 	}
 	dots := make([][]byte, len(data.Tiles))
+	kindCounts := map[string]int{}
 	irows, err := sqldbRead.Query(`
-		SELECT s.group_id, i.kind, i.x, i.y FROM sofreh s JOIN item i ON i.sofreh_id = s.id
-		WHERE ` + eligiblePublic + ` ORDER BY i.created_at`)
+		SELECT s.group_id, i.kind, i.x, i.y
+		FROM sofreh s INDEXED BY sofreh_public
+		JOIN sofreh p ON p.group_id = s.group_id
+		JOIN item i ON i.sofreh_id = p.id
+		WHERE ` + eligiblePublic)
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +135,7 @@ func publicPageJSON() ([]byte, error) {
 			return nil, err
 		}
 		data.TotalItems++
+		kindCounts[kind]++
 		if ti, ok := byID[gid]; ok && len(dots[ti]) < 35*3 {
 			clamp := func(v float64) byte { return byte(math.Max(0, math.Min(255, math.Round(v*255)))) }
 			dots[ti] = append(dots[ti], clamp(x), clamp(y), kindIdx[kind])
@@ -140,25 +151,15 @@ func publicPageJSON() ([]byte, error) {
 			data.Tiles[i][4] = base64.StdEncoding.EncodeToString(dots[i])
 		}
 	}
-	// Per-kind stats across the eligible public sofrehs.
+	// Per-kind stats, counted in the dots loop above (a separate
+	// GROUP BY scan over item was another multi-second query).
 	data.ItemStats = []publicItemStat{}
-	srows, err := sqldbRead.Query(`
-		SELECT i.kind, COUNT(*) FROM sofreh s JOIN item i ON i.sofreh_id = s.id
-		WHERE ` + eligiblePublic + ` GROUP BY i.kind ORDER BY COUNT(*) DESC`)
-	if err != nil {
-		return nil, err
+	for kind, count := range kindCounts {
+		data.ItemStats = append(data.ItemStats, publicItemStat{Kind: kind, Count: count})
 	}
-	defer srows.Close()
-	for srows.Next() {
-		var st publicItemStat
-		if err := srows.Scan(&st.Kind, &st.Count); err != nil {
-			return nil, err
-		}
-		data.ItemStats = append(data.ItemStats, st)
-	}
-	if err := srows.Err(); err != nil {
-		return nil, err
-	}
+	sort.Slice(data.ItemStats, func(a, b int) bool {
+		return data.ItemStats[a].Count > data.ItemStats[b].Count
+	})
 	ranked := make([]publicPageTile, len(data.Tiles))
 	copy(ranked, data.Tiles)
 	sort.Slice(ranked, func(a, b int) bool {
