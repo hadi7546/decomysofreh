@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { VideoIcon, PlayIcon, PauseIcon, Volume2Icon, VolumeXIcon } from "lucide-react"
-import { MAX_VIDEO_RAW } from "@/lib/config"
+import { MAX_VIDEO_RAW, RECORDING_AUDIO_CONSTRAINTS, VIDEO_AUDIO_BITS_PER_SECOND, VIDEO_BITS_PER_SECOND } from "@/lib/config"
 import { validateVideoBlob } from "@/lib/filecheck"
 import { sealVideo } from "@/lib/e2e"
 import { Button } from "@/components/ui/button"
@@ -158,12 +158,12 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
     try {
       const mimeType = ["video/webm;codecs=vp8,opus", "video/mp4", "video/webm"].find(m => MediaRecorder.isTypeSupported(m))
       if (!mimeType) throw new Error()
-      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20, max: 20 }, facingMode: "user" }, audio: true })
+      camera = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24, max: 24 }, facingMode: "user" }, audio: RECORDING_AUDIO_CONSTRAINTS })
       if (generation.current !== token) {
         camera.getTracks().forEach(track => track.stop())
         return
       }
-      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: 800000, audioBitsPerSecond: 64000 })
+      const rec = new MediaRecorder(camera, { mimeType, videoBitsPerSecond: VIDEO_BITS_PER_SECOND, audioBitsPerSecond: VIDEO_AUDIO_BITS_PER_SECOND })
       const chunks: Blob[] = []
       let bytes = 0
       let failed = false

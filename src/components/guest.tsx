@@ -24,7 +24,7 @@ import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { openDaramet } from "@/lib/daramet-open"
 import { ITEMS, ITEMS_EN, LIMITS, PAID_ITEMS, humanSize, humanSizeEn, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
-import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
+import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS, RECORDING_AUDIO_CONSTRAINTS, VOICE_AUDIO_BITS_PER_SECOND } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
 import { validateAudioBlob } from "@/lib/filecheck"
@@ -1217,7 +1217,7 @@ function WriteDrawer({
     }
     let stream: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: RECORDING_AUDIO_CONSTRAINTS })
     } catch (e) {
       const name = (e as Error)?.name
       if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
@@ -1229,7 +1229,7 @@ function WriteDrawer({
     recChunks.current = []
     recDiscard.current = false
     recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
+    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: VOICE_AUDIO_BITS_PER_SECOND })
     recRef.current = rec
     rec.ondataavailable = (e) => {
       if (!e.data.size) return
@@ -1810,7 +1810,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     if (!mime) return toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
     let stream: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: RECORDING_AUDIO_CONSTRAINTS })
     } catch (e) {
       const name = (e as Error)?.name
       if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
@@ -1822,7 +1822,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     recChunks.current = []
     recDiscard.current = false
     recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
+    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: VOICE_AUDIO_BITS_PER_SECOND })
     recRef.current = rec
     rec.ondataavailable = (e) => {
       if (!e.data.size) return
