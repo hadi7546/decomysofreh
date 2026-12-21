@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -15,6 +15,7 @@ import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { WalkingCat } from "./walking-cat"
 import { VideoPlayer } from "./video-message"
+import { VoicePlayer } from "./voice-player"
 import { CatArt, CAT_VARIANTS, type CatVariant } from "./cat-art"
 import { SnowOverlay } from "@/components/snow"
 import { Board, fa, imageSrc, LinkBox, Placed, ThemeBackdrop } from "@/components/sofreh"
@@ -32,7 +33,7 @@ import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideo
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
-import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink } from "@/lib/owner-export"
+import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink, voiceFilename } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 
@@ -527,6 +528,18 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     await shareOrDownload(file, "پیام صوتی " + it.guest)
   }
 
+  async function downloadAudio(it: OwnerItem) {
+    if (exportBusy || !it.audioEnc) return
+    setExportBusy("audio:" + it.id)
+    const blob = audioUrls[it.id]
+      ? await fetch(audioUrls[it.id]).then((r) => r.blob()).catch(() => null)
+      : await audioBlob(it)
+    setExportBusy(null)
+    if (!blob) return toastManager.add({ title: "صدا دانلود نشد، دوباره امتحان کن.", type: "error" })
+    downloadFile(new File([blob], voiceFilename(it.guest, it.audioEnc.mime, it.id), { type: blob.type || it.audioEnc.mime }))
+    toastManager.add({ title: "صدا دانلود شد.", type: "success" })
+  }
+
   // No username yet: the sofreh itself stays hidden behind a blocking
   // bottom sheet until the owner picks one. Nothing of the board, the
   // items or the share link renders before that; the only way out
@@ -940,7 +953,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                   </a>
                 )}
                 {it.audioEnc && key && (audioUrls[it.id] ? (
-                  <audio className="mt-4 w-full shrink-0 lg:max-w-md" controls autoPlay={false} src={audioUrls[it.id]} />
+                  <VoicePlayer src={audioUrls[it.id]} onDownload={() => void downloadAudio(it)} downloadBusy={exportBusy === "audio:" + it.id} className="mt-4 shrink-0 lg:max-w-md" />
                 ) : (
                   <Button size="xl" className="mt-4 w-full shrink-0 lg:max-w-md" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
                 ))}
@@ -1002,7 +1015,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                     )
                   )}
                 </div>
-                <div className={"mt-4 grid w-full shrink-0 gap-2 lg:max-w-2xl " + (it.audioEnc ? "grid-cols-3" : "grid-cols-2")}>
+                <div className="mt-4 grid w-full shrink-0 grid-cols-2 gap-2 lg:max-w-2xl">
                   <Button size="lg" className="min-w-0 px-2" disabled={!!exportBusy} onClick={() => void exportMessageLink(it)}>
                     <Share2Icon /> اشتراک‌گذاری
                   </Button>
@@ -1014,6 +1027,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                       <ClapperboardIcon /> ویدیوی صدا
                     </Button>
                   )}
+                  {it.audioEnc && (
+                    <Button variant="outline" size="lg" className="min-w-0 border-white/20 bg-transparent px-2 text-[#f6eddd] hover:bg-white/10" loading={exportBusy === "audio:" + it.id} disabled={!!exportBusy && exportBusy !== "audio:" + it.id} onClick={() => void downloadAudio(it)}>
+                      <DownloadIcon /> دانلود صدا
+                    </Button>
+                  )}
                 </div>
                 <p className="mt-3 flex shrink-0 items-center gap-1.5 text-xs text-[#cfbea6]"><ChevronDownIcon className="size-4 animate-bounce text-[#e7b45a]" />{i + 1 < items.length ? "اسکرول کن تا پیام بعدی" : "آخرین پیام بود"}</p>
               </div>
@@ -1022,7 +1040,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           })}
         </div>
       )}
-      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDelete={deleteItem} onClose={() => setOpen(null)} />
+      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDownloadAudio={downloadAudio} onDelete={deleteItem} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -1982,6 +2000,7 @@ function ItemDrawer({
   onExportImage,
   onExportLink,
   onExportVoice,
+  onDownloadAudio,
   onDelete,
   onClose,
 }: {
@@ -2002,6 +2021,7 @@ function ItemDrawer({
   onExportImage?: (it: OwnerItem) => void
   onExportLink?: (it: OwnerItem) => void
   onExportVoice?: (it: OwnerItem) => void
+  onDownloadAudio?: (it: OwnerItem) => void
   onDelete?: (it: OwnerItem) => Promise<boolean>
   onClose: () => void
 }) {
@@ -2039,7 +2059,7 @@ function ItemDrawer({
               <DrawerPanel className="space-y-4 lg:px-8">
                 {unlocked && item.audioEnc && priv && (
                   audioUrl ? (
-                    <audio controls autoPlay src={audioUrl} className="w-full" />
+                    <VoicePlayer src={audioUrl} autoPlay onDownload={() => onDownloadAudio?.(item)} downloadBusy={exportBusy === "audio:" + item.id} />
                   ) : (
                     <Button variant="outline" size="xl" className="w-full" loading={audioBusy} onClick={() => onPlay?.(item)}>
                       <PlayIcon />
@@ -2106,10 +2126,16 @@ function ItemDrawer({
                       </Button>
                     </div>
                     {item.audioEnc && (
-                      <Button variant="outline" size="xl" className="w-full" loading={exportBusy === "voice:" + item.id} disabled={!!exportBusy && exportBusy !== "voice:" + item.id} onClick={() => onExportVoice?.(item)}>
-                        <ClapperboardIcon />
-                        {exportBusy === "voice:" + item.id ? "دارم ویدیو رو می‌سازم… " + fa(Math.round((exportProgress ?? 0) * 100)) + "٪" : "ویدیوی پیام صوتی"}
-                      </Button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="outline" size="xl" loading={exportBusy === "voice:" + item.id} disabled={!!exportBusy && exportBusy !== "voice:" + item.id} onClick={() => onExportVoice?.(item)}>
+                          <ClapperboardIcon />
+                          {exportBusy === "voice:" + item.id ? fa(Math.round((exportProgress ?? 0) * 100)) + "٪" : "ویدیوی صدا"}
+                        </Button>
+                        <Button variant="outline" size="xl" loading={exportBusy === "audio:" + item.id} disabled={!!exportBusy && exportBusy !== "audio:" + item.id} onClick={() => onDownloadAudio?.(item)}>
+                          <DownloadIcon />
+                          دانلود صدا
+                        </Button>
+                      </div>
                     )}
                     <p className="text-xs leading-5 text-muted-foreground">عکس و ویدیو روی همین دستگاه ساخته می‌شن. لینک پیام، خود پیام رو توی لینک داره؛ هرکی لینک رو داشته باشه می‌تونه بخونتش.</p>
                   </div>

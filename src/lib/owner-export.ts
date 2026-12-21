@@ -123,6 +123,17 @@ export function messageImageFilename(guest: string, unique?: string): string {
   return "پیام-" + (clean || "مهمان") + (suffix ? "-" + suffix : "") + ".png"
 }
 
+// Same naming for the voice download, with the real container extension
+// so the file opens in the phone's own player.
+export function voiceFilename(guest: string, mime: string, unique?: string): string {
+  const ext = mime.includes("mp4") || mime.includes("m4a") ? "m4a"
+    : mime.includes("ogg") ? "ogg"
+    : mime.includes("mpeg") || mime.includes("mp3") ? "mp3"
+    : mime.includes("wav") ? "wav"
+    : "webm"
+  return messageImageFilename(guest, unique).replace(/^پیام-/, "پیام-صوتی-").replace(/\.png$/, "." + ext)
+}
+
 export async function renderMessageImage(card: MessageCard): Promise<File | null> {
   try {
     const family = await fontFamily()
