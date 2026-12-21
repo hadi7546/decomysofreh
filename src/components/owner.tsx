@@ -1886,19 +1886,19 @@ function ItemDrawer({
   return (
     <>
       <Drawer open={!!item} onOpenChange={(o) => !o && onClose()}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
+        <DrawerPopup showBar className="mx-auto max-w-md lg:max-w-3xl">
           {item && (
             <>
-              <DrawerHeader className="flex-row items-center gap-3">
-                <ItemArt kind={item.kind} className="item-shadow w-14 shrink-0" />
+              <DrawerHeader className="flex-row items-center gap-3 lg:px-8">
+                <ItemArt kind={item.kind} className="item-shadow w-14 shrink-0 lg:w-16" />
                 <div>
-                  <DrawerTitle className="text-xl">{item.guest}</DrawerTitle>
+                  <DrawerTitle className="text-xl lg:text-2xl">{item.guest}</DrawerTitle>
                   <DrawerDescription>{ITEMS[item.kind]}</DrawerDescription>
                 </div>
               </DrawerHeader>
-              <DrawerPanel className="space-y-4">
+              <DrawerPanel className="space-y-4 lg:px-8">
                 {unlocked ? (
-                  <p className="text-[17px] leading-8 whitespace-pre-wrap">{item.message}</p>
+                  <p className="text-[17px] leading-8 whitespace-pre-wrap lg:text-[19px] lg:leading-10">{item.message}</p>
                 ) : (
                   <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
                 )}
