@@ -37,6 +37,9 @@ export function SnowOverlay() {
       lastButtonScan = now
       const found: ButtonRect[] = []
       for (const el of document.querySelectorAll('button, [role="button"], a')) {
+        // Owner section tabs stay clean: settled snow there reads as a
+        // stray tick above سفره / تنظیمات.
+        if (el.closest('[role="tablist"]')) continue
         const rect = el.getBoundingClientRect()
         if (rect.width < 40 || rect.height < 26) continue
         if (rect.bottom < 0 || rect.top > h || rect.right < 0 || rect.left > w) continue
