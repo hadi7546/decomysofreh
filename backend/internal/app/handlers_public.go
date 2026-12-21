@@ -29,18 +29,21 @@ import (
 // falls back to local disk, exactly like s3.ts getS3Object returning null.
 var s3GetObject func(key string) ([]byte, bool)
 
-// storedBytes reads a stored object S3-first with local-disk fallback.
+// storedBytes reads a stored object local-disk-first, S3 as fallback
+// for files whose local copy was cleaned after mirroring.
 func storedBytes(key, localPath string) ([]byte, bool) {
+	// Local disk first: files still on the server need no S3 request
+	// at all, which keeps provider load (and its 429s) for the
+	// mirrored-only files that truly need it.
+	if body, err := os.ReadFile(localPath); err == nil {
+		return body, true
+	}
 	if s3GetObject != nil {
 		if body, ok := s3GetObject(key); ok {
 			return body, true
 		}
 	}
-	body, err := os.ReadFile(localPath)
-	if err != nil {
-		return nil, false
-	}
-	return body, true
+	return nil, false
 }
 
 // ── Shared body parsing (body.ts parity) ───────────────────────────

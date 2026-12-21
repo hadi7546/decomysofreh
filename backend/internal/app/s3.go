@@ -87,6 +87,7 @@ const (
 	s3OK s3Outcome = iota
 	s3HTTPError
 	s3NetworkError // also: disabled, unparsable endpoint, body read error
+	s3RateLimited  // 429 or 5xx from the provider: worth a backed-off retry
 )
 
 // s3SignedGet performs one SigV4-signed GET.
@@ -199,6 +200,9 @@ func s3SignedRequestBody(method, path string, query [][2]string, body []byte, co
 		return nil, s3NetworkError
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
+		return nil, s3RateLimited
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, s3HTTPError
 	}
@@ -217,19 +221,42 @@ func s3SignedRequestBody(method, path string, query [][2]string, body []byte, co
 // caller falls back to local disk; a network failure (but not an HTTP
 // error status, and not the disabled case) logs the fallback warning,
 // exactly like s3.ts.
+// s3ReadSem bounds concurrent object reads. Parspack answers 429
+// (Too Many Requests) when the unlock wave fires unbounded parallel
+// GETs, and every 429 used to surface as a 404 voice/file for the
+// owner. Queueing a handful at a time plus backed-off retries keeps
+// reads under the provider limit instead of failing them.
+var s3ReadSem = make(chan struct{}, 6)
+
 func getS3Object(key string) ([]byte, bool) {
 	segments := append([]string{s3Bucket, s3Prefix}, strings.Split(key, "/")...)
 	for i, s := range segments {
 		segments[i] = encodeURIComponent(s)
 	}
-	body, outcome := s3SignedGet("/"+strings.Join(segments, "/"), nil, s3ObjectTimeout)
-	if outcome != s3OK {
-		if outcome == s3NetworkError && s3Enabled() {
-			log.Printf("[s3] read failed, falling back to local disk")
+	path := "/" + strings.Join(segments, "/")
+	s3ReadSem <- struct{}{}
+	defer func() { <-s3ReadSem }()
+	backoff := []time.Duration{0, 500 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second}
+	for attempt, wait := range backoff {
+		if wait > 0 {
+			// Small jitter so queued readers do not retry in lockstep.
+			time.Sleep(wait + time.Duration(time.Now().UnixNano()%300)*time.Millisecond)
 		}
-		return nil, false
+		body, outcome := s3SignedGet(path, nil, s3ObjectTimeout)
+		if outcome == s3OK {
+			return body, true
+		}
+		if outcome != s3RateLimited || attempt == len(backoff)-1 {
+			if outcome == s3NetworkError && s3Enabled() {
+				log.Printf("[s3] read failed, falling back to local disk")
+			}
+			if outcome == s3RateLimited {
+				log.Printf("[s3] read still rate limited after %d attempts", attempt+1)
+			}
+			return nil, false
+		}
 	}
-	return body, true
+	return nil, false
 }
 
 // putS3Object uploads one object (e.g. "files/<32hex>") to the bucket with
