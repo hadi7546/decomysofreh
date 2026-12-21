@@ -1,6 +1,6 @@
 "use client"
 
-import { FileDownIcon, AtSignIcon, GlobeIcon, EyeIcon, EyeOffIcon, ImageUpIcon, LanguagesIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
+import { FileDownIcon, AtSignIcon, ClapperboardIcon, DownloadIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -31,6 +31,7 @@ import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideo
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { canRecordVideo, canShareFile, downloadFile, messageLink, renderMessageImage, renderSofrehVideo, renderVoiceVideo, shareFile, shareOrDownload, shareTextLink } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 
@@ -39,6 +40,53 @@ type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: 
 // An attached picture is previewed inline; anything else stays a download.
 const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
+
+const ONBOARDING_SLIDES = [
+  { icon: null, title: "یلدات مبارک", text: "سفره‌ت باز شد. ممنون که سفره‌ت رو به ما سپردی و این شب رو با ما شریک شدی؛ حالا نوبت خوندن حرف‌هاییه که برات چیدن." },
+  { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس، پیام صوتی و فال حافظ هر مهمون همون‌جا کناره‌ست." },
+  { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
+  { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
+  { icon: ClapperboardIcon, title: "ویدیوی چیده شدن سفره", text: "از کل سفره هم ویدیو بگیر؛ چیدنی‌ها یکی‌یکی با اسم مهمون‌ها ظاهر می‌شن. اول خودت ویدیو رو می‌بینی، بعد دانلود یا اشتراکش می‌کنی. همه‌ی خروجی‌ها روی همین دستگاه خودت ساخته می‌شن و جایی آپلود نمی‌شن." },
+  { icon: HeartIcon, title: "سفره‌ت پیش توئه", text: "لینک سفره از این به بعد تو «تنظیمات سفره»ست تا صفحه‌ت خلوت بمونه. یلدای گرمی داشته باشی؛ برو سراغ پیام‌ها." },
+]
+
+function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: number; setSlide: (n: number) => void; onDone: () => void }) {
+  const last = slide === ONBOARDING_SLIDES.length - 1
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خوش‌آمد شب یلدا">
+      <div className="flex items-center justify-between px-6 pt-6">
+        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
+        <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
+      </div>
+      <div
+        className="flex flex-1 snap-x snap-mandatory overflow-x-auto"
+        onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
+      >
+        {ONBOARDING_SLIDES.map((s, i) => (
+          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-10 py-8 text-center">
+            {s.icon ? <s.icon className="size-16 text-gold" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0" />}
+            <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
+            <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80">{s.text}</p>
+          </section>
+        ))}
+      </div>
+      <div className="flex flex-col items-center gap-5 px-6 pb-10">
+        <div className="flex gap-2">
+          {ONBOARDING_SLIDES.map((s, i) => (
+            <span key={s.title} className={"size-2 rounded-full " + (i === slide ? "bg-gold" : "bg-white/25")} />
+          ))}
+        </div>
+        <Button size="xl" className="w-full max-w-md" onClick={(e) => {
+          if (last) return onDone()
+          const scroller = e.currentTarget.closest("[role=dialog]")?.querySelector(".overflow-x-auto")
+          scroller?.scrollBy({ left: -scroller.clientWidth, behavior: "smooth" })
+        }}>
+          {last ? "شروع کنیم" : "بعدی"}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }) {
   const [data, setData] = useState<Data | "login" | null>(null)
@@ -61,6 +109,16 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [preview, setPreview] = useState<"snow" | "cat" | null>(null)
+  const [exportBusy, setExportBusy] = useState<string | null>(null)
+  const [exportProgress, setExportProgress] = useState(0)
+  // Rendered sofreh video waits here for the owner to preview it in a
+  // bottom sheet first; download/share happen only from that sheet.
+  const [sofrehVideo, setSofrehVideo] = useState<{ file: File; url: string } | null>(null)
+  const [reelsOpen, setReelsOpen] = useState(false)
+  // Hafez ghazals for divan items, fetched once per fal id for reels/exports
+  const [falMap, setFalMap] = useState<Record<number, Ghazal>>({})
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [onboardingSlide, setOnboardingSlide] = useState(0)
 
   function startPreview(kind: "snow" | "cat") {
     setPreview(kind)
@@ -108,44 +166,67 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     location.reload()
   }
 
-  async function playAudio(it: OwnerItem) {
-    if (!key || !it.audioEnc || audioUrls[it.id]) return
-    setAudioBusy(it.id)
+  // Fetch and decrypt a voice note here; the plain bytes never leave
+  // this device except inside an export the owner asks for.
+  async function audioBlob(it: OwnerItem): Promise<Blob | null> {
+    if (!key || !it.audioEnc) return null
     const res = await fetch("/api/item/" + it.id + "/audio").catch(() => null)
-    if (!res?.ok) {
-      setAudioBusy(null)
-      return toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
-    }
+    if (!res?.ok) return null
     try {
       const bytes = new Uint8Array(await res.arrayBuffer())
       const plainBytes = await openBytes(key, it.audioEnc, bytes)
-      const url = URL.createObjectURL(new Blob([plainBytes], { type: it.audioEnc.mime }))
-      setAudioUrls((m) => ({ ...m, [it.id]: url }))
+      return new Blob([plainBytes], { type: it.audioEnc.mime })
     } catch {
-      toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
+      return null
     }
-    setAudioBusy(null)
   }
 
-  async function loadFile(it: OwnerItem) {
-    if (!key || !it.fileEnc || fileUrls[it.id] || fileBusy === it.id) return
+  async function playAudio(it: OwnerItem) {
+    if (!key || !it.audioEnc || audioUrls[it.id]) return
+    setAudioBusy(it.id)
+    const blob = await audioBlob(it)
+    setAudioBusy(null)
+    if (!blob) return toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
+    setAudioUrls((m) => ({ ...m, [it.id]: URL.createObjectURL(blob) }))
+  }
+
+  async function loadFile(it: OwnerItem, silent = false): Promise<string | null> {
+    if (fileUrls[it.id]) return fileUrls[it.id]
+    if (!key || !it.fileEnc || fileBusy === it.id) return null
     setFileBusy(it.id)
     const res = await fetch("/api/item/" + it.id + "/file").catch(() => null)
     if (!res?.ok) {
       setFileBusy(null)
-      return toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
+      if (!silent) toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
+      return null
     }
     try {
       const bytes = new Uint8Array(await res.arrayBuffer())
       const plainBytes = await openFileBytes(key, it.fileEnc, bytes)
-      const meta = fileMetas[it.id]
+      const meta = fileMetas[it.id] ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
+      if (meta) setFileMetas((m) => ({ ...m, [it.id]: meta }))
       const url = URL.createObjectURL(new Blob([plainBytes], { type: meta?.mime || "application/octet-stream" }))
       setFileUrls((m) => ({ ...m, [it.id]: url }))
+      setFileBusy(null)
+      return url
     } catch {
-      toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
+      if (!silent) toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
     }
     setFileBusy(null)
+    return null
   }
+
+  // Attached photo source for reels/exports: sealed photos are decrypted
+  // on this device first; legacy plaintext photos load owner-only.
+  async function photoSrc(it: OwnerItem): Promise<string | null> {
+    if (!it.fileEnc) return it.fileName && isImageName(it.fileName) ? "/api/item/" + it.id + "/file" : null
+    if (!key) return null
+    const meta = fileMetas[it.id] ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
+    if (!meta || !(meta.mime.startsWith("image/") || isImageName(meta.name))) return null
+    return loadFile(it)
+  }
+  const hasPhoto = (it: OwnerItem) =>
+    it.fileEnc ? !!(fileMetas[it.id] && (fileMetas[it.id].mime.startsWith("image/") || isImageName(fileMetas[it.id].name))) : !!(it.fileName && isImageName(it.fileName))
 
   const load = useCallback(async () => {
     const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
@@ -168,6 +249,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     if (typeof data !== "object" || !data?.unlocked) return
     loadKey(id).then((k) => setKey(k ?? null))
   }, [data, id])
+
+  // Yalda-night welcome: once per device, before the owner dives into
+  // the unlocked features.
+  useEffect(() => {
+    if (typeof data !== "object" || !data?.unlocked) return
+    if (!localStorage.getItem("yalda-onboarding-v1")) setOnboardingOpen(true)
+  }, [data])
 
   useEffect(() => {
     if (typeof data !== "object" || !data || !key) return
@@ -197,6 +285,47 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     if (open?.fileEnc && key && !fileUrls[open.id]) void loadFile(open)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, key])
+
+  // Reels reading: decrypt attached photos ahead of scrolling to them,
+  // one at a time and silently, so a sofreh full of photos does not
+  // burst the rate limit or toast errors the owner never asked for.
+  useEffect(() => {
+    if (!reelsOpen || typeof data !== "object" || !data?.unlocked) return
+    let stop = false
+    void (async () => {
+      for (const it of data.pages.flatMap((pg) => pg.items)) {
+        if (stop) return
+        if (hasPhoto(it) && it.fileEnc && !fileUrls[it.id]) await loadFile(it, true)
+      }
+    })()
+    return () => { stop = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reelsOpen, data, fileMetas])
+
+  async function falFor(it: OwnerItem): Promise<Ghazal | null> {
+    if (!it.falId) return null
+    if (falMap[it.falId]) return falMap[it.falId]
+    const res = await fetch("/api/fal?id=" + it.falId).catch(() => null)
+    if (!res?.ok) return null
+    const ghazal = (await res.json().catch(() => null)) as Ghazal | null
+    if (ghazal) setFalMap((m) => ({ ...m, [ghazal.id]: ghazal }))
+    return ghazal
+  }
+
+  // Reels reading: bring each divan item's ghazal in before it scrolls by.
+  useEffect(() => {
+    if (!reelsOpen || typeof data !== "object" || !data?.unlocked) return
+    const ids = [...new Set(data.pages.flatMap((pg) => pg.items).map((it) => it.falId).filter((v): v is number => !!v))]
+    let stop = false
+    void (async () => {
+      for (const falId of ids.filter((falId) => !falMap[falId])) {
+        if (stop) return
+        await falFor({ falId } as OwnerItem)
+      }
+    })()
+    return () => { stop = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reelsOpen, data])
 
   if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
 
@@ -228,6 +357,68 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
   const needsKey = unlocked && key === null && items.some((it) => it.enc || it.fileEnc)
   const shareUrl = location.origin + "/s/" + sofreh.id
+
+  // Exports after unlock, all rendered on this device from the already
+  // decrypted letters: picture, link, voice video, sofreh video.
+  const cardFor = (it: OwnerItem) => ({ sofrehName: sofreh.name, guest: it.guest, kind: it.kind, message: it.message ?? "" })
+  const cardWithFal = async (it: OwnerItem) => {
+    const ghazal = await falFor(it)
+    return { ...cardFor(it), fal: ghazal ? { title: ghazal.title, couplets: ghazal.couplets, summary: ghazal.summary } : null }
+  }
+
+  async function exportMessageImage(it: OwnerItem) {
+    if (exportBusy) return
+    setExportBusy("image:" + it.id)
+    const file = await renderMessageImage({ ...(await cardWithFal(it)), photoSrc: await photoSrc(it) })
+    setExportBusy(null)
+    if (!file) return toastManager.add({ title: "عکس ساخته نشد، دوباره امتحان کن.", type: "error" })
+    await shareOrDownload(file, "پیام " + it.guest)
+  }
+
+  async function exportMessageLink(it: OwnerItem) {
+    const url = messageLink(location.origin, await cardWithFal(it))
+    const result = await shareTextLink(url, "پیام " + it.guest).catch(() => null)
+    if (result === "copied") toastManager.add({ title: "لینک پیام کپی شد. هرکی لینک رو داشته باشه پیام رو می‌بینه.", type: "success" })
+  }
+
+  async function exportVoiceVideo(it: OwnerItem) {
+    if (exportBusy) return
+    if (!canRecordVideo()) return toastManager.add({ title: "این مرورگر ویدیو ساختن رو پشتیبانی نمی‌کنه.", type: "error" })
+    setExportBusy("voice:" + it.id)
+    setExportProgress(0)
+    const blob = await audioBlob(it)
+    const file = blob ? await renderVoiceVideo({ ...(await cardWithFal(it)), photoSrc: await photoSrc(it), design: sofreh.design, imageSrc: imageSrc(sofreh) }, blob, setExportProgress) : null
+    setExportBusy(null)
+    if (!file) return toastManager.add({ title: "ویدیوی صدا ساخته نشد، دوباره امتحان کن.", type: "error" })
+    await shareOrDownload(file, "پیام صوتی " + it.guest)
+  }
+
+  async function exportSofrehVideo() {
+    if (exportBusy) return
+    if (!canRecordVideo()) return toastManager.add({ title: "این مرورگر ویدیو ساختن رو پشتیبانی نمی‌کنه.", type: "error" })
+    setExportBusy("sofreh")
+    setExportProgress(0)
+    const file = await renderSofrehVideo(
+      sofreh.name,
+      pages.map((pg) => ({ design: pg.sofreh.design, imageSrc: imageSrc(pg.sofreh), items: pg.items })),
+      setExportProgress,
+    )
+    setExportBusy(null)
+    if (!file) return toastManager.add({ title: "ویدیوی سفره ساخته نشد، دوباره امتحان کن.", type: "error" })
+    // Preview first: the bottom sheet shows the video, and only there
+    // can the owner download or share it.
+    setSofrehVideo((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return { file, url: URL.createObjectURL(file) }
+    })
+  }
+
+  function closeSofrehVideo() {
+    setSofrehVideo((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url)
+      return null
+    })
+  }
 
   // No username yet: the sofreh itself stays hidden behind a blocking
   // bottom sheet until the owner picks one. Nothing of the board, the
@@ -439,6 +630,20 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </div>
       )}
 
+      {unlocked && items.length > 0 && (
+        <div className="order-4 mt-6 space-y-1.5 lg:mt-0">
+          <Button size="xl" className="w-full" onClick={() => setReelsOpen(true)}>
+            <PlayIcon />
+            خواندن پیام‌ها
+          </Button>
+          <Button variant="outline" size="xl" className="w-full" loading={exportBusy === "sofreh"} disabled={!!exportBusy && exportBusy !== "sofreh"} onClick={exportSofrehVideo}>
+            <ClapperboardIcon />
+            {exportBusy === "sofreh" ? "دارم ویدیو رو می‌سازم… " + fa(Math.round(exportProgress * 100)) + "٪" : "ویدیوی چیده شدن سفره"}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">ویدیو روی همین دستگاه ساخته می‌شه.</p>
+        </div>
+      )}
+
       <section className="order-5 mt-8 space-y-3 lg:mt-6">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold">{unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}</h2>
@@ -562,7 +767,121 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         </DialogPopup>
       </Dialog>
 
-      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
+      {onboardingOpen && unlocked && !needsKey && (
+        <Onboarding
+          name={sofreh.name}
+          slide={onboardingSlide}
+          setSlide={setOnboardingSlide}
+          onDone={() => { localStorage.setItem("yalda-onboarding-v1", "1"); setOnboardingOpen(false) }}
+        />
+      )}
+
+      {reelsOpen && unlocked && (
+        <div className="fixed inset-0 z-50 snap-y snap-mandatory overflow-y-auto bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خواندن پیام‌ها">
+          <button type="button" aria-label="بستن" onClick={() => setReelsOpen(false)} className="fixed top-5 end-5 z-10 flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur"><XIcon className="size-6" /></button>
+          {items.map((it, i) => (
+            <section key={it.id} className="relative flex h-dvh snap-start snap-always flex-col items-center overflow-hidden px-8 pt-16 pb-10 text-center">
+              {/* No carpet backdrop: its border reads as a frame. Plain
+                  ground, spacing around item and letter, and most of the
+                  screen left to the letter itself so long ones scroll well. */}
+              <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center">
+                <p className="text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(items.length)}</p>
+                <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasPhoto(it) ? "mt-4 h-16 w-16 object-contain sm:h-20 sm:w-20" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28")} />
+                <h3 className="mt-5 text-[28px] font-extrabold">{it.guest}</h3>
+                <p className="mt-1.5 text-sm text-[#cfbea6]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
+                {hasPhoto(it) && (it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file") && (
+                  // Attached photo with room around it; no frame/border.
+                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-5 max-h-[23dvh] w-full shrink-0 rounded-3xl object-contain" />
+                )}
+                {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-5 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
+                <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto px-1">
+                  <p className="text-[18px] leading-9 whitespace-pre-wrap">{it.message}</p>
+                  {it.falId && (
+                    falMap[it.falId] ? (
+                      <div className="mt-12 pb-4">
+                        <p className="text-xl font-extrabold text-[#e7b45a]">فال حافظ</p>
+                        <p className="mt-2 text-sm text-[#cfbea6]">{falMap[it.falId].title}، از گنجور</p>
+                        <div className="mt-8 space-y-6">
+                          {falMap[it.falId].couplets.map(([a, b], ci) => (
+                            <p key={ci} className="text-[17px] leading-9">
+                              {a}
+                              <br />
+                              {b}
+                            </p>
+                          ))}
+                        </div>
+                        {falMap[it.falId].summary && <p className="mt-10 text-[15px] leading-8 text-[#cfbea6]">{falMap[it.falId].summary}</p>}
+                      </div>
+                    ) : (
+                      <p className="mt-12 pb-4 text-sm text-[#cfbea6]">دارم فال حافظ رو باز می‌کنم…</p>
+                    )
+                  )}
+                </div>
+                {it.audioEnc && (audioUrls[it.id] ? (
+                  <audio className="mt-5 w-full shrink-0" controls autoPlay={false} src={audioUrls[it.id]} />
+                ) : (
+                  <Button size="xl" className="mt-5 w-full shrink-0" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
+                ))}
+                {key && isVideoEnc(it.videoEnc) && (
+                  <div className="mt-5 w-full shrink-0">
+                    <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
+                  </div>
+                )}
+                <p className="mt-5 shrink-0 text-xs text-[#cfbea6]">اسکرول کن تا پیام بعدی</p>
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+      {/* Sofreh video preview: watch it here first, then download/share. */}
+      <Drawer open={!!sofrehVideo} onOpenChange={(o) => { if (!o) closeSofrehVideo() }}>
+        <DrawerPopup showBar className="mx-auto max-w-md">
+          <DrawerHeader>
+            <DrawerTitle>ویدیوی چیده شدن سفره</DrawerTitle>
+            <DrawerDescription>اول ببینش؛ اگه خوبه دانلود یا اشتراکش کن.</DrawerDescription>
+          </DrawerHeader>
+          <DrawerPanel className="space-y-3 pb-6">
+            {sofrehVideo && (
+              <>
+                <video
+                  key={sofrehVideo.url}
+                  src={sofrehVideo.url}
+                  controls
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  className="mx-auto max-h-[55dvh] w-auto max-w-full rounded-3xl bg-black"
+                />
+                <div className="flex gap-2">
+                  <Button size="xl" className="flex-1" onClick={() => downloadFile(sofrehVideo.file)}>
+                    <DownloadIcon />
+                    دانلود ویدیو
+                  </Button>
+                  {canShareFile(sofrehVideo.file) && (
+                    <Button
+                      variant="outline"
+                      size="xl"
+                      className="flex-1"
+                      onClick={async () => {
+                        const r = await shareFile(sofrehVideo.file, "سفره‌ی یلدای " + sofreh.name)
+                        if (r === "unsupported") toastManager.add({ title: "اشتراک‌گذاری نشد، دانلودش کن.", type: "error" })
+                      }}
+                    >
+                      <Share2Icon />
+                      اشتراک‌گذاری
+                    </Button>
+                  )}
+                </div>
+                <Button variant="outline" size="xl" className="w-full" onClick={closeSofrehVideo}>
+                  بستن
+                </Button>
+              </>
+            )}
+          </DrawerPanel>
+        </DrawerPopup>
+      </Drawer>
+      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -1517,6 +1836,11 @@ function ItemDrawer({
   fileUrl,
   fileBusy,
   onLoadFile,
+  exportBusy,
+  exportProgress,
+  onExportImage,
+  onExportLink,
+  onExportVoice,
   onClose,
 }: {
   english: boolean
@@ -1531,6 +1855,11 @@ function ItemDrawer({
   fileUrl?: string
   fileBusy?: boolean
   onLoadFile?: (it: OwnerItem) => void
+  exportBusy?: string | null
+  exportProgress?: number
+  onExportImage?: (it: OwnerItem) => void
+  onExportLink?: (it: OwnerItem) => void
+  onExportVoice?: (it: OwnerItem) => void
   onClose: () => void
 }) {
   const [fal, setFal] = useState<Ghazal | null>(null)
@@ -1609,6 +1938,28 @@ function ItemDrawer({
                   )
                 )}
                 {unlocked && priv && isVideoEnc(item.videoEnc) && <OwnerVideo key={item.id} id={item.id} meta={item.videoEnc} priv={priv} english={english} />}
+                {unlocked && priv && (
+                  <div className="space-y-2 border-t pt-4">
+                    <p className="text-sm font-bold">خروجی گرفتن از این پیام</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="outline" size="xl" loading={exportBusy === "image:" + item.id} disabled={!!exportBusy && exportBusy !== "image:" + item.id} onClick={() => onExportImage?.(item)}>
+                        <ImageDownIcon />
+                        عکس پیام
+                      </Button>
+                      <Button variant="outline" size="xl" disabled={!!exportBusy} onClick={() => onExportLink?.(item)}>
+                        <LinkIcon />
+                        لینک پیام
+                      </Button>
+                    </div>
+                    {item.audioEnc && (
+                      <Button variant="outline" size="xl" className="w-full" loading={exportBusy === "voice:" + item.id} disabled={!!exportBusy && exportBusy !== "voice:" + item.id} onClick={() => onExportVoice?.(item)}>
+                        <ClapperboardIcon />
+                        {exportBusy === "voice:" + item.id ? "دارم ویدیو رو می‌سازم… " + fa(Math.round((exportProgress ?? 0) * 100)) + "٪" : "ویدیوی پیام صوتی"}
+                      </Button>
+                    )}
+                    <p className="text-xs leading-5 text-muted-foreground">عکس و ویدیو روی همین دستگاه ساخته می‌شن. لینک پیام، خود پیام رو توی لینک داره؛ هرکی لینک رو داشته باشه می‌تونه بخونتش.</p>
+                  </div>
+                )}
                 {unlocked && item.falId ? (
                   <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
                     <ScrollTextIcon />
