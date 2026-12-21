@@ -225,16 +225,16 @@ func s3SignedRequestBody(method, path string, query [][2]string, body []byte, co
 // Parspack answers 429 when the unlock wave fires parallel GETs, and
 // every 429 used to surface as a 404 voice/file for the owner. A single
 // read succeeds even mid-wave, so the provider limit is about rate and
-// concurrency, not a dead quota: keep only two reads in flight, pace
+// concurrency, not a dead quota: keep only a few reads in flight, pace
 // request starts, coalesce duplicate reads of the same object, and
 // retry gently instead of amplifying the wave fourfold. Callers cache
 // a successful read on local disk (storedBytes), so each object needs
 // the provider at most once.
-var s3ReadSem = make(chan struct{}, 2)
+var s3ReadSem = make(chan struct{}, 6)
 
 const (
-	s3ReadStartInterval = 300 * time.Millisecond
-	s3ReadQueueWait     = 45 * time.Second
+	s3ReadStartInterval = 150 * time.Millisecond
+	s3ReadQueueWait     = 30 * time.Second
 )
 
 var (
