@@ -62,7 +62,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
     const left = Math.max(0, Math.floor(-x / w))
     const right = Math.min(cols, Math.ceil((width - x) / w))
     const bottom = Math.min(rows, Math.ceil((canvas.clientHeight - y) / h))
-    if (w >= 155) c.font = "bold " + Math.min(17, Math.floor(w * .08)) + "px " + font
+    if (w >= 96) c.font = "bold " + Math.min(17, Math.floor(w * .08)) + "px " + font
     for (let r = Math.max(0, Math.floor(-y / h)); r < bottom; r++) {
       for (let col = left; col < right; col++) {
         const i = r * cols + col
@@ -70,7 +70,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
         if (!tile) break
         const tx = x + col * w, ty = y + r * h
         paint(tile, tx, ty, w)
-        if (w >= 155 && selected !== i) {
+        if (w >= 96 && selected !== i) {
           const bar = Math.min(36, w * .16)
           c.fillStyle = "#22131bea"
           c.beginPath()
@@ -138,7 +138,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
   }
   function zoomControl(factor: number) {
     if (factor < 1 && target.w * factor <= fit) return reset()
-    if (factor > 1 && selected >= 0 && target.w < 155) return focus(selected)
+    if (factor > 1 && selected >= 0 && target.w < 96) return focus(selected)
     zoom(factor)
   }
   function zoom(factor: number, from = { x: width / 2, y: height / 2 }, to = from) {
@@ -209,7 +209,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
       if (i < 0) return clearHover()
       if (hovered !== i) {
         hovered = i
-        canvas.style.cursor = view.w >= 155 ? "pointer" : "zoom-in"
+        canvas.style.cursor = view.w >= 96 ? "pointer" : "zoom-in"
         tooltip.textContent = labels[i]
         tooltip.hidden = false
         refresh()
@@ -255,14 +255,14 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
     const i = hit(p)
     if (previousTap && Math.hypot(previousTap.x - p.x, previousTap.y - p.y) < 28) {
       stop()
-      if (view.w >= 155) reset()
+      if (view.w >= 96) reset()
       else if (i >= 0) focus(i)
       else zoom(2, p)
       return
     }
     clearTimeout(tapTimer)
     previousTap = p
-    const enter = i >= 0 && !demo && (selected === i || view.w >= 155)
+    const enter = i >= 0 && !demo && (selected === i || view.w >= 96)
     select(i)
     tapTimer = window.setTimeout(() => {
       previousTap = undefined
