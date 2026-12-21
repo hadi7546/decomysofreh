@@ -1,12 +1,13 @@
 "use client"
 
-import { FileDownIcon, AtSignIcon, ClapperboardIcon, DownloadIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react"
+import { BookOpenIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
+import { FalView } from "@/components/fal"
 import { InstallSofreh } from "@/components/install-sofreh"
 import { PushNotify, PushPrompt } from "@/components/push-notify"
 import { Logo } from "@/components/logo"
@@ -31,7 +32,7 @@ import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideo
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
-import { canRecordVideo, canShareFile, downloadFile, messageLink, renderMessageImage, renderSofrehVideo, renderVoiceVideo, shareFile, shareOrDownload, shareTextLink } from "@/lib/owner-export"
+import { canRecordVideo, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 
@@ -46,7 +47,7 @@ const ONBOARDING_SLIDES = [
   { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس، پیام صوتی، پیام ویدیویی و فال حافظ هر مهمون همون‌جا کناره‌ست." },
   { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
   { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
-  { icon: ClapperboardIcon, title: "ویدیوی چیده شدن سفره", text: "از کل سفره هم ویدیو بگیر؛ چیدنی‌ها یکی‌یکی با اسم مهمون‌ها ظاهر می‌شن. اول خودت ویدیو رو می‌بینی، بعد دانلود یا اشتراکش می‌کنی. همه‌ی خروجی‌ها روی همین دستگاه خودت ساخته می‌شن و جایی آپلود نمی‌شن." },
+  { icon: BookOpenIcon, title: "یه فال حافظ از طرف ما", text: "قبل از خوندن پیام‌ها، یه فال حافظ مهمون ما باش. می‌خوای ما برات فال بگیریم؟", fal: true },
   { icon: FileDownIcon, title: "خروجی PDF نامه‌ها", text: "همه‌ی نامه‌هات رو می‌تونی توی یه PDF رمزشده با قالب و لوگوی سایت بگیری و پیش خودت نگه داری. دکمه‌ی «خروجی PDF رمزشده» پایین سفره‌ست؛ فایل روی همین دستگاه خودت ساخته می‌شه و رمزش رو خودت انتخاب می‌کنی." },
   { icon: HeartIcon, title: "سفره‌ات پیش توئه", text: "لینک سفره از این به بعد تو «تنظیمات سفره»ست تا صفحه‌ت خلوت بمونه. یلدای گرمی داشته باشی؛ برو سراغ پیام‌ها." },
 ]
@@ -58,6 +59,24 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
     document.body.style.overflow = "hidden"
     return () => { document.body.style.overflow = prev }
   }, [])
+  const scroller = useRef<HTMLDivElement>(null)
+  const [fal, setFal] = useState<Ghazal | null>(null)
+  const [falBusy, setFalBusy] = useState(false)
+  const [falFailed, setFalFailed] = useState(false)
+  const next = () => {
+    if (last) return onDone()
+    scroller.current?.scrollBy({ left: -scroller.current.clientWidth, behavior: "smooth" })
+  }
+  async function drawFal() {
+    if (falBusy || fal) return
+    setFalBusy(true)
+    setFalFailed(false)
+    const res = await fetch("/api/fal").catch(() => null)
+    const ghazal = res?.ok ? ((await res.json().catch(() => null)) as Ghazal | null) : null
+    setFalBusy(false)
+    if (ghazal) setFal(ghazal)
+    else setFalFailed(true)
+  }
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خوش‌آمد شب یلدا">
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 pt-6 sm:pt-8">
@@ -65,14 +84,35 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
         <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
       </div>
       <div
+        ref={scroller}
         className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
       >
         {ONBOARDING_SLIDES.map((s, i) => (
-          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center px-8 py-8 text-center sm:px-12">
+          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center sm:px-12">
             {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0 sm:size-44" />}
             <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold sm:text-4xl"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
             <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80 sm:max-w-xl sm:text-lg sm:leading-10">{s.text}</p>
+            {"fal" in s && s.fal && !fal && (
+              <div className="mt-8 flex w-full max-w-md flex-col gap-3">
+                <Button size="xl" className="w-full" loading={falBusy} onClick={drawFal}>
+                  <BookOpenIcon />
+                  آره، فال بگیرید
+                </Button>
+                <Button size="xl" variant="outline" className="w-full border-white/25 bg-transparent text-[#f6eddd] hover:bg-white/10" onClick={next}>
+                  نه، بریم سراغ پیام‌ها
+                </Button>
+                {falFailed && <p className="text-sm text-[#f6eddd]/70">فال باز نشد، دوباره امتحان کن.</p>}
+              </div>
+            )}
+            {"fal" in s && s.fal && fal && (
+              <div
+                className="mt-6 max-h-[46dvh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-[#17110e] p-5 text-start"
+                style={{ "--foreground": "#f6eddd", "--card": "#17110e", "--muted-foreground": "#cfbea6", "--gold": "#e7b45a", "--border": "rgba(246,237,221,0.16)" } as React.CSSProperties}
+              >
+                <FalView key={fal.id} ghazal={fal} animate />
+              </div>
+            )}
           </section>
         ))}
       </div>
@@ -82,11 +122,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
             <span key={s.title} className={"size-2 rounded-full " + (i === slide ? "bg-gold" : "bg-white/25")} />
           ))}
         </div>
-        <Button size="xl" className="w-full max-w-md" onClick={(e) => {
-          if (last) return onDone()
-          const scroller = e.currentTarget.closest("[role=dialog]")?.querySelector(".overflow-x-auto")
-          scroller?.scrollBy({ left: -scroller.clientWidth, behavior: "smooth" })
-        }}>
+        <Button size="xl" className="w-full max-w-md" onClick={next}>
           {last ? "شروع کنیم" : "بعدی"}
         </Button>
       </div>
@@ -122,9 +158,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   }, [])
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
-  // Rendered sofreh video waits here for the owner to preview it in a
-  // bottom sheet first; download/share happen only from that sheet.
-  const [sofrehVideo, setSofrehVideo] = useState<{ file: File; url: string } | null>(null)
   const [reelsOpen, setReelsOpen] = useState(false)
   // Hafez ghazals for divan items, fetched once per fal id for reels/exports
   const [falMap, setFalMap] = useState<Record<number, Ghazal>>({})
@@ -370,7 +403,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   // Exports after unlock, all rendered on this device from the already
-  // decrypted letters: picture, link, voice video, sofreh video.
+  // decrypted letters: picture, link and voice video.
   const cardFor = (it: OwnerItem) => ({ sofrehName: sofreh.name, guest: it.guest, kind: it.kind, message: it.message ?? "" })
   const cardWithFal = async (it: OwnerItem) => {
     const ghazal = await falFor(it)
@@ -402,33 +435,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     setExportBusy(null)
     if (!file) return toastManager.add({ title: "ویدیوی صدا ساخته نشد، دوباره امتحان کن.", type: "error" })
     await shareOrDownload(file, "پیام صوتی " + it.guest)
-  }
-
-  async function exportSofrehVideo() {
-    if (exportBusy) return
-    if (!canRecordVideo()) return toastManager.add({ title: "این مرورگر ویدیو ساختن رو پشتیبانی نمی‌کنه.", type: "error" })
-    setExportBusy("sofreh")
-    setExportProgress(0)
-    const file = await renderSofrehVideo(
-      sofreh.name,
-      pages.map((pg) => ({ design: pg.sofreh.design, imageSrc: imageSrc(pg.sofreh), items: pg.items })),
-      setExportProgress,
-    )
-    setExportBusy(null)
-    if (!file) return toastManager.add({ title: "ویدیوی سفره ساخته نشد، دوباره امتحان کن.", type: "error" })
-    // Preview first: the bottom sheet shows the video, and only there
-    // can the owner download or share it.
-    setSofrehVideo((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return { file, url: URL.createObjectURL(file) }
-    })
-  }
-
-  function closeSofrehVideo() {
-    setSofrehVideo((prev) => {
-      if (prev) URL.revokeObjectURL(prev.url)
-      return null
-    })
   }
 
   // No username yet: the sofreh itself stays hidden behind a blocking
@@ -647,11 +653,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             <PlayIcon />
             خواندن پیام‌ها
           </Button>
-          <Button variant="outline" size="xl" className="w-full" loading={exportBusy === "sofreh"} disabled={!!exportBusy && exportBusy !== "sofreh"} onClick={exportSofrehVideo}>
-            <ClapperboardIcon />
-            {exportBusy === "sofreh" ? "دارم ویدیو رو می‌سازم… " + fa(Math.round(exportProgress * 100)) + "٪" : "ویدیوی چیده شدن سفره"}
-          </Button>
-          <p className="text-center text-xs text-muted-foreground">ویدیو روی همین دستگاه ساخته می‌شه.</p>
         </div>
       )}
 
@@ -844,54 +845,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           ))}
         </div>
       )}
-      {/* Sofreh video preview: watch it here first, then download/share. */}
-      <Drawer open={!!sofrehVideo} onOpenChange={(o) => { if (!o) closeSofrehVideo() }}>
-        <DrawerPopup showBar className="mx-auto max-w-md">
-          <DrawerHeader>
-            <DrawerTitle>ویدیوی چیده شدن سفره</DrawerTitle>
-            <DrawerDescription>اول ببینش؛ اگه خوبه دانلود یا اشتراکش کن.</DrawerDescription>
-          </DrawerHeader>
-          <DrawerPanel className="space-y-3 pb-6">
-            {sofrehVideo && (
-              <>
-                <video
-                  key={sofrehVideo.url}
-                  src={sofrehVideo.url}
-                  controls
-                  autoPlay
-                  muted
-                  loop
-                  playsInline
-                  className="mx-auto max-h-[55dvh] w-auto max-w-full rounded-3xl bg-black"
-                />
-                <div className="flex gap-2">
-                  <Button size="xl" className="flex-1" onClick={() => downloadFile(sofrehVideo.file)}>
-                    <DownloadIcon />
-                    دانلود ویدیو
-                  </Button>
-                  {canShareFile(sofrehVideo.file) && (
-                    <Button
-                      variant="outline"
-                      size="xl"
-                      className="flex-1"
-                      onClick={async () => {
-                        const r = await shareFile(sofrehVideo.file, "سفره‌ی یلدای " + sofreh.name)
-                        if (r === "unsupported") toastManager.add({ title: "اشتراک‌گذاری نشد، دانلودش کن.", type: "error" })
-                      }}
-                    >
-                      <Share2Icon />
-                      اشتراک‌گذاری
-                    </Button>
-                  )}
-                </div>
-                <Button variant="outline" size="xl" className="w-full" onClick={closeSofrehVideo}>
-                  بستن
-                </Button>
-              </>
-            )}
-          </DrawerPanel>
-        </DrawerPopup>
-      </Drawer>
       <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
