@@ -186,22 +186,27 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
       c.fillRect(x, y + gap * .7, w, h)
     }
     c.drawImage(carpets.get(tile.design)!, x, y, w + .45, h + .45)
-    if (w < 42 || !tile.dots) return
-    const detailed = w >= 116
+    if (!tile.dots) return
+    const detailed = w >= 72
     if (detailed && !requested) {
       requested = true
       for (const kind of itemKinds) load(itemArtImage(kind), image => icons.set(kind, image))
     }
     const dots = decodeDots(tile.dots)
     if (!dots.length) return
+    // Items must read at every zoom: the overview fits ~1,500 sofrehs, so a
+    // tile is only ~12px on a phone. Draw a sampled subset as colored dots
+    // there instead of skipping items until the tile is big.
+    const maxDots = w < 20 ? 8 : w < 42 ? 16 : dots.length
+    const stride = Math.max(1, Math.ceil(dots.length / maxDots))
     c.save()
     c.beginPath()
     c.rect(x, y, w, h)
     c.clip()
-    for (let i = 0; i < dots.length; i++) {
+    for (let i = 0; i < dots.length; i += stride) {
       const dot = dots[i]
       const icon = detailed && icons.get(dot.kind)
-      const size = icon ? w * .15 : Math.max(4, w * .078)
+      const size = icon ? w * .15 : Math.max(2.5, w * .1)
       c.drawImage(icon || beads.get(dot.kind)!, x + dot.x * w - size / 2, y + dot.y * h - size / 2, size, size)
     }
     c.restore()
