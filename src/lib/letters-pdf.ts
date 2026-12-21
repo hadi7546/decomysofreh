@@ -16,6 +16,13 @@ export type PdfLetter = {
 
 const W = 1240
 const H = 1754
+// Pages are painted at 120dpi instead of 150dpi: still crisp on a
+// phone or in print, but each page bitmap and JPEG is far smaller.
+const SCALE = 0.8
+// A sofreh with hundreds of long letters makes hundreds of pages;
+// those exports drop to about 95dpi so the file stays a sane size
+// and a phone can actually finish building it.
+const SCALE_MANY_PAGES = 0.62
 const INK = "#2b2118"
 const MUTED = "#9a8a7a"
 const BG = "#ffffff"
@@ -68,7 +75,9 @@ async function loadGandom(): Promise<void> {
   }
 }
 
-export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]): Promise<HTMLCanvasElement[]> {
+type Painter = { total: number; paint: (index: number, canvas: HTMLCanvasElement, scale?: number) => void }
+
+async function createPainter(sofrehName: string, letters: PdfLetter[]): Promise<Painter> {
   await loadGandom()
   const logo = await loadLogo()
   const font = (weight: number, size: number) => `${weight} ${size}px Gandom, Vazirmatn, system-ui, sans-serif`
@@ -96,12 +105,12 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
   }
   if (!parts.length) parts.push({ letter: { guest: "", kind: "", text: "", notes: [] }, lines: [], continued: false, first: true })
 
-  const pages: HTMLCanvasElement[] = []
-  const newPage = (page: number) => {
-    const c = document.createElement("canvas")
-    c.width = W
-    c.height = H
-    const ctx = c.getContext("2d")!
+  const paint = (index: number, canvas: HTMLCanvasElement, scale = SCALE) => {
+    const page = index + 1
+    canvas.width = Math.round(W * scale)
+    canvas.height = Math.round(H * scale)
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.fillStyle = BG
     ctx.fillRect(0, 0, W, H)
     ctx.direction = "rtl"
@@ -126,26 +135,22 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
     ctx.direction = "rtl"
     ctx.textAlign = "right"
     ctx.fillText(faNum(page), W - marginX, H - 72)
-    return { c, ctx }
-  }
 
-  // Cover: logo, title, count and date. Nothing else.
-  {
-    const { c, ctx } = newPage(1)
-    ctx.textAlign = "center"
-    if (logo) ctx.drawImage(logo, W / 2 - 80, 520, 160, 160)
-    ctx.fillStyle = INK
-    ctx.font = font(700, 56)
-    const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
-    titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 800 + i * 84))
-    ctx.font = font(400, 32)
-    ctx.fillStyle = MUTED
-    ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, 800 + titleLines.length * 84 + 30)
-    pages.push(c)
-  }
+    // Cover: logo, title, count and date. Nothing else.
+    if (index === 0) {
+      ctx.textAlign = "center"
+      if (logo) ctx.drawImage(logo, W / 2 - 80, 520, 160, 160)
+      ctx.fillStyle = INK
+      ctx.font = font(700, 56)
+      const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
+      titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 800 + i * 84))
+      ctx.font = font(400, 32)
+      ctx.fillStyle = MUTED
+      ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, 800 + titleLines.length * 84 + 30)
+      return
+    }
 
-  parts.forEach((part, i) => {
-    const { c, ctx } = newPage(i + 2)
+    const part = parts[index - 1]
     let y = 300
     if (part.letter.guest) {
       ctx.textAlign = "right"
@@ -170,10 +175,51 @@ export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]
       ctx.fillStyle = MUTED
       ctx.fillText(part.letter.notes.join(" · "), W - marginX, y + part.lines.length * lineH + 44)
     }
-    pages.push(c)
-  })
+  }
 
-  return pages
+  return { total: parts.length + 1, paint }
+}
+
+export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]): Promise<HTMLCanvasElement[]> {
+  const painter = await createPainter(sofrehName, letters)
+  return Array.from({ length: painter.total }, (_, i) => {
+    const canvas = document.createElement("canvas")
+    painter.paint(i, canvas)
+    return canvas
+  })
+}
+
+type PageImage = {
+  data: Uint8Array
+  filter: "DCTDecode" | "FlateDecode"
+  colorSpace: "DeviceRGB" | "DeviceGray"
+  width: number
+  height: number
+}
+
+async function encodePage(canvas: HTMLCanvasElement, colour: boolean): Promise<PageImage> {
+  const CompressionStreamCtor = (globalThis as { CompressionStream?: typeof CompressionStream }).CompressionStream
+  if (!colour && CompressionStreamCtor) {
+    // A letter page is ink on white: grayscale + deflate is several
+    // times smaller than a colour JPEG of the same page, which is
+    // what made a 296-page export come out at 51MB.
+    try {
+      const ctx = canvas.getContext("2d", { willReadFrequently: true })!
+      const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+      const gray = new Uint8Array(canvas.width * canvas.height)
+      // The green channel is close enough to luminance for ink,
+      // muted text and the gold logo, and far cheaper to extract.
+      for (let i = 1, j = 0; i < rgba.length; i += 4, j++) gray[j] = rgba[i]
+      const stream = new Blob([gray as BlobPart]).stream().pipeThrough(new CompressionStreamCtor("deflate"))
+      const data = new Uint8Array(await new Response(stream).arrayBuffer())
+      return { data, filter: "FlateDecode", colorSpace: "DeviceGray", width: canvas.width, height: canvas.height }
+    } catch {
+      // Fall through to JPEG below.
+    }
+  }
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", colour ? 0.85 : 0.75))
+  if (!blob) throw new Error("page render failed")
+  return { data: new Uint8Array(await blob.arrayBuffer()), filter: "DCTDecode", colorSpace: "DeviceRGB", width: canvas.width, height: canvas.height }
 }
 
 // --- MD5 + RC4 (PDF standard security handler needs both; WebCrypto
@@ -216,18 +262,19 @@ function md5(input: Uint8Array): Uint8Array {
 }
 
 function rc4(key: Uint8Array, data: Uint8Array): Uint8Array {
-  const s = Array.from({ length: 256 }, (_, i) => i)
+  const s = new Uint8Array(256)
+  for (let i = 0; i < 256; i++) s[i] = i
   let j = 0
   for (let i = 0; i < 256; i++) {
     j = (j + s[i] + key[i % key.length]) & 255
-    ;[s[i], s[j]] = [s[j], s[i]]
+    const t = s[i]; s[i] = s[j]; s[j] = t
   }
   const out = new Uint8Array(data.length)
   let a = 0, b = 0
   for (let n = 0; n < data.length; n++) {
     a = (a + 1) & 255
     b = (b + s[a]) & 255
-    ;[s[a], s[b]] = [s[b], s[a]]
+    const t = s[a]; s[a] = s[b]; s[b] = t
     out[n] = data[n] ^ s[(s[a] + s[b]) & 255]
   }
   return out
@@ -273,8 +320,8 @@ function securityEntries(userPw: string, ownerPw: string, fileId: Uint8Array, pe
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
 
-// Write an encrypted PDF whose pages are the given JPEGs.
-export function buildEncryptedPdf(jpegs: Uint8Array[], password: string): Blob {
+// Write an encrypted PDF whose pages are the given page images.
+export function buildEncryptedPdf(images: PageImage[], password: string): Blob {
   const permissions = -4
   const fileId = crypto.getRandomValues(new Uint8Array(16))
   const ownerPw = hex(crypto.getRandomValues(new Uint8Array(16)) as Uint8Array)
@@ -304,19 +351,19 @@ export function buildEncryptedPdf(jpegs: Uint8Array[], password: string): Blob {
     push("endobj\n")
   }
 
-  const n = jpegs.length
+  const n = images.length
   // 1 catalog, 2 pages, then per page: page, content, image. Last: info, encrypt.
   const infoNum = 3 + n * 3
   const encryptNum = infoNum + 1
   push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
-  obj(2, `<< /Type /Pages /Count ${n} /Kids [${jpegs.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`)
-  jpegs.forEach((jpeg, i) => {
+  obj(2, `<< /Type /Pages /Count ${n} /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`)
+  images.forEach((image, i) => {
     const pageNum = 3 + i * 3
     obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im ${pageNum + 2} 0 R >> >> /Contents ${pageNum + 1} 0 R >>`)
     const content = enc.encode("q 595 0 0 842 0 0 cm /Im Do Q")
     obj(pageNum + 1, `<< /Length ${content.length} >>`, content)
-    obj(pageNum + 2, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg)
+    obj(pageNum + 2, `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /${image.colorSpace} /BitsPerComponent 8 /Filter /${image.filter} /Length ${image.data.length} >>`, image.data)
   })
   const title = rc4(objectKey(infoNum), enc.encode("DecoMySofreh letters"))
   const producer = rc4(objectKey(infoNum), enc.encode("DecoMySofreh"))
@@ -331,13 +378,27 @@ export function buildEncryptedPdf(jpegs: Uint8Array[], password: string): Blob {
   return new Blob(chunks as BlobPart[], { type: "application/pdf" })
 }
 
-export async function exportLettersPdf(sofrehName: string, letters: PdfLetter[], password: string): Promise<Blob> {
-  const pages = await renderLetterPages(sofrehName, letters)
-  const jpegs: Uint8Array[] = []
-  for (const page of pages) {
-    const blob = await new Promise<Blob | null>((r) => page.toBlob(r, "image/jpeg", 0.88))
-    if (!blob) throw new Error("page render failed")
-    jpegs.push(new Uint8Array(await blob.arrayBuffer()))
+export async function exportLettersPdf(
+  sofrehName: string,
+  letters: PdfLetter[],
+  password: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<Blob> {
+  const painter = await createPainter(sofrehName, letters)
+  const images: PageImage[] = []
+  // One reused canvas, encoded page by page. Painting every page
+  // first kept hundreds of full-page bitmaps alive at once (about
+  // 2.5GB for 296 pages), which froze or killed the tab on a phone.
+  const scale = painter.total > 160 ? SCALE_MANY_PAGES : SCALE
+  const canvas = document.createElement("canvas")
+  for (let i = 0; i < painter.total; i++) {
+    painter.paint(i, canvas, scale)
+    images.push(await encodePage(canvas, i === 0))
+    onProgress?.(i + 1, painter.total)
+    // Let the progress label and spinner paint between pages.
+    if (i % 2 === 1) await new Promise((r) => setTimeout(r, 0))
   }
-  return buildEncryptedPdf(jpegs, password)
+  canvas.width = 0
+  canvas.height = 0
+  return buildEncryptedPdf(images, password)
 }
