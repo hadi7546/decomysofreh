@@ -423,7 +423,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                 {[
                   ["/faq", "سوالات متداول"],
                   ["/privacy", "حریم خصوصی"],
-                  ["/contact", "ارتباط"],
+                  ["/contact", "ثبت خرید"],
                 ].map(([href, label]) => (
                   <Link
                     key={href}

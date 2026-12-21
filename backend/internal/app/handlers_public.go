@@ -1322,124 +1322,28 @@ func handleItemMedia(w http.ResponseWriter, r *http.Request, video bool) {
 	_, _ = w.Write(body)
 }
 
-// ── POST /api/contact — support message ────────────────────────────
+// ── POST /api/contact — support tickets are closed ─────────────────
 
 func handleContact(w http.ResponseWriter, r *http.Request) {
-	if rateLimited(r, "contact", 5, 60*60*1000) {
-		bad(w, "چند بار پیام فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
-		return
-	}
-	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
-	if !ok {
-		if tooLarge {
-			bad(w, "پیام خیلی بلنده.", 413)
-		} else {
-			bad(w, "درخواست نامعتبره.", 400)
-		}
-		return
-	}
-	b, isObj := jsonObject(v)
-	if !isObj {
-		bad(w, "درخواست نامعتبره.", 400)
-		return
-	}
-	if jsTruthy(b["website"]) {
-		writeJSON(w, 200, map[string]bool{"ok": true})
-		return
-	}
-	raw := b["contact"]
-	if raw == nil {
-		raw = b["telegram"]
-	}
-	cleaned, cleanedOK := cleanText(raw, 100, false)
-	if rawStr, isStr := raw.(string); isStr && strings.TrimSpace(rawStr) != "" && !cleanedOK {
-		bad(w, "راه ارتباطی خیلی بلنده.", 400)
-		return
-	}
-	var telegram *string
-	if cleanedOK {
-		telegram = normalizeTelegram(cleaned)
-	}
-	message, ok := cleanText(b["message"], 1000, true)
-	if !ok {
-		bad(w, "پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.", 400)
-		return
-	}
-	senderID, minted := contactID(r)
-	if ticketSenderBlocked(hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie))) {
-		bad(w, "دسترسی باز کردن تیکت برای تو بسته شده.", 403)
-		return
-	}
-	contact := ""
-	if telegram == nil && cleanedOK {
-		contact = cleaned
-	}
-	ticketID := addContact(contact, telegram, message, hashToken(senderID), sessionSofreh(readCookie(r, ownerCookie)))
 	w.Header().Set("Cache-Control", "no-store")
-	if minted {
-		setCookie(w, contactCookie, senderID, contactMaxAge)
-	}
-	writeJSON(w, 200, map[string]any{"ok": true, "id": ticketID})
+	bad(w, "تیکت پشتیبانی بسته شده.", 403)
 }
 
 // ── Support tickets (chat threads) ─────────────────────────────────
 //
-// A ticket is a contact row; its chat bubbles live in contact_message.
-// Identity is the contact cookie (same as before): a browser only ever
-// sees and replies into its own tickets.
+// Existing ticket rows and admin access are preserved, but the public
+// ticket list and chat are closed. Purchase registration stays open.
 
-// GET /api/tickets — the caller's own tickets with their threads.
+// GET /api/tickets — public ticket access is closed.
 func handleMyTickets(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	token := readCookie(r, contactCookie)
-	if len(token) != 32 || !isB64u(token, 32, 32) {
-		writeJSON(w, 200, map[string]any{"tickets": []SenderContactMessage{}, "blocked": false})
-		return
-	}
-	tickets := contactMessagesForSender(hashToken(token), 50)
-	if tickets == nil {
-		tickets = []SenderContactMessage{}
-	}
-	blocked := ticketSenderBlocked(hashToken(token), sessionSofreh(readCookie(r, ownerCookie)))
-	writeJSON(w, 200, map[string]any{"tickets": tickets, "blocked": blocked})
+	writeJSON(w, 200, map[string]any{"tickets": []SenderContactMessage{}, "blocked": true, "closed": true})
 }
 
-// POST /api/tickets/{id}/messages — follow-up inside one own ticket.
+// POST /api/tickets/{id}/messages — public ticket chat is closed.
 func handleTicketFollowUp(w http.ResponseWriter, r *http.Request) {
-	if rateLimited(r, "ticket-followup", 30, 60*60*1000) {
-		bad(w, "چند بار پیام فرستادی. یه ساعت دیگه دوباره امتحان کن.", 429)
-		return
-	}
-	token := readCookie(r, contactCookie)
-	if len(token) != 32 || !isB64u(token, 32, 32) {
-		bad(w, "این تیکت پیدا نشد.", 404)
-		return
-	}
-	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
-	if !ok {
-		if tooLarge {
-			bad(w, "پیام خیلی بلنده.", 413)
-		} else {
-			bad(w, "درخواست نامعتبره.", 400)
-		}
-		return
-	}
-	b, isObj := jsonObject(v)
-	message, msgOK := cleanText(b["message"], 1000, true)
-	if !isObj || !msgOK {
-		bad(w, "پیامت رو بنویس، حداکثر ۱۰۰۰ حرف.", 400)
-		return
-	}
-	switch addTicketMessage(r.PathValue("id"), hashToken(token), message) {
-	case ticketMsgClosed:
-		bad(w, "این مکالمه بسته شده و نمی‌شه توش پیام فرستاد.", 403)
-		return
-	case ticketMsgNotFound:
-		bad(w, "این تیکت پیدا نشد.", 404)
-		return
-	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]bool{"ok": true})
+	bad(w, "تیکت پشتیبانی بسته شده.", 403)
 }
 
 // ── POST /api/sofreh/{id}/owner/design ─────────────────────────────

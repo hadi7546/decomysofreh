@@ -2,6 +2,8 @@ package app
 
 import (
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -59,5 +61,30 @@ func TestSenderIDTag(t *testing.T) {
 	rawNone, _ := json.Marshal(none)
 	if !strings.Contains(string(rawNone), `"sender_id":null`) {
 		t.Fatalf("payload must carry null sender_id: %s", rawNone)
+	}
+}
+
+func TestPublicTicketsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fn   func(http.ResponseWriter, *http.Request)
+		req  *http.Request
+		want int
+	}{
+		{"new ticket", handleContact, httptest.NewRequest("POST", "/api/contact", strings.NewReader(`{"contact":"x","message":"سلام"}`)), 403},
+		{"follow-up", handleTicketFollowUp, httptest.NewRequest("POST", "/api/tickets/x/messages", strings.NewReader(`{"message":"سلام"}`)), 403},
+		{"list", handleMyTickets, httptest.NewRequest("GET", "/api/tickets", nil), 200},
+	} {
+		rec := httptest.NewRecorder()
+		tc.fn(rec, tc.req)
+		if rec.Code != tc.want {
+			t.Fatalf("%s status %d body %s, want %d", tc.name, rec.Code, rec.Body.String(), tc.want)
+		}
+		if tc.want == 403 && !strings.Contains(rec.Body.String(), "تیکت پشتیبانی بسته شده") {
+			t.Fatalf("%s body %s", tc.name, rec.Body.String())
+		}
+		if tc.name == "list" && !strings.Contains(rec.Body.String(), `"closed":true`) {
+			t.Fatalf("list body %s", rec.Body.String())
+		}
 	}
 }
