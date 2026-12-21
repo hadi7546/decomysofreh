@@ -150,17 +150,17 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
       </div>
       {fal && falOpen && (
         <div className="absolute inset-0 z-20 flex flex-col overflow-hidden bg-[#0d0a08]" role="dialog" aria-label="فال حافظ">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6 sm:px-10 sm:pt-8">
+          <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-3 sm:px-10 sm:pt-8">
             <span className="inline-flex items-center gap-2 text-base font-bold text-gold sm:text-lg"><Logo className="size-7" />یه فال حافظ از طرف ما</span>
             <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
           </div>
           <div
-            className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto px-5 py-8 text-start sm:px-10 sm:py-12"
+            className="mx-auto min-h-0 w-full max-w-6xl flex-1 overflow-y-auto px-5 py-3 text-start sm:px-10 sm:py-12"
             style={{ "--foreground": "#f6eddd", "--card": "#17110e", "--muted-foreground": "#cfbea6", "--gold": "#e7b45a", "--border": "rgba(246,237,221,0.16)" } as React.CSSProperties}
           >
             <FalView key={fal.id} ghazal={fal} animate large />
           </div>
-          <div className="mx-auto flex w-full max-w-6xl justify-center px-6 pb-8 sm:px-10 sm:pb-10">
+          <div className="mx-auto flex w-full max-w-6xl justify-center px-6 pb-4 sm:px-10 sm:pb-10">
             <Button size="xl" className="w-full max-w-xl" onClick={() => { setFalOpen(false); next() }}>
               بعدی
             </Button>
