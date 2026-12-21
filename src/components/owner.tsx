@@ -646,7 +646,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
       {(sofreh.snow || preview === "snow") && <SnowOverlay />}
-      {preview === "cat" && <WalkingCat label="نوازش گربه" position={sofreh.catPosition} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} />}
+      {(preview === "cat" || (sofreh.cat && tab === "sofreh")) && <WalkingCat label="نوازش گربه" position={sofreh.catPosition} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} />}
       {preview && (
         <div className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-2xl border border-gold/40 bg-card/95 p-3 shadow-[0_10px_40px_-10px_rgba(0,0,0,0.7)] backdrop-blur" role="status">
           <div className="flex items-start gap-2.5">
