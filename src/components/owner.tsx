@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, ChevronLeftIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -182,6 +182,21 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
   const [reelsOpen, setReelsOpen] = useState(false)
+  const reelsRef = useRef<HTMLDivElement>(null)
+  const scrollReels = useCallback((dir: 1 | -1) => {
+    const el = reelsRef.current
+    if (el) el.scrollBy({ top: dir * el.clientHeight, behavior: "smooth" })
+  }, [])
+  useEffect(() => {
+    if (!reelsOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowDown" || e.key === "PageDown") { e.preventDefault(); scrollReels(1) }
+      else if (e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); scrollReels(-1) }
+      else if (e.key === "Escape") setReelsOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [reelsOpen, scrollReels])
   // Hafez ghazals for divan items, fetched once per fal id for reels/exports
   const [falMap, setFalMap] = useState<Record<number, Ghazal>>({})
   const [onboardingOpen, setOnboardingOpen] = useState(false)
@@ -811,38 +826,45 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       )}
 
       {reelsOpen && unlocked && (
-        <div className="fixed inset-0 z-50 snap-y snap-mandatory overflow-y-auto bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خواندن پیام‌ها">
-          <button type="button" aria-label="بستن" onClick={() => setReelsOpen(false)} className="fixed top-5 end-5 z-10 flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur"><XIcon className="size-6" /></button>
+        <div ref={reelsRef} className="fixed inset-0 z-50 snap-y snap-mandatory overflow-y-auto bg-[radial-gradient(70rem_45rem_at_50%_-10%,rgba(231,180,90,0.14),transparent_60%),#0d0a08] text-[#f6eddd] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="dialog" aria-label="خواندن پیام‌ها">
+          <button type="button" aria-label="بستن" onClick={() => setReelsOpen(false)} className="fixed top-5 end-5 z-10 flex size-11 items-center justify-center rounded-full bg-white/10 backdrop-blur transition hover:bg-white/20"><XIcon className="size-6" /></button>
+          <div className="fixed bottom-8 start-8 z-10 hidden flex-col gap-2 lg:flex">
+            <button type="button" aria-label="پیام قبلی" onClick={() => scrollReels(-1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronUpIcon className="size-6" /></button>
+            <button type="button" aria-label="پیام بعدی" onClick={() => scrollReels(1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronDownIcon className="size-6" /></button>
+          </div>
           {items.map((it, i) => (
-            <section key={it.id} className="relative flex h-dvh snap-start snap-always flex-col items-center overflow-hidden px-8 pt-16 pb-10 text-center">
-              {/* No carpet backdrop: its border reads as a frame. Plain
-                  ground, spacing around item and letter, and most of the
-                  screen left to the letter itself so long ones scroll well. */}
-              <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center">
-                <p className="text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(items.length)}</p>
-                <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasPhoto(it) ? "mt-4 h-16 w-16 object-contain sm:h-20 sm:w-20" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28")} />
-                <h3 className="mt-5 text-[28px] font-extrabold">{it.guest}</h3>
-                <p className="mt-1.5 text-sm text-[#cfbea6]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
+            <section key={it.id} className="relative flex h-dvh snap-start snap-always flex-col items-center overflow-hidden px-6 pt-14 pb-8 text-center sm:px-8 lg:px-16 lg:py-10">
+              {/* Wide, quiet card on desktop so the letter gets real room;
+                  mobile keeps the full-screen reel. */}
+              <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center lg:max-w-3xl lg:rounded-[2rem] lg:border lg:border-white/10 lg:bg-white/[0.035] lg:px-16 lg:py-10 lg:shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
+                <div className="flex w-full shrink-0 items-center gap-4">
+                  <span className="h-px flex-1 bg-gradient-to-l from-[#e7b45a]/50 to-transparent" />
+                  <p className="rounded-full border border-[#e7b45a]/30 bg-[#e7b45a]/10 px-3.5 py-1 text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(items.length)}</p>
+                  <span className="h-px flex-1 bg-gradient-to-r from-[#e7b45a]/50 to-transparent" />
+                </div>
+                <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasPhoto(it) ? "mt-4 h-16 w-16 object-contain sm:h-20 sm:w-20 lg:h-24 lg:w-24" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28 lg:h-32 lg:w-32")} />
+                <h3 className="mt-4 text-[28px] leading-tight font-extrabold lg:text-4xl">{it.guest}</h3>
+                <p className="mt-1.5 text-sm text-[#cfbea6] lg:text-[15px]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
                 {hasPhoto(it) && (it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file") && (
                   // Attached photo with room around it; no frame/border.
-                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-5 max-h-[23dvh] w-full shrink-0 rounded-3xl object-contain" />
+                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-5 max-h-[23dvh] w-full shrink-0 rounded-3xl object-contain lg:max-h-[30dvh]" />
                 )}
                 {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-5 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
                 {it.audioEnc && (audioUrls[it.id] ? (
-                  <audio className="mt-5 w-full shrink-0" controls autoPlay={false} src={audioUrls[it.id]} />
+                  <audio className="mt-5 w-full shrink-0 lg:max-w-md" controls autoPlay={false} src={audioUrls[it.id]} />
                 ) : (
-                  <Button size="xl" className="mt-5 w-full shrink-0" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
+                  <Button size="xl" className="mt-5 w-full shrink-0 lg:max-w-md" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
                 ))}
                 {key && isVideoEnc(it.videoEnc) && (
                   <div className="mt-5 w-full shrink-0">
                     <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
                   </div>
                 )}
-                <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto px-1">
-                  <p className="text-[18px] leading-9 whitespace-pre-wrap">{it.message}</p>
+                <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2.5rem),transparent)] [scrollbar-color:rgba(231,180,90,0.45)_transparent] [scrollbar-width:thin] lg:mt-8 lg:max-w-2xl lg:px-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#e7b45a]/40 [&::-webkit-scrollbar-track]:bg-transparent">
+                  <p className="pb-10 text-start text-[18px] leading-9 whitespace-pre-wrap lg:text-[20px] lg:leading-10">{it.message}</p>
                   {it.falId && (
                     falMap[it.falId] ? (
-                      <div className="mt-12 pb-4">
+                      <div className="mt-12 pb-14 text-center">
                         <p className="text-xl font-extrabold text-[#e7b45a]">فال حافظ</p>
                         <p className="mt-2 text-sm text-[#cfbea6]">{falMap[it.falId].title}، از گنجور</p>
                         <div className="mt-8 space-y-6">
@@ -861,7 +883,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                     )
                   )}
                 </div>
-                <p className="mt-5 shrink-0 text-xs text-[#cfbea6]">اسکرول کن تا پیام بعدی</p>
+                <p className="mt-4 flex shrink-0 items-center gap-1.5 text-xs text-[#cfbea6]"><ChevronDownIcon className="size-4 animate-bounce text-[#e7b45a]" />{i + 1 < items.length ? "اسکرول کن تا پیام بعدی" : "آخرین پیام بود"}</p>
               </div>
             </section>
           ))}
