@@ -63,6 +63,12 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falBusy, setFalBusy] = useState(false)
   const [falFailed, setFalFailed] = useState(false)
+  const [lockDone, setLockDone] = useState(false)
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const t = setTimeout(() => setLockDone(true), reduced ? 150 : 2300)
+    return () => clearTimeout(t)
+  }, [])
   const next = () => {
     if (last) return onDone()
     scroller.current?.scrollBy({ left: -scroller.current.clientWidth, behavior: "smooth" })
@@ -79,6 +85,18 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
   }
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#0d0a08] text-[#f6eddd]" role="dialog" aria-label="خوش‌آمد شب یلدا">
+      {!lockDone && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#0d0a08]" aria-label="باز شدن سفره">
+          <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#e7b45a" strokeWidth="3" strokeLinecap="round"
+            className="onboarding-lock size-40 drop-shadow-[0_0_24px_rgba(231,180,90,0.55)] sm:size-48">
+            <path d="M20 31V21a12 12 0 0 1 24 0v10" />
+            <rect x="13" y="30" width="38" height="28" rx="7" fill="#17110e" />
+            <circle cx="32" cy="42" r="2" fill="#e7b45a" />
+            <path d="M32 44v4" />
+          </svg>
+          <p className="mt-8 text-2xl font-extrabold">سفره‌ات باز شد</p>
+        </div>
+      )}
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 pt-6 sm:pt-8">
         <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
         <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
@@ -94,16 +112,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
             className={"flex w-full shrink-0 snap-center flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center sm:px-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" + (i === 0 ? " onboarding-welcome" : i === slide ? " onboarding-page-in" : "")}
           >
             {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : (
-              <div className="relative shrink-0">
-                <Logo className="size-36 sm:size-44" />
-                <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#e7b45a" strokeWidth="3" strokeLinecap="round"
-                  className="onboarding-lock pointer-events-none absolute inset-0 m-auto size-28 drop-shadow-[0_0_18px_rgba(231,180,90,0.55)] sm:size-32">
-                  <path d="M20 31V21a12 12 0 0 1 24 0v10" />
-                  <rect x="13" y="30" width="38" height="28" rx="7" fill="#0d0a08" />
-                  <circle cx="32" cy="42" r="2" />
-                  <path d="M32 44v4" />
-                </svg>
-              </div>
+<Logo className="size-36 shrink-0 sm:size-44" />
             )}
             <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold sm:text-4xl"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
             <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80 sm:max-w-xl sm:text-lg sm:leading-10">{s.text}</p>
