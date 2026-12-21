@@ -110,6 +110,19 @@ const canvasFile = (canvas: HTMLCanvasElement, name: string) =>
     canvas.toBlob((blob) => resolve(blob ? new File([blob], name, { type: "image/png" }) : null), "image/png"),
   )
 
+// Download name carries the letter writer so saved pictures do not mix
+// up; Persian names stay Persian, path-hostile characters go, and a short
+// item suffix keeps two letters from the same guest apart.
+export function messageImageFilename(guest: string, unique?: string): string {
+  const clean = guest
+    .replace(/[\/:*?"<>|\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "")
+    .slice(0, 60)
+  const suffix = (unique ?? "").replace(/[^a-zA-Z0-9]/g, "").slice(-6)
+  return "پیام-" + (clean || "مهمان") + (suffix ? "-" + suffix : "") + ".png"
+}
+
 export async function renderMessageImage(card: MessageCard): Promise<File | null> {
   try {
     const family = await fontFamily()
@@ -195,7 +208,7 @@ export async function renderMessageImage(card: MessageCard): Promise<File | null
       }
     }
     await brand(ctx, family, W, H - 150)
-    return canvasFile(canvas, "sofreh-message.png")
+    return canvasFile(canvas, messageImageFilename(card.guest))
   } catch {
     return null
   }

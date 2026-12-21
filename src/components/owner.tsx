@@ -32,7 +32,7 @@ import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideo
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
-import { canRecordVideo, downloadFile, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink } from "@/lib/owner-export"
+import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 
@@ -505,7 +505,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     const file = await renderMessageImage({ ...(await cardWithFal(it)), photoSrc: await photoSrc(it) })
     setExportBusy(null)
     if (!file) return toastManager.add({ title: "عکس ساخته نشد، دوباره امتحان کن.", type: "error" })
-    downloadFile(file)
+    downloadFile(new File([file], messageImageFilename(it.guest, it.id), { type: file.type }))
     toastManager.add({ title: "عکس پیام دانلود شد.", type: "success" })
   }
 
