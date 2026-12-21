@@ -224,9 +224,6 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
       ) : (
         <>
           {blob && url && <VideoPlayer src={url} fa={t("fa", "en") === "fa"} size="w-56" />}
-          <p className="text-xs text-muted-foreground">
-            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۲ مگابایت", "Up to 30 seconds and 2 MB")}
-          </p>
           <div className="flex flex-wrap gap-2">
             {allowed && <>
               <Button type="button" variant="outline" size="xl" className="flex-1" disabled={disabled || busy} onClick={record}><VideoIcon />{blob || existing ? t("ضبط دوباره", "Record again") : t("ضبط ویدیو", "Record video")}</Button>
@@ -235,6 +232,9 @@ export function useVideoMessage(t: (fa: string, en: string) => string, open: boo
               {remove ? t("لغو حذف", "Undo") : blob && existing ? t("حذف ویدیوی تازه", "Discard replacement") : t("حذف ویدیو", "Delete video")}
             </Button>}
           </div>
+          <p className="text-xs text-muted-foreground">
+            {remove ? t("پیام ویدیویی‌ت حذف می‌شه.", "Your video will be deleted.") : existing ? (blob ? t("جای ویدیوی قبلی رو می‌گیره.", "Replaces your previous video.") : t("یه پیام ویدیویی گذاشتی.", "You added a video message.")) : t("حداکثر ۳۰ ثانیه و ۲ مگابایت", "Up to 30 seconds and 2 MB")}
+          </p>
         </>
       )}
     </div>
