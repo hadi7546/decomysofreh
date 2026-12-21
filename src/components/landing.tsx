@@ -71,6 +71,20 @@ function Countdown({ unlockAt }: { unlockAt: number }) {
   )
 }
 
+// Where owners find their letters once they unlock.
+function LetterGuide({ className }: { className?: string }) {
+  return (
+    <div className={cn("rounded-2xl border border-gold/30 bg-gold/[0.06] p-4", className)}>
+      <p className="text-[15px] font-extrabold">نامه‌هات رو چطور بخونی؟</p>
+      <ol className="mt-2 space-y-1 text-sm leading-6 text-muted-foreground">
+        <li>۱. روی «ورود به سفره» بزن.</li>
+        <li>۲. با نام کاربری و رمزت وارد شو.</li>
+        <li>۳. ساعت ۶ غروب شب یلدا، نامه‌ها پایین سفره‌ات باز می‌شن؛ روی هر چیدنی بزن تا نامه‌اش رو بخونی.</li>
+      </ol>
+    </div>
+  )
+}
+
 // Runs a state change inside a directional view transition; data-vt picks the part (see globals.css)
 function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
@@ -484,6 +498,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
                   </Button>
                 )}
               </div>
+              <LetterGuide className="mt-6 max-w-md" />
             </>
           )}
         </div>
@@ -501,6 +516,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           <Countdown unlockAt={unlockAt} />
           <NowruzTimer />
           <ReferralNotice remaining={referralRemaining} className="mt-4" />
+          <LetterGuide className="mt-5" />
       </div>
       </div>
       </div>
@@ -533,7 +549,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader>
             <DrawerTitle className="text-xl">ورود به سفره</DrawerTitle>
-            <DrawerDescription>با نام کاربری و رمزت وارد شو؛ نام کاربری نداری؟ لینک سفره‌ت رو بچسبون.</DrawerDescription>
+            <DrawerDescription>با نام کاربری و رمزت وارد شو؛ نام کاربری نداری؟ لینک سفره‌ت رو بچسبون. بعد از ورود، ساعت ۶ غروب شب یلدا نامه‌ها پایین سفره‌ات باز می‌شن.</DrawerDescription>
           </DrawerHeader>
           <DrawerPanel>
             <UsernameLogin idPrefix="home-" bare />
