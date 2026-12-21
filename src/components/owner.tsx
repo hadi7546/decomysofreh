@@ -48,7 +48,7 @@ const ONBOARDING_SLIDES = [
   { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس، پیام صوتی، پیام ویدیویی و فال حافظ هر مهمون همون‌جا کناره‌ست." },
   { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
   { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
-  { icon: FileDownIcon, title: "خروجی PDF نامه‌ها", text: "همه‌ی نامه‌هات رو می‌تونی توی یه PDF رمزشده با قالب و لوگوی سایت بگیری و پیش خودت نگه داری. دکمه‌ی «خروجی PDF رمزشده» پایین سفره‌ست؛ فایل روی همین دستگاه خودت ساخته می‌شه و رمزش رو خودت انتخاب می‌کنی." },
+  { icon: FileDownIcon, title: "خروجی PDF نامه‌ها", text: "همه‌ی نامه‌هات رو می‌تونی توی یه PDF با قالب و لوگوی سایت بگیری و پیش خودت نگه داری. دکمه‌ی «خروجی PDF نامه‌ها» پایین سفره‌ست؛ فایل روی همین دستگاه خودت ساخته می‌شه و اگه خواستی می‌تونی روش رمز هم بذاری." },
   { icon: HeartIcon, title: "سفره‌ات پیش توئه", text: "لینک سفره از این به بعد تو «تنظیمات سفره»ست تا صفحه‌ت خلوت بمونه. یلدای گرمی داشته باشی؛ برو سراغ پیام‌ها." },
 ]
 
@@ -2089,10 +2089,11 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
   )
 }
 
-// Encrypted PDF of all letters, built entirely in this browser from
-// the already-decrypted messages; the owner picks the file password.
+// PDF of all letters, built entirely in this browser from the
+// already-decrypted messages; a file password is optional.
 function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta> }) {
   const [open, setOpen] = useState(false)
+  const [withPassword, setWithPassword] = useState(false)
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
   const [busy, setBusy] = useState(false)
@@ -2115,8 +2116,8 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
   }
 
   async function run() {
-    if (pw.length < 4) return setError("رمز PDF حداقل ۴ حرف باشه.")
-    if (pw !== pw2) return setError("دو تا رمز یکی نیستن.")
+    if (withPassword && pw.length < 4) return setError("رمز PDF حداقل ۴ حرف باشه.")
+    if (withPassword && pw !== pw2) return setError("دو تا رمز یکی نیستن.")
     setBusy(true)
     setProgress(0)
     setError(null)
@@ -2132,7 +2133,7 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
           ...(fileMetas[it.id] || it.fileName ? ["عکس یا فایل داره"] : []),
         ],
       }))
-      const blob = await exportLettersPdf(sofrehName, letters, pw, (done, total) =>
+      const blob = await exportLettersPdf(sofrehName, letters, withPassword ? pw : null, (done, total) =>
         setProgress(Math.round((done / total) * 100)),
       )
       const url = URL.createObjectURL(blob)
@@ -2156,14 +2157,14 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <FileDownIcon />
-        خروجی PDF رمزشده
+        خروجی PDF نامه‌ها
       </Button>
       <Dialog open={open} onOpenChange={close}>
         <DialogPopup className="max-w-sm">
           <DialogHeader>
             <DialogTitle>خروجی PDF نامه‌ها</DialogTitle>
             <DialogDescription>
-              همهٔ نامه‌ها با قالب و لوگوی سایت توی یه PDF رمزشده میان. فایل همین‌جا توی مرورگرت ساخته می‌شه و رمزش رو خودت انتخاب می‌کنی؛ رمز رو یه جا نگه دار، بدون اون فایل باز نمی‌شه.
+              همهٔ نامه‌ها با قالب و لوگوی سایت توی یه PDF میان. فایل همین‌جا توی مرورگرت ساخته می‌شه؛ اگه خواستی می‌تونی روش رمز هم بذاری.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="space-y-4">
@@ -2178,6 +2179,17 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
               </>
             ) : (
               <>
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={withPassword}
+                disabled={busy}
+                onChange={(e) => { setWithPassword(e.target.checked); setError(null) }}
+                className="size-5 shrink-0 accent-[#e7b45a]"
+              />
+              <span>روی PDF رمز بذار</span>
+            </label>
+            {withPassword && (<>
             <div className="space-y-2">
               <Label htmlFor="pdf-password">رمز فایل PDF</Label>
               <Input id="pdf-password" type="password" autoComplete="new-password" value={pw} disabled={busy} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" />
@@ -2185,11 +2197,12 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
             <div className="space-y-2">
               <Label htmlFor="pdf-password-2">تکرار رمز</Label>
               <Input id="pdf-password-2" type="password" autoComplete="new-password" value={pw2} disabled={busy} onChange={(e) => setPw2(e.target.value)} className="h-11 text-base" aria-invalid={!!error} />
-              {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
             </div>
+            </>)}
+            {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
             <div className="flex gap-2">
               <Button variant="outline" size="xl" className="flex-1" disabled={busy} onClick={() => close(false)}>بی‌خیال</Button>
-              <Button size="xl" className="flex-1" loading={busy} disabled={!pw || !pw2} onClick={run}>
+              <Button size="xl" className="flex-1" loading={busy} disabled={withPassword && (!pw || !pw2)} onClick={run}>
                 {busy ? `در حال ساختن… ${progress.toLocaleString("fa-IR")}٪` : "ساختن PDF"}
               </Button>
             </div>

@@ -1,11 +1,12 @@
-// Client-side encrypted PDF export of the owner's letters.
+// Client-side PDF export of the owner's letters.
 //
 // Everything happens in the owner's browser after the letters are
 // decrypted there: pages are painted on a canvas (so Persian shaping
 // and RTL are exactly what the browser does), embedded as JPEGs, and
-// the PDF is written with the standard security handler (V2/R3,
-// RC4-128) keyed by a password the owner picks for the file. The
-// server never sees the letters, the password, or the PDF.
+// If the owner opts in, the PDF is written with the standard
+// security handler (V2/R3, RC4-128) keyed by their file password;
+// otherwise it is a plain PDF. The server never sees the letters,
+// the password, or the PDF.
 
 export type PdfLetter = {
   guest: string
@@ -320,16 +321,19 @@ function securityEntries(userPw: string, ownerPw: string, fileId: Uint8Array, pe
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
 
-// Write an encrypted PDF whose pages are the given page images.
-export function buildEncryptedPdf(images: PageImage[], password: string): Blob {
+// Write a PDF whose pages are the given page images, encrypted
+// only when a password is given.
+export function buildPdf(images: PageImage[], password: string | null): Blob {
   const permissions = -4
   const fileId = crypto.getRandomValues(new Uint8Array(16))
-  const ownerPw = hex(crypto.getRandomValues(new Uint8Array(16)) as Uint8Array)
-  const { O, U, key } = securityEntries(password, ownerPw, fileId, permissions)
+  const security = password
+    ? securityEntries(password, hex(crypto.getRandomValues(new Uint8Array(16)) as Uint8Array), fileId, permissions)
+    : null
   const objectKey = (num: number) => {
-    const ext = concat(key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0]))
-    return md5(ext).slice(0, Math.min(key.length + 5, 16))
+    const ext = concat(security!.key, new Uint8Array([num & 255, (num >> 8) & 255, (num >> 16) & 255, 0, 0]))
+    return md5(ext).slice(0, Math.min(security!.key.length + 5, 16))
   }
+  const maybeEncrypt = (num: number, data: Uint8Array) => security ? rc4(objectKey(num), data) : data
 
   const enc = new TextEncoder()
   const chunks: Uint8Array[] = []
@@ -345,16 +349,18 @@ export function buildEncryptedPdf(images: PageImage[], password: string): Blob {
     push(`${num} 0 obj\n${body}\n`)
     if (stream) {
       push("stream\n")
-      push(rc4(objectKey(num), stream))
+      push(maybeEncrypt(num, stream))
       push("\nendstream\n")
     }
     push("endobj\n")
   }
 
   const n = images.length
-  // 1 catalog, 2 pages, then per page: page, content, image. Last: info, encrypt.
+  // 1 catalog, 2 pages, then per page: page, content, image. Last: info,
+  // plus the encrypt object when a password was chosen.
   const infoNum = 3 + n * 3
   const encryptNum = infoNum + 1
+  const lastNum = security ? encryptNum : infoNum
   push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
   obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
   obj(2, `<< /Type /Pages /Count ${n} /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`)
@@ -365,23 +371,23 @@ export function buildEncryptedPdf(images: PageImage[], password: string): Blob {
     obj(pageNum + 1, `<< /Length ${content.length} >>`, content)
     obj(pageNum + 2, `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /${image.colorSpace} /BitsPerComponent 8 /Filter /${image.filter} /Length ${image.data.length} >>`, image.data)
   })
-  const title = rc4(objectKey(infoNum), enc.encode("DecoMySofreh letters"))
-  const producer = rc4(objectKey(infoNum), enc.encode("DecoMySofreh"))
+  const title = maybeEncrypt(infoNum, enc.encode("DecoMySofreh letters"))
+  const producer = maybeEncrypt(infoNum, enc.encode("DecoMySofreh"))
   obj(infoNum, `<< /Title <${hex(title)}> /Producer <${hex(producer)}> >>`)
-  obj(encryptNum, `<< /Filter /Standard /V 2 /R 3 /Length 128 /P ${permissions} /O <${hex(O)}> /U <${hex(U)}> >>`)
+  if (security) obj(encryptNum, `<< /Filter /Standard /V 2 /R 3 /Length 128 /P ${permissions} /O <${hex(security.O)}> /U <${hex(security.U)}> >>`)
 
   const xrefAt = length
-  const count = encryptNum + 1
+  const count = lastNum + 1
   push(`xref\n0 ${count}\n0000000000 65535 f \n`)
   for (let i = 1; i < count; i++) push(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`)
-  push(`trailer\n<< /Size ${count} /Root 1 0 R /Info ${infoNum} 0 R /Encrypt ${encryptNum} 0 R /ID [<${hex(fileId)}><${hex(fileId)}>] >>\nstartxref\n${xrefAt}\n%%EOF\n`)
+  push(`trailer\n<< /Size ${count} /Root 1 0 R /Info ${infoNum} 0 R${security ? ` /Encrypt ${encryptNum} 0 R` : ""} /ID [<${hex(fileId)}><${hex(fileId)}>] >>\nstartxref\n${xrefAt}\n%%EOF\n`)
   return new Blob(chunks as BlobPart[], { type: "application/pdf" })
 }
 
 export async function exportLettersPdf(
   sofrehName: string,
   letters: PdfLetter[],
-  password: string,
+  password: string | null,
   onProgress?: (done: number, total: number) => void,
 ): Promise<Blob> {
   const painter = await createPainter(sofrehName, letters)
@@ -400,5 +406,5 @@ export async function exportLettersPdf(
   }
   canvas.width = 0
   canvas.height = 0
-  return buildEncryptedPdf(images, password)
+  return buildPdf(images, password)
 }
