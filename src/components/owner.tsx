@@ -801,6 +801,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><SettingsIcon className="size-5" />تنظیمات سفره</h2>
           <p className="mb-3 text-sm text-muted-foreground">اسم سفره، طرح، اسم مهمون‌ها و نام کاربری‌ش رو همین‌جا عوض کن.</p>
           {settingsFields}
+          <div className="mt-6 border-t border-foreground/10 pt-5">
+            <p className="mb-3 text-sm font-bold">اخبار و هدایا</p>
+            <div className="flex flex-wrap gap-2">
+              <a href="https://t.me/decomysofreh" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/[0.03] px-4 py-2 text-sm transition hover:bg-foreground/5">تلگرام</a>
+              <a href="https://www.instagram.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-foreground/10 bg-foreground/[0.03] px-4 py-2 text-sm transition hover:bg-foreground/5">اینستاگرام</a>
+            </div>
+          </div>
         </div>
       </section>
       )}
