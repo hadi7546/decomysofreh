@@ -162,7 +162,8 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
     if (!width) return
     const overview = !view.w || view.w <= fit + .1
     if (overview) {
-      cols = Math.min(tiles.length, Math.max(1, Math.round(Math.sqrt(tiles.length * aspect * width / height))))
+      // Keep the whole carpet rectangle portrait (3:4), like a sofreh, on every screen.
+      cols = Math.min(tiles.length, Math.max(1, Math.round(Math.sqrt(tiles.length * aspect * 3 / 4))))
       rows = Math.ceil(tiles.length / cols)
     }
     fit = Math.min(540, width / cols, height / rows / aspect)
