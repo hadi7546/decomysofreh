@@ -594,13 +594,15 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           </DialogPanel>
         </DialogPopup>
       </Dialog>
-      <nav role="tablist" aria-label="بخش‌های سفره" className="mx-auto mt-5 grid w-full max-w-md grid-cols-3 gap-1 rounded-2xl border bg-card p-1">
+      <nav role="tablist" aria-label="بخش‌های سفره" className={"mx-auto mt-5 grid w-full max-w-md gap-1 rounded-2xl border bg-card p-1 " + (unlocked ? "grid-cols-2" : "grid-cols-3")}>
         <button type="button" role="tab" aria-selected={tab === "sofreh"} onClick={() => setTab("sofreh")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "sofreh" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           سفره
         </button>
+        {!unlocked && (
         <button type="button" role="tab" aria-selected={tab === "arastani"} onClick={() => setTab("arastani")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "arastani" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           آراستنی‌ها
         </button>
+        )}
         <button type="button" role="tab" aria-selected={tab === "settings"} onClick={() => setTab("settings")} className={"h-11 rounded-xl text-[15px] font-bold transition " + (tab === "settings" ? "bg-gold text-black shadow" : "text-muted-foreground hover:bg-muted")}>
           تنظیمات
         </button>
@@ -704,7 +706,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
       </aside>
       </div>
-      ) : tab === "arastani" ? (
+      ) : tab === "arastani" && !unlocked ? (
       <section className="mx-auto mt-6 w-full max-w-3xl">
         <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><SnowflakeIcon className="size-5" />آراستنی‌های سفره</h2>
         <p className="mb-3 text-sm text-muted-foreground">آراستنی‌های صفحه سفره‌ت رو همین‌جا بخر و روشن و خاموش کن.</p>
@@ -806,6 +808,16 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                   <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-5 max-h-[23dvh] w-full shrink-0 rounded-3xl object-contain" />
                 )}
                 {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-5 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
+                {it.audioEnc && (audioUrls[it.id] ? (
+                  <audio className="mt-5 w-full shrink-0" controls autoPlay={false} src={audioUrls[it.id]} />
+                ) : (
+                  <Button size="xl" className="mt-5 w-full shrink-0" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
+                ))}
+                {key && isVideoEnc(it.videoEnc) && (
+                  <div className="mt-5 w-full shrink-0">
+                    <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
+                  </div>
+                )}
                 <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto px-1">
                   <p className="text-[18px] leading-9 whitespace-pre-wrap">{it.message}</p>
                   {it.falId && (
@@ -829,16 +841,6 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                     )
                   )}
                 </div>
-                {it.audioEnc && (audioUrls[it.id] ? (
-                  <audio className="mt-5 w-full shrink-0" controls autoPlay={false} src={audioUrls[it.id]} />
-                ) : (
-                  <Button size="xl" className="mt-5 w-full shrink-0" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
-                ))}
-                {key && isVideoEnc(it.videoEnc) && (
-                  <div className="mt-5 w-full shrink-0">
-                    <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
-                  </div>
-                )}
                 <p className="mt-5 shrink-0 text-xs text-[#cfbea6]">اسکرول کن تا پیام بعدی</p>
               </div>
             </section>
@@ -1855,6 +1857,17 @@ function ItemDrawer({
                 </div>
               </DrawerHeader>
               <DrawerPanel className="space-y-4 lg:px-8">
+                {unlocked && item.audioEnc && priv && (
+                  audioUrl ? (
+                    <audio controls autoPlay src={audioUrl} className="w-full" />
+                  ) : (
+                    <Button variant="outline" size="xl" className="w-full" loading={audioBusy} onClick={() => onPlay?.(item)}>
+                      <PlayIcon />
+                      پخش صدا
+                    </Button>
+                  )
+                )}
+                {unlocked && priv && isVideoEnc(item.videoEnc) && <OwnerVideo key={item.id} id={item.id} meta={item.videoEnc} priv={priv} english={english} />}
                 {unlocked ? (
                   <p className="text-[17px] leading-8 whitespace-pre-wrap lg:text-[19px] lg:leading-10">{item.message}</p>
                 ) : (
@@ -1891,17 +1904,6 @@ function ItemDrawer({
                     </a>
                   </>
                 )}
-                {unlocked && item.audioEnc && priv && (
-                  audioUrl ? (
-                    <audio controls autoPlay src={audioUrl} className="w-full" />
-                  ) : (
-                    <Button variant="outline" size="xl" className="w-full" loading={audioBusy} onClick={() => onPlay?.(item)}>
-                      <PlayIcon />
-                      پخش صدا
-                    </Button>
-                  )
-                )}
-                {unlocked && priv && isVideoEnc(item.videoEnc) && <OwnerVideo key={item.id} id={item.id} meta={item.videoEnc} priv={priv} english={english} />}
                 {unlocked && priv && (
                   <div className="space-y-2 border-t pt-4">
                     <p className="text-sm font-bold">خروجی گرفتن از این پیام</p>
