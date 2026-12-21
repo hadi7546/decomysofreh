@@ -701,12 +701,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                 <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-muted ring-1 ring-border/60">
                   <ItemArt kind={it.kind} className="item-shadow w-10" />
                 </span>
-                <span className="min-w-0 flex-1 pt-0.5">
+                <span className="min-w-0 flex-1 pt-0.5 text-start">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-[17px] leading-7 font-extrabold">{it.guest}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">{ITEMS[it.kind]}</span>
                   </span>
-                  <span className="mt-0.5 line-clamp-2 text-[15px] leading-7 text-muted-foreground">{unlocked ? it.message : "نامه‌اش شب یلدا باز می‌شه"}</span>
+                  <span className="mt-0.5 line-clamp-2 text-start text-[15px] leading-7 text-muted-foreground">{unlocked ? it.message : "نامه‌اش شب یلدا باز می‌شه"}</span>
                   {unlocked && (file || it.audioEnc || isVideoEnc(it.videoEnc)) && (
                     <span className="mt-2.5 flex flex-wrap gap-1.5">
                       {it.audioEnc && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><MicIcon className="size-3.5" />پیام صوتی</span>}
