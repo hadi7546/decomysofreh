@@ -40,6 +40,18 @@ func storedBytes(key, localPath string) ([]byte, bool) {
 	}
 	if s3GetObject != nil {
 		if body, ok := s3GetObject(key); ok {
+			// Cache-on-read: a mirrored-only file that made it back
+			// from S3 stays on local disk, so the next play never
+			// touches the provider again. Best effort and atomic:
+			// write beside the target, then rename over it.
+			if err := os.MkdirAll(filepath.Dir(localPath), 0o755); err == nil {
+				tmp := localPath + ".cache-tmp"
+				if os.WriteFile(tmp, body, 0o644) == nil {
+					if os.Rename(tmp, localPath) != nil {
+						_ = os.Remove(tmp)
+					}
+				}
+			}
 			return body, true
 		}
 	}

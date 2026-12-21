@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -221,27 +222,89 @@ func s3SignedRequestBody(method, path string, query [][2]string, body []byte, co
 // caller falls back to local disk; a network failure (but not an HTTP
 // error status, and not the disabled case) logs the fallback warning,
 // exactly like s3.ts.
-// s3ReadSem bounds concurrent object reads. Parspack answers 429
-// (Too Many Requests) when the unlock wave fires unbounded parallel
-// GETs, and every 429 used to surface as a 404 voice/file for the
-// owner. Queueing a handful at a time plus backed-off retries keeps
-// reads under the provider limit instead of failing them.
-var s3ReadSem = make(chan struct{}, 6)
+// Parspack answers 429 when the unlock wave fires parallel GETs, and
+// every 429 used to surface as a 404 voice/file for the owner. A single
+// read succeeds even mid-wave, so the provider limit is about rate and
+// concurrency, not a dead quota: keep only two reads in flight, pace
+// request starts, coalesce duplicate reads of the same object, and
+// retry gently instead of amplifying the wave fourfold. Callers cache
+// a successful read on local disk (storedBytes), so each object needs
+// the provider at most once.
+var s3ReadSem = make(chan struct{}, 2)
+
+const (
+	s3ReadStartInterval = 300 * time.Millisecond
+	s3ReadQueueWait     = 45 * time.Second
+)
+
+var (
+	s3PaceMu    sync.Mutex
+	s3NextStart time.Time
+)
+
+func paceS3Read() {
+	s3PaceMu.Lock()
+	now := time.Now()
+	start := s3NextStart
+	if start.Before(now) {
+		start = now
+	}
+	s3NextStart = start.Add(s3ReadStartInterval)
+	s3PaceMu.Unlock()
+	if wait := time.Until(start); wait > 0 {
+		time.Sleep(wait)
+	}
+}
+
+type s3ReadCall struct {
+	done chan struct{}
+	body []byte
+	ok   bool
+}
+
+var (
+	s3InflightMu sync.Mutex
+	s3Inflight   = map[string]*s3ReadCall{}
+)
 
 func getS3Object(key string) ([]byte, bool) {
+	s3InflightMu.Lock()
+	if call, flying := s3Inflight[key]; flying {
+		s3InflightMu.Unlock()
+		<-call.done
+		return call.body, call.ok
+	}
+	call := &s3ReadCall{done: make(chan struct{})}
+	s3Inflight[key] = call
+	s3InflightMu.Unlock()
+	call.body, call.ok = fetchS3Object(key)
+	s3InflightMu.Lock()
+	delete(s3Inflight, key)
+	s3InflightMu.Unlock()
+	close(call.done)
+	return call.body, call.ok
+}
+
+func fetchS3Object(key string) ([]byte, bool) {
 	segments := append([]string{s3Bucket, s3Prefix}, strings.Split(key, "/")...)
 	for i, s := range segments {
 		segments[i] = encodeURIComponent(s)
 	}
 	path := "/" + strings.Join(segments, "/")
-	s3ReadSem <- struct{}{}
+	select {
+	case s3ReadSem <- struct{}{}:
+	case <-time.After(s3ReadQueueWait):
+		log.Printf("[s3] read queue wait exceeded")
+		return nil, false
+	}
 	defer func() { <-s3ReadSem }()
-	backoff := []time.Duration{0, 500 * time.Millisecond, 1500 * time.Millisecond, 3 * time.Second}
+	backoff := []time.Duration{0, 1200 * time.Millisecond, 3500 * time.Millisecond}
 	for attempt, wait := range backoff {
 		if wait > 0 {
 			// Small jitter so queued readers do not retry in lockstep.
-			time.Sleep(wait + time.Duration(time.Now().UnixNano()%300)*time.Millisecond)
+			time.Sleep(wait + time.Duration(time.Now().UnixNano()%400)*time.Millisecond)
 		}
+		paceS3Read()
 		body, outcome := s3SignedGet(path, nil, s3ObjectTimeout)
 		if outcome == s3OK {
 			return body, true
