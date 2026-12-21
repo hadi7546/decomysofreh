@@ -38,6 +38,18 @@ import { openDaramet } from "@/lib/daramet-open"
 
 type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; videoEnc?: VideoEnc | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
+// The fal endpoint is cheap and cached server-side, but on Yalda night the
+// request crosses the saturated frontend; one failed fetch used to leave
+// the poem stuck on its loading line forever. Retry a few times.
+async function fetchFal(id?: number): Promise<Ghazal | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, attempt * 900))
+    const res = await fetch(id ? "/api/fal?id=" + id : "/api/fal").catch(() => null)
+    if (res?.ok) return (await res.json().catch(() => null)) as Ghazal | null
+  }
+  return null
+}
+
 // An attached picture is previewed inline; anything else stays a download.
 const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
 type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
@@ -78,8 +90,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
     if (falBusy || fal) return
     setFalBusy(true)
     setFalFailed(false)
-    const res = await fetch("/api/fal").catch(() => null)
-    const ghazal = res?.ok ? ((await res.json().catch(() => null)) as Ghazal | null) : null
+    const ghazal = await fetchFal()
     setFalBusy(false)
     if (ghazal) { setFal(ghazal); setFalOpen(true) }
     else setFalFailed(true)
@@ -421,9 +432,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   async function falFor(it: OwnerItem): Promise<Ghazal | null> {
     if (!it.falId) return null
     if (falMap[it.falId]) return falMap[it.falId]
-    const res = await fetch("/api/fal?id=" + it.falId).catch(() => null)
-    if (!res?.ok) return null
-    const ghazal = (await res.json().catch(() => null)) as Ghazal | null
+    const ghazal = await fetchFal(it.falId)
     if (ghazal) setFalMap((m) => ({ ...m, [ghazal.id]: ghazal }))
     return ghazal
   }
@@ -759,9 +768,10 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                     <span className="shrink-0 text-xs text-muted-foreground">{ITEMS[it.kind]}</span>
                   </span>
                   <span className="mt-0.5 line-clamp-2 text-start text-[15px] leading-7 text-muted-foreground">{unlocked ? it.message : "نامه‌اش شب یلدا باز می‌شه"}</span>
-                  {unlocked && (file || it.audioEnc || isVideoEnc(it.videoEnc)) && (
+                  {unlocked && (file || it.audioEnc || isVideoEnc(it.videoEnc) || it.falId) && (
                     <span className="mt-2.5 flex flex-wrap gap-1.5">
                       {it.audioEnc && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><MicIcon className="size-3.5" />پیام صوتی</span>}
+                      {it.falId && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><BookOpenIcon className="size-3.5" />فال حافظ</span>}
                       {isVideoEnc(it.videoEnc) && <span className="inline-flex items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><VideoIcon className="size-3.5" />{sofreh.language === "en" ? "Video message" : "پیام ویدیویی"}</span>}
                       {file && <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-gold/12 px-2.5 py-1 text-[13px] font-bold text-gold"><PaperclipIcon className="size-3.5 shrink-0" /><span className="truncate">{file}</span></span>}
                     </span>
@@ -906,6 +916,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
                 )}
                 <div className="mt-6 min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2.5rem),transparent)] [scrollbar-color:rgba(231,180,90,0.45)_transparent] [scrollbar-width:thin] lg:mt-8 lg:max-w-2xl lg:px-6 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#e7b45a]/40 [&::-webkit-scrollbar-track]:bg-transparent">
                   <p className="pb-10 text-start text-[18px] leading-9 whitespace-pre-wrap lg:text-[20px] lg:leading-10">{it.message}</p>
+                  {it.kind === "divan" && !it.falId && (
+                    <p className="mt-12 pb-4 text-sm text-[#cfbea6]">این مهمون فالی کنار پیامش نگرفته.</p>
+                  )}
                   {it.falId && (
                     falMap[it.falId] ? (
                       <div className="mt-12 pb-14 text-center">
@@ -1926,10 +1939,10 @@ function ItemDrawer({
   async function openFal() {
     if (fal?.id !== item?.falId) {
       setBusy(true)
-      const res = await fetch("/api/fal?id=" + item?.falId).catch(() => null)
+      const ghazal = item?.falId ? await fetchFal(item.falId) : null
       setBusy(false)
-      if (!res?.ok) return toastManager.add({ title: "الان به دیوان حافظ دسترسی نداریم، کمی بعد امتحان کن.", type: "error" })
-      setFal(await res.json())
+      if (!ghazal) return toastManager.add({ title: "الان به دیوان حافظ دسترسی نداریم، کمی بعد امتحان کن.", type: "error" })
+      setFal(ghazal)
     }
     setFalOpen(true)
   }
@@ -1964,6 +1977,14 @@ function ItemDrawer({
                 ) : (
                   <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
                 )}
+                {unlocked && item.falId ? (
+                  <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
+                    <ScrollTextIcon />
+                    فالی که برات گرفته
+                  </Button>
+                ) : unlocked && item.kind === "divan" ? (
+                  <p className="rounded-xl bg-muted p-4 text-muted-foreground">این مهمون فالی کنار پیامش نگرفته.</p>
+                ) : null}
                 {unlocked && item.fileEnc && priv && (
                   fileUrl && fileMeta ? (
                     <>
@@ -2017,12 +2038,6 @@ function ItemDrawer({
                     <p className="text-xs leading-5 text-muted-foreground">عکس و ویدیو روی همین دستگاه ساخته می‌شن. لینک پیام، خود پیام رو توی لینک داره؛ هرکی لینک رو داشته باشه می‌تونه بخونتش.</p>
                   </div>
                 )}
-                {unlocked && item.falId ? (
-                  <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
-                    <ScrollTextIcon />
-                    فالی که برات گرفته
-                  </Button>
-                ) : null}
                 {onDelete && (
                   deleteOpen ? (
                     <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
