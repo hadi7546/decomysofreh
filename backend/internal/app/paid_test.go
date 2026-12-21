@@ -100,7 +100,7 @@ func TestDarametPayURL(t *testing.T) {
 	}
 }
 
-func TestPaidPilotSofrehOnly(t *testing.T) {
+func TestPaidToggleOffClosesEverySofreh(t *testing.T) {
 	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
 	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
 	dataDir = t.TempDir()
@@ -123,14 +123,14 @@ func TestPaidPilotSofrehOnly(t *testing.T) {
 	if paidItemsEnabled() {
 		t.Fatal("public paid toggle must default off")
 	}
-	if !paidVisibleForSofreh(guest, "s-taha") || !paidVisibleForSofreh(guest, "s-taha-p1") {
-		t.Fatal("paid must be on for taha sofreh incl. continuation page")
+	if paidVisibleForSofreh(guest, "s-taha") || paidVisibleForSofreh(guest, "s-taha-p1") {
+		t.Fatal("toggle off must close paid on every sofreh, pilot included")
 	}
 	if paidVisibleForSofreh(guest, "s-other") {
 		t.Fatal("paid must stay off for other sofrehs")
 	}
 	if paidVisibleForSofreh(guest, "s-nodot") {
-		t.Fatal("paid pilot username is taha. with the dot, not taha")
+		t.Fatal("paid must stay off for taha without the dot too")
 	}
 }
 

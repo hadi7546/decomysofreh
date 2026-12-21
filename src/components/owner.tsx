@@ -110,6 +110,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [deletePassword, setDeletePassword] = useState("")
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [preview, setPreview] = useState<"snow" | "cat" | null>(null)
+  // paid sales toggle; closed hides buy cards, owned decor stays usable
+  const [paidEnabled, setPaidEnabled] = useState(true)
+  useEffect(() => {
+    fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (typeof d.paidEnabled === "boolean") setPaidEnabled(d.paidEnabled) }).catch(() => {})
+  }, [])
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
   // Rendered sofreh video waits here for the owner to preview it in a
@@ -469,20 +474,20 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
   const effectsFields = (
     <div className="grid gap-3">
-      {!sofreh.catPaid && !sofreh.snowPaid && (
+      {paidEnabled && !sofreh.catPaid && !sofreh.snowPaid && (
         <PaidEffect kind="bundle" id={id} paid={false} enabled={false} onPreview={() => startPreview("snow")} onChanged={() => {
           setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid: true, cat: true, snowPaid: true, snowEnabled: true, snow: true } })) } : d))
         }} />
       )}
-      <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} sofrehName={sofreh.name} sofrehImage={sofreh.design === "upload" ? imageSrc(sofreh) : designImage(sofreh.design, 540)} onCatSettingsChanged={(catMovable, catX, catY) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catMovable, catX, catY }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catMovable, catX, catY } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
+      {(paidEnabled || sofreh.catPaid) && <PaidEffect kind="cat" id={id} paid={!!sofreh.catPaid} enabled={!!sofreh.cat} position={sofreh.catPosition ?? "top-left"} movable={sofreh.catMovable ?? true} point={sofreh.catX != null && sofreh.catY != null ? { x: sofreh.catX, y: sofreh.catY } : null} sofrehName={sofreh.name} sofrehImage={sofreh.design === "upload" ? imageSrc(sofreh) : designImage(sofreh.design, 540)} onCatSettingsChanged={(catMovable, catX, catY) => setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catMovable, catX, catY }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catMovable, catX, catY } })) } : d))} onPreview={() => startPreview("cat")} onChanged={(catPaid, cat) => {
           if (catPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, catPaid, cat }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, catPaid, cat } })) } : d))
-        }} />
-      <PaidEffect kind="snow" id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={() => startPreview("snow")} onChanged={(snowPaid, snowEnabled) => {
+        }} />}
+      {(paidEnabled || sofreh.snowPaid) && <PaidEffect kind="snow" id={id} paid={!!sofreh.snowPaid} enabled={!!sofreh.snowEnabled} onPreview={() => startPreview("snow")} onChanged={(snowPaid, snowEnabled) => {
           if (snowPaid) setPreview(null)
           setData((d) => (typeof d === "object" && d ? { ...d, sofreh: { ...d.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled }, pages: d.pages.map((p) => ({ ...p, sofreh: { ...p.sofreh, snowPaid, snowEnabled, snow: snowPaid && snowEnabled } })) } : d))
-      }} />
+      }} />}
     </div>
   )
 

@@ -135,37 +135,19 @@ func expireStaleOrder(id string) {
 
 const staleOrderMsg = "قیمت یا وضعیت این چیدنی عوض شده؛ صفحه رو تازه کن و دوباره انتخابش کن."
 
-// paidPilotUsername: for now the payment system is live only on this
-// sofreh (Hadi's order, 2026-12-17), even while the global toggle is off.
-const paidPilotUsername = "taha."
-
-// sofrehOwnerUsername resolves the username for any page of a sofreh
-// (it lives on page 0 only).
-func sofrehOwnerUsername(id string) string {
-	var u *string
-	err := sqldbRead.QueryRow(
-		"SELECT username FROM sofreh WHERE COALESCE(group_id, id) = COALESCE((SELECT COALESCE(group_id, id) FROM sofreh WHERE id = ?), ?) AND username IS NOT NULL AND deleted_at IS NULL ORDER BY page LIMIT 1",
-		id, id).Scan(&u)
-	if err != nil || u == nil {
-		return ""
-	}
-	return *u
-}
-
-// paidVisibleForSofreh: paid items show on the pilot sofreh, when the
-// public toggle is on, or for the admin's own session. An English
-// sofreh never offers them (Hadi's order, 2026-12-18): the Daramet
-// payment flow is Persian-only, so the whole paid section is off
-// there regardless of the toggle, pilot, or admin session. This also
-// blocks new paid orders and guest paid placements server-side.
+// paidVisibleForSofreh: paid items show when the public toggle is
+// on, or for the admin's own session. Turning the toggle off closes
+// paid sales everywhere (Hadi, 2026-12-21, while Daramet is down) —
+// no pilot-sofreh exception. An English sofreh never offers them
+// (Hadi's order, 2026-12-18): the Daramet payment flow is
+// Persian-only, so the whole paid section is off there regardless of
+// the toggle or admin session. This also blocks new paid orders and
+// guest paid placements server-side.
 func paidVisibleForSofreh(r *http.Request, sofrehID string) bool {
 	if s := getSofreh(sofrehID); s != nil && s.Language == "en" {
 		return false
 	}
-	if adminSignedIn(r) || paidItemsEnabled() {
-		return true
-	}
-	return strings.EqualFold(sofrehOwnerUsername(sofrehID), paidPilotUsername)
+	return adminSignedIn(r) || paidItemsEnabled()
 }
 
 // paidTestModeFor: the admin is testing while the public toggle is
@@ -670,6 +652,12 @@ func handleEffectOrder(w http.ResponseWriter, r *http.Request, kind string) {
 	}
 	if paid {
 		writeJSON(w, 200, map[string]any{"ok": true, kind + "Paid": true, kind + "Enabled": enabled})
+		return
+	}
+	// The paid toggle closes decoration sales too (snow/cat/bundle),
+	// not just guest paid items (Hadi, 2026-12-21).
+	if !paidItemsEnabled() && !adminSignedIn(r) {
+		bad(w, "فروش آراستنی‌ها فعلاً بسته‌ست.", 403)
 		return
 	}
 	if sofreh.Language == "en" {

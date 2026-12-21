@@ -279,8 +279,11 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   const [retryAt, setRetryAt] = useState<number | null>(null)
   // admin referral link state from /api/status: slots left on the code
   const [referralRemaining, setReferralRemaining] = useState<number | null>(null)
+  // paid sales toggle from /api/status; closed hides the decor showcase
+  const [paidEnabled, setPaidEnabled] = useState(true)
   const f = useCreateForm()
-  const applyStatus = useCallback((d: { full?: boolean; hourlyFull?: boolean; retryAt?: number; referral?: { valid?: boolean; remaining?: number } }) => {
+  const applyStatus = useCallback((d: { full?: boolean; hourlyFull?: boolean; retryAt?: number; paidEnabled?: boolean; referral?: { valid?: boolean; remaining?: number } }) => {
+    if (typeof d.paidEnabled === "boolean") setPaidEnabled(d.paidEnabled)
     setFull(!!d.full)
     setHourlyFull(!!d.hourlyFull)
     setRetryAt(typeof d.retryAt === "number" ? d.retryAt : null)
@@ -368,8 +371,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   // decorations come after the password: once the sofreh exists,
   // show the showcase once before handing over the link
   useEffect(() => {
-    if (f.made) setDecorStep(true)
-  }, [f.made])
+    if (f.made && paidEnabled) setDecorStep(true)
+  }, [f.made, paidEnabled])
 
   const uploaded = f.tab === "upload" && !!f.preview
 
@@ -525,7 +528,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           )}
           </div>
         </div>
-      <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} />
+      <CreateDrawer open={open} onOpenChange={setOpen} unlockAt={unlockAt} f={f} paidEnabled={paidEnabled} />
       <Drawer open={loginOpen} onOpenChange={setLoginOpen}>
         <DrawerPopup showBar className="mx-auto max-w-md">
           <DrawerHeader>
@@ -780,10 +783,10 @@ function InlineCreate({ f, unlockAt, passwordStep, setPasswordStep, decorStep, s
   )
 }
 
-function CreateDrawer({ open, onOpenChange, unlockAt, f }: { open: boolean; onOpenChange: (o: boolean) => void; unlockAt: number; f: Form }) {
+function CreateDrawer({ open, onOpenChange, unlockAt, f, paidEnabled }: { open: boolean; onOpenChange: (o: boolean) => void; unlockAt: number; f: Form; paidEnabled: boolean }) {
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [decorSeen, setDecorSeen] = useState(false)
-  if (f.made && !decorSeen) {
+  if (f.made && !decorSeen && paidEnabled) {
     return (
       <Drawer key="decor" open={open} onOpenChange={(value) => { if (!value) setDecorSeen(true) }}>
         <DrawerPopup showBar className="mx-auto max-w-md">

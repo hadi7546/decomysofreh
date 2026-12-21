@@ -168,6 +168,8 @@ func Run() {
 			// The open page compares this with the sha baked into its
 			// bundle and reloads itself after a deploy (version-check).
 			"commitSha": commitSHA(),
+			// Lets the home/owner UI hide paid sales while closed.
+			"paidEnabled": paidItemsEnabled(),
 		}
 		if retryAt > 0 {
 			out["retryAt"] = retryAt
