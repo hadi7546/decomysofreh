@@ -266,6 +266,22 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     location.reload()
   }
 
+  // Delete one item from this sofreh (e.g. an offensive one). The
+  // drawer asks for confirmation first; the server checks the owner
+  // session against the item's sofreh.
+  async function deleteItem(it: OwnerItem): Promise<boolean> {
+    const res = await fetch("/api/item/" + it.id, { method: "DELETE" }).catch(() => null)
+    if (!res?.ok) {
+      const d = await res?.json().catch(() => null)
+      toastManager.add({ title: d?.error ?? "حذف نشد، دوباره امتحان کن.", type: "error" })
+      return false
+    }
+    setOpen(null)
+    toastManager.add({ title: "چیدنی حذف شد.", type: "success" })
+    await load()
+    return true
+  }
+
   // Fetch and decrypt a voice note here; the plain bytes never leave
   // this device except inside an export the owner asks for.
   async function audioBlob(it: OwnerItem): Promise<Blob | null> {
@@ -907,7 +923,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           ))}
         </div>
       )}
-      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onClose={() => setOpen(null)} />
+      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDelete={deleteItem} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -1867,6 +1883,7 @@ function ItemDrawer({
   onExportImage,
   onExportLink,
   onExportVoice,
+  onDelete,
   onClose,
 }: {
   english: boolean
@@ -1886,11 +1903,15 @@ function ItemDrawer({
   onExportImage?: (it: OwnerItem) => void
   onExportLink?: (it: OwnerItem) => void
   onExportVoice?: (it: OwnerItem) => void
+  onDelete?: (it: OwnerItem) => Promise<boolean>
   onClose: () => void
 }) {
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  useEffect(() => { setDeleteOpen(false) }, [item?.id])
 
   async function openFal() {
     if (fal?.id !== item?.falId) {
@@ -1992,6 +2013,37 @@ function ItemDrawer({
                     فالی که برات گرفته
                   </Button>
                 ) : null}
+                {onDelete && (
+                  deleteOpen ? (
+                    <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
+                      <p className="text-center text-[15px] leading-7">این چیدنی با پیامش برای همیشه از سفره‌ات پاک می‌شه و برنمی‌گرده. مطمئنی؟</p>
+                      <div className="flex gap-2">
+                        <Button variant="outline" size="xl" className="flex-1" onClick={() => setDeleteOpen(false)}>
+                          نه، نگهش دار
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="xl"
+                          className="flex-1"
+                          loading={deleteBusy}
+                          onClick={async () => {
+                            setDeleteBusy(true)
+                            const ok = await onDelete(item)
+                            setDeleteBusy(false)
+                            if (ok) setDeleteOpen(false)
+                          }}
+                        >
+                          آره، حذف کن
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button variant="ghost" size="xl" className="w-full text-destructive-foreground" onClick={() => setDeleteOpen(true)}>
+                      <Trash2Icon />
+                      حذف این چیدنی
+                    </Button>
+                  )
+                )}
               </DrawerPanel>
             </>
           )}

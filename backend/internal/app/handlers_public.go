@@ -523,10 +523,35 @@ func handleMoveItem(w http.ResponseWriter, r *http.Request) {
 // letter, voice note, attachment) is erased for good and the
 // one-per-guest slot frees up, so they can place again. Identity is
 // the guest cookie hash, exactly like the move route; nobody can
-// delete another guest's item, and there is no time window.
+// delete another guest's item, and there is no time window. The
+// sofreh owner (live owner session for the item's sofreh group) can
+// also delete any item placed on their sofreh, e.g. an offensive
+// one; the UI asks them to confirm first.
 
 func handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	placementMu.Lock()
+	itemSofreh, itemFound := itemSofrehID(id)
+	isOwner := itemFound && hasGroupSession(itemSofreh, readCookie(r, ownerCookie))
+	if isOwner {
+		if rateLimited(r, "owner-delete-item", 120, 10*60*1000) {
+			placementMu.Unlock()
+			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+			return
+		}
+		sofrehID, objects, found := deleteItemAsOwner(id)
+		placementMu.Unlock()
+		if !found {
+			bad(w, "این چیزی پیدا نشد.", 404)
+			return
+		}
+		eraseStoredObjects(objects)
+		boardCacheBust(sofrehID)
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, 200, map[string]bool{"ok": true})
+		return
+	}
+	placementMu.Unlock()
 	if !adminSignedIn(r) && rateLimited(r, "move", 20, 10*60*1000) {
 		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
 		return

@@ -1691,6 +1691,14 @@ func moveItem(id string, x, y float64) error {
 // erase after the row is gone. found=false means no such item;
 // owned=false means it belongs to another guest. Caller holds
 // placementMu so placement cannot race the delete.
+func itemSofrehID(id string) (string, bool) {
+	var sofrehID string
+	if err := sqldb.QueryRow("SELECT sofreh_id FROM item WHERE id = ?", id).Scan(&sofrehID); err != nil {
+		return "", false
+	}
+	return sofrehID, true
+}
+
 func deleteOwnItem(id, guestHash string) (sofrehID string, objects []storedObject, found, owned bool) {
 	var gh, file, video, audio sql.NullString
 	err := sqldb.QueryRow("SELECT sofreh_id, guest_hash, file_stored, video_stored, audio_stored FROM item WHERE id = ?", id).
@@ -1708,6 +1716,31 @@ func deleteOwnItem(id, guestHash string) (sofrehID string, objects []storedObjec
 	if n, _ := res.RowsAffected(); n == 0 {
 		return sofrehID, nil, true, false
 	}
+	return sofrehID, unreferencedItemObjects(file, video, audio), true, true
+}
+
+// deleteItemAsOwner removes any item on the owner's sofreh (the caller
+// has already checked the owner session against the item's sofreh
+// group). Same erasure reporting as deleteOwnItem. Caller holds
+// placementMu.
+func deleteItemAsOwner(id string) (sofrehID string, objects []storedObject, found bool) {
+	var file, video, audio sql.NullString
+	err := sqldb.QueryRow("SELECT sofreh_id, file_stored, video_stored, audio_stored FROM item WHERE id = ?", id).
+		Scan(&sofrehID, &file, &video, &audio)
+	if err != nil {
+		return "", nil, false
+	}
+	res, err := sqldb.Exec("DELETE FROM item WHERE id = ?", id)
+	if err != nil {
+		return sofrehID, nil, false
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return sofrehID, nil, false
+	}
+	return sofrehID, unreferencedItemObjects(file, video, audio), true
+}
+
+func unreferencedItemObjects(file, video, audio sql.NullString) (objects []storedObject) {
 	if file.Valid && fileStoredRe.MatchString(file.String) {
 		var n int
 		if sqldb.QueryRow("SELECT count(*) FROM item WHERE file_stored = ?", file.String).Scan(&n) == nil && n == 0 {
@@ -1726,7 +1759,7 @@ func deleteOwnItem(id, guestHash string) (sofrehID string, objects []storedObjec
 			objects = append(objects, storedObject{"video/" + video.String, filepath.Join(videoDir(), video.String)})
 		}
 	}
-	return sofrehID, objects, true, true
+	return objects
 }
 
 // editOwnLetter replaces the guest name and sealed letter of the
