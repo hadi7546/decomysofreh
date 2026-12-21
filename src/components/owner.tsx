@@ -44,10 +44,10 @@ type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofr
 
 const ONBOARDING_SLIDES = [
   { icon: null, title: "یلدات مبارک", text: "سفره‌ات باز شد. ممنون که سفره‌ات رو به ما سپردی و این شب رو با ما شریک شدی؛ حالا نوبت خوندن حرف‌هاییه که برات چیدن." },
+  { icon: BookOpenIcon, title: "یه فال حافظ از طرف ما", text: "قبل از خوندن پیام‌ها، یه فال حافظ مهمون ما باش. می‌خوای ما برات فال بگیریم؟", fal: true },
   { icon: PlayIcon, title: "خواندن پیام‌ها", text: "با دکمه‌ی «خواندن پیام‌ها» از اولین پیام شروع کن و با اسکرول، یکی‌یکی همه رو بخون؛ نامه، عکس، پیام صوتی، پیام ویدیویی و فال حافظ هر مهمون همون‌جا کناره‌ست." },
   { icon: ImageDownIcon, title: "عکس و لینک پیام", text: "روی هر پیام که بزنی می‌تونی ازش عکس بگیری یا لینکش رو برای بقیه بفرستی. هرکی لینک رو داشته باشه همون پیام رو می‌بینه، پس با خیال راحت فقط برای آدمش بفرست." },
   { icon: ScrollTextIcon, title: "ویدیوی پیام صوتی", text: "پیام‌های صوتی رو می‌تونی به ویدیو تبدیل کنی؛ صدای مهمونت با متن نامه و موج صدا، آماده‌ی اشتراک گذاشتن." },
-  { icon: BookOpenIcon, title: "یه فال حافظ از طرف ما", text: "قبل از خوندن پیام‌ها، یه فال حافظ مهمون ما باش. می‌خوای ما برات فال بگیریم؟", fal: true },
   { icon: FileDownIcon, title: "خروجی PDF نامه‌ها", text: "همه‌ی نامه‌هات رو می‌تونی توی یه PDF رمزشده با قالب و لوگوی سایت بگیری و پیش خودت نگه داری. دکمه‌ی «خروجی PDF رمزشده» پایین سفره‌ست؛ فایل روی همین دستگاه خودت ساخته می‌شه و رمزش رو خودت انتخاب می‌کنی." },
   { icon: HeartIcon, title: "سفره‌ات پیش توئه", text: "لینک سفره از این به بعد تو «تنظیمات سفره»ست تا صفحه‌ت خلوت بمونه. یلدای گرمی داشته باشی؛ برو سراغ پیام‌ها." },
 ]
@@ -89,8 +89,22 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
         onScroll={(e) => setSlide(Math.round(Math.abs(e.currentTarget.scrollLeft) / e.currentTarget.clientWidth))}
       >
         {ONBOARDING_SLIDES.map((s, i) => (
-          <section key={s.title} className="flex w-full shrink-0 snap-center flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center sm:px-12">
-            {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : <Logo className="size-36 shrink-0 sm:size-44" />}
+          <section
+            key={s.title}
+            className={"flex w-full shrink-0 snap-center flex-col items-center justify-center overflow-y-auto px-8 py-8 text-center sm:px-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" + (i === 0 ? " onboarding-welcome" : i === slide ? " onboarding-page-in" : "")}
+          >
+            {s.icon ? <s.icon className="size-16 text-gold sm:size-20" strokeWidth={1.25} /> : (
+              <div className="relative shrink-0">
+                <Logo className="size-36 sm:size-44" />
+                <svg aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="#e7b45a" strokeWidth="3" strokeLinecap="round"
+                  className="onboarding-lock pointer-events-none absolute inset-0 m-auto hidden size-20">
+                  <path d="M20 31V21a12 12 0 0 1 24 0v10" />
+                  <rect x="13" y="30" width="38" height="28" rx="7" fill="#0d0a08" />
+                  <circle cx="32" cy="42" r="2" />
+                  <path d="M32 44v4" />
+                </svg>
+              </div>
+            )}
             <h2 className={(s.icon ? "mt-10" : "mt-12") + " text-3xl font-extrabold sm:text-4xl"}>{i === 0 ? s.title + "، " + name : s.title}</h2>
             <p className="mt-5 max-w-md text-[17px] leading-9 text-[#f6eddd]/80 sm:max-w-xl sm:text-lg sm:leading-10">{s.text}</p>
             {"fal" in s && s.fal && !fal && (
