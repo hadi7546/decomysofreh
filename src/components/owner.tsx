@@ -39,6 +39,14 @@ import { openDaramet } from "@/lib/daramet-open"
 
 type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; videoEnc?: VideoEnc | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
+// Decrypted media for one letter's PDF export: the photo is painted
+// into the page, voice/video/file ride inside the PDF as attachments.
+type PdfMedia = {
+  photo: Blob | null
+  files: { name: string; mime: string; data: Uint8Array; desc: string }[]
+  failed: number
+}
+
 // The fal endpoint is cheap and cached server-side, but on Yalda night the
 // request crosses the saturated frontend; one failed fetch used to leave
 // the poem stuck on its loading line forever. Retry a few times.
@@ -540,6 +548,56 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     toastManager.add({ title: "صدا دانلود شد.", type: "success" })
   }
 
+  // Fetch + decrypt one letter's media for the PDF export, on this
+  // device only. Each piece that fails is counted and skipped; the
+  // letter itself still exports.
+  async function pdfMedia(it: OwnerItem): Promise<PdfMedia> {
+    const out: PdfMedia = { photo: null, files: [], failed: 0 }
+    if (it.audioEnc) {
+      const blob = await audioBlob(it)
+      if (blob) out.files.push({ name: voiceFilename(it.guest, it.audioEnc.mime, it.id), mime: it.audioEnc.mime, data: new Uint8Array(await blob.arrayBuffer()), desc: "پیام صوتی " + it.guest })
+      else out.failed++
+    }
+    if (key && isVideoEnc(it.videoEnc)) {
+      try {
+        const res = await fetch("/api/item/" + it.id + "/video")
+        if (!res.ok) throw new Error()
+        const bytes = await openVideoBytes(key, it.videoEnc, new Uint8Array(await res.arrayBuffer()))
+        const ext = it.videoEnc.mime.includes("mp4") ? "mp4" : "webm"
+        const name = messageImageFilename(it.guest, it.id).replace(/^پیام-/, "پیام-ویدیویی-").replace(/\.png$/, "." + ext)
+        out.files.push({ name, mime: it.videoEnc.mime, data: bytes, desc: "پیام ویدیویی " + it.guest })
+      } catch {
+        out.failed++
+      }
+    } else if (isVideoEnc(it.videoEnc)) out.failed++
+    if (it.fileEnc || it.fileName) {
+      try {
+        let bytes: Uint8Array<ArrayBuffer>
+        let meta: FileMeta | null = fileMetas[it.id] ?? null
+        if (it.fileEnc) {
+          if (!key) throw new Error()
+          const res = await fetch("/api/item/" + it.id + "/file")
+          if (!res.ok) throw new Error()
+          bytes = await openFileBytes(key, it.fileEnc, new Uint8Array(await res.arrayBuffer()))
+          meta = meta ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
+        } else {
+          // Legacy plaintext attachment, owner-only endpoint.
+          const res = await fetch("/api/item/" + it.id + "/file")
+          if (!res.ok) throw new Error()
+          bytes = new Uint8Array(await res.arrayBuffer())
+          meta = { name: it.fileName!, mime: res.headers.get("content-type") || "application/octet-stream", size: bytes.length }
+        }
+        const name = meta?.name || "file"
+        const mime = meta?.mime || "application/octet-stream"
+        if (mime.startsWith("image/") || isImageName(name)) out.photo = new Blob([bytes], { type: mime })
+        else out.files.push({ name, mime, data: bytes, desc: "فایل " + it.guest })
+      } catch {
+        out.failed++
+      }
+    }
+    return out
+  }
+
   // No username yet: the sofreh itself stays hidden behind a blocking
   // bottom sheet until the owner picks one. Nothing of the board, the
   // items or the share link renders before that; the only way out
@@ -767,7 +825,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             {unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}
             {items.length > 0 && <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-[13px] font-bold text-gold">{fa(items.length)}</span>}
           </h2>
-          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={(id) => falFor({ falId: id } as OwnerItem)} />}
+          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={(id) => falFor({ falId: id } as OwnerItem)} onLoadMedia={pdfMedia} />}
         </div>
         {items.length === 0 && <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
         {/* own scroll box: a long guest list must not stretch the page.
@@ -2218,9 +2276,13 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
 
 // PDF of all letters, built entirely in this browser from the
 // already-decrypted messages; a file password is optional.
-function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta>; falMap: Record<number, Ghazal>; onNeedFal: (id: number) => Promise<Ghazal | null> }) {
+function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal, onLoadMedia }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta>; falMap: Record<number, Ghazal>; onNeedFal: (id: number) => Promise<Ghazal | null>; onLoadMedia: (it: OwnerItem) => Promise<PdfMedia> }) {
   const [open, setOpen] = useState(false)
   const [pdfTheme, setPdfTheme] = useState<"dark" | "cream" | "white">("dark")
+  // Media inclusion is the owner's call at export time; default on
+  // (that is what was asked for), with the size cost stated plainly.
+  const [withMedia, setWithMedia] = useState(true)
+  const mediaCount = items.filter((it) => it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc || it.fileName).length
   const [withPassword, setWithPassword] = useState(false)
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
@@ -2251,6 +2313,11 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: {
     setError(null)
     try {
       const { exportLettersPdf } = await import("@/lib/letters-pdf")
+      // Progress: fal + media fetching/decrypting is the first half,
+      // page painting/encoding the second (all of it when no media).
+      const prepSteps = items.length
+      let prepDone = 0
+      const prep = () => setProgress(Math.round((++prepDone / Math.max(prepSteps, 1)) * (withMedia && mediaCount ? 50 : 20)))
       // Bring in each letter's fal (deduped by id); a fal that fails
       // to load is skipped, the letter itself still exports.
       const falIds = [...new Set(items.map((it) => it.falId).filter((v): v is number => !!v))]
@@ -2261,19 +2328,43 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: {
         if (ghazal) fals.set(id, ghazal)
         else skippedFals++
       }
-      const letters = items.map((it) => ({
-        guest: it.guest,
-        kind: ITEMS[it.kind],
-        text: it.message && it.message !== "این پیام هنوز باز نشده." ? it.message : "",
-        fal: it.falId ? (fals.get(it.falId) ?? null) : null,
-        notes: [
-          ...(it.audioEnc ? ["پیام صوتی داره"] : []),
-          ...(isVideoEnc(it.videoEnc) ? ["پیام ویدیویی داره"] : []),
-          ...(fileMetas[it.id] || it.fileName ? ["عکس یا فایل داره"] : []),
-        ],
-      }))
+      // Media, when the owner asked for it: decrypted here, photo
+      // painted into the page, voice/video/file embedded in the PDF.
+      const media = new Map<string, PdfMedia>()
+      let skippedMedia = 0
+      for (const it of items) {
+        if (withMedia && (it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc || it.fileName)) {
+          const loaded = await onLoadMedia(it).catch(() => null)
+          if (loaded) {
+            media.set(it.id, loaded)
+            skippedMedia += loaded.failed
+          } else skippedMedia++
+        }
+        prep()
+      }
+      const letters = items.map((it) => {
+        const loaded = media.get(it.id)
+        const voice = loaded?.files.find((f) => f.desc.startsWith("پیام صوتی"))
+        const video = loaded?.files.find((f) => f.desc.startsWith("پیام ویدیویی"))
+        const otherFiles = loaded?.files.filter((f) => f !== voice && f !== video) ?? []
+        return {
+          guest: it.guest,
+          kind: ITEMS[it.kind],
+          text: it.message && it.message !== "این پیام هنوز باز نشده." ? it.message : "",
+          fal: it.falId ? (fals.get(it.falId) ?? null) : null,
+          photo: loaded?.photo ?? null,
+          attachments: loaded?.files ?? [],
+          notes: [
+            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه", attachment: voice.name } : "پیام صوتی داره"] : []),
+            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه", attachment: video.name } : "پیام ویدیویی داره"] : []),
+            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه`, attachment: f.name })),
+            ...(!loaded?.photo && !otherFiles.length && (fileMetas[it.id] || it.fileName) ? ["عکس یا فایل داره"] : []),
+          ],
+        }
+      })
+      const base = withMedia && mediaCount ? 50 : 20
       const blob = await exportLettersPdf(sofrehName, letters, withPassword ? pw : null, (done, total) =>
-        setProgress(Math.round((done / total) * 100)),
+        setProgress(base + Math.round((done / total) * (100 - base))),
       pdfTheme)
       const url = URL.createObjectURL(blob)
       setReadyUrl(url)
@@ -2284,7 +2375,11 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: {
       download(url)
       setPw("")
       setPw2("")
-      toastManager.add({ title: skippedFals ? `PDF ساخته شد؛ فال ${skippedFals.toLocaleString("fa-IR")} نامه نیومد و بدون فال اومد.` : "PDF نامه‌ها ساخته شد.", type: "success" })
+      const skipped = [
+        ...(skippedFals ? [`فال ${skippedFals.toLocaleString("fa-IR")} نامه نیومد`] : []),
+        ...(skippedMedia ? [`${skippedMedia.toLocaleString("fa-IR")} مدیا باز نشد و نیومد`] : []),
+      ]
+      toastManager.add({ title: skipped.length ? `PDF ساخته شد؛ ${skipped.join(" و ")}.` : "PDF نامه‌ها ساخته شد.", type: "success" })
     } catch (err) {
       console.error("letters pdf export failed", err)
       setError("PDF ساخته نشد، دوباره امتحان کن.")
@@ -2345,6 +2440,23 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: {
                 ))}
               </div>
             </div>
+            {mediaCount > 0 && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={withMedia}
+                disabled={busy}
+                onChange={(e) => { setWithMedia(e.target.checked); setError(null) }}
+                className="mt-0.5 size-5 shrink-0 accent-[#e7b45a]"
+              />
+              <span>
+                عکس، صدا و ویدیوی پیام‌ها هم توی PDF باشه
+                <span className="mt-1 block text-xs leading-5 font-normal text-muted-foreground">
+                  عکس تو صفحهٔ نامه میاد و صدا و ویدیو ضمیمهٔ خود PDF می‌شن؛ حجم فایل بیشتر می‌شه.
+                </span>
+              </span>
+            </label>
+            )}
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
               <input
                 type="checkbox"

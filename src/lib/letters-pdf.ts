@@ -14,12 +14,28 @@ export type PdfFal = {
   summary: string | null
 }
 
+// A decrypted media file embedded in the PDF itself (EmbeddedFiles),
+// so voice/video/file attachments travel with the export and do not
+// depend on the site staying up.
+export type PdfAttachment = {
+  name: string // file name inside the PDF, guest-based
+  mime: string
+  data: Uint8Array
+  desc?: string
+}
+
+// A note line under the letter; with `attachment` set it is painted
+// gold and gets a clickable link annotation to that embedded file.
+export type PdfNote = string | { text: string; attachment: string }
+
 export type PdfLetter = {
   guest: string
   kind: string
   text: string
-  notes: string[] // e.g. "پیام صوتی داره" for non-text attachments
+  notes: PdfNote[] // e.g. "پیام صوتی داره" for non-text attachments
   fal?: PdfFal | null // the letter's Hafez fal, printed after the letter
+  photo?: Blob | null // attached photo, painted into the letter's page
+  attachments?: PdfAttachment[] // voice/video/file, embedded in the PDF
 }
 
 const W = 1240
@@ -125,7 +141,27 @@ async function loadGandom(): Promise<void> {
   }
 }
 
-type Painter = { total: number; paint: (index: number, canvas: HTMLCanvasElement, scale?: number) => void }
+// Clickable note rects recorded while painting, in unscaled page
+// coordinates (1240x1754, top-left origin); buildPdf maps them to
+// PDF points for link + file-attachment annotations.
+export type PdfLink = { page: number; x: number; y: number; w: number; h: number; attachment: string }
+
+type Painter = { total: number; links: PdfLink[]; paint: (index: number, canvas: HTMLCanvasElement, scale?: number) => void }
+
+async function loadPhoto(blob: Blob): Promise<HTMLImageElement | null> {
+  const url = URL.createObjectURL(blob)
+  try {
+    return await new Promise((resolve) => {
+      const img = new Image()
+      img.onload = () => resolve(img)
+      img.onerror = () => resolve(null)
+      img.src = url
+    })
+  } finally {
+    // The decoded bitmap stays usable after revoking in browsers.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  }
+}
 
 
 // Carpet-style frame: double gold hairline with small diamond motifs
@@ -202,6 +238,8 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
   type Block = ColLine & {
     ornament?: boolean // diamond divider instead of text
     keepWithNext?: boolean // heading lines that must not orphan at a page foot
+    attachment?: string // note line linking to an embedded file
+    photo?: { img: HTMLImageElement; w: number; h: number } // painted picture, lineH includes frame padding
     // Fal layout: ghazal in the right column, interpretation in the
     // left, side by side under the «فال حافظ» heading. lineH carries
     // the taller column's height for pagination.
@@ -213,13 +251,39 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
   const contTop = 430 // continuation pages, below guest (ادامه)
   const bodyBottom = H - 155
 
+  // Attached photos are decoded up front so pagination knows their
+  // painted size; a photo that fails to decode is simply left out.
+  const photos = new Map<PdfLetter, HTMLImageElement>()
+  for (const letter of letters)
+    if (letter.photo) {
+      const img = await loadPhoto(letter.photo)
+      if (img && img.naturalWidth > 0) photos.set(letter, img)
+    }
+
   for (const letter of letters) {
     const blocks: Block[] = []
     measure.font = font(400, 38)
     for (const line of letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : [])
       blocks.push({ text: line, size: 38, weight: 400, color: "ink", align: "right", gapBefore: 0, lineH: 64 })
-    if (letter.notes.length)
-      blocks.push({ text: letter.notes.join(" · "), size: 28, weight: 400, color: "muted", align: "right", gapBefore: 26, lineH: 44 })
+    const photo = photos.get(letter)
+    if (photo) {
+      // Fit the text column, cap the height so letter + photo + fal
+      // still share a page in the common case; frame padding included.
+      const maxH = 640
+      const scale = Math.min(textW / photo.naturalWidth, maxH / photo.naturalHeight, 1.6)
+      const w = Math.round(photo.naturalWidth * scale)
+      const h = Math.round(photo.naturalHeight * scale)
+      blocks.push({ text: "", size: 0, weight: 400, color: "ink", align: "center", gapBefore: 30, lineH: h + 28, photo: { img: photo, w, h } })
+    }
+    letter.notes.forEach((note, i) => {
+      const linked = typeof note !== "string"
+      blocks.push({
+        text: linked ? note.text : note, size: 28, weight: linked ? 700 : 400,
+        color: linked ? "gold" : "muted", align: "right",
+        gapBefore: i === 0 ? 26 : 6, lineH: 44,
+        attachment: linked ? note.attachment : undefined,
+      })
+    })
     if (letter.fal) {
       const fal = letter.fal
       blocks.push({ text: "", size: 0, weight: 400, color: "gold", align: "center", gapBefore: 34, lineH: 28, ornament: true, keepWithNext: true })
@@ -302,6 +366,7 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
   }
   if (!parts.length) parts.push({ letter: { guest: "", kind: "", text: "", notes: [] }, blocks: [], continued: false, first: true })
 
+  const links: PdfLink[] = []
   const paint = (index: number, canvas: HTMLCanvasElement, scale = SCALE) => {
     const page = index + 1
     canvas.width = Math.round(W * scale)
@@ -404,17 +469,44 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
         }
         paintCol(block.columns.right, W - marginX, marginX + colW + colGap + colW / 2)
         paintCol(block.columns.left, marginX + colW, marginX + colW / 2)
+      } else if (block.photo) {
+        // Themed frame: soft gold mat + hairline, picture centred.
+        const { img, w, h } = block.photo
+        const x = (W - w) / 2
+        ctx.fillStyle = pal.frameSoft
+        ctx.fillRect(x - 14, cursor, w + 28, h + 28)
+        ctx.strokeStyle = pal.frame
+        ctx.lineWidth = 2
+        ctx.strokeRect(x - 14, cursor, w + 28, h + 28)
+        ctx.drawImage(img, x, cursor + 14, w, h)
+        diamond(ctx, x - 14, cursor, 7, pal.gold)
+        diamond(ctx, x + w + 14, cursor, 7, pal.gold)
+        diamond(ctx, x - 14, cursor + h + 28, 7, pal.gold)
+        diamond(ctx, x + w + 14, cursor + h + 28, 7, pal.gold)
       } else if (block.text) {
         ctx.font = font(block.weight, block.size)
         ctx.fillStyle = pal[block.color]
         ctx.textAlign = block.align
         ctx.fillText(block.text, block.align === "center" ? W / 2 : W - marginX, cursor + block.size)
+        if (block.attachment) {
+          const tw = ctx.measureText(block.text).width
+          const x1 = W - marginX - tw
+          // Gold underline signals the note is clickable in the PDF.
+          ctx.strokeStyle = pal.hair
+          ctx.lineWidth = 2
+          ctx.beginPath()
+          ctx.moveTo(x1, cursor + block.size + 10)
+          ctx.lineTo(W - marginX, cursor + block.size + 10)
+          ctx.stroke()
+          if (!links.some((l) => l.page === index && l.attachment === block.attachment))
+            links.push({ page: index, x: x1, y: cursor, w: tw, h: block.lineH, attachment: block.attachment })
+        }
       }
       cursor += block.lineH
     }
   }
 
-  return { total: parts.length + 1, paint }
+  return { total: parts.length + 1, links, paint }
 }
 
 export async function renderLetterPages(sofrehName: string, letters: PdfLetter[], theme: PdfTheme = "dark"): Promise<HTMLCanvasElement[]> {
@@ -541,9 +633,26 @@ function securityEntries(userPw: string, ownerPw: string, fileId: Uint8Array, pe
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")
 
+const utf16be = (s: string) => {
+  const out = new Uint8Array(2 + s.length * 2)
+  out[0] = 0xfe
+  out[1] = 0xff
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    out[2 + i * 2] = c >> 8
+    out[3 + i * 2] = c & 255
+  }
+  return out
+}
+const mimeName = (mime: string) => "/" + (mime || "application/octet-stream").replace(/[^A-Za-z0-9!#$&^_.+-]/g, (c) => "#" + c.charCodeAt(0).toString(16).padStart(2, "0"))
+
 // Write a PDF whose pages are the given page images, encrypted
-// only when a password is given.
-export function buildPdf(images: PageImage[], password: string | null): Blob {
+// only when a password is given. Media attachments ride inside the
+// file (EmbeddedFiles name tree); note lines that point at one get
+// a link annotation (GoToE) to the embedded file, and the note
+// text itself says the file is attached to the PDF. (A separate
+// FileAttachment annotation made readers list every file twice.)
+export function buildPdf(images: PageImage[], password: string | null, attachments: PdfAttachment[] = [], links: PdfLink[] = []): Blob {
   const permissions = -4
   const fileId = crypto.getRandomValues(new Uint8Array(16))
   const security = password
@@ -576,20 +685,64 @@ export function buildPdf(images: PageImage[], password: string | null): Blob {
   }
 
   const n = images.length
-  // 1 catalog, 2 pages, then per page: page, content, image. Last: info,
-  // plus the encrypt object when a password was chosen.
-  const infoNum = 3 + n * 3
+  // Attachment names must be unique in the name tree; guest-based
+  // names can repeat, so later duplicates gain a numeric suffix.
+  const seen = new Map<string, number>()
+  const files = attachments.map((a) => {
+    const count = (seen.get(a.name) ?? 0) + 1
+    seen.set(a.name, count)
+    const name = count === 1 ? a.name : a.name.replace(/(\.[^.]+)?$/, `-${count}$1`)
+    return { ...a, name }
+  })
+  const fileByName = new Map(files.map((f, i) => [f.name, i]))
+  // Links recorded against the original (pre-dedupe) names resolve
+  // to the first file carrying that name.
+  const pageLinks = links.filter((l) => l.page >= 0 && l.page < n && fileByName.has(l.attachment))
+  // 1 catalog, 2 pages, then per page: page, content, image. Then
+  // one link annotation per note, an embedded-file stream and a
+  // filespec per attachment, info, and the encrypt object.
+  const annotBase = 3 + n * 3
+  const fileBase = annotBase + pageLinks.length
+  const infoNum = fileBase + files.length * 2
   const encryptNum = infoNum + 1
   const lastNum = security ? encryptNum : infoNum
+  const filespecNum = (i: number) => fileBase + i * 2 + 1
+  // Strings in an encrypted PDF are encrypted with their object's
+  // key, same as streams; hex form keeps Persian names intact.
+  const pdfString = (num: number, s: string) => `<${hex(maybeEncrypt(num, utf16be(s)))}>`
+  const annotsByPage = new Map<number, number[]>()
+  pageLinks.forEach((link, i) => {
+    const list = annotsByPage.get(link.page) ?? []
+    list.push(annotBase + i)
+    annotsByPage.set(link.page, list)
+  })
   push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-  obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+  const names = files.length
+    ? ` /Names << /EmbeddedFiles << /Names [${[...files].sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => `${pdfString(1, f.name)} ${filespecNum(fileByName.get(f.name)!)} 0 R`).join(" ")}] >> >>`
+    : ""
+  obj(1, `<< /Type /Catalog /Pages 2 0 R${names} >>`)
   obj(2, `<< /Type /Pages /Count ${n} /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`)
   images.forEach((image, i) => {
     const pageNum = 3 + i * 3
-    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im ${pageNum + 2} 0 R >> >> /Contents ${pageNum + 1} 0 R >>`)
+    const annots = annotsByPage.get(i)
+    obj(pageNum, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im ${pageNum + 2} 0 R >> >> /Contents ${pageNum + 1} 0 R${annots ? ` /Annots [${annots.map((a) => `${a} 0 R`).join(" ")}]` : ""} >>`)
     const content = enc.encode("q 595 0 0 842 0 0 cm /Im Do Q")
     obj(pageNum + 1, `<< /Length ${content.length} >>`, content)
     obj(pageNum + 2, `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /${image.colorSpace} /BitsPerComponent 8 /Filter /${image.filter} /Length ${image.data.length} >>`, image.data)
+  })
+  // Canvas is 1240x1754 top-left; the page is 595x842pt bottom-left.
+  const sx = 595 / W, sy = 842 / H
+  const rect = (x: number, y: number, w: number, h: number) =>
+    `[${(x * sx).toFixed(1)} ${(842 - (y + h) * sy).toFixed(1)} ${((x + w) * sx).toFixed(1)} ${(842 - y * sy).toFixed(1)}]`
+  pageLinks.forEach((link, i) => {
+    const spec = filespecNum(fileByName.get(link.attachment)!)
+    const linkNum = annotBase + i
+    obj(linkNum, `<< /Type /Annot /Subtype /Link /Rect ${rect(link.x, link.y, link.w, link.h)} /Border [0 0 0] /A << /S /GoToE /F ${spec} 0 R /D [0 /XYZ null null null] /NewWindow true >> >>`)
+  })
+  files.forEach((file, i) => {
+    const efNum = fileBase + i * 2
+    obj(efNum, `<< /Type /EmbeddedFile /Subtype ${mimeName(file.mime)} /Params << /Size ${file.data.length} >> /Length ${file.data.length} >>`, file.data)
+    obj(filespecNum(i), `<< /Type /Filespec /F ${pdfString(filespecNum(i), file.name)} /UF ${pdfString(filespecNum(i), file.name)}${file.desc ? ` /Desc ${pdfString(filespecNum(i), file.desc)}` : ""} /AFRelationship /Supplement /EF << /F ${efNum} 0 R /UF ${efNum} 0 R >> >>`)
   })
   const title = maybeEncrypt(infoNum, enc.encode("DecoMySofreh letters"))
   const producer = maybeEncrypt(infoNum, enc.encode("DecoMySofreh"))
@@ -627,5 +780,6 @@ export async function exportLettersPdf(
   }
   canvas.width = 0
   canvas.height = 0
-  return buildPdf(images, password)
+  const attachments = letters.flatMap((letter) => letter.attachments ?? [])
+  return buildPdf(images, password, attachments, painter.links)
 }
