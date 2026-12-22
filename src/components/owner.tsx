@@ -2364,9 +2364,9 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal, onL
           photo: loaded?.photo ?? null,
           attachments: loaded?.files ?? [],
           notes: [
-            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن", attachment: voice.name } : "پیام صوتی داره"] : []),
-            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن", attachment: video.name } : "پیام ویدیویی داره"] : []),
-            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن`, attachment: f.name })),
+            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن", attachment: voice.name } : "پیام صوتی داره"] : []),
+            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن", attachment: video.name } : "پیام ویدیویی داره"] : []),
+            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن`, attachment: f.name })),
             ...(!loaded?.photo && !otherFiles.length && (fileMetas[it.id] || it.fileName) ? ["عکس یا فایل داره"] : []),
           ],
         }
@@ -2461,7 +2461,7 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal, onL
               <span>
                 عکس، صدا و ویدیوی پیام‌ها هم توی PDF باشه
                 <span className="mt-1 block text-xs leading-5 font-normal text-muted-foreground">
-                  عکس تو صفحهٔ نامه میاد و صدا و ویدیو ضمیمهٔ خود PDF می‌شن؛ حجم فایل بیشتر می‌شه.
+                  عکس تو صفحهٔ نامه میاد و صدا و ویدیو ضمیمهٔ خود PDF می‌شن؛ حجم فایل بیشتر می‌شه. برای باز کردن ضمیمه‌ها PDF رو با Acrobat یا فایرفاکس باز کن؛ کروم ضمیمه‌ها رو نشون نمی‌ده.
                 </span>
               </span>
             </label>

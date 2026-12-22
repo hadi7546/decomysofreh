@@ -25,7 +25,7 @@ export type PdfAttachment = {
 }
 
 // A note line under the letter; with `attachment` set it is painted
-// gold and gets a clickable link annotation to that embedded file.
+// gold and gets a clickable FileAttachment annotation over it.
 export type PdfNote = string | { text: string; attachment: string }
 
 export type PdfLetter = {
@@ -648,10 +648,14 @@ const mimeName = (mime: string) => "/" + (mime || "application/octet-stream").re
 
 // Write a PDF whose pages are the given page images, encrypted
 // only when a password is given. Media attachments ride inside the
-// file (EmbeddedFiles name tree); note lines that point at one get
-// a link annotation (GoToE) to the embedded file, and the note
-// text itself says the file is attached to the PDF. (A separate
-// FileAttachment annotation made readers list every file twice.)
+// file; note lines that point at one get a FileAttachment
+// annotation over the note text, so clicking the note opens the
+// file in readers that support it (Acrobat, Firefox). A GoToE link
+// was tried first: by spec it only jumps into an embedded PDF, so
+// for an MP3 Chrome treated the destination as page 0 of this
+// document and jumped back to page 1. Chrome's viewer has no
+// embedded-file support at all, so there the note is inert text
+// pointing at the attachments panel of a real reader.
 export function buildPdf(images: PageImage[], password: string | null, attachments: PdfAttachment[] = [], links: PdfLink[] = []): Blob {
   const permissions = -4
   const fileId = crypto.getRandomValues(new Uint8Array(16))
@@ -699,10 +703,11 @@ export function buildPdf(images: PageImage[], password: string | null, attachmen
   // to the first file carrying that name.
   const pageLinks = links.filter((l) => l.page >= 0 && l.page < n && fileByName.has(l.attachment))
   // 1 catalog, 2 pages, then per page: page, content, image. Then
-  // one link annotation per note, an embedded-file stream and a
-  // filespec per attachment, info, and the encrypt object.
+  // per note a FileAttachment annotation plus its (transparent)
+  // appearance stream, an embedded-file stream and a filespec per
+  // attachment, info, and the encrypt object.
   const annotBase = 3 + n * 3
-  const fileBase = annotBase + pageLinks.length
+  const fileBase = annotBase + pageLinks.length * 2
   const infoNum = fileBase + files.length * 2
   const encryptNum = infoNum + 1
   const lastNum = security ? encryptNum : infoNum
@@ -713,14 +718,22 @@ export function buildPdf(images: PageImage[], password: string | null, attachmen
   const annotsByPage = new Map<number, number[]>()
   pageLinks.forEach((link, i) => {
     const list = annotsByPage.get(link.page) ?? []
-    list.push(annotBase + i)
+    list.push(annotBase + i * 2)
     annotsByPage.set(link.page, list)
   })
   push("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
-  const names = files.length
-    ? ` /Names << /EmbeddedFiles << /Names [${[...files].sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => `${pdfString(1, f.name)} ${filespecNum(fileByName.get(f.name)!)} 0 R`).join(" ")}] >> >>`
+  // Files with a note annotation are reachable through it (and
+  // listed once by readers); putting them in the name tree too
+  // made readers list every file twice. Only unlinked files go
+  // in the EmbeddedFiles name tree.
+  const linkedIdx = new Set(pageLinks.map((l) => fileByName.get(l.attachment)!))
+  const treeFiles = files.filter((_, i) => !linkedIdx.has(i))
+  const names = treeFiles.length
+    ? ` /Names << /EmbeddedFiles << /Names [${[...treeFiles].sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => `${pdfString(1, f.name)} ${filespecNum(fileByName.get(f.name)!)} 0 R`).join(" ")}] >> >>`
     : ""
-  obj(1, `<< /Type /Catalog /Pages 2 0 R${names} >>`)
+  // Open with the attachments panel showing when there are files,
+  // so they are discoverable even where the note is not clickable.
+  obj(1, `<< /Type /Catalog /Pages 2 0 R${files.length ? " /PageMode /UseAttachments" : ""}${names} >>`)
   obj(2, `<< /Type /Pages /Count ${n} /Kids [${images.map((_, i) => `${3 + i * 3} 0 R`).join(" ")}] >>`)
   images.forEach((image, i) => {
     const pageNum = 3 + i * 3
@@ -736,8 +749,13 @@ export function buildPdf(images: PageImage[], password: string | null, attachmen
     `[${(x * sx).toFixed(1)} ${(842 - (y + h) * sy).toFixed(1)} ${((x + w) * sx).toFixed(1)} ${(842 - y * sy).toFixed(1)}]`
   pageLinks.forEach((link, i) => {
     const spec = filespecNum(fileByName.get(link.attachment)!)
-    const linkNum = annotBase + i
-    obj(linkNum, `<< /Type /Annot /Subtype /Link /Rect ${rect(link.x, link.y, link.w, link.h)} /Border [0 0 0] /A << /S /GoToE /F ${spec} 0 R /D [0 /XYZ null null null] /NewWindow true >> >>`)
+    const annotNum = annotBase + i * 2
+    const apNum = annotNum + 1
+    // Empty appearance stream: the gold note text painted on the
+    // page is the visible affordance, not a paperclip icon drawn
+    // over it. /F 4 keeps the annotation out of printouts.
+    obj(annotNum, `<< /Type /Annot /Subtype /FileAttachment /Rect ${rect(link.x, link.y, link.w, link.h)} /FS ${spec} 0 R /Name /Paperclip /Contents ${pdfString(annotNum, link.attachment)} /F 4 /AP << /N ${apNum} 0 R >> >>`)
+    obj(apNum, `<< /Type /XObject /Subtype /Form /BBox [0 0 ${(link.w * sx).toFixed(1)} ${(link.h * sy).toFixed(1)}] /Length 0 >>`, new Uint8Array(0))
   })
   files.forEach((file, i) => {
     const efNum = fileBase + i * 2
