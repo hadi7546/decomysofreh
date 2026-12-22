@@ -190,7 +190,7 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
 
   // One letter starts per page; its text, notes and fal are styled
   // blocks that flow onto following pages when they do not fit.
-  type Block = {
+  type ColLine = {
     text: string
     size: number
     weight: number
@@ -198,13 +198,20 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
     align: "right" | "center"
     gapBefore: number
     lineH: number
+  }
+  type Block = ColLine & {
     ornament?: boolean // diamond divider instead of text
+    keepWithNext?: boolean // heading lines that must not orphan at a page foot
+    // Fal layout: ghazal in the right column, interpretation in the
+    // left, side by side under the «فال حافظ» heading. lineH carries
+    // the taller column's height for pagination.
+    columns?: { right: ColLine[]; left: ColLine[] }
   }
   type Part = { letter: PdfLetter; blocks: Block[]; continued: boolean; first: boolean }
   const parts: Part[] = []
   const bodyTop = 470 // first page, below guest + kind
   const contTop = 430 // continuation pages, below guest (ادامه)
-  const bodyBottom = H - 170
+  const bodyBottom = H - 155
 
   for (const letter of letters) {
     const blocks: Block[] = []
@@ -215,22 +222,54 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
       blocks.push({ text: letter.notes.join(" · "), size: 28, weight: 400, color: "muted", align: "right", gapBefore: 26, lineH: 44 })
     if (letter.fal) {
       const fal = letter.fal
-      blocks.push({ text: "", size: 0, weight: 400, color: "gold", align: "center", gapBefore: 54, lineH: 30, ornament: true })
-      blocks.push({ text: "فال حافظ", size: 36, weight: 700, color: "gold", align: "center", gapBefore: 26, lineH: 56 })
+      blocks.push({ text: "", size: 0, weight: 400, color: "gold", align: "center", gapBefore: 34, lineH: 28, ornament: true, keepWithNext: true })
+      blocks.push({ text: "فال حافظ", size: 32, weight: 700, color: "gold", align: "center", gapBefore: 14, lineH: 46, keepWithNext: true })
       if (fal.title)
-        blocks.push({ text: "حافظ، " + fal.title + "، از گنجور", size: 26, weight: 400, color: "muted", align: "center", gapBefore: 8, lineH: 42 })
-      measure.font = font(400, 34)
+        blocks.push({ text: "حافظ، " + fal.title + "، از گنجور", size: 24, weight: 400, color: "muted", align: "center", gapBefore: 4, lineH: 36, keepWithNext: true })
+      // Compact two-column fal: smaller ghazal on the right, its
+      // interpretation beside it on the left, so letter + fal +
+      // tafsir usually share one page instead of stacking full-width.
+      const colGap = 56
+      const colW = (textW - colGap) / 2
+      const right: ColLine[] = []
+      measure.font = font(400, 25)
       fal.couplets.forEach(([a, b], i) => {
         for (const hemistich of [a, b])
-          for (const line of wrap(measure, hemistich, textW))
-            blocks.push({ text: line, size: 34, weight: 400, color: "ink", align: "center", gapBefore: i === 0 && hemistich === a ? 34 : 0, lineH: 58 })
-        blocks.push({ text: "", size: 0, weight: 400, color: "ink", align: "center", gapBefore: 0, lineH: 26 })
+          for (const line of wrap(measure, hemistich, colW))
+            right.push({ text: line, size: 25, weight: 400, color: "ink", align: "center", gapBefore: i > 0 && hemistich === a ? 10 : 0, lineH: 40 })
       })
+      const left: ColLine[] = []
       if (fal.summary?.trim()) {
-        blocks.push({ text: "تفسیر", size: 30, weight: 700, color: "gold", align: "right", gapBefore: 30, lineH: 50 })
-        measure.font = font(400, 32)
-        for (const line of wrap(measure, fal.summary.trim(), textW))
-          blocks.push({ text: line, size: 32, weight: 400, color: "muted", align: "right", gapBefore: 0, lineH: 56 })
+        left.push({ text: "تفسیر", size: 24, weight: 700, color: "gold", align: "right", gapBefore: 0, lineH: 38 })
+        measure.font = font(400, 24)
+        for (const line of wrap(measure, fal.summary.trim(), colW))
+          left.push({ text: line, size: 24, weight: 400, color: "muted", align: "right", gapBefore: 0, lineH: 40 })
+      }
+      if (!left.length) {
+        // No interpretation: the ghazal alone, centred and a touch
+        // larger, no empty column beside it.
+        right.forEach((line, i) =>
+          blocks.push({ ...line, size: 32, lineH: 54, gapBefore: i === 0 ? 34 : line.gapBefore ? 24 : 0 }))
+      } else {
+        // Chunk both columns into page-sized segments; a long
+        // interpretation flows to the next page beside the rest of
+        // the ghazal (or alone once the ghazal runs out).
+        const budget = bodyBottom - bodyTop
+        const height = (lines: ColLine[]) => lines.reduce((n, l) => n + l.gapBefore + l.lineH, 0)
+        let ri = 0, li = 0, firstSeg = true
+        while (ri < right.length || li < left.length) {
+          const segR: ColLine[] = [], segL: ColLine[] = []
+          while (ri < right.length && height(segR) + right[ri].gapBefore + right[ri].lineH <= budget) segR.push(right[ri++])
+          while (li < left.length && height(segL) + left[li].gapBefore + left[li].lineH <= budget) segL.push(left[li++])
+          if (!segR.length && !segL.length) break // unreachable: budget fits many lines
+          blocks.push({
+            text: "", size: 0, weight: 400, color: "ink", align: "center",
+            gapBefore: firstSeg ? 16 : 0,
+            lineH: Math.max(height(segR), height(segL)),
+            columns: { right: segR, left: segL },
+          })
+          firstSeg = false
+        }
       }
     }
 
@@ -245,7 +284,17 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
     }
     for (const block of blocks) {
       const need = block.gapBefore + block.lineH
-      if (y + need > bodyBottom && pageBlocks.length) flush()
+      if (y + need > bodyBottom && pageBlocks.length) {
+        // Carry trailing heading lines (fal ornament/title/source)
+        // over with the block they introduce instead of orphaning
+        // them at the foot of the page.
+        const carry: Block[] = []
+        while (pageBlocks.length > 1 && pageBlocks[pageBlocks.length - 1].keepWithNext)
+          carry.unshift(pageBlocks.pop()!)
+        flush()
+        pageBlocks.push(...carry)
+        y += carry.reduce((n, b) => n + b.gapBefore + b.lineH, 0)
+      }
       pageBlocks.push(block)
       y += need
     }
@@ -330,6 +379,31 @@ async function createPainter(sofrehName: string, letters: PdfLetter[], theme: Pd
         diamond(ctx, W / 2, cursor + 12, 4, pal.red)
         diamond(ctx, W / 2 - 44, cursor + 12, 5, pal.diamondSoft)
         diamond(ctx, W / 2 + 44, cursor + 12, 5, pal.diamondSoft)
+      } else if (block.columns) {
+        const colGap = 56
+        const colW = (textW - colGap) / 2
+        // Hairline divider between ghazal (right) and tafsir (left).
+        ctx.strokeStyle = pal.hair
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.moveTo(W / 2, cursor + 6)
+        ctx.lineTo(W / 2, cursor + block.lineH - 6)
+        ctx.stroke()
+        const paintCol = (lines: ColLine[], rightEdge: number, center: number) => {
+          let cy = cursor
+          for (const line of lines) {
+            cy += line.gapBefore
+            if (line.text) {
+              ctx.font = font(line.weight, line.size)
+              ctx.fillStyle = pal[line.color]
+              ctx.textAlign = line.align
+              ctx.fillText(line.text, line.align === "center" ? center : rightEdge, cy + line.size)
+            }
+            cy += line.lineH
+          }
+        }
+        paintCol(block.columns.right, W - marginX, marginX + colW + colGap + colW / 2)
+        paintCol(block.columns.left, marginX + colW, marginX + colW / 2)
       } else if (block.text) {
         ctx.font = font(block.weight, block.size)
         ctx.fillStyle = pal[block.color]
