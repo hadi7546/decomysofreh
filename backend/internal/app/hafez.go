@@ -57,15 +57,21 @@ func getGhazalIDs() ([]int, error) {
 		} `json:"cat"`
 	}
 	err := fetchJSON(ganjoorAPI+"/cat/24?poems=true", &d)
-	if err == nil {
-		ghazalIDs = make([]int, 0, len(d.Cat.Poems))
-		for _, p := range d.Cat.Poems {
-			ghazalIDs = append(ghazalIDs, p.ID)
-		}
+	if err != nil {
+		// Do not cache failures: one transient Ganjoor/network error must not
+		// take every fal down until the next backend restart. Retry next call.
+		return nil, err
 	}
-	ghazalIDsErr = err
+	if len(d.Cat.Poems) == 0 {
+		return nil, fmt.Errorf("ganjoor returned no ghazals")
+	}
+	ghazalIDs = make([]int, 0, len(d.Cat.Poems))
+	for _, p := range d.Cat.Poems {
+		ghazalIDs = append(ghazalIDs, p.ID)
+	}
+	ghazalIDsErr = nil
 	ghazalIDsSet = true
-	return ghazalIDs, err
+	return ghazalIDs, nil
 }
 
 func getGhazal(id int) (*Ghazal, error) {
