@@ -767,7 +767,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             {unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}
             {items.length > 0 && <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-[13px] font-bold text-gold">{fa(items.length)}</span>}
           </h2>
-          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} />}
+          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={(id) => falFor({ falId: id } as OwnerItem)} />}
         </div>
         {items.length === 0 && <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
         {/* own scroll box: a long guest list must not stretch the page.
@@ -2218,8 +2218,9 @@ function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; 
 
 // PDF of all letters, built entirely in this browser from the
 // already-decrypted messages; a file password is optional.
-function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta> }) {
+function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta>; falMap: Record<number, Ghazal>; onNeedFal: (id: number) => Promise<Ghazal | null> }) {
   const [open, setOpen] = useState(false)
+  const [pdfTheme, setPdfTheme] = useState<"dark" | "cream" | "white">("dark")
   const [withPassword, setWithPassword] = useState(false)
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
@@ -2250,10 +2251,21 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
     setError(null)
     try {
       const { exportLettersPdf } = await import("@/lib/letters-pdf")
+      // Bring in each letter's fal (deduped by id); a fal that fails
+      // to load is skipped, the letter itself still exports.
+      const falIds = [...new Set(items.map((it) => it.falId).filter((v): v is number => !!v))]
+      const fals = new Map<number, Ghazal>()
+      let skippedFals = 0
+      for (const id of falIds) {
+        const ghazal = falMap[id] ?? (await onNeedFal(id))
+        if (ghazal) fals.set(id, ghazal)
+        else skippedFals++
+      }
       const letters = items.map((it) => ({
         guest: it.guest,
         kind: ITEMS[it.kind],
         text: it.message && it.message !== "این پیام هنوز باز نشده." ? it.message : "",
+        fal: it.falId ? (fals.get(it.falId) ?? null) : null,
         notes: [
           ...(it.audioEnc ? ["پیام صوتی داره"] : []),
           ...(isVideoEnc(it.videoEnc) ? ["پیام ویدیویی داره"] : []),
@@ -2262,7 +2274,7 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
       }))
       const blob = await exportLettersPdf(sofrehName, letters, withPassword ? pw : null, (done, total) =>
         setProgress(Math.round((done / total) * 100)),
-      )
+      pdfTheme)
       const url = URL.createObjectURL(blob)
       setReadyUrl(url)
       // Try to start the download right away, but keep the dialog
@@ -2272,7 +2284,7 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
       download(url)
       setPw("")
       setPw2("")
-      toastManager.add({ title: "PDF نامه‌ها ساخته شد.", type: "success" })
+      toastManager.add({ title: skippedFals ? `PDF ساخته شد؛ فال ${skippedFals.toLocaleString("fa-IR")} نامه نیومد و بدون فال اومد.` : "PDF نامه‌ها ساخته شد.", type: "success" })
     } catch (err) {
       console.error("letters pdf export failed", err)
       setError("PDF ساخته نشد، دوباره امتحان کن.")
@@ -2306,6 +2318,33 @@ function ExportLettersPdf({ sofrehName, items, fileMetas }: { sofrehName: string
               </>
             ) : (
               <>
+            <div className="space-y-2">
+              <p className="text-sm font-medium">تم PDF</p>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="تم PDF">
+                {([
+                  { key: "dark", label: "تیرهٔ سایت", bg: "#171008", ink: "#f6eddd" },
+                  { key: "cream", label: "کرمی روشن", bg: "#f3e5c8", ink: "#33241a" },
+                  { key: "white", label: "سفید ساده", bg: "#ffffff", ink: "#2b2118" },
+                ] as const).map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={pdfTheme === t.key}
+                    disabled={busy}
+                    onClick={() => setPdfTheme(t.key)}
+                    className={"rounded-xl border p-2 text-center transition disabled:opacity-50 " + (pdfTheme === t.key ? "border-[#e7b45a] ring-2 ring-[#e7b45a]/40" : "hover:border-foreground/30")}
+                  >
+                    <span className="mx-auto block h-14 w-10 rounded-[4px] border border-[#e7b45a]/50 p-1" style={{ background: t.bg }}>
+                      <span className="block h-1 rounded-full bg-[#e7b45a]" />
+                      <span className="mt-1.5 block h-1 w-3/4 rounded-full opacity-70" style={{ background: t.ink }} />
+                      <span className="mt-1 block h-1 w-1/2 rounded-full opacity-50" style={{ background: t.ink }} />
+                    </span>
+                    <span className="mt-1.5 block text-xs font-bold">{t.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
               <input
                 type="checkbox"

@@ -8,11 +8,18 @@
 // otherwise it is a plain PDF. The server never sees the letters,
 // the password, or the PDF.
 
+export type PdfFal = {
+  title: string
+  couplets: [string, string][]
+  summary: string | null
+}
+
 export type PdfLetter = {
   guest: string
   kind: string
   text: string
   notes: string[] // e.g. "پیام صوتی داره" for non-text attachments
+  fal?: PdfFal | null // the letter's Hafez fal, printed after the letter
 }
 
 const W = 1240
@@ -24,10 +31,51 @@ const SCALE = 0.8
 // those exports drop to about 95dpi so the file stays a sane size
 // and a phone can actually finish building it.
 const SCALE_MANY_PAGES = 0.62
-const INK = "#2b2118"
-const MUTED = "#9a8a7a"
-const BG = "#ffffff"
-const HAIR = "#e8ded2"
+// Selectable page themes. "dark" matches the site (warm near-black
+// brown, cream ink, gold accents, sofreh-red touch); "cream" is a
+// light paper version with the same accents; "white" is the plain
+// print-friendly page.
+export type PdfTheme = "dark" | "cream" | "white"
+
+type Palette = {
+  ink: string
+  muted: string
+  gold: string
+  red: string
+  bgTop: string
+  bgBottom: string
+  hair: string
+  frame: string
+  frameSoft: string
+  glow: string
+  diamondSoft: string
+  diamondFaint: string
+  logoStroke: string | null // null keeps the mark's own cream strokes
+}
+
+const PALETTES: Record<PdfTheme, Palette> = {
+  dark: {
+    ink: "#f6eddd", muted: "#b49b78", gold: "#e7b45a", red: "#c33b2e",
+    bgTop: "#1d130b", bgBottom: "#0d0805", hair: "rgba(231,180,90,0.35)",
+    frame: "rgba(231,180,90,0.55)", frameSoft: "rgba(231,180,90,0.22)",
+    glow: "rgba(231,180,90,0.07)", diamondSoft: "rgba(231,180,90,0.75)",
+    diamondFaint: "rgba(231,180,90,0.5)", logoStroke: null,
+  },
+  cream: {
+    ink: "#33241a", muted: "#8a6d4f", gold: "#a8741f", red: "#b23a2e",
+    bgTop: "#f8eed9", bgBottom: "#efdfc2", hair: "rgba(168,116,31,0.4)",
+    frame: "rgba(168,116,31,0.6)", frameSoft: "rgba(168,116,31,0.28)",
+    glow: "rgba(184,134,47,0.12)", diamondSoft: "rgba(168,116,31,0.8)",
+    diamondFaint: "rgba(168,116,31,0.55)", logoStroke: "#a8741f",
+  },
+  white: {
+    ink: "#2b2118", muted: "#9a8a7a", gold: "#c9973f", red: "#c33b2e",
+    bgTop: "#ffffff", bgBottom: "#ffffff", hair: "#e8ded2",
+    frame: "rgba(201,151,63,0.45)", frameSoft: "rgba(201,151,63,0.2)",
+    glow: "rgba(201,151,63,0)", diamondSoft: "rgba(201,151,63,0.65)",
+    diamondFaint: "rgba(201,151,63,0.4)", logoStroke: "#c9973f",
+  },
+}
 
 const faNum = (n: number) => n.toLocaleString("fa-IR")
 
@@ -51,9 +99,10 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return lines
 }
 
-async function loadLogo(): Promise<HTMLImageElement | null> {
+async function loadLogo(pal: Palette): Promise<HTMLImageElement | null> {
   const { LOGO_MARK_SVG } = await import("@/components/logo")
-  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(LOGO_MARK_SVG.replaceAll('stroke="#f3e5c8"', 'stroke="#c9973f"'))
+  const svg = pal.logoStroke ? LOGO_MARK_SVG.replaceAll('stroke="#f3e5c8"', `stroke="${pal.logoStroke}"`) : LOGO_MARK_SVG
+  const url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)
   return new Promise((resolve) => {
     const img = new Image()
     img.onload = () => resolve(img)
@@ -78,33 +127,131 @@ async function loadGandom(): Promise<void> {
 
 type Painter = { total: number; paint: (index: number, canvas: HTMLCanvasElement, scale?: number) => void }
 
-async function createPainter(sofrehName: string, letters: PdfLetter[]): Promise<Painter> {
+
+// Carpet-style frame: double gold hairline with small diamond motifs
+// in the corners and along the top/bottom edges. Pure canvas paths,
+// cheap enough to paint on every page.
+function diamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string) {
+  ctx.fillStyle = fill
+  ctx.beginPath()
+  ctx.moveTo(x, y - r)
+  ctx.lineTo(x + r, y)
+  ctx.lineTo(x, y + r)
+  ctx.lineTo(x - r, y)
+  ctx.closePath()
+  ctx.fill()
+}
+
+function paintFrame(ctx: CanvasRenderingContext2D, pal: Palette) {
+  const grad = ctx.createLinearGradient(0, 0, 0, H)
+  grad.addColorStop(0, pal.bgTop)
+  grad.addColorStop(1, pal.bgBottom)
+  ctx.fillStyle = grad
+  ctx.fillRect(0, 0, W, H)
+  // Soft warm glow behind the middle of the page.
+  const glow = ctx.createRadialGradient(W / 2, H * 0.42, 60, W / 2, H * 0.42, W * 0.85)
+  glow.addColorStop(0, pal.glow)
+  glow.addColorStop(1, "rgba(231,180,90,0)")
+  ctx.fillStyle = glow
+  ctx.fillRect(0, 0, W, H)
+
+  ctx.strokeStyle = pal.frame
+  ctx.lineWidth = 2.5
+  ctx.strokeRect(38, 38, W - 76, H - 76)
+  ctx.strokeStyle = pal.frameSoft
+  ctx.lineWidth = 1.5
+  ctx.strokeRect(52, 52, W - 104, H - 104)
+
+  for (const [x, y] of [[38, 38], [W - 38, 38], [38, H - 38], [W - 38, H - 38]] as const) {
+    diamond(ctx, x, y, 11, pal.gold)
+    diamond(ctx, x, y, 5, pal.red)
+  }
+  for (let x = 38 + 124; x < W - 60; x += 124) {
+    diamond(ctx, x, 38, 6, pal.diamondSoft)
+    diamond(ctx, x, H - 38, 6, pal.diamondSoft)
+  }
+  for (let y = 38 + 146; y < H - 80; y += 146) {
+    diamond(ctx, 38, y, 6, pal.diamondFaint)
+    diamond(ctx, W - 38, y, 6, pal.diamondFaint)
+  }
+}
+
+async function createPainter(sofrehName: string, letters: PdfLetter[], theme: PdfTheme = "dark"): Promise<Painter> {
+  const pal = PALETTES[theme]
   await loadGandom()
-  const logo = await loadLogo()
+  const logo = await loadLogo(pal)
   const font = (weight: number, size: number) => `${weight} ${size}px Gandom, Vazirmatn, system-ui, sans-serif`
   const marginX = 96
   const textW = W - marginX * 2
-  const lineH = 64
   const date = new Date().toLocaleDateString("fa-IR", { day: "numeric", month: "long", year: "numeric" })
 
   const measure = document.createElement("canvas").getContext("2d")!
   measure.font = font(400, 38)
 
-  // One letter per page; a very long letter continues on the next page.
-  type Part = { letter: PdfLetter; lines: string[]; continued: boolean; first: boolean }
-  const parts: Part[] = []
-  const linesPerPage = 17
-  for (const letter of letters) {
-    const lines = letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : []
-    if (!lines.length) {
-      parts.push({ letter, lines: [], continued: false, first: true })
-      continue
-    }
-    for (let i = 0; i < lines.length; i += linesPerPage) {
-      parts.push({ letter, lines: lines.slice(i, i + linesPerPage), continued: i > 0, first: i === 0 })
-    }
+  // One letter starts per page; its text, notes and fal are styled
+  // blocks that flow onto following pages when they do not fit.
+  type Block = {
+    text: string
+    size: number
+    weight: number
+    color: "ink" | "muted" | "gold"
+    align: "right" | "center"
+    gapBefore: number
+    lineH: number
+    ornament?: boolean // diamond divider instead of text
   }
-  if (!parts.length) parts.push({ letter: { guest: "", kind: "", text: "", notes: [] }, lines: [], continued: false, first: true })
+  type Part = { letter: PdfLetter; blocks: Block[]; continued: boolean; first: boolean }
+  const parts: Part[] = []
+  const bodyTop = 470 // first page, below guest + kind
+  const contTop = 430 // continuation pages, below guest (ادامه)
+  const bodyBottom = H - 170
+
+  for (const letter of letters) {
+    const blocks: Block[] = []
+    measure.font = font(400, 38)
+    for (const line of letter.text.trim() ? wrap(measure, letter.text.trim(), textW) : [])
+      blocks.push({ text: line, size: 38, weight: 400, color: "ink", align: "right", gapBefore: 0, lineH: 64 })
+    if (letter.notes.length)
+      blocks.push({ text: letter.notes.join(" · "), size: 28, weight: 400, color: "muted", align: "right", gapBefore: 26, lineH: 44 })
+    if (letter.fal) {
+      const fal = letter.fal
+      blocks.push({ text: "", size: 0, weight: 400, color: "gold", align: "center", gapBefore: 54, lineH: 30, ornament: true })
+      blocks.push({ text: "فال حافظ", size: 36, weight: 700, color: "gold", align: "center", gapBefore: 26, lineH: 56 })
+      if (fal.title)
+        blocks.push({ text: "حافظ، " + fal.title + "، از گنجور", size: 26, weight: 400, color: "muted", align: "center", gapBefore: 8, lineH: 42 })
+      measure.font = font(400, 34)
+      fal.couplets.forEach(([a, b], i) => {
+        for (const hemistich of [a, b])
+          for (const line of wrap(measure, hemistich, textW))
+            blocks.push({ text: line, size: 34, weight: 400, color: "ink", align: "center", gapBefore: i === 0 && hemistich === a ? 34 : 0, lineH: 58 })
+        blocks.push({ text: "", size: 0, weight: 400, color: "ink", align: "center", gapBefore: 0, lineH: 26 })
+      })
+      if (fal.summary?.trim()) {
+        blocks.push({ text: "تفسیر", size: 30, weight: 700, color: "gold", align: "right", gapBefore: 30, lineH: 50 })
+        measure.font = font(400, 32)
+        for (const line of wrap(measure, fal.summary.trim(), textW))
+          blocks.push({ text: line, size: 32, weight: 400, color: "muted", align: "right", gapBefore: 0, lineH: 56 })
+      }
+    }
+
+    let pageBlocks: Block[] = []
+    let y = bodyTop
+    let first = true
+    const flush = () => {
+      parts.push({ letter, blocks: pageBlocks, continued: !first, first })
+      pageBlocks = []
+      first = false
+      y = contTop
+    }
+    for (const block of blocks) {
+      const need = block.gapBefore + block.lineH
+      if (y + need > bodyBottom && pageBlocks.length) flush()
+      pageBlocks.push(block)
+      y += need
+    }
+    flush()
+  }
+  if (!parts.length) parts.push({ letter: { guest: "", kind: "", text: "", notes: [] }, blocks: [], continued: false, first: true })
 
   const paint = (index: number, canvas: HTMLCanvasElement, scale = SCALE) => {
     const page = index + 1
@@ -112,42 +259,48 @@ async function createPainter(sofrehName: string, letters: PdfLetter[]): Promise<
     canvas.height = Math.round(H * scale)
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
-    ctx.fillStyle = BG
-    ctx.fillRect(0, 0, W, H)
+    paintFrame(ctx, pal)
     ctx.direction = "rtl"
     // Header: small logo and site name, one hairline.
-    if (logo) ctx.drawImage(logo, W - marginX - 44, 64, 44, 44)
+    if (logo) ctx.drawImage(logo, W - marginX - 44, 78, 44, 44)
     ctx.textAlign = "right"
-    ctx.fillStyle = INK
+    ctx.fillStyle = pal.gold
     ctx.font = font(700, 30)
-    ctx.fillText("سفره‌مو بچین", W - marginX - 58, 97)
-    ctx.strokeStyle = HAIR
+    ctx.fillText("سفره‌مو بچین", W - marginX - 58, 111)
+    ctx.strokeStyle = pal.hair
     ctx.lineWidth = 2
     ctx.beginPath()
-    ctx.moveTo(marginX, 140)
-    ctx.lineTo(W - marginX, 140)
+    ctx.moveTo(marginX, 152)
+    ctx.lineTo(W - marginX, 152)
     ctx.stroke()
     // Footer: site and page number, muted.
     ctx.font = font(400, 24)
-    ctx.fillStyle = MUTED
+    ctx.fillStyle = pal.muted
     ctx.textAlign = "left"
     ctx.direction = "ltr"
-    ctx.fillText("decomysofreh.ir", marginX, H - 72)
+    ctx.fillText("decomysofreh.ir", marginX, H - 84)
     ctx.direction = "rtl"
     ctx.textAlign = "right"
-    ctx.fillText(faNum(page), W - marginX, H - 72)
+    ctx.fillText(faNum(page), W - marginX, H - 84)
 
     // Cover: logo, title, count and date. Nothing else.
     if (index === 0) {
       ctx.textAlign = "center"
-      if (logo) ctx.drawImage(logo, W / 2 - 80, 520, 160, 160)
-      ctx.fillStyle = INK
+      diamond(ctx, W / 2, 452, 13, pal.gold)
+      diamond(ctx, W / 2, 452, 6, pal.red)
+      diamond(ctx, W / 2 - 56, 452, 7, pal.diamondSoft)
+      diamond(ctx, W / 2 + 56, 452, 7, pal.diamondSoft)
+      if (logo) ctx.drawImage(logo, W / 2 - 80, 500, 160, 160)
+      ctx.fillStyle = pal.ink
       ctx.font = font(700, 56)
       const titleLines = wrap(ctx, `نامه‌های سفرهٔ ${sofrehName}`, W - 300)
-      titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 800 + i * 84))
+      titleLines.forEach((line, i) => ctx.fillText(line, W / 2, 790 + i * 84))
       ctx.font = font(400, 32)
-      ctx.fillStyle = MUTED
-      ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, 800 + titleLines.length * 84 + 30)
+      ctx.fillStyle = pal.muted
+      const metaY = 790 + titleLines.length * 84 + 30
+      ctx.fillText(`${faNum(letters.length)} نامه · ${date}`, W / 2, metaY)
+      diamond(ctx, W / 2, metaY + 64, 9, pal.gold)
+      diamond(ctx, W / 2, metaY + 64, 4, pal.red)
       return
     }
 
@@ -155,34 +308,43 @@ async function createPainter(sofrehName: string, letters: PdfLetter[]): Promise<
     let y = 300
     if (part.letter.guest) {
       ctx.textAlign = "right"
-      ctx.fillStyle = INK
+      ctx.fillStyle = pal.ink
       ctx.font = font(700, 46)
       ctx.fillText(part.continued ? `${part.letter.guest} (ادامه)` : part.letter.guest, W - marginX, y)
       y += 58
       if (part.first && part.letter.kind) {
         ctx.font = font(400, 28)
-        ctx.fillStyle = MUTED
+        ctx.fillStyle = pal.gold
         ctx.fillText(part.letter.kind, W - marginX, y)
         y += 30
       }
       y += 46
     }
-    ctx.fillStyle = INK
-    ctx.font = font(400, 38)
-    ctx.textAlign = "right"
-    part.lines.forEach((line, j) => ctx.fillText(line, W - marginX, y + j * lineH))
-    if (part.first && part.letter.notes.length) {
-      ctx.font = font(400, 28)
-      ctx.fillStyle = MUTED
-      ctx.fillText(part.letter.notes.join(" · "), W - marginX, y + part.lines.length * lineH + 44)
+    // Blocks were paginated against bodyTop/contTop; replay the same
+    // cursor so painted baselines match the pagination math.
+    let cursor = part.first ? bodyTop : contTop
+    for (const block of part.blocks) {
+      cursor += block.gapBefore
+      if (block.ornament) {
+        diamond(ctx, W / 2, cursor + 12, 9, pal.gold)
+        diamond(ctx, W / 2, cursor + 12, 4, pal.red)
+        diamond(ctx, W / 2 - 44, cursor + 12, 5, pal.diamondSoft)
+        diamond(ctx, W / 2 + 44, cursor + 12, 5, pal.diamondSoft)
+      } else if (block.text) {
+        ctx.font = font(block.weight, block.size)
+        ctx.fillStyle = pal[block.color]
+        ctx.textAlign = block.align
+        ctx.fillText(block.text, block.align === "center" ? W / 2 : W - marginX, cursor + block.size)
+      }
+      cursor += block.lineH
     }
   }
 
   return { total: parts.length + 1, paint }
 }
 
-export async function renderLetterPages(sofrehName: string, letters: PdfLetter[]): Promise<HTMLCanvasElement[]> {
-  const painter = await createPainter(sofrehName, letters)
+export async function renderLetterPages(sofrehName: string, letters: PdfLetter[], theme: PdfTheme = "dark"): Promise<HTMLCanvasElement[]> {
+  const painter = await createPainter(sofrehName, letters, theme)
   return Array.from({ length: painter.total }, (_, i) => {
     const canvas = document.createElement("canvas")
     painter.paint(i, canvas)
@@ -198,27 +360,11 @@ type PageImage = {
   height: number
 }
 
-async function encodePage(canvas: HTMLCanvasElement, colour: boolean): Promise<PageImage> {
-  const CompressionStreamCtor = (globalThis as { CompressionStream?: typeof CompressionStream }).CompressionStream
-  if (!colour && CompressionStreamCtor) {
-    // A letter page is ink on white: grayscale + deflate is several
-    // times smaller than a colour JPEG of the same page, which is
-    // what made a 296-page export come out at 51MB.
-    try {
-      const ctx = canvas.getContext("2d", { willReadFrequently: true })!
-      const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-      const gray = new Uint8Array(canvas.width * canvas.height)
-      // The green channel is close enough to luminance for ink,
-      // muted text and the gold logo, and far cheaper to extract.
-      for (let i = 1, j = 0; i < rgba.length; i += 4, j++) gray[j] = rgba[i]
-      const stream = new Blob([gray as BlobPart]).stream().pipeThrough(new CompressionStreamCtor("deflate"))
-      const data = new Uint8Array(await new Response(stream).arrayBuffer())
-      return { data, filter: "FlateDecode", colorSpace: "DeviceGray", width: canvas.width, height: canvas.height }
-    } catch {
-      // Fall through to JPEG below.
-    }
-  }
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", colour ? 0.85 : 0.75))
+async function encodePage(canvas: HTMLCanvasElement): Promise<PageImage> {
+  // Every page is colour now (dark themed background, gold frame), so
+  // pages encode as JPEG. The flat dark background compresses well;
+  // 0.82 keeps cream text crisp without ballooning the file.
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.82))
   if (!blob) throw new Error("page render failed")
   return { data: new Uint8Array(await blob.arrayBuffer()), filter: "DCTDecode", colorSpace: "DeviceRGB", width: canvas.width, height: canvas.height }
 }
@@ -389,8 +535,9 @@ export async function exportLettersPdf(
   letters: PdfLetter[],
   password: string | null,
   onProgress?: (done: number, total: number) => void,
+  theme: PdfTheme = "dark",
 ): Promise<Blob> {
-  const painter = await createPainter(sofrehName, letters)
+  const painter = await createPainter(sofrehName, letters, theme)
   const images: PageImage[] = []
   // One reused canvas, encoded page by page. Painting every page
   // first kept hundreds of full-page bitmaps alive at once (about
@@ -399,7 +546,7 @@ export async function exportLettersPdf(
   const canvas = document.createElement("canvas")
   for (let i = 0; i < painter.total; i++) {
     painter.paint(i, canvas, scale)
-    images.push(await encodePage(canvas, i === 0))
+    images.push(await encodePage(canvas))
     onProgress?.(i + 1, painter.total)
     // Let the progress label and spinner paint between pages.
     if (i % 2 === 1) await new Promise((r) => setTimeout(r, 0))
