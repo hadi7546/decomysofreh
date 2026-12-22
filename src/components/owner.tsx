@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, KeyRoundIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, KeyRoundIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SearchIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -37,6 +37,7 @@ import { PasswordChecklist, passwordChecks } from "@/components/password-checkli
 import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink, voiceFilename } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
+import { matchesSearch } from "@/lib/message-search"
 
 type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; videoEnc?: VideoEnc | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
 
@@ -221,6 +222,9 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
   const [reelsOpen, setReelsOpen] = useState(false)
+  // Search runs here, over the already-decrypted messages; the query
+  // and letter text never go to the server.
+  const [msgQuery, setMsgQuery] = useState("")
   const reelsRef = useRef<HTMLDivElement>(null)
   const scrollReels = useCallback((dir: 1 | -1) => {
     const el = reelsRef.current
@@ -495,6 +499,11 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     ),
   }))
   const items = pages.flatMap((p) => p.items)
+  const searching = unlocked && msgQuery.trim().length > 0
+  const visibleItems = searching ? items.filter((it) => matchesSearch(msgQuery, it.guest, it.message, ITEMS[it.kind])) : items
+  // The reader follows the same list the owner sees: filtered while
+  // searching, everything otherwise. Its counter uses this length.
+  const readerItems = visibleItems
   // Username is the user's, stored on the first page; a continuation page
   // opening must not prompt for it again.
   const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
@@ -822,7 +831,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
 
       {unlocked && items.length > 0 && (
         <div className="order-4 mt-6 space-y-1.5 lg:mt-0">
-          <Button size="xl" className="w-full" onClick={() => setReelsOpen(true)}>
+          <Button size="xl" className="w-full" disabled={readerItems.length === 0} onClick={() => setReelsOpen(true)}>
             <PlayIcon />
             خواندن پیام‌ها
           </Button>
@@ -837,14 +846,42 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           </h2>
           {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={(id) => falFor({ falId: id } as OwnerItem)} onLoadMedia={pdfMedia} />}
         </div>
+        {unlocked && items.length > 0 && (
+          <div className="mb-3">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                type="search"
+                value={msgQuery}
+                onChange={(e) => setMsgQuery(e.target.value)}
+                placeholder="جست‌وجو بین پیام‌ها"
+                aria-label="جست‌وجو بین پیام‌ها"
+                className="h-12 rounded-2xl ps-11 pe-11 text-base [&::-webkit-search-cancel-button]:hidden"
+              />
+              {msgQuery && (
+                <button type="button" aria-label="پاک کردن جست‌وجو" onClick={() => setMsgQuery("")} className="absolute end-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground transition hover:bg-muted hover:text-foreground">
+                  <XIcon className="size-5" />
+                </button>
+              )}
+            </div>
+            {searching && (
+              <p className="mt-2 px-1 text-sm text-muted-foreground" role="status">
+                {visibleItems.length > 0 ? fa(visibleItems.length) + " پیام پیدا شد" : "پیامی پیدا نشد"}
+              </p>
+            )}
+          </div>
+        )}
         {items.length === 0 && <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">هنوز کسی چیزی نچیده. لینک سفره رو بفرست.</p>}
+        {searching && visibleItems.length === 0 && (
+          <p className="rounded-2xl border border-dashed p-5 text-center text-muted-foreground">پیامی پیدا نشد. یه کلمهٔ دیگه رو امتحان کن.</p>
+        )}
         {/* own scroll box: a long guest list must not stretch the page.
             Base UI sizes scroll content to fit-content, so one wide card
             (attachment chips, long guest name) widens the whole list past
             the column and RTL clips every card's left edge; pin it to 0. */}
         <ScrollArea className="max-h-[30rem] lg:max-h-[calc(100dvh-17rem)] [&_[data-slot=scroll-area-content]]:min-w-0!">
         <ul className="space-y-2.5 pe-2.5">
-          {items.map((it) => {
+          {visibleItems.map((it) => {
             const file = fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName && it.fileSize != null ? it.fileName + " · " + humanSize(it.fileSize) : null
             return (
             <li key={it.id}>
@@ -977,7 +1014,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
             <button type="button" aria-label="پیام قبلی" onClick={() => scrollReels(-1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronUpIcon className="size-6" /></button>
             <button type="button" aria-label="پیام بعدی" onClick={() => scrollReels(1)} className="flex size-11 items-center justify-center rounded-full border border-white/15 bg-white/10 backdrop-blur transition hover:border-[#e7b45a]/60 hover:bg-white/20"><ChevronDownIcon className="size-6" /></button>
           </div>
-          {items.map((it, i) => {
+          {readerItems.map((it, i) => {
             const longMessage = (it.message?.length ?? 0) > 420
             const expanded = !!readerExpanded[it.id]
             const fal = it.falId ? falMap[it.falId] : undefined
@@ -991,7 +1028,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center lg:max-w-3xl lg:rounded-[2rem] lg:border lg:border-white/10 lg:bg-white/[0.035] lg:px-16 lg:py-10 lg:shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
                 <div className="flex w-full shrink-0 items-center gap-4">
                   <span className="h-px flex-1 bg-gradient-to-l from-[#e7b45a]/50 to-transparent" />
-                  <p className="rounded-full border border-[#e7b45a]/30 bg-[#e7b45a]/10 px-3.5 py-1 text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(items.length)}</p>
+                  <p className="rounded-full border border-[#e7b45a]/30 bg-[#e7b45a]/10 px-3.5 py-1 text-sm font-bold text-[#e7b45a]">{fa(i + 1)} از {fa(readerItems.length)}</p>
                   <span className="h-px flex-1 bg-gradient-to-r from-[#e7b45a]/50 to-transparent" />
                 </div>
                 <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasMedia ? "mt-3 h-14 w-14 object-contain sm:h-16 sm:w-16 lg:h-20 lg:w-20" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28 lg:h-32 lg:w-32")} />
