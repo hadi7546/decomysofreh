@@ -341,15 +341,19 @@ function recordCanvas(canvas: HTMLCanvasElement, draw: (t: number) => void, dura
     }
     recorder.onerror = () => resolve(null)
     const start = performance.now()
-    const tick = () => {
+    // Interval, not requestAnimationFrame: rAF pauses when the page is
+    // backgrounded or the screen dims, which used to stop the tick (and
+    // with it the recording) a few seconds in, truncating long voices.
+    const timer = setInterval(() => {
       const t = performance.now() - start
       draw(Math.min(t, durationMs))
-      if (t < durationMs) requestAnimationFrame(tick)
-      else if (recorder.state !== "inactive") recorder.stop()
-    }
+      if (t >= durationMs) {
+        clearInterval(timer)
+        if (recorder.state !== "inactive") recorder.stop()
+      }
+    }, 33)
     draw(0)
     recorder.start(250)
-    requestAnimationFrame(tick)
   })
 }
 
@@ -463,10 +467,14 @@ export async function renderVoiceVideo(
     const source = audioCtx.createBufferSource()
     source.buffer = buffer
     source.connect(destination)
+    // The render runs in real time; keep the screen on so the phone
+    // does not sleep mid-voice and cut the video short.
+    const wakeLock = await navigator.wakeLock?.request("screen").catch(() => null)
     const filePromise = recordCanvas(canvas, draw, duration * 1000 + 250, destination.stream)
     await audioCtx.resume()
     source.start()
     const file = await filePromise
+    await wakeLock?.release().catch(() => null)
     await audioCtx.close().catch(() => null)
     if (file) {
       const ext = file.name.endsWith(".mp4") ? "mp4" : "webm"
