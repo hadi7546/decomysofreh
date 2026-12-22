@@ -555,8 +555,17 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     const out: PdfMedia = { photo: null, files: [], failed: 0 }
     if (it.audioEnc) {
       const blob = await audioBlob(it)
-      if (blob) out.files.push({ name: voiceFilename(it.guest, it.audioEnc.mime, it.id), mime: it.audioEnc.mime, data: new Uint8Array(await blob.arrayBuffer()), desc: "پیام صوتی " + it.guest })
-      else out.failed++
+      if (blob) {
+        // A webm/opus attachment has no player in most PDF readers,
+        // so the voice rides as MP3; if transcoding fails the
+        // original is embedded and counted in the failure toast.
+        const mp3 = it.audioEnc.mime.includes("mpeg") ? null : await import("@/lib/voice-mp3").then((m) => m.voiceToMp3(blob)).catch(() => null)
+        if (mp3) out.files.push({ name: voiceFilename(it.guest, "audio/mpeg", it.id), mime: "audio/mpeg", data: mp3, desc: "پیام صوتی " + it.guest })
+        else {
+          out.files.push({ name: voiceFilename(it.guest, it.audioEnc.mime, it.id), mime: it.audioEnc.mime, data: new Uint8Array(await blob.arrayBuffer()), desc: "پیام صوتی " + it.guest })
+          if (!it.audioEnc.mime.includes("mpeg")) out.failed++
+        }
+      } else out.failed++
     }
     if (key && isVideoEnc(it.videoEnc)) {
       try {
@@ -2355,9 +2364,9 @@ function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal, onL
           photo: loaded?.photo ?? null,
           attachments: loaded?.files ?? [],
           notes: [
-            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه", attachment: voice.name } : "پیام صوتی داره"] : []),
-            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه", attachment: video.name } : "پیام ویدیویی داره"] : []),
-            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن تا باز بشه`, attachment: f.name })),
+            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن", attachment: voice.name } : "پیام صوتی داره"] : []),
+            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن", attachment: video.name } : "پیام ویدیویی داره"] : []),
+            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن یا از ضمیمه‌های PDF بازش کن`, attachment: f.name })),
             ...(!loaded?.photo && !otherFiles.length && (fileMetas[it.id] || it.fileName) ? ["عکس یا فایل داره"] : []),
           ],
         }
