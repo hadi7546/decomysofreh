@@ -2046,7 +2046,7 @@ function ItemDrawer({
   return (
     <>
       <Drawer open={!!item} onOpenChange={(o) => !o && onClose()}>
-        <DrawerPopup showBar className="mx-auto max-w-md lg:max-w-3xl">
+        <DrawerPopup showBar className="mx-auto w-full max-w-[min(100vw,28rem)] lg:max-w-3xl">
           {item && (
             <>
               <DrawerHeader className="flex-row items-center gap-3 lg:px-8">
@@ -2056,7 +2056,7 @@ function ItemDrawer({
                   <DrawerDescription>{ITEMS[item.kind]}</DrawerDescription>
                 </div>
               </DrawerHeader>
-              <DrawerPanel className="space-y-4 lg:px-8">
+              <DrawerPanel className="min-w-0 space-y-4 overflow-x-hidden lg:px-8">
                 {unlocked && item.audioEnc && priv && (
                   audioUrl ? (
                     <VoicePlayer src={audioUrl} autoPlay onDownload={() => onDownloadAudio?.(item)} downloadBusy={exportBusy === "audio:" + item.id} />
@@ -2115,7 +2115,7 @@ function ItemDrawer({
                 {unlocked && priv && (
                   <div className="space-y-2 border-t pt-4">
                     <p className="text-sm font-bold">خروجی گرفتن از این پیام</p>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                       <Button variant="outline" size="xl" loading={exportBusy === "image:" + item.id} disabled={!!exportBusy && exportBusy !== "image:" + item.id} onClick={() => onExportImage?.(item)}>
                         <ImageDownIcon />
                         عکس پیام
@@ -2126,7 +2126,7 @@ function ItemDrawer({
                       </Button>
                     </div>
                     {item.audioEnc && (
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
                         <Button variant="outline" size="xl" loading={exportBusy === "voice:" + item.id} disabled={!!exportBusy && exportBusy !== "voice:" + item.id} onClick={() => onExportVoice?.(item)}>
                           <ClapperboardIcon />
                           {exportBusy === "voice:" + item.id ? fa(Math.round((exportProgress ?? 0) * 100)) + "٪" : "ویدیوی صدا"}

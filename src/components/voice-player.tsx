@@ -68,7 +68,7 @@ export function VoicePlayer({
   }
 
   return (
-    <div dir="rtl" className={cn("w-full rounded-3xl border border-[#e7b45a]/25 bg-[#171008]/90 px-3.5 py-3 text-[#f6eddd] shadow-[0_18px_45px_-24px_rgba(0,0,0,0.9)]", className)}>
+    <div dir="rtl" className={cn("w-full min-w-0 rounded-3xl border border-[#e7b45a]/25 bg-[#171008]/90 px-3.5 py-3 text-[#f6eddd] shadow-[0_18px_45px_-24px_rgba(0,0,0,0.9)]", className)}>
       <audio
         ref={audioRef}
         src={src}
@@ -81,7 +81,7 @@ export function VoicePlayer({
         onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
       />
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={toggle}
@@ -92,13 +92,13 @@ export function VoicePlayer({
         </button>
         <div className="min-w-0 flex-1">
           <div dir="ltr" className="relative">
-            <div aria-hidden className="flex h-9 items-center gap-[3px] overflow-hidden">
+            <div aria-hidden className="flex h-9 min-w-0 items-center gap-[3px] overflow-hidden">
               {BARS.map((h, i) => (
                 <span
                   key={i}
                   style={{ height: h }}
                   className={cn(
-                    "w-[3px] shrink-0 rounded-full transition-colors",
+                    "w-[3px] min-w-0 flex-1 rounded-full transition-colors",
                     i / BARS.length <= progress ? "bg-[#e7b45a]" : "bg-white/25",
                     playing && i / BARS.length <= progress && "animate-pulse",
                   )}
