@@ -1,5 +1,5 @@
 // The owner's unwrapped private key, kept in this browser only, as a non-extractable CryptoKey in IndexedDB
-import { deriveKeys, KDF_ITERATIONS, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
+import { b64u, decryptWrappedPkcs8, deriveKeys, KDF_ITERATIONS, newKeypair, newSalt, unwrapPrivate, wrapPrivatePkcs8 } from "@/lib/e2e"
 
 const DB = "sofreh-keys"
 const STORE = "keys"
@@ -84,4 +84,36 @@ export async function ownerAuthKey(id: string, password: string) {
   if (!kdfSalt) return null
   const { authKey } = await deriveKeys(password, kdfSalt, iterations)
   return authKey
+}
+
+// Change the password from a logged-in session, without the current
+// password: re-wrap the same private key (kept in this browser) under a
+// key derived from the new password, with a fresh salt. The session
+// stays valid, so the owner is not signed out, and letters keep
+// opening because the keypair does not change. If the private key is
+// not in this browser (or is an old non-extractable copy from before
+// this feature), the owner must log in again with the current password
+// first; nothing is changed in that case.
+export async function changePassword(id: string, newPassword: string) {
+  const relogin = "برای عوض کردن رمز، اول یه بار از سفره خارج شو و با رمز فعلی‌ت دوباره وارد شو، بعد از همین‌جا رمز رو عوض کن."
+  const key = await loadKey(id)
+  if (!key) return { error: relogin }
+  const pkcs8 = await crypto.subtle.exportKey("pkcs8", key).then(b64u).catch(() => null)
+  if (!pkcs8) return { error: relogin }
+  const salt = newSalt()
+  const { authKey, wrapKey } = await deriveKeys(newPassword, salt, KDF_ITERATIONS)
+  const wrappedKey = await wrapPrivatePkcs8(wrapKey, pkcs8)
+  // Never send a wrapped key we have not proven opens back to the same
+  // private key; a bad wrap would lock the letters away for good.
+  const check = await decryptWrappedPkcs8(wrapKey, wrappedKey).catch(() => null)
+  if (check !== pkcs8) return { error: "رمز عوض نشد، دوباره امتحان کن." }
+  const res = await fetch("/api/sofreh/" + id + "/owner/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ kdfSalt: salt, authKey, wrappedKey }),
+  }).catch(() => null)
+  const data = (await res?.json().catch(() => null)) as { error?: string } | null
+  if (!res?.ok) return { error: data?.error ?? "اینترنت قطع شد، دوباره امتحان کن." }
+  await saveKey(id, key)
+  return { error: null }
 }

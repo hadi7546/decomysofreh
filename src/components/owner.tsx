@@ -1,6 +1,6 @@
 "use client"
 
-import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, KeyRoundIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
@@ -32,7 +32,8 @@ import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, DECOR_BUNDLE_PRI
 import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideoEnc, openVideoBytes, type VideoEnc, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
-import { forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { changePassword, forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
+import { PasswordChecklist, passwordChecks } from "@/components/password-checklist"
 import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink, voiceFilename } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
@@ -903,6 +904,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           <h2 className="mb-1 flex items-center gap-2 text-lg font-bold"><SettingsIcon className="size-5" />تنظیمات سفره</h2>
           <p className="mb-3 text-sm text-muted-foreground">اسم سفره، طرح، اسم مهمون‌ها و نام کاربری‌ش رو همین‌جا عوض کن.</p>
           {settingsFields}
+          <ChangePassword id={id} />
           <div className="mt-6 border-t border-foreground/10 pt-5">
             <p className="mb-3 text-sm font-bold">اخبار و هدایا</p>
             <div className="flex flex-wrap gap-2">
@@ -2020,6 +2022,55 @@ function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDo
       </form>
     </main>
     </ThemeVarsProvider>
+  )
+}
+
+// Change password from the logged-in session, no current password
+// needed. The session stays valid after the change.
+function ChangePassword({ id }: { id: string }) {
+  const [password, setPassword] = useState("")
+  const [password2, setPassword2] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const valid = passwordChecks(password).every((c) => c.ok) && password === password2
+  return (
+    <div className="mt-6 border-t border-foreground/10 pt-5">
+      <h3 className="mb-1 flex items-center gap-2 text-base font-bold"><KeyRoundIcon className="size-5" />تغییر رمز</h3>
+      <p className="mb-3 text-sm leading-6 text-muted-foreground">
+        رمز جدید رو بزن؛ رمز قبلی لازم نیست و بعد از عوض شدنش هم از سفره بیرون نمی‌ری. هشدار: هر کسی که به همین حساب واردشده دسترسی داشته باشه می‌تونه رمز رو عوض کنه، پس گوشی و مرورگرت رو دست کسی نده.
+      </p>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault()
+          if (!valid || busy) return
+          setBusy(true)
+          setError(null)
+          setDone(false)
+          const r = await changePassword(id, password).catch(() => ({ error: "رمز عوض نشد، دوباره امتحان کن." }))
+          setBusy(false)
+          if (r.error) return setError(r.error)
+          setPassword("")
+          setPassword2("")
+          setDone(true)
+          toastManager.add({ title: "رمزت عوض شد.", type: "success" })
+        }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="new-password">رمز جدید</Label>
+          <Input id="new-password" type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="new-password2">تکرار رمز جدید</Label>
+          <Input id="new-password2" type="password" required autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} className="h-11 text-base" aria-invalid={password2.length > 0 && password !== password2} />
+        </div>
+        <PasswordChecklist password={password} password2={password2} />
+        {error && <p role="alert" className="text-sm leading-6 text-destructive-foreground">{error}</p>}
+        {done && <p className="text-sm font-bold text-gold">رمزت عوض شد. از این به بعد با رمز جدید وارد شو.</p>}
+        <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!valid}>تغییر رمز</Button>
+      </form>
+    </div>
   )
 }
 

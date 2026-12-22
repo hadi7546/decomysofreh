@@ -50,7 +50,10 @@ export async function newKeypair(wrapKey: CryptoKey) {
 export async function unwrapPrivate(wrapKey: CryptoKey, wrappedKey: string) {
   const w = JSON.parse(wrappedKey) as Wrapped
   const pkcs8 = await subtle().decrypt({ name: "AES-GCM", iv: unb64u(w.iv) }, wrapKey, unb64u(w.ct))
-  return subtle().importKey("pkcs8", pkcs8, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+  // Extractable so a logged-in owner can change the password without the
+  // current one: the same private key is re-wrapped under the new
+  // password. The key still never leaves this browser (IndexedDB only).
+  return subtle().importKey("pkcs8", pkcs8, { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"])
 }
 
 export const importPublic = (pubKey: string) =>
