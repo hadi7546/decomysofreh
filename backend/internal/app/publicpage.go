@@ -10,15 +10,11 @@ import (
 	"time"
 )
 
-// Public page (/public): total sofreh count and the public sofrehs as
-// [id, name, itemCount, design] tuples only. A sofreh appears only if
-// its owner opted in (is_public) AND it uses one of the 8 built-in
-// carpet designs with no custom uploaded image — Hadi's rule:
-// «فقط اونایی که انتخاب میکنن و فقط اونایی که از تصویر سفره های
-// خودمون استفاده میکنن». The design key lets tiles render that
-// carpet's palette/pattern; no custom image, guest names or letters
-// ever leave the server. One query, payload cached in memory for
-// 5 minutes, so the page stays cheap under the Yalda-night surge.
+// Public page (/public): every sofreh as [id, name, itemCount, design]
+// tuples, at Hadi's order (2026-12-23, «پابلیک رو با همه سفره‌ها فعال
+// کن»). Custom uploaded images still never leave the server: an
+// upload-design sofreh renders with a built-in palette instead. No
+// guest names or letters. Payload cached in memory for 5 minutes.
 
 type publicPageTile [5]any // id, name, items, design, dots (base64: x,y,kind bytes per item)
 
@@ -53,12 +49,9 @@ func bustPublicPageCache() {
 	publicPageCache.Unlock()
 }
 
-// eligiblePublic is the one place the public-page rule lives: opt-in,
-// built-in design only, no custom image. Design and image are uniform
-// across a sofreh's pages (setSofrehDesign updates the whole group).
-const eligiblePublic = `s.page = 0 AND s.is_public = 1 AND s.deleted_at IS NULL
-	AND s.design IN ('toranj','kashan','qashqai','termeh','gelim','lori','balochi','golvani')
-	AND s.image IS NULL`
+// eligiblePublic is the one place the public-page rule lives: every
+// live sofreh, first page only.
+const eligiblePublic = `s.page = 0 AND s.deleted_at IS NULL`
 
 func publicPageJSON() ([]byte, error) {
 	publicPageCache.Lock()
@@ -73,23 +66,19 @@ func publicPageJSON() ([]byte, error) {
 		return nil, err
 	}
 	if err := sqldbRead.QueryRow(
-		`SELECT COUNT(*) FROM sofreh s INDEXED BY sofreh_public WHERE ` + eligiblePublic,
+		`SELECT COUNT(*) FROM sofreh s WHERE ` + eligiblePublic,
 	).Scan(&data.PublicCount); err != nil {
 		return nil, err
 	}
-	// Every eligible public sofreh, newest first, capped so the payload
-	// stays small. Top ranking is derived from this same scan.
-	// INDEXED BY is load-bearing: without it the planner walks every
-	// page-0 sofreh (79k wide rows) instead of the small partial
-	// sofreh_public index, and the payload took ~18s live, past the
-	// frontend's fetch timeout, so /public never loaded.
+	// Every sofreh, newest first. Item counts come from the dots scan
+	// below, so this stays one plain table walk.
 	rows, err := sqldbRead.Query(`
-		SELECT s.group_id, s.name, s.design,
-			(SELECT COUNT(*) FROM sofreh p JOIN item i ON i.sofreh_id = p.id
-			 WHERE p.group_id = s.group_id)
-		FROM sofreh s INDEXED BY sofreh_public
+		SELECT s.group_id, s.name,
+			CASE WHEN s.design IN ('toranj','kashan','qashqai','termeh','gelim','lori','balochi','golvani')
+				THEN s.design ELSE 'toranj' END
+		FROM sofreh s
 		WHERE ` + eligiblePublic + `
-		ORDER BY s.created_at DESC LIMIT 2000`)
+		ORDER BY s.created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -97,11 +86,10 @@ func publicPageJSON() ([]byte, error) {
 	data.Tiles = []publicPageTile{}
 	for rows.Next() {
 		var id, name, design string
-		var items int
-		if err := rows.Scan(&id, &name, &design, &items); err != nil {
+		if err := rows.Scan(&id, &name, &design); err != nil {
 			return nil, err
 		}
-		data.Tiles = append(data.Tiles, publicPageTile{id, name, items, design, ""})
+		data.Tiles = append(data.Tiles, publicPageTile{id, name, 0, design, ""})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -120,7 +108,7 @@ func publicPageJSON() ([]byte, error) {
 	kindCounts := map[string]int{}
 	irows, err := sqldbRead.Query(`
 		SELECT s.group_id, i.kind, i.x, i.y
-		FROM sofreh s INDEXED BY sofreh_public
+		FROM sofreh s
 		JOIN sofreh p ON p.group_id = s.group_id
 		JOIN item i ON i.sofreh_id = p.id
 		WHERE ` + eligiblePublic)
@@ -136,6 +124,9 @@ func publicPageJSON() ([]byte, error) {
 		}
 		data.TotalItems++
 		kindCounts[kind]++
+		if ti, ok := byID[gid]; ok {
+			data.Tiles[ti][2] = data.Tiles[ti][2].(int) + 1
+		}
 		if ti, ok := byID[gid]; ok && len(dots[ti]) < 35*3 {
 			clamp := func(v float64) byte { return byte(math.Max(0, math.Min(255, math.Round(v*255)))) }
 			dots[ti] = append(dots[ti], clamp(x), clamp(y), kindIdx[kind])

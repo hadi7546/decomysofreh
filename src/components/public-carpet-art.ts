@@ -176,6 +176,13 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
   }
   let requested = false
   return function paint(tile: Tile, x: number, y: number, w: number) {
+    // Overview of every sofreh: tiles are a couple of pixels, so a flat
+    // palette rect is all that reads and keeps 85k tiles paintable.
+    if (w < 7) {
+      c.fillStyle = designPalettes.get(tile.design)?.[0] ?? "#922e3b"
+      c.fillRect(x, y, w + .45, w * aspect + .45)
+      return
+    }
     const gap = Math.max(0, Math.min(6, (w - 34) * .04))
     const h = w * aspect - gap
     w -= gap
