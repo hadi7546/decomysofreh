@@ -16,7 +16,7 @@ import (
 // upload-design sofreh renders with a built-in palette instead. No
 // guest names or letters. Payload cached in memory for 5 minutes.
 
-type publicPageTile [5]any // id, name, items, design, dots (base64: x,y,kind bytes per item)
+type publicPageTile [6]any // id, name, items, design, dots (base64), custom image file (upload design only)
 
 type publicItemStat struct {
 	Kind  string `json:"kind"`
@@ -75,7 +75,8 @@ func publicPageJSON() ([]byte, error) {
 	rows, err := sqldbRead.Query(`
 		SELECT s.group_id, s.name,
 			CASE WHEN s.design IN ('toranj','kashan','qashqai','termeh','gelim','lori','balochi','golvani')
-				THEN s.design ELSE 'toranj' END
+				THEN s.design ELSE 'toranj' END,
+			CASE WHEN s.design = 'upload' THEN COALESCE(s.image,'') ELSE '' END
 		FROM sofreh s
 		WHERE ` + eligiblePublic + `
 		ORDER BY s.created_at DESC`)
@@ -85,11 +86,11 @@ func publicPageJSON() ([]byte, error) {
 	defer rows.Close()
 	data.Tiles = []publicPageTile{}
 	for rows.Next() {
-		var id, name, design string
-		if err := rows.Scan(&id, &name, &design); err != nil {
+		var id, name, design, image string
+		if err := rows.Scan(&id, &name, &design, &image); err != nil {
 			return nil, err
 		}
-		data.Tiles = append(data.Tiles, publicPageTile{id, name, 0, design, ""})
+		data.Tiles = append(data.Tiles, publicPageTile{id, name, 0, design, "", image})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

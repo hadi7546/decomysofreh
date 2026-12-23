@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// The public page lists every live sofreh; a custom uploaded image
-// renders with a built-in palette and never leaves the server.
+// The public page lists every live sofreh, custom uploaded images
+// included.
 func TestPublicPageEligibility(t *testing.T) {
 	setupTicketTest(t)
 	_, err := sqldb.Exec(`INSERT INTO sofreh (id,owner_salt,owner_hash,name,design,image,created_at,group_id,page,is_public) VALUES
@@ -31,9 +31,13 @@ func TestPublicPageEligibility(t *testing.T) {
 	if data.PublicCount != 4 || len(data.Tiles) != 4 {
 		t.Fatalf("publicCount=%d tiles=%v", data.PublicCount, data.Tiles)
 	}
+	found := false
 	for _, tile := range data.Tiles {
-		if tile[3] == "upload" {
-			t.Fatalf("custom design leaked: %v", tile)
+		if tile[0] == "custom" && tile[5] == "photo.webp" {
+			found = true
 		}
+	}
+	if !found {
+		t.Fatalf("custom image tile missing: %v", data.Tiles)
 	}
 }

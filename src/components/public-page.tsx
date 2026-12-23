@@ -6,7 +6,7 @@ import { Logo } from "@/components/logo"
 import { PublicCarpet } from "@/components/public-carpet"
 import { designPalettes, sampleTiles, type Tile as CarpetTile } from "@/components/public-carpet-art"
 
-type Wire = [string, string, number, string, string]
+type Wire = [string, string, number, string, string, string]
 type Result = { tiles: CarpetTile[]; demo?: boolean } | "error" | "loading"
 
 export function PublicPage() {
@@ -23,10 +23,10 @@ export function PublicPage() {
         if (!response.ok) throw new Error()
         const { tiles } = await response.json()
         if (!Array.isArray(tiles)) throw new Error()
-        // Only use the server's opt-in list. Never resolve an arbitrary design URL.
+        
         const publicTiles = (tiles as Wire[])
           .filter(([, , , design]) => designPalettes.has(design))
-          .map(([id, name, items, design, dots]) => ({ id, name, items, design, dots }))
+          .map(([id, name, items, design, dots, image]) => ({ id, name, items, design, dots, image }))
         if (active) setResult({ tiles: publicTiles })
       } catch {
         if (!active) return

@@ -1,6 +1,6 @@
-import { designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CDN_BASE, designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
-export type Tile = { id: string; name: string; items: number; design: string; dots?: string }
+export type Tile = { id: string; name: string; items: number; design: string; dots?: string; image?: string }
 // Wire order matches backend publicItemKinds; one color per item kind.
 export const itemKinds = ["watermelon","pomegranate","ajil","tangerine","persimmon","beetroot","candle","tea","teaglass","divan","shirini","basloogh","masghati","pumpkin","termeh","chocolate","pinecone","flowerpot"] as const
 export const itemColors: Record<string, string> = {
@@ -174,6 +174,8 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
     dot.fillRect(10, 9, 5, 4)
     beads.set(kind, dot.canvas)
   }
+  const photos = new Map<string, HTMLImageElement>()
+  const photoWanted = new Set<string>()
   let requested = false
   return function paint(tile: Tile, x: number, y: number, w: number) {
     // Overview of every sofreh: tiles are a couple of pixels, so a flat
@@ -192,7 +194,24 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
       c.fillStyle = "#170c11aa"
       c.fillRect(x, y + gap * .7, w, h)
     }
-    c.drawImage(carpets.get(tile.design)!, x, y, w + .45, h + .45)
+    // Custom uploaded photo, loaded lazily once the tile is big enough
+    // to read; the built-in palette shows until it arrives.
+    let photo: HTMLImageElement | undefined
+    if (tile.image && w >= 24) {
+      photo = photos.get(tile.id)
+      if (!photo && !photoWanted.has(tile.id)) {
+        photoWanted.add(tile.id)
+        load(CDN_BASE + "/api/sofreh/" + tile.id + "/image?v=" + tile.image.replace(/\.webp$/, ""),
+          image => photos.set(tile.id, image))
+      }
+    }
+    if (photo) {
+      const scale = Math.max(w / photo.width, h / photo.height)
+      const sw = w / scale, sh = h / scale
+      c.drawImage(photo, (photo.width - sw) / 2, (photo.height - sh) / 2, sw, sh, x, y, w + .45, h + .45)
+    } else {
+      c.drawImage(carpets.get(tile.design)!, x, y, w + .45, h + .45)
+    }
     if (!tile.dots) return
     const detailed = w >= 72
     if (detailed && !requested) {
