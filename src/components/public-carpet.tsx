@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, Hand, Maximize, Minus, Plus, Search, X } from "lucide-react"
+import { ArrowLeft, Hand, Image as ImageIcon, Maximize, Minus, Plus, Search, X } from "lucide-react"
 
 import { normalize, type Tile } from "./public-carpet-art"
 import { mountCarpet } from "./public-carpet-view"
@@ -10,7 +10,11 @@ const button = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-
 const panel = "border border-gold/25 bg-[#24151a]/95 shadow-lg"
 const hintKey = "public-carpet-explored"
 
-export function PublicCarpet({ tiles, demo = false }: { tiles: Tile[]; demo?: boolean }) {
+export function PublicCarpet({ tiles: allTiles, demo = false }: { tiles: Tile[]; demo?: boolean }) {
+  const [photosOnly, setPhotosOnly] = useState(false)
+  const tiles = useMemo(
+    () => photosOnly ? allTiles.filter(tile => tile.image) : allTiles,
+    [allTiles, photosOnly])
   const surface = useRef<HTMLCanvasElement>(null)
   const tooltip = useRef<HTMLDivElement>(null)
   const view = useRef<ReturnType<typeof mountCarpet> | null>(null)
@@ -116,6 +120,9 @@ export function PublicCarpet({ tiles, demo = false }: { tiles: Tile[]; demo?: bo
             </div>
             <div className={panel + " pointer-events-auto flex items-center rounded-full p-1"} onClick={dismiss}>
               <button className={button} aria-label="جست‌وجوی سفره" onClick={() => setSearch(true)}><Search /></button>
+              <button className={button + (photosOnly ? " bg-gold text-background" : "")} aria-pressed={photosOnly}
+                aria-label="فقط سفره‌های عکس‌دار" title="فقط عکس‌دارها"
+                onClick={() => { select(-1); setPhotosOnly(v => !v) }}><ImageIcon /></button>
               <span className="mx-1 h-5 w-px bg-gold/25" />
               <button className={button} aria-label="بزرگ‌نمایی" onClick={() => view.current?.zoom(1.8)}><Plus /></button>
               <button className={button} aria-label="کوچک‌نمایی" onClick={() => view.current?.zoom(1/1.8)}><Minus /></button>
