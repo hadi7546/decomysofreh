@@ -106,12 +106,14 @@ func publicPageJSON() ([]byte, error) {
 	}
 	dots := make([][]byte, len(data.Tiles))
 	kindCounts := map[string]int{}
+	// One pass over item joined to its page row for the group id; the
+	// old self-join through page 0 made the all-sofrehs payload build
+	// run past the frontend proxy timeout.
 	irows, err := sqldbRead.Query(`
-		SELECT s.group_id, i.kind, i.x, i.y
-		FROM sofreh s
-		JOIN sofreh p ON p.group_id = s.group_id
-		JOIN item i ON i.sofreh_id = p.id
-		WHERE ` + eligiblePublic)
+		SELECT p.group_id, i.kind, i.x, i.y
+		FROM item i
+		JOIN sofreh p ON p.id = i.sofreh_id
+		WHERE p.deleted_at IS NULL`)
 	if err != nil {
 		return nil, err
 	}
