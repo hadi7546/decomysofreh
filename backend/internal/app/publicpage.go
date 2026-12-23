@@ -171,7 +171,31 @@ func publicPageJSON() ([]byte, error) {
 	return body, err
 }
 
+// The all-sofrehs public page is visible only to Hadi (admin or his
+// own sofreh), the sofreh he named, and tara_mas — his order
+// 2026-12-23: «پابلیک رو به ما نشون بده فقط و اکانت tara_mas».
+var publicPageViewers = map[string]bool{"hadi": true, "lllllllll": true, "tara_mas": true}
+
+func canViewPublicPage(r *http.Request) bool {
+	if hasAdminSession(readCookie(r, adminCookie)) {
+		return true
+	}
+	sid := sessionSofreh(readCookie(r, ownerCookie))
+	if sid == nil {
+		return false
+	}
+	var username string
+	err := sqldbRead.QueryRow(
+		`SELECT COALESCE(username,'') FROM sofreh WHERE group_id = (SELECT group_id FROM sofreh WHERE id = ?) AND page = 0`,
+		*sid).Scan(&username)
+	return err == nil && publicPageViewers[username]
+}
+
 func handlePublicPage(w http.ResponseWriter, r *http.Request) {
+	if !canViewPublicPage(r) {
+		bad(w, "این صفحه فقط برای چند نفر بازه.", 403)
+		return
+	}
 	if rateLimited(r, "public-page", 120, 60000) {
 		bad(w, "کمی بعد دوباره امتحان کن.", 429)
 		return
@@ -181,7 +205,7 @@ func handlePublicPage(w http.ResponseWriter, r *http.Request) {
 		bad(w, "دریافت سفره‌ها ممکن نشد.", 500)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(body)
 }

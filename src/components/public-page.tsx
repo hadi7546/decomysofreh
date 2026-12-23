@@ -7,7 +7,7 @@ import { PublicCarpet } from "@/components/public-carpet"
 import { designPalettes, sampleTiles, type Tile as CarpetTile } from "@/components/public-carpet-art"
 
 type Wire = [string, string, number, string, string, string]
-type Result = { tiles: CarpetTile[]; demo?: boolean } | "error" | "loading"
+type Result = { tiles: CarpetTile[]; demo?: boolean } | "error" | "loading" | "forbidden"
 
 export function PublicPage() {
   const [result, setResult] = useState<Result>("loading")
@@ -20,6 +20,7 @@ export function PublicPage() {
     async function load() {
       try {
         const response = await fetch("/api/public-page", { signal: controller.signal })
+        if (response.status === 403) { if (active) setResult("forbidden"); return }
         if (!response.ok) throw new Error()
         const { tiles } = await response.json()
         if (!Array.isArray(tiles)) throw new Error()
@@ -62,6 +63,8 @@ export function PublicPage() {
               <Logo className="mx-auto mb-3 size-10 text-gold" />
               در حال چیدن سفره‌ها…
             </div>
+          ) : result === "forbidden" ? (
+            <>این صفحه فقط برای چند نفر بازه.</>
           ) : result === "error" ? (
             <>دریافت سفره‌ها ممکن نشد.
               <button className="mx-auto block p-2 font-bold text-gold" onClick={() => {
