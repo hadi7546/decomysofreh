@@ -1,4 +1,4 @@
-import { aspect, createPainter, type Tile } from "./public-carpet-art"
+import { aspect, createOverview, createPainter, type Tile } from "./public-carpet-art"
 
 type Point = { x: number; y: number }
 
@@ -16,10 +16,13 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const pointers = new Map<number, Point>()
   const paint = createPainter(c, refresh)
-  const labels = tiles.map(tile => tile.name)
+  // Keep the whole carpet rectangle portrait (3:4), like a sofreh, on every screen.
+  const cols = Math.min(tiles.length, Math.max(1, Math.round(Math.sqrt(tiles.length * aspect * 3 / 4))))
+  const rows = Math.ceil(tiles.length / cols)
+  const bitmap = createOverview(tiles, cols, rows)
   const view = { x: 0, y: 0, w: 0 }
   const target = { ...view }
-  let width = 0, height = 0, cols = 0, rows = 0, fit = 0
+  let width = 0, height = 0, fit = 0
   let frame = 0, lastFrame = 0, vx = 0, vy = 0
   let selected = -1, hovered = -1
   let start: Point | undefined
@@ -59,6 +62,17 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
     const { x, y, w } = view
     const h = w * aspect
     c.clearRect(0, 0, width, canvas.clientHeight)
+    if (w < 16) {
+      c.imageSmoothingEnabled = false
+      c.drawImage(bitmap, x, y, cols * w, rows * h)
+      c.imageSmoothingEnabled = true
+    } else {
+      drawTiles(x, y, w, h)
+    }
+    highlight(selected, "#ffd17c")
+    highlight(hovered, "#fff3cd")
+  }
+  function drawTiles(x: number, y: number, w: number, h: number) {
     const left = Math.max(0, Math.floor(-x / w))
     const right = Math.min(cols, Math.ceil((width - x) / w))
     const bottom = Math.min(rows, Math.ceil((canvas.clientHeight - y) / h))
@@ -77,12 +91,10 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
           c.roundRect(tx + w * .06, ty + h - bar - 10, w * .88, bar, bar / 2)
           c.fill()
           c.fillStyle = "#fff2cf"
-          c.fillText(labels[i], tx + w / 2, ty + h - bar / 2 - 10, w * .8)
+          c.fillText(tiles[i].name, tx + w / 2, ty + h - bar / 2 - 10, w * .8)
         }
       }
     }
-    highlight(selected, "#ffd17c")
-    highlight(hovered, "#fff3cd")
   }
   function highlight(i: number, color: string) {
     if (i < 0) return
@@ -161,11 +173,6 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
     height = Math.max(1, canvas.clientHeight - 76)
     if (!width) return
     const overview = !view.w || view.w <= fit + .1
-    if (overview) {
-      // Keep the whole carpet rectangle portrait (3:4), like a sofreh, on every screen.
-      cols = Math.min(tiles.length, Math.max(1, Math.round(Math.sqrt(tiles.length * aspect * 3 / 4))))
-      rows = Math.ceil(tiles.length / cols)
-    }
     fit = Math.min(540, width / cols, height / rows / aspect)
     if (overview) reset()
     else {
@@ -211,7 +218,7 @@ export function mountCarpet(canvas: HTMLCanvasElement, tooltip: HTMLDivElement, 
       if (hovered !== i) {
         hovered = i
         canvas.style.cursor = view.w >= 96 ? "pointer" : "zoom-in"
-        tooltip.textContent = labels[i]
+        tooltip.textContent = tiles[i].name
         tooltip.hidden = false
         refresh()
       }

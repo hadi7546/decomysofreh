@@ -1,6 +1,12 @@
 import { CDN_BASE, designImage, itemArtImage, type CarpetKey, type ItemKind } from "@/lib/catalog"
 
-export type Tile = { id: string; name: string; items: number; design: string; dots?: string; image?: string }
+export function normalize(name: string) {
+  return name.toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک")
+    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+    .replace(/[\s\u200cـ\u064b-\u065f]/g, "")
+}
+
+export type Tile = { id: string; name: string; searchName: string; design: string; dots?: string; image?: string }
 // Wire order matches backend publicItemKinds; one color per item kind.
 export const itemKinds = ["watermelon","pomegranate","ajil","tangerine","persimmon","beetroot","candle","tea","teaglass","divan","shirini","basloogh","masghati","pumpkin","termeh","chocolate","pinecone","flowerpot"] as const
 export const itemColors: Record<string, string> = {
@@ -54,9 +60,8 @@ export function sampleTiles(count: number): Tile[] {
     const items = Math.floor(rand() * 200)
     const bytes = Array.from({ length: Math.min(items, 35) * 3 }, (_, j) =>
       j % 3 === 2 ? Math.floor(rand() * itemKinds.length) : Math.floor(20 + rand() * 215))
-    return { id: String(i),
-      name: "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa"),
-      items, design: pick(sampleDesigns), dots: btoa(String.fromCharCode(...bytes)) }
+    const name = "سفره‌ی " + pick(["یلدا","هادی","مریم","بهار","سارا","آرمان"]) + " " + (i+1).toLocaleString("fa")
+    return { id: String(i), name, searchName: normalize(name), design: pick(sampleDesigns), dots: btoa(String.fromCharCode(...bytes)) }
   })
 }
 
@@ -142,6 +147,23 @@ function woven(design: string, base: string, thread: string) {
   return c.canvas
 }
 
+// One opaque pixel per tile. Unused cells in the last row stay transparent.
+export function createOverview(tiles: Tile[], cols: number, rows: number) {
+  const c = sprite(cols, rows)
+  const pixels = c.createImageData(cols, rows)
+  const colors = new Map<string, number>()
+  for (const [design, [base]] of designPalettes) colors.set(design, parseInt(base.slice(1), 16))
+  for (let i = 0; i < tiles.length; i++) {
+    const rgb = colors.get(tiles[i].design)!
+    pixels.data[i * 4] = rgb >> 16
+    pixels.data[i * 4 + 1] = (rgb >> 8) & 255
+    pixels.data[i * 4 + 2] = rgb & 255
+    pixels.data[i * 4 + 3] = 255
+  }
+  c.putImageData(pixels, 0, 0)
+  return c.canvas
+}
+
 export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) {
   const carpets = new Map<string, CanvasImageSource>()
   const beads = new Map<string, HTMLCanvasElement>()
@@ -178,13 +200,6 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
   const photoWanted = new Set<string>()
   let requested = false
   return function paint(tile: Tile, x: number, y: number, w: number) {
-    // Overview of every sofreh: tiles are a couple of pixels, so a flat
-    // palette rect is all that reads and keeps 85k tiles paintable.
-    if (w < 7) {
-      c.fillStyle = designPalettes.get(tile.design)?.[0] ?? "#922e3b"
-      c.fillRect(x, y, w + .45, w * aspect + .45)
-      return
-    }
     const gap = Math.max(0, Math.min(6, (w - 34) * .04))
     const h = w * aspect - gap
     w -= gap
@@ -212,7 +227,7 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
     } else {
       c.drawImage(carpets.get(tile.design)!, x, y, w + .45, h + .45)
     }
-    if (!tile.dots) return
+    if (w < 24 || !tile.dots) return
     const detailed = w >= 72
     if (detailed && !requested) {
       requested = true
@@ -220,10 +235,7 @@ export function createPainter(c: CanvasRenderingContext2D, refresh: () => void) 
     }
     const dots = decodeDots(tile.dots)
     if (!dots.length) return
-    // Items must read at every zoom: the overview fits ~1,500 sofrehs, so a
-    // tile is only ~12px on a phone. Draw a sampled subset as colored dots
-    // there instead of skipping items until the tile is big.
-    const maxDots = w < 20 ? 8 : w < 42 ? 16 : dots.length
+    const maxDots = w < 32 ? 6 : w < 48 ? 12 : dots.length
     const stride = Math.max(1, Math.ceil(dots.length / maxDots))
     c.save()
     c.beginPath()

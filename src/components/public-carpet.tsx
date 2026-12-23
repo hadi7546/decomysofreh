@@ -3,18 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, Hand, Maximize, Minus, Plus, Search, X } from "lucide-react"
 
-import type { Tile } from "./public-carpet-art"
+import { normalize, type Tile } from "./public-carpet-art"
 import { mountCarpet } from "./public-carpet-view"
 
 const button = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-gold hover:bg-secondary focus-visible:outline-gold [&>svg]:size-5"
 const panel = "border border-gold/25 bg-[#24151a]/95 shadow-lg"
 const hintKey = "public-carpet-explored"
-
-function normalize(name: string) {
-  return name.toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک")
-    .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
-    .replace(/[\s\u200cـ\u064b-\u065f]/g, "")
-}
 
 export function PublicCarpet({ tiles, demo = false }: { tiles: Tile[]; demo?: boolean }) {
   const surface = useRef<HTMLCanvasElement>(null)
@@ -25,17 +19,20 @@ export function PublicCarpet({ tiles, demo = false }: { tiles: Tile[]; demo?: bo
   const [search, setSearch] = useState(false)
   const [query, setQuery] = useState("")
   const tile = tiles[selected]
-  const names = useMemo(() => tiles.map(tile => normalize(tile.name)), [tiles])
-  const term = normalize(query)
-  const matches: number[] = []
-  if (search && term) {
-    for (let i = 0; i < names.length; i++) {
-      if (names[i] === term) {
-        matches.unshift(i)
-        if (matches.length > 6) matches.pop()
-      } else if (matches.length < 6 && names[i].includes(term)) matches.push(i)
+  const term = search ? normalize(query) : ""
+  const matches = useMemo(() => {
+    const results: number[] = []
+    if (!term) return results
+    // Preserve the old order: last exact match first, then first substrings.
+    for (let i = tiles.length - 1; i >= 0 && results.length < 6; i--) {
+      if (tiles[i].searchName === term) results.push(i)
     }
-  }
+    for (let i = 0; i < tiles.length && results.length < 6; i++) {
+      const name = tiles[i].searchName
+      if (name !== term && name.includes(term)) results.push(i)
+    }
+    return results
+  }, [tiles, term])
 
   const explored = useRef(false)
   const dismiss = useCallback(() => {

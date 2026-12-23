@@ -4,9 +4,9 @@ import { useEffect, useState } from "react"
 
 import { Logo } from "@/components/logo"
 import { PublicCarpet } from "@/components/public-carpet"
-import { designPalettes, sampleTiles, type Tile as CarpetTile } from "@/components/public-carpet-art"
+import { sampleTiles, type Tile as CarpetTile } from "@/components/public-carpet-art"
+import type { CarpetMessage } from "./public-carpet.worker"
 
-type Wire = [string, string, number, string, string, string]
 type Result = { tiles: CarpetTile[]; demo?: boolean } | "error" | "loading" | "forbidden"
 
 export function PublicPage() {
@@ -14,35 +14,33 @@ export function PublicPage() {
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 30000)
-    let active = true
-    async function load() {
-      try {
-        const response = await fetch("/api/public-page", { signal: controller.signal })
-        if (response.status === 403) { if (active) setResult("forbidden"); return }
-        if (!response.ok) throw new Error()
-        const { tiles } = await response.json()
-        if (!Array.isArray(tiles)) throw new Error()
-        
-        const publicTiles = (tiles as Wire[])
-          .filter(([, , , design]) => designPalettes.has(design))
-          .map(([id, name, items, design, dots, image]) => ({ id, name, items, design, dots, image }))
-        if (active) setResult({ tiles: publicTiles })
-      } catch {
-        if (!active) return
-        const local = process.env.NODE_ENV === "development" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-        setResult(local ? { tiles: sampleTiles(1010), demo: true } : "error")
-      } finally {
-        clearTimeout(timeout)
-      }
-    }
-    load()
-    return () => {
-      active = false
+    const tiles: CarpetTile[] = []
+    let worker: Worker | undefined
+    const timeout = window.setTimeout(fail, 30000)
+    function stop() {
       clearTimeout(timeout)
-      controller.abort()
+      worker?.terminate()
     }
+    function fail() {
+      stop()
+      const local = process.env.NODE_ENV === "development" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+      setResult(local ? { tiles: sampleTiles(1010), demo: true } : "error")
+    }
+    try {
+      worker = new Worker(new URL("./public-carpet.worker.ts", import.meta.url))
+      worker.onerror = worker.onmessageerror = fail
+      worker.onmessage = ({ data }: MessageEvent<CarpetMessage>) => {
+        if (Array.isArray(data)) tiles.push(...data)
+        else if (data === "error") fail()
+        else {
+          stop()
+          setResult(data === "forbidden" ? data : { tiles })
+        }
+      }
+    } catch {
+      fail()
+    }
+    return stop
   }, [attempt])
 
   return (
