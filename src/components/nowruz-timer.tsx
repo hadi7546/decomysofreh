@@ -59,7 +59,7 @@ export function NowruzTimer({ children }: { children: ReactNode }) {
           </h2>
           {now < HAFT_SIN_FROM && (
             <>
-              <p className="mt-1 text-xs leading-6 text-muted-foreground">۲۰ اسفند</p>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">۱ اسفند</p>
               <Clock remaining={HAFT_SIN_FROM - now} />
             </>
           )}
