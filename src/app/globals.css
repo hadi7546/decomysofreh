@@ -476,6 +476,29 @@ html[data-nowruz], html:has(.spring-preview) {
   --gold: color-mix(in oklab, #e7b45a, #bedb98 var(--buds));
 }
 
+.spring-lens {
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  width: clamp(240px, 30vw, 460px);
+  aspect-ratio: 1;
+  backdrop-filter: url("#spring-palette");
+  mask-image: radial-gradient(circle closest-side, black 52%, transparent 100%);
+  opacity: 0;
+  transition: opacity 450ms ease-out;
+}
+.spring-lens[data-moving] {
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+html[data-admin] .spring-lens,
+html:has(.spring-preview) .spring-lens { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .spring-lens { display: none; }
+}
+
 /* Override the live hourly palette only while the teaser is on screen. */
 html:has(.spring-preview) {
   --buds: 100% !important;
