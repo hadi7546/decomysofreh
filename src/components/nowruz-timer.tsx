@@ -53,17 +53,22 @@ export function NowruzTimer({ children }: { children: ReactNode }) {
       </h1>
       {now < TAHVIL && (
         <div className="mt-4 max-w-md rounded-2xl border bg-linear-to-bl from-gold/10 to-card p-4 sm:p-5">
-          <h2 className="font-bold">تا تحویل سال ۱۴۰۶</h2>
-          <p className="mt-1 text-xs leading-6 text-muted-foreground">
-            شنبه ۲۹ اسفند، ساعت <bdi dir="ltr">۲۳:۵۴:۴۳</bdi> به وقت ایران
-          </p>
-          <Clock remaining={TAHVIL - now} />
+          <h2 className="flex items-center gap-2 font-bold">
+            <SproutIcon className="size-5 text-[#bedb98]" />
+            {now < HAFT_SIN_FROM ? "تا چیدن هفت‌سین" : "وقت چیدن هفت‌سینه!"}
+          </h2>
+          {now < HAFT_SIN_FROM && (
+            <>
+              <p className="mt-1 text-xs leading-6 text-muted-foreground">۲۰ اسفند</p>
+              <Clock remaining={HAFT_SIN_FROM - now} />
+            </>
+          )}
           <div className="border-t pt-3">
-            <h2 className="flex items-center gap-2 text-sm font-semibold">
-              <SproutIcon className="size-5 text-[#bedb98]" />
-              {now < HAFT_SIN_FROM ? "تا چیدن هفت‌سین در ۲۰ اسفند" : "وقت چیدن هفت‌سینه!"}
-            </h2>
-            {now < HAFT_SIN_FROM && <div className="mt-2"><Clock compact remaining={HAFT_SIN_FROM - now} /></div>}
+            <h2 className="text-sm font-semibold">تا تحویل سال ۱۴۰۶</h2>
+            <p className="mt-1 text-xs leading-6 text-muted-foreground">
+              شنبه ۲۹ اسفند، ساعت <bdi dir="ltr">۲۳:۵۴:۴۳</bdi> به وقت ایران
+            </p>
+            <div className="mt-2"><Clock compact remaining={TAHVIL - now} /></div>
           </div>
         </div>
       )}
