@@ -9,6 +9,37 @@ import (
 	"testing"
 )
 
+func TestGzipSplitWrite(t *testing.T) {
+	for _, flush := range []bool{false, true} {
+		rec := httptest.NewRecorder()
+		rec.Header().Set("Content-Type", "text/plain")
+		w := &gzipWriter{ResponseWriter: rec}
+		prefix := strings.Repeat("a", gzipMinBytes-1)
+		_, _ = w.Write([]byte(prefix))
+		if flush {
+			w.Flush()
+			if rec.Body.String() != prefix {
+				t.Fatal("flush did not send buffered prefix")
+			}
+		}
+		_, _ = w.Write([]byte("b"))
+		w.finish()
+		var body io.Reader = rec.Body
+		if !flush {
+			zr, err := gzip.NewReader(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer zr.Close()
+			body = zr
+		}
+		got, err := io.ReadAll(body)
+		if err != nil || string(got) != prefix+"b" {
+			t.Fatalf("split response mismatch with flush=%v: %v", flush, err)
+		}
+	}
+}
+
 func TestGzipMiddleware(t *testing.T) {
 	big := strings.Repeat(`{"name":"سفره","gifts":3},`, 500)
 	handler := gzipMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
