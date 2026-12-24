@@ -1,60 +1,72 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { SproutIcon } from "lucide-react"
+import { useEffect, useState, type ReactNode } from "react"
 
-import { fa } from "@/components/sofreh"
-import { NOWRUZ_ENABLED, NOWRUZ_FROM } from "@/lib/nowruz"
+import { fa } from "@/lib/format"
+import { HAFT_SIN_FROM, isNowruz, NOWRUZ_FROM, NOWRUZ_UNTIL, TAHVIL } from "@/lib/nowruz"
 
-// Prepared at Hadi's order before Yalda; stays hidden until Yalda is over.
-// Client-side gate, so the cached static home flips on its own at midnight
-// Tehran on 1 Dey (2026-12-22) with no deploy or admin action.
-const SHOW_FROM = NOWRUZ_ENABLED ? NOWRUZ_FROM : Number.POSITIVE_INFINITY
-const ESFAND_20 = Date.parse("2027-03-11T00:00:00+03:30") // 20 Esfand 1405
-const TAHVIL = Date.parse("2027-03-20T23:54:00+03:30") // tahvil-e sal 1406, Tehran
+const units = ["روز", "ساعت", "دقیقه", "ثانیه"]
 
-function parts(diff: number): [number, string][] {
-  const s = Math.floor(diff / 1000)
-  return [
-    [Math.floor(s / 86400), "روز"],
-    [Math.floor(s / 3600) % 24, "ساعت"],
-    [Math.floor(s / 60) % 60, "دقیقه"],
-    [s % 60, "ثانیه"],
-  ]
-}
-
-function Row({ label, at, now }: { label: string; at: number; now: number }) {
-  const diff = at - now
-  if (diff <= 0) return null
+function Clock({ remaining, compact = false }: { remaining: number; compact?: boolean }) {
+  const s = Math.ceil(remaining / 1000)
+  const values = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60]
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="text-sm">
-        {parts(diff).map(([v, unit], i) => (
-          <span key={unit}>
-            {i > 0 && " و "}
-            <span className="inline-block min-w-[2ch] text-center font-bold text-foreground" suppressHydrationWarning>
-              {fa(v)}
-            </span>{" "}
-            {unit}
-          </span>
-        ))}
-      </span>
+    <div role="timer" className={compact ? "flex flex-wrap gap-x-3 text-xs" : "my-4 grid grid-cols-4 divide-x divide-border text-center"}>
+      {values.map((value, i) => (
+        <span key={units[i]} className="text-xs text-muted-foreground">
+          <strong className={compact ? "inline-block min-w-5 text-center text-sm text-foreground" : "block text-3xl font-bold text-gold"}>
+            {fa(value).padStart(2, "۰")}
+          </strong>{" "}
+          {units[i]}
+        </span>
+      ))}
     </div>
   )
 }
 
-export function NowruzTimer() {
+export function NowruzTimer({ children }: { children: ReactNode }) {
   const [now, setNow] = useState<number | null>(null)
   useEffect(() => {
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
+    let timer: ReturnType<typeof setTimeout>
+    const update = () => {
+      clearTimeout(timer)
+      const time = Date.now()
+      setNow(time)
+      const next = time < NOWRUZ_FROM ? NOWRUZ_FROM : time < TAHVIL ? time + 1000 - time % 1000 : NOWRUZ_UNTIL
+      if (next > time) timer = setTimeout(update, Math.min(next - time, 2147483647))
+    }
+    update()
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", update)
+    }
   }, [])
-  if (now === null || now < SHOW_FROM || now >= TAHVIL) return null
+
+  if (now === null) return <h1 className="mt-6 text-[28px] font-extrabold md:mt-0 lg:text-5xl">سفره‌مو بچین</h1>
+  if (!isNowruz(now)) return children
   return (
-    <div className="mt-6 space-y-2 rounded-xl border border-gold/40 bg-gold/8 px-4 py-3">
-      <Row label="تا ۲۰ اسفند:" at={ESFAND_20} now={now} />
-      <Row label="تا نوروز و تحویل سال:" at={TAHVIL} now={now} />
-    </div>
+    <section className="mt-6 md:mt-0">
+      <h1 className="text-[28px] leading-relaxed font-extrabold lg:text-5xl">
+        {now >= TAHVIL ? "نوروز ۱۴۰۶ مبارک!" : "کم‌کم بهار می‌رسه"}
+      </h1>
+      {now < TAHVIL && (
+        <div className="mt-4 max-w-md rounded-2xl border bg-linear-to-bl from-gold/10 to-card p-4 sm:p-5">
+          <h2 className="font-bold">تا تحویل سال ۱۴۰۶</h2>
+          <p className="mt-1 text-xs leading-6 text-muted-foreground">
+            شنبه ۲۹ اسفند، ساعت <bdi dir="ltr">۲۳:۵۴:۴۳</bdi> به وقت ایران
+          </p>
+          <Clock remaining={TAHVIL - now} />
+          <div className="border-t pt-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <SproutIcon className="size-5 text-[#bedb98]" />
+              {now < HAFT_SIN_FROM ? "تا چیدن هفت‌سین در ۲۰ اسفند" : "وقت چیدن هفت‌سینه!"}
+            </h2>
+            {now < HAFT_SIN_FROM && <div className="mt-2"><Clock compact remaining={HAFT_SIN_FROM - now} /></div>}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }

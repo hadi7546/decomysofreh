@@ -452,28 +452,60 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
   }
 }
 
-/* Nowruz mode (html[data-nowruz], set client-side after Yalda): soft
-   green palette. Admin keeps its own neutral tokens, which override
-   these on the admin shell element. */
-html[data-nowruz] {
-  --background: #101a12;
-  --foreground: #eef6e9;
-  --card: #16241a;
-  --card-foreground: #eef6e9;
-  --popover: #1a2b1f;
-  --popover-foreground: #eef6e9;
-  --primary: #4f9d69;
-  --primary-foreground: #f2fbf0;
-  --secondary: rgb(190 230 190 / 9%);
-  --secondary-foreground: #eef6e9;
-  --muted: rgb(190 230 190 / 7%);
-  --muted-foreground: #b9cfb2;
-  --accent: rgb(190 230 190 / 9%);
-  --accent-foreground: #eef6e9;
-  --border: rgb(190 230 190 / 14%);
-  --input: rgb(190 230 190 / 18%);
-  --ring: #8fce9b;
-  --gold: #a8d5a2;
+/* Winter amber, celadon and deep cypress. Local sofreh and admin themes
+   still override the inherited palette. */
+html[data-nowruz], html:has(.spring-preview) {
+  --background: color-mix(in oklab, #0d0a08, #0c1c1b var(--shade));
+  --foreground: color-mix(in oklab, #f6eddd, #eef5e5 var(--leaves));
+  --card: color-mix(in oklab, #17110e, #142927 var(--shade));
+  --popover: color-mix(in oklab, #1b1411, #19302c var(--shade));
+  --primary: color-mix(in oklch shorter hue, #c8323c, #247160 var(--leaves));
+  --primary-foreground: #fffaf3;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --muted-foreground: color-mix(in oklab, #cfbea6, #adc9bc var(--leaves));
+  --wash: color-mix(in oklab, #ffecd2, #bde8cf var(--buds));
+  --secondary: color-mix(in srgb, var(--wash) 8%, transparent);
+  --accent: var(--secondary);
+  --muted: color-mix(in srgb, var(--wash) 6%, transparent);
+  --border: color-mix(in srgb, var(--wash) 12%, transparent);
+  --input: color-mix(in srgb, var(--wash) 16%, transparent);
+  --ring: color-mix(in oklab, #e3a94e, #83ccb3 var(--buds));
+  --gold: color-mix(in oklab, #e7b45a, #bedb98 var(--buds));
+}
+
+/* Override the live hourly palette only while the teaser is on screen. */
+html:has(.spring-preview) {
+  --buds: 100% !important;
+  --leaves: 100% !important;
+  --shade: 100% !important;
+}
+.spring-preview {
+  background:
+    radial-gradient(closest-side, #205d4a 0%, #154838 83%, #e8cd91 84% 85%, transparent 86% 95%, #d2b778 96% 97%, #103b36 98%),
+    repeating-conic-gradient(#154338 0deg 3deg, #edcd88 3deg 5deg, #347e70 5deg 8deg);
+  box-shadow: 0 20px 36px #0007;
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+/* Capture the carpet and panel together, so one wave crosses the whole page. */
+html[data-vt="spring"] * {
+  view-transition-name: none !important;
+}
+html[data-vt="spring"]::view-transition-old(root),
+html[data-vt="spring"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-vt="spring"]::view-transition-new(root) {
+  animation: spring-wave 720ms cubic-bezier(.2,.65,.3,1) both;
+}
+@keyframes spring-wave {
+  from { clip-path: circle(0 at var(--spring-origin)); }
+  to { clip-path: circle(var(--spring-radius) at var(--spring-origin)); }
 }
 
 .onboarding-lock { display: block; }

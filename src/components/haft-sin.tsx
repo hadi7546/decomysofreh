@@ -2,87 +2,128 @@
 
 import { useEffect, useState } from "react"
 
-import { isNowruz, NOWRUZ_FROM, NOWRUZ_UNTIL } from "@/lib/nowruz"
+import { ItemArt } from "@/components/art/items"
+import { ITEMS, type ItemKind } from "@/lib/catalog"
+import { NOWRUZ_UNTIL, SIN_DATES, sinCount } from "@/lib/nowruz"
 
-// The seven haft-sin bowls along the bottom edge of the home board, only
-// in Nowruz mode (after Yalda) and only where the caller opts in (home
-// page; Hadi: «فقط صفحه اصلی»). Decorative and pointer-transparent.
-const BOWLS: { name: string; fill: string; top: React.ReactNode }[] = [
+function Bowl({ children, color }: { children: React.ReactNode; color: string }) {
+  return (
+    <>
+      <path d="M23 51h18l2 6H21Z" fill="#eaba69" />
+      <path d="M6 32Q9 55 32 55T58 32Z" fill="#248781" />
+      <path d="M11 41Q32 51 53 41M18 45l4 5 5-3 5 5 5-5 5 3 4-5" stroke="#ffe0a2" strokeWidth="1.8" fill="none" />
+      <ellipse cx="32" cy="32" rx="26" ry="8" fill={color} stroke="#f6cf84" strokeWidth="3" />
+      {children}
+    </>
+  )
+}
+
+// Order is chronological. Each new illustration keeps the previous gift's position.
+const places: { kind: ItemKind; guest: string; x: number; y: number; sin: string; art: React.ReactNode }[] = [
   {
-    name: "سبزه",
-    fill: "#7fb069",
-    top: <path d="M14 22c0-6-2-9-5-11M20 22c0-7 0-11 0-14M26 22c0-6 2-9 5-11" stroke="#95d17e" strokeWidth="2.4" fill="none" strokeLinecap="round" />,
+    kind: "watermelon", guest: "هادی", x: 30, y: 30, sin: "سیب",
+    art: <>
+      <path fill="#dc3941" d="M32 17C4 4 2 42 19 55Q24 59 32 56Q41 60 46 54C63 35 55 6 32 17Z" />
+      <path fill="#a82037" stroke="none" d="M15 46Q48 56 50 21C60 32 48 60 33 54Q22 58 15 46" />
+      <path d="M32 20Q33 12 27 6" fill="none" strokeWidth="4" />
+      <path d="M32 15Q34 2 51 5Q47 17 32 15" fill="#92bb52" />
+      <path d="M16 32Q16 25 22 23" stroke="#ffafa0" strokeWidth="4" fill="none" />
+    </>,
   },
   {
-    name: "سیب",
-    fill: "#c8323c",
-    top: (
-      <>
-        <circle cx="20" cy="17" r="7" fill="#d64550" />
-        <path d="M20 11c1-3 3-4 6-4 0 3-2 5-6 4Z" fill="#7fb069" />
-      </>
-    ),
+    kind: "ajil", guest: "نگار", x: 72, y: 60, sin: "سنجد",
+    art: <Bowl color="#733628">
+      {[[16,28],[26,19],[38,20],[48,28],[26,31],[38,30]].map(([x,y],i) =>
+        <g key={i} transform={`translate(${x} ${y}) rotate(${i % 2 ? 35 : -25})`}>
+          <ellipse rx="6" ry="8" fill={i % 2 ? "#b7512f" : "#df8246"} strokeWidth="1.5" />
+          <path d="M-2-4v3" stroke="#ffd394" />
+        </g>)}
+    </Bowl>,
   },
   {
-    name: "سیر",
-    fill: "#e8e0cc",
-    top: <path d="M20 8c4 4 6 7 6 11a6 6 0 1 1-12 0c0-4 2-7 6-11Z" fill="#f2ead8" />,
+    kind: "tea", guest: "سپهر", x: 45, y: 80, sin: "سرکه",
+    art: <>
+      <path fill="#bce0d9" d="M25 10h14v14c0 5 13 6 13 20q0 15-20 15T12 44c0-14 13-15 13-20Z" />
+      <path fill="#be5426" stroke="none" d="M17 39q15-5 30 0Q53 56 32 56T17 39" />
+      <ellipse fill="#f3a342" cx="32" cy="39" rx="15" ry="3" stroke="none" />
+      <path d="M25 13 23 4h18l-2 9Z" fill="#cc9254" />
+      <rect x="22" y="12" width="20" height="6" rx="3" fill="#e6faf2" />
+      <path d="M22 46q-2-7 5-12" fill="none" stroke="white" strokeWidth="3" />
+    </>,
   },
   {
-    name: "سنجد",
-    fill: "#c9a86a",
-    top: (
-      <>
-        <ellipse cx="16" cy="18" rx="4" ry="5.5" fill="#d9bc7f" />
-        <ellipse cx="24" cy="18" rx="4" ry="5.5" fill="#c9a86a" />
-      </>
-    ),
+    kind: "persimmon", guest: "مهرگان", x: 76, y: 83, sin: "سیر",
+    art: <>
+      <path d="M29 5h7q-1 16 11 21C68 41 49 61 32 55 9 61 0 36 19 26Q30 20 29 5Z" fill="#f6edd6" />
+      <path d="M29 23Q12 43 27 55M36 22Q51 42 37 55M32 35v18" stroke="#c19390" fill="none" />
+      <path d="m25 59 7-4 7 4M32 56v5" stroke="#e9b965" />
+    </>,
   },
   {
-    name: "سماق",
-    fill: "#8e2f3c",
-    top: <path d="M12 21c2-4 5-6 8-6s6 2 8 6Z" fill="#a63a4a" />,
+    kind: "pomegranate", guest: "مبینا", x: 68, y: 24, sin: "سماق",
+    art: <Bowl color="#892438">
+      <path d="M9 32Q17 28 26 16Q32 9 38 16Q46 27 55 32" fill="#ad3240" strokeWidth="1.5" />
+      <path d="M19 30h1m6-5h1m4-6h1m5 7h1m6 5h1m-15 1h1" stroke="#f1926e" strokeWidth="3" />
+    </Bowl>,
   },
   {
-    name: "سمنو",
-    fill: "#8a5a33",
-    top: <path d="M12 21c2-3 5-5 8-5s6 2 8 5Z" fill="#a06a3c" />,
+    kind: "divan", guest: "سینا", x: 27, y: 62, sin: "سمنو",
+    art: <Bowl color="#99532e">
+      <path d="M16 32q12-8 29-1t-19 3" fill="none" stroke="#df9452" />
+      <path d="M25 31q2-9 10-7-2 8-10 7m9 0q8-5 10 3-8 3-10-3" stroke="none" fill="#ffda94" />
+    </Bowl>,
   },
   {
-    name: "سرکه",
-    fill: "#b7c9a8",
-    top: <path d="M18 9h4v4l2 3v7H16v-7l2-3Z" fill="#cfe0bd" />,
+    kind: "candle", guest: "طاها", x: 50, y: 50, sin: "سبزه",
+    art: <>
+      <ellipse cx="32" cy="51" rx="29" ry="9" fill="#63b8ad" stroke="#ffdb8d" />
+      {Array.from({ length: 13 }, (_, i) => (
+        <path key={i} d={`M${14+i*3} 51q0 -22 ${i-6} ${-33-(i*7)%13}q10 16 6 33`}
+          fill={["#66a23b","#a9d955","#438345"][i%3]} stroke="#335934" strokeWidth="1" />
+      ))}
+      <path d="M10 34q22 6 44 0v7q-22 6-44 0Z" fill="#e74440" />
+      <path d="M32 39Q14 24 20 45L32 39Q50 24 44 45Z" fill="#ff6551" />
+    </>,
   },
 ]
 
-export function HaftSinStrip() {
-  const [on, setOn] = useState(false)
+const SHOW_GRADUAL_HAFT_SIN = false
+
+// Six gifts surround the sabzeh in the circular preview only.
+const circlePositions = [[34, 25], [81, 52], [34, 79], [66, 79], [66, 25], [19, 52], [50, 52]]
+
+export function SampleItems({ preview = false }: { preview?: boolean }) {
+  const [count, setCount] = useState(0)
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const apply = () => {
+    if (!SHOW_GRADUAL_HAFT_SIN) return
+    let timer: ReturnType<typeof setTimeout>
+    const update = () => {
+      clearTimeout(timer)
       const now = Date.now()
-      setOn(isNowruz(now))
-      const next = now < NOWRUZ_FROM ? NOWRUZ_FROM : now < NOWRUZ_UNTIL ? NOWRUZ_UNTIL : null
-      if (next) timer = setTimeout(apply, Math.min(next - now + 50, 2_147_483_647))
+      setCount(sinCount(now))
+      const next = SIN_DATES.find(date => date > now) ?? NOWRUZ_UNTIL
+      if (next > now) timer = setTimeout(update, Math.min(next - now, 2147483647))
     }
-    apply()
-    return () => clearTimeout(timer)
+    update()
+    document.addEventListener("visibilitychange", update)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", update)
+    }
   }, [])
-  if (!on) return null
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#0c1710]/92 via-[#0c1710]/70 to-transparent px-2 pt-5 pb-1.5">
-      <div className="flex items-end justify-between">
-        {BOWLS.map((b) => (
-          <span key={b.name} className="flex w-[13%] flex-col items-center">
-            <svg viewBox="0 0 40 34" className="w-full max-w-11">
-              {b.top}
-              <path d="M6 22h28c0 6-6 10-14 10S6 28 6 22Z" fill="#2e4a35" stroke="#a8d5a2" strokeOpacity="0.55" />
-              <ellipse cx="20" cy="22" rx="14" ry="2.4" fill={b.fill} opacity="0.9" />
-            </svg>
-            <span className="mt-0.5 text-[10px] leading-3 font-medium text-[#d9ecd2]">{b.name}</span>
-          </span>
-        ))}
-      </div>
+
+  const visible = preview ? places.length : count
+  return places.map(({ kind, guest, x, y, sin, art }, index) => (
+    <div key={kind} role="img" aria-label={(index < visible ? sin : ITEMS[kind]) + "، از طرف " + guest}
+      className="absolute w-[15%] -translate-1/2" style={{ left: (preview ? circlePositions[index][0] : x) + "%", top: (preview ? circlePositions[index][1] : y) + "%" }}>
+      <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 rounded-full bg-background/90 px-1.5 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap shadow">
+        {guest}
+      </span>
+      {index < visible ? (
+        <svg viewBox="0 0 64 64" className="item-shadow block w-full" stroke="#301c17" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          {art}
+        </svg>
+      ) : <ItemArt kind={kind} className="item-shadow block w-full" />}
     </div>
-  )
+  ))
 }
