@@ -93,6 +93,28 @@ function swap(part: "panel-in" | "panel-out" | "carpet" | "spring", update: () =
 }
 
 
+const previewShapes = ["دایره‌ای", "مربعی", "مستطیلی"]
+
+function SpringPreview({ onBack }: { onBack: React.MouseEventHandler<HTMLButtonElement> }) {
+  const [shape, setShape] = useState(0)
+  const next = (shape + 1) % previewShapes.length
+  return (
+    <div className="spring-frame" data-shape={shape}>
+      <div className="spring-preview absolute inset-0">
+        <SampleItems preview />
+      </div>
+      <button type="button" className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-gold"
+        aria-label={`هفت‌سین ${previewShapes[shape]}، تغییر به ${previewShapes[next]}`}
+        onClick={() => setShape(next)} />
+      <button type="button" onClick={onBack}
+        className="absolute bottom-1 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-gold/50 bg-background/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap shadow-lg hover:border-gold">
+        <ArrowRightIcon className="size-4 text-gold" />
+        برگشت به یلدا
+      </button>
+    </div>
+  )
+}
+
 function SampleBoard({ design, imageSrc, editing }: {
   design: CarpetKey | "upload"
   imageSrc: string | null
@@ -126,20 +148,18 @@ function SampleBoard({ design, imageSrc, editing }: {
   return (
     <div className="vt-carpet relative mx-auto mt-6 grid aspect-[3/4] place-items-center max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
       {preview ? (
-        <div className="spring-preview relative aspect-square w-full rounded-full">
-          <SampleItems preview />
-        </div>
+        <SpringPreview onBack={toggle} />
       ) : (
         <Board design={design} imageSrc={imageSrc}>
           <SampleItems />
         </Board>
       )}
-      {!editing && (
-        <button type="button" onClick={toggle} aria-pressed={preview} aria-label="پیش‌نمایش هفت‌سین"
-          className="group absolute inset-0 flex cursor-pointer items-end justify-center rounded-sm pb-[3%] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold aria-pressed:my-auto aria-pressed:aspect-square aria-pressed:w-full aria-pressed:rounded-full aria-pressed:pb-0">
-          <span className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-background/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg transition-colors group-hover:border-gold group-aria-pressed:translate-y-1/2">
+      {!editing && !preview && (
+        <button type="button" onClick={toggle} aria-label="پیش‌نمایش هفت‌سین"
+          className="group absolute inset-0 flex cursor-pointer items-end justify-center rounded-sm pb-[3%] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">
+          <span className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-background/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg transition-colors group-hover:border-gold">
             <SproutIcon className="size-4 text-gold" />
-            {preview ? "برگشت به یلدا" : "یه نگاه به بهار"}
+            یه نگاه به بهار
           </span>
         </button>
       )}

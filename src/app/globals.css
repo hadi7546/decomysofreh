@@ -482,13 +482,37 @@ html:has(.spring-preview) {
   --leaves: 100% !important;
   --shade: 100% !important;
 }
+.spring-frame {
+  position: absolute;
+  width: 100%;
+  height: 75%;
+  border-radius: 50%;
+  container-type: inline-size;
+}
+.spring-frame[data-shape="1"] { border-radius: 3%; }
+.spring-frame[data-shape="2"] { border-radius: 2%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .spring-frame {
+    transition: height 450ms var(--motion-ease), border-radius 450ms var(--motion-ease);
+  }
+}
 .spring-preview {
-  background:
-    radial-gradient(closest-side, #205d4a 0%, #154838 83%, #e8cd91 84% 85%, transparent 86% 95%, #d2b778 96% 97%, #103b36 98%),
-    repeating-conic-gradient(#154338 0deg 3deg, #edcd88 3deg 5deg, #347e70 5deg 8deg);
+  border-radius: inherit;
+  background: repeating-conic-gradient(#154338 0deg 3deg, #edcd88 3deg 5deg, #347e70 5deg 8deg);
+  outline: 1cqw solid #d2b778;
+  outline-offset: -1cqw;
   box-shadow: 0 20px 36px #0007;
   filter: blur(5px);
   pointer-events: none;
+}
+
+.spring-preview::before {
+  content: "";
+  position: absolute;
+  inset: 7cqw;
+  border-radius: inherit;
+  background: radial-gradient(#205d4a, #154838);
+  outline: 1cqw solid #e8cd91;
 }
 
 /* Capture the carpet and panel together, so one wave crosses the whole page. */
