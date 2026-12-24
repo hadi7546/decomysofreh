@@ -3,7 +3,7 @@ package app
 // Admin API handlers (PARITY-SPEC §13). Auth for every route here is a
 // valid __Host-sofreh_admin session, checked first; unauthenticated
 // callers get an empty 404 so the admin path stays hidden (never 401).
-// Success responses carry Cache-Control: no-store; bad() errors do not.
+// globalHeaders defaults all admin responses, including errors, to no-store.
 // handleAdminUmami lives elsewhere (umami agent).
 
 import (

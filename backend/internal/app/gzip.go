@@ -10,6 +10,7 @@ package app
 
 import (
 	"compress/gzip"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -26,11 +27,10 @@ const gzipMinBytes = 1024
 
 type gzipWriter struct {
 	http.ResponseWriter
-	status  int
-	buf     []byte
-	gz      *gzip.Writer
-	decided bool // buffering finished: either gzipping or plain
-	plain   bool
+	status int
+	buf    []byte
+	gz     *gzip.Writer
+	dst    io.Writer // nil until the compression decision
 }
 
 func compressible(ct string) bool {
@@ -48,11 +48,10 @@ func (g *gzipWriter) WriteHeader(status int) {
 }
 
 func (g *gzipWriter) decide() {
-	g.decided = true
+	g.dst = g.ResponseWriter
 	h := g.ResponseWriter.Header()
 	if (g.status != 0 && g.status != http.StatusOK) || h.Get("Content-Encoding") != "" ||
 		h.Get("Content-Range") != "" || !compressible(h.Get("Content-Type")) {
-		g.plain = true
 		return
 	}
 	h.Del("Content-Length")
@@ -60,34 +59,30 @@ func (g *gzipWriter) decide() {
 	h.Add("Vary", "Accept-Encoding")
 	g.gz = gzipPool.Get().(*gzip.Writer)
 	g.gz.Reset(g.ResponseWriter)
+	g.dst = g.gz
 }
 
 func (g *gzipWriter) Write(p []byte) (int, error) {
-	if g.plain {
-		g.flushHeaderOnce()
-		return g.ResponseWriter.Write(p)
+	if g.dst != nil {
+		return g.dst.Write(p)
 	}
-	if g.gz != nil {
-		return g.gz.Write(p)
-	}
-	// Still buffering: decide once enough bytes are in hand.
-	g.buf = append(g.buf, p...)
-	if len(g.buf) < gzipMinBytes {
+	// Only copy writes that must survive until the next call.
+	if len(p) < gzipMinBytes-len(g.buf) {
+		g.buf = append(g.buf, p...)
 		return len(p), nil
 	}
 	g.decide()
-	g.flushHeaderOnce()
-	if g.plain {
-		_, err := g.ResponseWriter.Write(g.buf)
-		g.buf = nil
-		return len(p), err
+	if err := g.commit(); err != nil {
+		return 0, err
 	}
-	_, err := g.gz.Write(g.buf)
-	g.buf = nil
-	return len(p), err
+	return g.dst.Write(p)
 }
 
-func (g *gzipWriter) flushHeaderOnce() {
+func (g *gzipWriter) commit() error {
+	if g.dst == nil {
+		// An early Flush or handler return commits a small response as plain.
+		g.dst = g.ResponseWriter
+	}
 	if g.status >= 0 {
 		status := g.status
 		g.status = -1
@@ -96,27 +91,27 @@ func (g *gzipWriter) flushHeaderOnce() {
 		}
 		g.ResponseWriter.WriteHeader(status)
 	}
+	if len(g.buf) > 0 {
+		_, err := g.dst.Write(g.buf)
+		g.buf = nil
+		return err
+	}
+	return nil
 }
 
 // finish flushes whatever is still buffered at handler return.
 func (g *gzipWriter) finish() {
+	_ = g.commit()
 	if g.gz != nil {
 		_ = g.gz.Close()
+		g.gz.Reset(io.Discard)
 		gzipPool.Put(g.gz)
 		g.gz = nil
-		return
 	}
-	if len(g.buf) > 0 {
-		// Under the threshold: send plain, exactly as written.
-		g.flushHeaderOnce()
-		_, _ = g.ResponseWriter.Write(g.buf)
-		g.buf = nil
-		return
-	}
-	g.flushHeaderOnce()
 }
 
 func (g *gzipWriter) Flush() {
+	_ = g.commit()
 	if g.gz != nil {
 		_ = g.gz.Flush()
 	}
