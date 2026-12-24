@@ -43,3 +43,6 @@ next-env.d.ts
 # app data
 /data/
 ADMIN.txt
+
+# Licensed Kahroba font files live on the server only, never in this public repo.
+/public/fonts/kahroba/*.woff2

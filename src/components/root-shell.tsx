@@ -56,6 +56,7 @@ export const rootMetadata: Metadata = {
     "سفره‌مو بچین",
   ],
   robots: { index: true, follow: true },
+  other: { "fontiran.com:license": "SLQVME9N" },
   alternates: { canonical: "/" },
   openGraph: { type: "website", url: "/", siteName: "سفره‌مو بچین", locale: "fa_IR", title: TITLE, description: OG_DESCRIPTION, images: [OG_IMAGE] },
   twitter: { card: "summary_large_image", title: TITLE, description: OG_DESCRIPTION, images: [OG_IMAGE] },
