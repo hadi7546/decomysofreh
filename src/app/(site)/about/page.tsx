@@ -42,6 +42,12 @@ export default async function AboutPage() {
           </a>
           ، برای سفره‌های یلدا و روزی شاید برای هفت‌سین نوروز.
         </p>
+        <p className="mt-4 text-[17px] leading-9 text-foreground/90">
+          ایمیل:{" "}
+          <a href="mailto:info@decomysofreh.ir" dir="ltr" className="font-bold text-gold underline decoration-gold/40 underline-offset-4 hover:decoration-gold">
+            info@decomysofreh.ir
+          </a>
+        </p>
         <div className="mt-4 flex w-full flex-col gap-3">
           <a
             href="https://daramet.com/decomysofreh"
