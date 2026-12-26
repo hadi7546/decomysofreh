@@ -180,15 +180,22 @@ func canViewPublicPage(r *http.Request) bool {
 	if hasAdminSession(readCookie(r, adminCookie)) {
 		return true
 	}
+	return publicPageViewers[ownerSessionUsername(r)]
+}
+
+func ownerSessionUsername(r *http.Request) string {
 	sid := sessionSofreh(readCookie(r, ownerCookie))
 	if sid == nil {
-		return false
+		return ""
 	}
 	var username string
 	err := sqldbRead.QueryRow(
 		`SELECT COALESCE(username,'') FROM sofreh WHERE group_id = (SELECT group_id FROM sofreh WHERE id = ?) AND page = 0`,
 		*sid).Scan(&username)
-	return err == nil && publicPageViewers[username]
+	if err != nil {
+		return ""
+	}
+	return username
 }
 
 func handlePublicPage(w http.ResponseWriter, r *http.Request) {
