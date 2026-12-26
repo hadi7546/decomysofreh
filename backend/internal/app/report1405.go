@@ -42,7 +42,7 @@ type reportLive struct {
 
 func handleReport1405(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
-	if !hasAdminSession(readCookie(r, adminCookie)) && ownerSessionUsername(r) != "hadi" {
+	if !adminSignedIn(r) {
 		bad(w, "این گزارش خصوصیه.", http.StatusForbidden)
 		return
 	}

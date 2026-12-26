@@ -54,7 +54,9 @@ func TestReport1405(t *testing.T) {
 	}{
 		{"anonymous", ownerCookie, "", 403},
 		{"other public viewer", ownerCookie, newSession("c"), 403},
-		{"owner continuation", ownerCookie, newSession("b"), 200},
+		{"named owner", ownerCookie, newSession("a"), 403},
+		{"owner continuation", ownerCookie, newSession("b"), 403},
+		{"invalid admin", adminCookie, "invalid", 403},
 		{"admin", adminCookie, newAdminSession(), 200},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,7 +85,7 @@ func TestReport1405(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequest("GET", "/api/report-1405", nil)
-	r.AddCookie(&http.Cookie{Name: ownerCookie, Value: newSession("a")})
+	r.AddCookie(&http.Cookie{Name: adminCookie, Value: newAdminSession()})
 	w := httptest.NewRecorder()
 	handleReport1405(w, r)
 	var result reportContent

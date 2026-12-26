@@ -99,6 +99,11 @@ export async function proxy(request: NextRequest) {
     : NextResponse.next({ request: { headers } })
   res.headers.set("Content-Security-Policy", csp)
   if (guest || owner) res.headers.set("Cache-Control", "private, no-store")
+  if (path === "/story" || path === "/1405/yalda") {
+    res.headers.set("Cache-Control", "private, no-store")
+    res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive")
+    res.headers.set("Referrer-Policy", "no-referrer")
+  }
   if (path === "/") {
     // The home shell is ISR (revalidate=30), which Next labels
     // s-maxage=30 with a year of stale-while-revalidate and no browser
