@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 
-import { EnvelopeSeal, Logo, Wordmark } from "@/components/logo"
+import { EnvelopePaper, EnvelopeSeal, Logo, Wordmark } from "@/components/logo"
 import styles from "./header-brand.module.css"
 
 const designs = ["kashan", "gelim", "termeh", "balochi", "qashqai", "golvani", "lori"]
@@ -35,7 +35,10 @@ function Envelope({ index }: { index: number | null }) {
             viewBox="0 0 512 512"
             aria-hidden
           >
+            {/* Keep the original paper on the folds outside the pattern. */}
+            {layout !== 2 && <EnvelopePaper />}
             <image
+              clipPath={layout === 2 ? undefined : "path('M25.37 25.37L256 264L486.63 25.37Q496 34.74 496 48V464Q496 477.26 486.63 486.63L256 248L25.37 486.63Q16 477.26 16 464V48Q16 34.74 25.37 25.37Z')"}
               href={`/icons/envelopes/${design}-${layout === 2 ? "frame" : "sides"}.svg`}
               transform={layout === 1 ? "rotate(90 256 256)" : undefined}
               width="512" height="512"
@@ -62,6 +65,12 @@ export function HeaderBrand({ englishName, linked = true }: { englishName?: stri
   const [hovered, setHovered] = useState(false)
 
   useEffect(() => {
+    if (!hovered || index !== null) return
+    const timeout = setTimeout(() => setIndex(next.current++), 250)
+    return () => clearTimeout(timeout)
+  }, [hovered, index])
+
+  useEffect(() => {
     if (hovered || index === null) return
     const timeout = setTimeout(() => setIndex(null), 2200)
     return () => clearTimeout(timeout)
@@ -74,7 +83,6 @@ export function HeaderBrand({ englishName, linked = true }: { englishName?: stri
       onPointerEnter={(event) => {
         if (event.pointerType !== "mouse") return
         setHovered(true)
-        setIndex(next.current++)
       }}
       onPointerLeave={(event) => {
         if (event.pointerType !== "mouse") return

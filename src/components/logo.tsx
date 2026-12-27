@@ -9,10 +9,17 @@ const SEAL = `
     </g>
 `
 
-const MARK = `
+const PAPER = `
   <rect x="16" y="16" width="480" height="480" rx="32" fill="#DDC6A4"/>
   <path fill="#F0E1CA" d="M25.37 486.63 256 248 486.63 486.63A32 32 0 0 1 464 496H48A32 32 0 0 1 25.37 486.63Z"/>
   <path fill="#F8EFDF" d="M25.37 25.37A32 32 0 0 1 48 16H464A32 32 0 0 1 486.63 25.37L256 264Z"/>
+`
+
+export function EnvelopePaper() {
+  return <g dangerouslySetInnerHTML={{ __html: PAPER }} />
+}
+
+const MARK = `${PAPER}
   <g transform="translate(256 256) scale(1)">
     ${SEAL}
   </g>
