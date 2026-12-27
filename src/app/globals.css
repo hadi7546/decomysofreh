@@ -25,26 +25,29 @@
   --shadow-elevation-sm: 0 1px 2px 0 rgb(0 0 0 / 20%);
   --shadow-elevation-md: 0 10px 15px -3px rgb(0 0 0 / 30%), 0 4px 6px -4px rgb(0 0 0 / 30%);
   --shadow-elevation-lg: 0 20px 25px -5px rgb(0 0 0 / 45%), 0 8px 10px -6px rgb(0 0 0 / 45%);
-  --background: #0d0a08;
-  --foreground: #f6eddd;
-  --card: #17110e;
-  --card-foreground: #f6eddd;
-  --popover: #1b1411;
-  --popover-foreground: #f6eddd;
-  --primary: #c8323c;
-  --primary-foreground: #fff7ef;
-  --secondary: rgb(255 236 210 / 8%);
-  --secondary-foreground: #f6eddd;
-  --muted: rgb(255 236 210 / 6%);
-  --muted-foreground: #cfbea6;
-  --accent: rgb(255 236 210 / 8%);
-  --accent-foreground: #f6eddd;
+  /* Four-color brand palette preview: زرشکی / سبز / کرم / طلایی. */
+  --background: color-mix(in oklab, #742d35 30%, #100507);
+  --foreground: #f2e9d9;
+  --card: color-mix(in oklab, #742d35 24%, #170a0d);
+  --card-foreground: #f2e9d9;
+  --popover: color-mix(in oklab, #742d35 28%, #1a0b0e);
+  --popover-foreground: #f2e9d9;
+  --primary: #742d35;
+  --primary-foreground: #f2e9d9;
+  --secondary: rgb(51 75 60 / 55%);
+  --secondary-foreground: #f2e9d9;
+  --muted: rgb(242 233 217 / 6%);
+  --muted-foreground: color-mix(in oklab, #f2e9d9, #c5a675 45%);
+  --accent: rgb(51 75 60 / 45%);
+  --accent-foreground: #f2e9d9;
   --destructive: #f06a64;
   --destructive-foreground: #f6a19c;
-  --border: rgb(255 236 210 / 12%);
-  --input: rgb(255 236 210 / 16%);
-  --ring: #e3a94e;
-  --gold: #e7b45a;
+  --border: rgb(197 166 117 / 22%);
+  --input: rgb(197 166 117 / 30%);
+  --ring: #c5a675;
+  --gold: #c5a675;
+  --logo-seal: #742d35;
+  --logo-trim: #c5a675;
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -468,27 +471,27 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
 /* Winter amber, celadon and deep cypress. Local sofreh and admin themes
    still override the inherited palette. */
 html[data-nowruz], html:has(.spring-preview) {
-  --logo-seal: color-mix(in oklab, #a61e2a, #334B3C var(--leaves));
-  --logo-trim: color-mix(in oklab, #f4d084, #bedb98 var(--buds));
-  --background: color-mix(in oklab, #0d0a08, #0c1c1b var(--shade));
-  --foreground: color-mix(in oklab, #f6eddd, #eef5e5 var(--leaves));
+  --logo-seal: color-mix(in oklab, #742d35, #334b3c var(--leaves));
+  --logo-trim: color-mix(in oklab, #c5a675, #bedb98 var(--buds));
+  --background: color-mix(in oklab, color-mix(in oklab, #742d35 30%, #100507), #0c1c1b var(--shade));
+  --foreground: color-mix(in oklab, #f2e9d9, #eef5e5 var(--leaves));
   --card: color-mix(in oklab, #17110e, #142927 var(--shade));
   --popover: color-mix(in oklab, #1b1411, #19302c var(--shade));
-  --primary: color-mix(in oklch shorter hue, #c8323c, #334B3C var(--leaves));
+  --primary: color-mix(in oklch shorter hue, #742d35, #334b3c var(--leaves));
   --primary-foreground: #fffaf3;
   --card-foreground: var(--foreground);
   --popover-foreground: var(--foreground);
   --secondary-foreground: var(--foreground);
   --accent-foreground: var(--foreground);
   --muted-foreground: color-mix(in oklab, #cfbea6, #adc9bc var(--leaves));
-  --wash: color-mix(in oklab, #ffecd2, #bde8cf var(--buds));
+  --wash: color-mix(in oklab, #f2e9d9, #bde8cf var(--buds));
   --secondary: color-mix(in srgb, var(--wash) 8%, transparent);
   --accent: var(--secondary);
   --muted: color-mix(in srgb, var(--wash) 6%, transparent);
   --border: color-mix(in srgb, var(--wash) 12%, transparent);
   --input: color-mix(in srgb, var(--wash) 16%, transparent);
-  --ring: color-mix(in oklab, #e3a94e, #83ccb3 var(--buds));
-  --gold: color-mix(in oklab, #e7b45a, #bedb98 var(--buds));
+  --ring: color-mix(in oklab, #c5a675, #83ccb3 var(--buds));
+  --gold: color-mix(in oklab, #c5a675, #bedb98 var(--buds));
 }
 
 /* Override the live hourly palette only while the teaser is on screen. */
