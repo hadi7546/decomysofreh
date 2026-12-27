@@ -65,7 +65,6 @@ export function BrandGallery() {
       </div>
       <section>
         <h2>رنگ‌های سفره</h2>
-        <p>روی هر رنگ بزن تا کدش کپی بشه.</p>
         <div className={styles.palette}>
           {palette.map(([name, hex]) => <Color key={hex} name={name} hex={hex} />)}
         </div>

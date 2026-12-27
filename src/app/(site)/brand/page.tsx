@@ -19,7 +19,6 @@ export default function BrandPage() {
       <div className={styles.intro}>
         <div>
           <h1>هویت برند</h1>
-          <p>پاکت برای حرفی که می‌خوای به یه نفر بگی، مُهر برای اینکه فقط خودش بخونه.</p>
         </div>
         <a className={styles.download} href="/brand/sofreh-brand.zip" download>
           <Download size={18} /> دانلود بستهٔ لوگو <span>ZIP</span>
@@ -28,7 +27,6 @@ export default function BrandPage() {
       <BrandGallery />
       <section id="sasanian-cup" className={styles.cup}>
         <h2>از جام ساسانی تا مُهر پاکت</h2>
-        <p>اگه به گل‌های روی نگین‌های جام دقت کنی، چهار گلبرگ رو می‌بینی که دور یک نقطه می‌چرخن. روی مُهر پاکت هم همین نقش رو با دو رنگ سرخ و طلایی می‌بینی.</p>
         <div className={styles.artworks}>
           <figure>
             <a href="/brand/sasanian-cup.jpg">
@@ -58,14 +56,12 @@ export default function BrandPage() {
       </section>
       <section>
         <h2>نقش‌های سفره</h2>
-        <p>پاکت ساده، نشان اصلی ماست. توی سربرگ، با لمس پاکت یا حرکت موس روی اسم یا لوگو، یکی از این هفت نقش روی پاکت می‌شینه.</p>
         <div className={styles.patterns}>
           {Object.entries({termeh:"ترمه", gelim:"گلیم", kashan:"کاشان", qashqai:"قشقایی", balochi:"بلوچی", golvani:"گلونی", lori:"لری"}).map(([id, name]) =>
             <figure key={id}><img width="80" height="80" src={`/brand/${id}.svg`} alt="" /><figcaption>{name}</figcaption></figure>
           )}
         </div>
       </section>
-      <footer>برای معرفی سفره‌مو بچین، از فایل اصلی با همین رنگ‌ها و تناسب‌ها استفاده کن. دور لوگو به اندازهٔ نصف پهنای پاکت فضای خالی بذار.</footer>
     </main>
   )
 }
