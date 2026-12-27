@@ -4,7 +4,7 @@ import { HeaderBrand } from "@/components/header-brand"
 
 export function infoMetadata(path: string, heading: string, description: string): Metadata {
   const title = heading + " | سفره‌مو بچین"
-  const images = [{ url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }]
+  const images = [{ url: "/og.jpg?v=3", width: 1200, height: 630, alt: "سفره‌ی یلدای سفره‌مو بچین", type: "image/jpeg" }]
   return {
     title,
     description,

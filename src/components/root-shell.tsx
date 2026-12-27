@@ -34,7 +34,7 @@ const googleSansFlex = localFont({
 const TITLE = "سفره‌مو بچین"
 const DESCRIPTION = "سایت سفره شب یلدا. سفره شب یلدا را آنلاین بچین. سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
 const OG_DESCRIPTION = "سفرهٔ یلداتو بنداز، بقیه برات بچیننش. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن."
-const OG_IMAGE = { url: "/og.jpg?v=2", width: 1200, height: 630, alt: "سفره شب یلدا", type: "image/jpeg" }
+const OG_IMAGE = { url: "/og.jpg?v=3", width: 1200, height: 630, alt: "سفره شب یلدا", type: "image/jpeg" }
 
 export const rootMetadata: Metadata = {
   metadataBase: new URL(SITE_URL),
