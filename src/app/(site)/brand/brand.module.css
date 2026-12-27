@@ -41,3 +41,16 @@
   .sample { height: 72px; }
   .page section { margin-top: 32px; }
 }
+
+.cup { padding-block: 36px; border-block: 1px solid var(--border); }
+.artworks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; margin-top: 24px; }
+.artworks img { width: 100%; aspect-ratio: 1; background: #f8efdf; border-radius: 16px; }
+.artworks figcaption { margin-top: 16px; font-size: 14px; }
+.artworks h3 { font-weight: 800; font-size: 19px; }
+.artworks h3 bdi { font-size: 14px; margin-inline: 8px; color: var(--muted-foreground); font-weight: 500; }
+.artworks p { margin: 4px 0 8px; }
+.artworks figcaption a { color: var(--gold); text-decoration: underline; text-underline-offset: 5px; }
+@media (max-width: 720px) {
+  .cup { padding-block: 24px; }
+  .artworks { grid-template-columns: 1fr; }
+}
