@@ -65,7 +65,7 @@ export function BrandGallery() {
         </div>
       </div>
       <section>
-        <h2>رنگ‌های سفره</h2>
+        <h2>رنگ‌ها</h2>
         <div className={styles.palette}>
           {palette.map(([name, hex]) => <Color key={hex} name={name} hex={hex} />)}
         </div>
