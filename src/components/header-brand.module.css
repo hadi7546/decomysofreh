@@ -23,86 +23,74 @@
   inset: -7px -5px;
 }
 
+.mark {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fabric, .light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Expand from the seal along the envelope's four diagonal folds. */
+.fabric {
+  clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%);
+}
+
+.fabric[data-visible="true"] {
+  clip-path: polygon(50% -52%, 152% 50%, 50% 152%, -52% 50%);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-
-  .travel, .front, .back, .paper, .stamp, .pulse0, .pulse1, .pulse2 { transform-origin: 0 0; animation-duration: 2.8s; animation-timing-function: cubic-bezier(.42,0,.26,1); }
-
-  .travel { animation-name: travel; }
-  @keyframes travel {
-    0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
-    7% { transform: translateY(9px) rotate(-2deg) scale(0.976); }
-    23% { transform: translateY(84px) rotate(1.3deg) scale(0.818); }
-    37% { transform: translateY(73px) rotate(0deg) scale(0.835); }
-    53% { transform: translateY(79px) rotate(0deg) scale(0.835); }
-    67% { transform: translateY(73px) rotate(0deg) scale(0.835); }
-    77% { transform: translateY(83px) rotate(-1.2deg) scale(0.824); }
-    89% { transform: translateY(-10px) rotate(1.6deg) scale(1.015); }
-    95% { transform: translateY(4px) rotate(-0.55deg) scale(0.992); }
+  .mark {
+    transition: transform 360ms cubic-bezier(.22, 1, .36, 1);
   }
 
-  .front { animation-name: front; }
-  @keyframes front {
-    0%, 8%, 90%, 100% { transform: scaleY(1); animation-timing-function: cubic-bezier(.49,0,.79,.51); }
-    17%, 80% { transform: scaleY(0); animation-timing-function: cubic-bezier(.21,.49,.51,1); }
+  .mark[data-active="true"] {
+    transform: translateY(-1px) scale(1.09);
   }
 
-  .back { animation-name: back; }
-  @keyframes back {
-    0%, 17%, 80%, 100% { transform: scaleY(0); animation-timing-function: cubic-bezier(.21,.49,.51,1); }
-    25%, 72% { transform: scaleY(.78); animation-timing-function: cubic-bezier(.49,0,.79,.51); }
+  .fabric {
+    transition: clip-path 300ms cubic-bezier(.55, 0, .35, 1);
   }
 
-  .paper { animation-name: paper; }
-  @keyframes paper {
-    0%, 18%, 79%, 100% { transform: translateY(60px); }
-    34% { transform: translateY(-138px); }
-    40% { transform: translateY(-123px); }
-    59% { transform: translateY(-123px); }
-    65% { transform: translateY(-134px); }
+  .fabric[data-visible="true"] {
+    transition: clip-path 520ms cubic-bezier(.25, .65, .18, 1);
   }
 
-  .stamp { animation-name: stamp; }
-  @keyframes stamp {
-    0% { transform: rotate(0deg) scale(1); }
-    8% { transform: rotate(-13deg) scale(0.9); }
-    23% { transform: rotate(46deg) scale(1.04); }
-    32%, 66% { transform: rotate(45deg) scale(0.98); }
-    78% { transform: rotate(39deg) scale(0.935); }
-    90% { transform: rotate(96deg) scale(1.105); }
-    95% { transform: rotate(87deg) scale(0.968); }
-    100% { transform: rotate(90deg) scale(1); }
+  .fabric[data-visible="true"] .seal {
+    animation: turn 620ms cubic-bezier(.24, .8, .25, 1);
   }
 
-  .pulse0 { animation-name: pulse0; }
-  @keyframes pulse0 {
-    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
-    29% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    36% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    43% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    51% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    58% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    70% { transform: translateY(0px) scale(0.68); opacity: 0; }
+  .light {
+    inset: 3.125%;
+    width: auto;
+    height: auto;
+    border-radius: 7%;
+    overflow: hidden;
   }
 
-  .pulse1 { animation-name: pulse1; }
-  @keyframes pulse1 {
-    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
-    32% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    39.35% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    46.35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    54.35% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    61.35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    71.35% { transform: translateY(0px) scale(0.68); opacity: 0; }
+  .light::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 26%, #ffedb52b 42%, #fff8df75 50%, transparent 68%);
+    animation: glint 580ms 110ms cubic-bezier(.32, .05, .24, 1) both;
   }
+}
 
-  .pulse2 { animation-name: pulse2; }
-  @keyframes pulse2 {
-    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
-    35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    42.7% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    49.7% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    57.7% { transform: translateY(-23px) scale(1.1); opacity: 1; }
-    64.7% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
-    72.7% { transform: translateY(0px) scale(0.68); opacity: 0; }
-  }
+@keyframes turn {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(0); }
+}
+
+@keyframes glint {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
 }
