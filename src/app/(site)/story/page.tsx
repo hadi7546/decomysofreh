@@ -6,7 +6,7 @@ import { GrowthChart } from "./growth"
 import Image from "next/image"
 import type { ReactNode } from "react"
 
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 import { fa } from "@/lib/format"
 
 import candle from "../../../../backend/internal/app/assets/itemart-png/candle.png"
@@ -56,7 +56,7 @@ export default async function StoryPage() {
   return (
     <main id="top" className={styles.story}>
       <header className={styles.header}>
-        <a href="/" className={styles.brand}><Logo className="size-8" />سفره‌مو بچین</a>
+        <div className={styles.brand}><HeaderBrand /></div>
         <a className={styles.share} href="/1405/yalda">گزارش کامل مدیر</a>
       </header>
 

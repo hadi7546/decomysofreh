@@ -2,10 +2,10 @@
 
 import { useVisiblePoll } from "@/hooks/use-visible-poll"
 
-import Link from "next/link"
 import { useEffect, useState, type ComponentType } from "react"
 
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
+import { HeaderBrand } from "@/components/header-brand"
 import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
 import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, SofrehLanguage, ThemeVars } from "@/lib/catalog"
@@ -214,10 +214,7 @@ function GuestSkeleton({ en = false }: { en?: boolean }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" aria-busy="true">
       <header className="flex h-10 items-center justify-between gap-3">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" />
-          {en ? "DecoMySofreh" : "سفره‌مو بچین"}
-        </a>
+        <HeaderBrand englishName={en ? "DecoMySofreh" : undefined} />
         <DonateLink compact en={en} />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">

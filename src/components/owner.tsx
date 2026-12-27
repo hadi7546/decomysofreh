@@ -10,6 +10,7 @@ import { FalDrawer } from "@/components/guest"
 import { FalView } from "@/components/fal"
 import { InstallSofreh } from "@/components/install-sofreh"
 import { PushNotify, PushPrompt } from "@/components/push-notify"
+import { HeaderBrand } from "@/components/header-brand"
 import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
@@ -121,7 +122,7 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
         </div>
       )}
       <div className="mx-auto flex w-full max-w-3xl items-center justify-between px-6 pt-6 sm:pt-8">
-        <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</span>
+        <HeaderBrand linked={false} />
         <button type="button" onClick={onDone} className="text-sm text-[#f6eddd]/70">رد کن</button>
       </div>
       <div
@@ -627,10 +628,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-12" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
           {themeVars && <ThemeBackdrop />}
           <header className="flex h-10 items-center">
-            <span className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-              <Logo className="size-6" />
-              سفره‌مو بچین
-            </span>
+            <HeaderBrand linked={false} />
           </header>
           <Drawer
             open
@@ -742,10 +740,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       )}
       <PushPrompt id={id} />
       <header className="flex h-10 items-center justify-between">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" />
-          سفره‌مو بچین
-        </a>
+        <HeaderBrand />
         <Button variant="ghost" size="sm" onClick={() => setLogoutOpen(true)}>
           <LogOutIcon />
           خروج از سفره
@@ -1973,10 +1968,7 @@ function Restore({ id, name, restoreUntil, themeVars }: { id: string; name: stri
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      <a href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
-        <Logo className="size-6" />
-        سفره‌مو بچین
-      </a>
+      <div className="mb-8 self-start"><HeaderBrand /></div>
       <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name} حذف شده</h1>
       <p className="mt-1 text-[15px] leading-7 text-muted-foreground">
         هنوز حدود {fa(leftHours)} ساعت فرصت داری برش گردونی. بعد از اون برای همیشه پاک می‌شه. برای برگردوندنش رمزت رو بزن.
@@ -2028,10 +2020,7 @@ function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDo
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
-      <a href="/" className="mb-8 inline-flex items-center gap-1.5 self-start text-[15px] font-bold text-gold">
-        <Logo className="size-6" />
-        سفره‌مو بچین
-      </a>
+      <div className="mb-8 self-start"><HeaderBrand /></div>
       <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name}</h1>
       <p className="mt-1 text-[15px] text-muted-foreground">این صفحه مخصوص خودته. رمزی رو که موقع ساختن سفره گذاشتی وارد کن.</p>
       <form onSubmit={submit} className="mt-6 space-y-4">

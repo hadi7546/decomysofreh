@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 
+import { HeaderBrand } from "@/components/header-brand"
 import { Logo } from "@/components/logo"
 import { PublicCarpet } from "@/components/public-carpet"
 import { sampleTiles, type Tile as CarpetTile } from "@/components/public-carpet-art"
@@ -46,9 +47,7 @@ export function PublicPage() {
   return (
     <main dir="rtl" className="flex h-dvh min-h-80 flex-col bg-[radial-gradient(ellipse_at_center,#43212a,#1d1115_78%)]">
       <header className="flex h-16 shrink-0 items-center justify-between px-5">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" /> سفره‌مو بچین
-        </a>
+        <HeaderBrand />
         <a href="/" className="rounded-xl bg-gold px-4 py-2 text-sm font-bold text-background">سفره بنداز</a>
       </header>
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 
 export function infoMetadata(path: string, heading: string, description: string): Metadata {
   const title = heading + " | سفره‌مو بچین"
@@ -18,10 +18,7 @@ export function InfoPage({ children }: { children: React.ReactNode }) {
   return (
     <main dir="rtl" className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pt-5 pb-10">
       <header className="flex h-10 items-center">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" />
-          سفره‌مو بچین
-        </a>
+        <HeaderBrand />
       </header>
       <div className="py-10">{children}</div>
     </main>

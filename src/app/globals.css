@@ -468,6 +468,8 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
 /* Winter amber, celadon and deep cypress. Local sofreh and admin themes
    still override the inherited palette. */
 html[data-nowruz], html:has(.spring-preview) {
+  --logo-seal: color-mix(in oklab, #a61e2a, #247160 var(--leaves));
+  --logo-trim: color-mix(in oklab, #f4d084, #bedb98 var(--buds));
   --background: color-mix(in oklab, #0d0a08, #0c1c1b var(--shade));
   --foreground: color-mix(in oklab, #f6eddd, #eef5e5 var(--leaves));
   --card: color-mix(in oklab, #17110e, #142927 var(--shade));

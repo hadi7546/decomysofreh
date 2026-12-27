@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 import { GrowthChart, tehranDate, type Series } from "./growth-chart"
 
 const metrics = {
@@ -29,10 +29,7 @@ export function FullReport({ report }: { report: Report }) {
     <div className="bg-background text-foreground">
       <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-5 pt-5 pb-14">
         <header className="flex h-10 items-center">
-          <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-            <Logo className="size-6" />
-            سفره‌مو بچین
-          </a>
+          <HeaderBrand />
         </header>
 
         <a href="/story#numbers" className="mt-6 font-bold text-gold underline">نمودار رشد سفره‌ها و بازدیدها و ساعت اوج</a>

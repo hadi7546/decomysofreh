@@ -8,7 +8,7 @@ import Link from "next/link"
 import { createContext, useContext, useEffect, useRef, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 import { FalView } from "@/components/fal"
 import { SnowOverlay } from "@/components/snow"
 import { WalkingCat } from "./walking-cat"
@@ -582,10 +582,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
       {pages[0]?.sofreh.snow && <SnowOverlay />}
       {pages[0]?.sofreh.cat && step === "view" && <WalkingCat label={t("نوازش گربه", "Pet the cat")} position={pages[0]?.sofreh.catPosition} movable={pages[0]?.sofreh.catMovable ?? true} point={pages[0]?.sofreh.catX != null && pages[0]?.sofreh.catY != null ? { x: pages[0].sofreh.catX, y: pages[0].sofreh.catY } : null} />}
       <header className="flex h-10 items-center justify-between gap-3">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" />
-          {t("سفره‌مو بچین", "DecoMySofreh")}
-        </a>
+        <HeaderBrand englishName={en ? "DecoMySofreh" : undefined} />
         <DonateButton compact />
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">

@@ -1,0 +1,108 @@
+.brand {
+  display: flex;
+  align-items: center;
+  width: 137px;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.envelope {
+  position: relative;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+/* Extend the touch target without covering the home link. */
+.envelope::after {
+  content: "";
+  position: absolute;
+  inset: -7px -5px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+  .travel, .front, .back, .paper, .stamp, .pulse0, .pulse1, .pulse2 { transform-origin: 0 0; animation-duration: 2.8s; animation-timing-function: cubic-bezier(.42,0,.26,1); }
+
+  .travel { animation-name: travel; }
+  @keyframes travel {
+    0%, 100% { transform: translateY(0px) rotate(0deg) scale(1); }
+    7% { transform: translateY(9px) rotate(-2deg) scale(0.976); }
+    23% { transform: translateY(84px) rotate(1.3deg) scale(0.818); }
+    37% { transform: translateY(73px) rotate(0deg) scale(0.835); }
+    53% { transform: translateY(79px) rotate(0deg) scale(0.835); }
+    67% { transform: translateY(73px) rotate(0deg) scale(0.835); }
+    77% { transform: translateY(83px) rotate(-1.2deg) scale(0.824); }
+    89% { transform: translateY(-10px) rotate(1.6deg) scale(1.015); }
+    95% { transform: translateY(4px) rotate(-0.55deg) scale(0.992); }
+  }
+
+  .front { animation-name: front; }
+  @keyframes front {
+    0%, 8%, 90%, 100% { transform: scaleY(1); animation-timing-function: cubic-bezier(.49,0,.79,.51); }
+    17%, 80% { transform: scaleY(0); animation-timing-function: cubic-bezier(.21,.49,.51,1); }
+  }
+
+  .back { animation-name: back; }
+  @keyframes back {
+    0%, 17%, 80%, 100% { transform: scaleY(0); animation-timing-function: cubic-bezier(.21,.49,.51,1); }
+    25%, 72% { transform: scaleY(.78); animation-timing-function: cubic-bezier(.49,0,.79,.51); }
+  }
+
+  .paper { animation-name: paper; }
+  @keyframes paper {
+    0%, 18%, 79%, 100% { transform: translateY(60px); }
+    34% { transform: translateY(-138px); }
+    40% { transform: translateY(-123px); }
+    59% { transform: translateY(-123px); }
+    65% { transform: translateY(-134px); }
+  }
+
+  .stamp { animation-name: stamp; }
+  @keyframes stamp {
+    0% { transform: rotate(0deg) scale(1); }
+    8% { transform: rotate(-13deg) scale(0.9); }
+    23% { transform: rotate(46deg) scale(1.04); }
+    32%, 66% { transform: rotate(45deg) scale(0.98); }
+    78% { transform: rotate(39deg) scale(0.935); }
+    90% { transform: rotate(96deg) scale(1.105); }
+    95% { transform: rotate(87deg) scale(0.968); }
+    100% { transform: rotate(90deg) scale(1); }
+  }
+
+  .pulse0 { animation-name: pulse0; }
+  @keyframes pulse0 {
+    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
+    29% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    36% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    43% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    51% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    58% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    70% { transform: translateY(0px) scale(0.68); opacity: 0; }
+  }
+
+  .pulse1 { animation-name: pulse1; }
+  @keyframes pulse1 {
+    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
+    32% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    39.35% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    46.35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    54.35% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    61.35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    71.35% { transform: translateY(0px) scale(0.68); opacity: 0; }
+  }
+
+  .pulse2 { animation-name: pulse2; }
+  @keyframes pulse2 {
+    0%, 21%, 76%, 100% { transform: translateY(0px) scale(0.68); opacity: 0; }
+    35% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    42.7% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    49.7% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    57.7% { transform: translateY(-23px) scale(1.1); opacity: 1; }
+    64.7% { transform: translateY(0px) scale(0.88); opacity: 0.52; }
+    72.7% { transform: translateY(0px) scale(0.68); opacity: 0; }
+  }
+}

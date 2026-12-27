@@ -4,7 +4,7 @@ import { ImageDownIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { ItemArt } from "@/components/art/items"
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { ITEMS } from "@/lib/catalog"
@@ -31,10 +31,7 @@ export function MessageLink() {
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-5 pb-12">
-      <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-        <Logo className="size-6" />
-        سفره‌مو بچین
-      </a>
+      <HeaderBrand />
       {card === undefined ? (
         <div className="flex flex-1 items-center justify-center">
           <Spinner className="size-6 text-muted-foreground" />

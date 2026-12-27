@@ -7,7 +7,7 @@ import { flushSync } from "react-dom"
 
 import { UsernameLogin } from "@/components/find-sofreh"
 import { SampleItems } from "@/components/haft-sin"
-import { Logo } from "@/components/logo"
+import { HeaderBrand } from "@/components/header-brand"
 import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
 import { Board, fa, LinkBox } from "@/components/sofreh"
@@ -487,7 +487,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   return (
     <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-[31rem]" : "pb-40")}>
       <header className="flex h-10 items-center justify-between">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
+        <HeaderBrand />
         <div className="flex items-center gap-1">
           {!full && (
             <a href="https://daramet.com/decomysofreh" target="_blank" rel="noopener noreferrer" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
