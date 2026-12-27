@@ -516,7 +516,6 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
               >
                 {[
                   ["/faq", "سوالات متداول"],
-                  ["/brand", "هویت برند"],
                   ["/privacy", "حریم خصوصی"],
                   ["/contact", "ثبت خرید"],
                 ].map(([href, label]) => (
