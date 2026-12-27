@@ -66,7 +66,7 @@ export function HeaderBrand({ englishName, linked = true }: { englishName?: stri
 
   useEffect(() => {
     if (!hovered || index !== null) return
-    const timeout = setTimeout(() => setIndex(next.current++), 250)
+    const timeout = setTimeout(() => setIndex(next.current++), 120)
     return () => clearTimeout(timeout)
   }, [hovered, index])
 
