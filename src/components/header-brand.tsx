@@ -57,31 +57,9 @@ function Envelope({ index }: { index: number | null }) {
 }
 
 export function HeaderBrand({ englishName, linked = true }: { englishName?: string; linked?: boolean }) {
-  const root = useRef<HTMLDivElement>(null)
   const next = useRef(0)
   const [index, setIndex] = useState<number | null>(null)
   const [hovered, setHovered] = useState(false)
-
-  useEffect(() => {
-    const header = root.current?.closest("header") ?? root.current
-    if (!header) return
-    const enter = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return
-      setHovered(true)
-      setIndex(next.current++)
-    }
-    const leave = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return
-      setHovered(false)
-      setIndex(null)
-    }
-    header.addEventListener("pointerenter", enter)
-    header.addEventListener("pointerleave", leave)
-    return () => {
-      header.removeEventListener("pointerenter", enter)
-      header.removeEventListener("pointerleave", leave)
-    }
-  }, [])
 
   useEffect(() => {
     if (hovered || index === null) return
@@ -91,7 +69,19 @@ export function HeaderBrand({ englishName, linked = true }: { englishName?: stri
 
   const name = englishName ? <span className="text-[15px] font-bold text-gold">{englishName}</span> : <Wordmark />
   return (
-    <div ref={root} className={styles.brand}>
+    <div
+      className={styles.brand}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "mouse") return
+        setHovered(true)
+        setIndex(next.current++)
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "mouse") return
+        setHovered(false)
+        setIndex(null)
+      }}
+    >
       <button
         type="button"
         aria-label={englishName ? "Change envelope pattern" : "تغییر طرح پاکت"}

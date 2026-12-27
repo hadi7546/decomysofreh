@@ -58,7 +58,7 @@ export default function BrandPage() {
       </section>
       <section>
         <h2>نقش‌های سفره</h2>
-        <p>پاکت ساده، نشان اصلی ماست. توی سربرگ، با لمس پاکت یا حرکت موس روی سربرگ، یکی از این هفت نقش روی پاکت می‌شینه.</p>
+        <p>پاکت ساده، نشان اصلی ماست. توی سربرگ، با لمس پاکت یا حرکت موس روی اسم یا لوگو، یکی از این هفت نقش روی پاکت می‌شینه.</p>
         <div className={styles.patterns}>
           {Object.entries({termeh:"ترمه", gelim:"گلیم", kashan:"کاشان", qashqai:"قشقایی", balochi:"بلوچی", golvani:"گلونی", lori:"لری"}).map(([id, name]) =>
             <figure key={id}><img width="80" height="80" src={`/brand/${id}.svg`} alt="" /><figcaption>{name}</figcaption></figure>
