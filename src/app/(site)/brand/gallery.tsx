@@ -8,11 +8,13 @@ const logos = [
   { id: "on-dark", label: "روی زمینهٔ تیره", bg: "#831725" },
   { id: "on-light", label: "روی زمینهٔ روشن", bg: "#F8EFDF" },
   { id: "mark", label: "نشان ساده", bg: "#451C1D" },
+  { id: "mark-nowruz", label: "نشان عید", bg: "#0C1C1B" },
 ]
 
 const palette = [
   ["اناری", "#A61E2A"], ["طلایی", "#F4D084"], ["کاهی", "#DDC6A4"],
   ["کاغذی", "#F8EFDF"], ["زرشکی تیره", "#451C1D"], ["شب یلدا", "#0D0A08"],
+  ["سبز عید", "#247160"], ["جوانه", "#BEDB98"],
 ]
 
 function Color({ name, hex }: { name: string; hex: string }) {
@@ -44,7 +46,7 @@ export function BrandGallery() {
     <>
       <div className={styles.gallery}>
         <div className={styles.stage} style={{backgroundColor: active.bg}}>
-          <img src={`/brand/${active.id}.svg`} alt={`سفره‌مو بچین، ${active.label}`} className={active.id === "mark" ? styles.mark : styles.logo} />
+          <img src={`/brand/${active.id}.svg`} alt={`سفره‌مو بچین، ${active.label}`} className={active.id.startsWith("mark") ? styles.mark : styles.logo} />
         </div>
         <div className={styles.tools}>
           <div className={styles.choices} role="group" aria-label="انتخاب نسخهٔ لوگو">

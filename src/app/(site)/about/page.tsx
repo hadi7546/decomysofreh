@@ -46,7 +46,6 @@ export default async function AboutPage() {
           </a>
         </p>
         <div className="mt-4 flex w-full flex-col gap-3">
-          <a className="inline-flex items-center justify-center rounded-xl border border-foreground/15 py-3 font-bold text-gold" href="/brand">هویت برند و دانلود لوگو</a>
           <a
             href="https://daramet.com/decomysofreh"
             rel="noopener"
