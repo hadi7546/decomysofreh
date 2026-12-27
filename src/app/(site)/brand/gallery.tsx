@@ -14,7 +14,7 @@ const logos = [
 const palette = [
   ["اناری", "#A61E2A"], ["طلایی", "#F4D084"], ["کاهی", "#DDC6A4"],
   ["کاغذی", "#F8EFDF"], ["زرشکی تیره", "#451C1D"],
-  ["سبز عید", "#247160"], ["جوانه", "#BEDB98"],
+  ["سبز عید", "#334B3C"], ["جوانه", "#BEDB98"],
 ]
 
 function Color({ name, hex }: { name: string; hex: string }) {
