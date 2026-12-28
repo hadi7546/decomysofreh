@@ -68,7 +68,6 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
   const [mineHasFile, setMineHasFile] = useState(!!initialMineHasFile)
   const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
-  const mineKnown = true
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
@@ -839,7 +838,7 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
             )}
           </SidePanel>
         )}
-        {step === "view" && mineKnown && (
+        {step === "view" && (
           <SidePanel>
             <Actions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
           </SidePanel>
@@ -977,8 +976,6 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
                 </Button>
               </div>
             </div>
-          ) : !mineKnown ? (
-            <div className="h-11" aria-hidden />
           ) : mineId ? (
             <>
               {canMove ? (
