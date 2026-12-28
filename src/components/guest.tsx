@@ -88,6 +88,16 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
   const [nudging, setNudging] = useState(false)
   const lastNudgeToast = useRef(0)
   const desktop = useDesktop()
+  const sidePanel = useRef<HTMLElement>(null)
+  const restorePickerFocus = useRef(false)
+  useEffect(() => {
+    if (!desktop) return
+    if (step === "pick") sidePanel.current?.querySelector<HTMLButtonElement>("[data-picker-item]")?.focus({ preventScroll: true })
+    if (step === "view" && restorePickerFocus.current) {
+      restorePickerFocus.current = false
+      sidePanel.current?.querySelector<HTMLButtonElement>("[data-open-picker]")?.focus({ preventScroll: true })
+    }
+  }, [desktop, step])
   const stack = useRef<HTMLDivElement>(null)
   const mineBoardRef = useRef<HTMLDivElement>(null)
   // Admin gift link (?gift=<token>): one paid item, placed free on this sofreh.
@@ -820,7 +830,11 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
           )}
         </DrawerPopup>
       </Drawer>
-      <aside className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
+      <aside ref={sidePanel} onKeyDown={(event) => {
+        if (event.key !== "Escape" || step !== "pick" || !event.currentTarget.contains(event.target as Node)) return
+        restorePickerFocus.current = !draft
+        setStep(draft ? "place" : "view")
+      }} className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
         {(step === "pick" || step === "place") && (
           <SidePanel title={t("چی می‌ذاری؟")}>
             <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />

@@ -99,7 +99,7 @@ export function Actions({ mineId, canMove, moveDeadline, canPlaceMore, canEdit, 
       ) : (
         <>
           {mineId && canMove && <MoveOffer moveDeadline={moveDeadline} onMove={onMove} />}
-          <Button size="xl" className="w-full" onClick={onPick}>
+          <Button size="xl" className="w-full" data-open-picker="" onClick={onPick}>
             {t("یه چیزی بذار روی سفره")}
           </Button>
         </>

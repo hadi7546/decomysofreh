@@ -34,6 +34,7 @@ export function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemCo
   const tile = (k: ItemKind) => (
     <button
       key={k}
+      data-picker-item=""
       type="button"
       className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onPick(k)}
