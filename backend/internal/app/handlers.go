@@ -4,10 +4,8 @@ import (
 	crand "crypto/rand"
 	"encoding/json"
 	"errors"
-	"log"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -48,6 +46,37 @@ func decodeJSONBody(r *http.Request) map[string]any {
 		return nil
 	}
 	return b
+}
+
+// readSofrehDesign validates the shared create/settings design fields.
+func readSofrehDesign(w http.ResponseWriter, form *parsedForm) (string, *string, bool) {
+	design := form.get("design")
+	var image *string
+	if design == "upload" {
+		file := form.files["image"]
+		if file == nil || len(file.data) == 0 {
+			bad(w, "یه عکس انتخاب کن.", 400)
+			return "", nil, false
+		}
+		if len(file.data) > maxUpload {
+			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
+			return "", nil, false
+		}
+		imgName, err := processUpload(file.data)
+		if err != nil {
+			if errors.Is(err, errTooManyPixels) {
+				bad(w, "عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.", 400)
+			} else {
+				bad(w, "فقط عکس (JPG، PNG یا WebP) قبوله.", 400)
+			}
+			return "", nil, false
+		}
+		image = &imgName
+	} else if !carpets[design] {
+		bad(w, "یه طرح انتخاب کن.", 400)
+		return "", nil, false
+	}
+	return design, image, true
 }
 
 func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
@@ -122,30 +151,8 @@ func handleCreateSofreh(w http.ResponseWriter, r *http.Request) {
 		bad(w, "درخواست نامعتبره.", 400)
 		return
 	}
-	design := form.get("design")
-	var image *string
-	if design == "upload" {
-		file := form.files["image"]
-		if file == nil || len(file.data) == 0 {
-			bad(w, "یه عکس انتخاب کن.", 400)
-			return
-		}
-		if len(file.data) > maxUpload {
-			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
-			return
-		}
-		imgName, err := processUpload(file.data)
-		if err != nil {
-			if errors.Is(err, errTooManyPixels) {
-				bad(w, "عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.", 400)
-			} else {
-				bad(w, "فقط عکس (JPG، PNG یا WebP) قبوله.", 400)
-			}
-			return
-		}
-		image = &imgName
-	} else if !carpets[design] {
-		bad(w, "یه طرح انتخاب کن.", 400)
+	design, image, ok := readSofrehDesign(w, form)
+	if !ok {
 		return
 	}
 	// Referral source (?from= forwarded by the form); unknown values count
@@ -262,31 +269,9 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		if allowFile {
 			capBytes = int64(max(maxAudioSealed, maxPicSealed)) + 200_000
 		}
-		if formReadsInFlight.Add(1) > maxFormReads {
-			formReadsInFlight.Add(-1)
-			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-			return
-		}
-		form, tooLarge, ok := readFormCapped(r, capBytes)
-		formReadsInFlight.Add(-1)
+		form, ok := readItemForm(w, r, capBytes)
 		if !ok {
-			if tooLarge {
-				bad(w, "پیام خیلی بلنده.", 413)
-			} else {
-				bad(w, "درخواست نامعتبره.", 400)
-			}
 			return
-		}
-		parseJSONField := func(k string) any {
-			raw := form.get(k)
-			if raw == "" {
-				return nil
-			}
-			var v any
-			if err := json.Unmarshal([]byte(raw), &v); err != nil {
-				return nil
-			}
-			return v
 		}
 		num := func(k string) any {
 			v, present := form.fields[k]
@@ -300,7 +285,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			"x":           num("x"),
 			"y":           num("y"),
 			"guest":       formFieldOrNil(form, "guest"),
-			"enc":         parseJSONField("enc"),
+			"enc":         form.jsonField("enc"),
 			"message":     formFieldOrNil(form, "message"),
 			"website":     formFieldOrNil(form, "website"),
 			"paidOrderId": formFieldOrNil(form, "paidOrderId"),
@@ -313,26 +298,16 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		if form.files["website"] != nil {
 			b["website"] = true // a File value is truthy in Node
 		}
-		audioMeta = parseJSONField("audioEnc")
-		fileMeta = parseJSONField("fileEnc")
+		audioMeta = form.jsonField("audioEnc")
+		fileMeta = form.jsonField("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
 	} else {
-		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+		var ok bool
+		b, ok = readRequestObject(w, r)
 		if !ok {
-			if tooLarge {
-				bad(w, "پیام خیلی بلنده.", 413)
-			} else {
-				bad(w, "درخواست نامعتبره.", 400)
-			}
 			return
 		}
-		obj, isObj := jsonObject(v)
-		if !isObj {
-			bad(w, "درخواست نامعتبره.", 400)
-			return
-		}
-		b = obj
 	}
 	if jsTruthy(b["website"]) {
 		writeJSON(w, 200, map[string]bool{"ok": true})
@@ -450,111 +425,42 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		n := int64(f)
 		falID = &n
 	}
-	// A picture is accepted on an E2E sofreh while the admin toggle is
-	// on, sealed in the guest browser to the owner public key (bytes and
-	// name/mime/size metadata), at most maxPic of plaintext. The server
-	// only ever stores ciphertext; plaintext attachments are rejected.
-	// (Legacy plaintext rows from before this keep downloading for the
-	// owner after unlock — see handleItemFile.)
+	// Only sealed attachments are accepted. Legacy plaintext rows keep
+	// downloading through handleItemFile.
 	var fileEncVal *FileEnc
 	if file != nil {
-		if !allowFile {
-			bad(w, "روی این سفره نمی‌شه عکس ضمیمه کرد.", 400)
+		fileEncVal = validateItemPicture(w, allowFile, file, fileMeta)
+		if fileEncVal == nil {
 			return
 		}
-		meta, metaOK := isFileEnc(fileMeta)
-		if !metaOK {
-			bad(w, "عکس رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
-			return
-		}
-		if len(file.data) == 0 || len(file.data) > maxPicSealed {
-			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
-			return
-		}
-		fileEncVal = &meta
 	}
-	// A voice note is accepted only on an E2E sofreh, sealed in the guest
-	// browser, while the admin toggle is on; at most maxAudioRaw of raw
-	// audio (sealed cap maxAudioSealed). Unparseable audioEnc with no
-	// audio part parses to null and is ignored, like Node.
 	var audioEncVal *AudioEnc
 	if audio != nil || jsTruthy(audioMeta) {
-		if sofreh.PubKey == nil {
-			bad(w, "روی این سفره نمی‌شه صدا ضبط کرد.", 400)
+		audioEncVal = validateItemAudio(w, sofreh.PubKey != nil, audio, audioMeta)
+		if audioEncVal == nil {
 			return
 		}
-		if !audioEnabled() {
-			bad(w, "ضبط صدا فعلاً خاموشه.", 400)
-			return
-		}
-		meta, metaOK := isAudioEnc(audioMeta)
-		if audio == nil || !metaOK {
-			bad(w, "صدا کامل نیست. دوباره ضبط کن.", 400)
-			return
-		}
-		if len(audio.data) == 0 || len(audio.data) > maxAudioSealed {
-			bad(w, "صدا باید کمتر از ۱ مگابایت باشه.", 413)
-			return
-		}
-		audioEncVal = &meta
 	}
-	// Store file/audio under random hex names (never user-supplied names);
-	// the original file name stays only in the DB. A write failure here
-	// throws in Node (500, no cleanup of an already-written first file).
-	var fName, fStored, fType, fEnc *string
+
+	var pending pendingItemMedia
+	defer pending.cleanup()
+	var fStored, fEnc, aStored, aEnc *string
 	var fSize *int64
-	var fS3Key string
-	if file != nil && fileEncVal != nil {
-		stored := newHex(16)
-		sz := int64(len(file.data))
-		encJSON, _ := json.Marshal(*fileEncVal)
-		es := string(encJSON)
-		// No plaintext name/type on the server: both live sealed in
-		// file_enc.meta. file_size is the ciphertext length.
-		fStored, fSize, fEnc = &stored, &sz, &es
-		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
+	var err error
+	if fileEncVal != nil {
+		fStored, fEnc, err = pending.store(fileDir(), "files/", file.data, fileEncVal)
+		if err != nil {
 			w.WriteHeader(500)
 			return
 		}
-		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		// Upload the attachment to S3 now instead of waiting for the mirror
-		// cron; the local copy above stays the fallback on failure.
-		if s3Enabled() {
-			ct := "application/octet-stream"
-			if putS3Object("files/"+stored, file.data, ct) {
-				fS3Key = "files/" + stored
-			} else {
-				log.Printf("[s3] attachment upload failed, keeping local copy")
-			}
-		}
+		size := int64(len(file.data))
+		fSize = &size
 	}
-	var aStored, aEnc *string
-	if audio != nil && audioEncVal != nil {
-		stored := newHex(16)
-		encJSON, _ := json.Marshal(*audioEncVal)
-		es := string(encJSON)
-		aStored, aEnc = &stored, &es
-		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
+	if audioEncVal != nil {
+		aStored, aEnc, err = pending.store(audioDir(), "", audio.data, audioEncVal)
+		if err != nil {
 			w.WriteHeader(500)
 			return
-		}
-		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-	}
-	cleanup := func() {
-		if fStored != nil {
-			_ = os.Remove(filepath.Join(fileDir(), *fStored))
-		}
-		if fS3Key != "" {
-			_ = deleteS3Object(fS3Key)
-		}
-		if aStored != nil {
-			_ = os.Remove(filepath.Join(audioDir(), *aStored))
 		}
 	}
 
@@ -564,13 +470,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	placementMu.Lock()
 	if paidNeedsOrder && !paidOrderUsable(paidOrderID, paidToken, groupID, kind, guestHash) {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
 		return
 	}
 	if gift == nil && !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, duplicateGuest, 409)
 		return
 	}
@@ -596,7 +500,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		created, err := createContinuation(*sofreh)
 		if err != nil || created == "" {
 			placementMu.Unlock()
-			cleanup()
 			bad(w, "این سفره دیگه جا نداره.", 409)
 			return
 		}
@@ -606,7 +509,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if countItems(targetID) >= maxItems {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "این سفره دیگه جا نداره.", 409)
 		return
 	}
@@ -615,7 +517,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	itemID, err := addItem(addItemInput{
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: itemGuestHash,
-		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType, FileEnc: fEnc,
+		FileStored: fStored, FileSize: fSize, FileEnc: fEnc,
 		AudioStored: aStored, AudioEnc: aEnc, Admin: isAdmin && gift == nil,
 	})
 	if err == nil && gift != nil {
@@ -625,7 +527,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
 		boardCacheBust(targetID)
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "این هدیه قبلاً استفاده شده.", 410)
 		return
 	}
@@ -633,13 +534,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
 		boardCacheBust(targetID)
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
 		return
 	}
 	placementMu.Unlock()
 	if err != nil {
-		cleanup()
 		if strings.Contains(err.Error(), "UNIQUE") {
 			bad(w, duplicateGuest, 409)
 			return
@@ -647,6 +546,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		return
 	}
+	pending = nil
 	boardCacheBust(targetID)
 	resp := map[string]any{
 		"id": itemID, "sofrehId": targetID, "x": sx, "y": sy,

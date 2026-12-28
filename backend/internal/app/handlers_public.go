@@ -72,6 +72,43 @@ func jsonObject(v any) (map[string]any, bool) {
 	}
 }
 
+func readRequestObject(w http.ResponseWriter, r *http.Request) (map[string]any, bool) {
+	v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+	if tooLarge {
+		bad(w, "پیام خیلی بلنده.", 413)
+		return nil, false
+	}
+	if b, isObj := jsonObject(v); ok && isObj {
+		return b, true
+	}
+	bad(w, "درخواست نامعتبره.", 400)
+	return nil, false
+}
+
+func readItemForm(w http.ResponseWriter, r *http.Request, maxBytes int64) (*parsedForm, bool) {
+	if formReadsInFlight.Add(1) > maxFormReads {
+		formReadsInFlight.Add(-1)
+		bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
+		return nil, false
+	}
+	form, tooLarge, ok := readFormCapped(r, maxBytes)
+	formReadsInFlight.Add(-1)
+	if tooLarge {
+		bad(w, "پیام خیلی بلنده.", 413)
+	} else if !ok {
+		bad(w, "درخواست نامعتبره.", 400)
+	}
+	return form, ok
+}
+
+func (form *parsedForm) jsonField(key string) any {
+	var v any
+	if err := json.Unmarshal([]byte(form.get(key)), &v); err != nil {
+		return nil
+	}
+	return v
+}
+
 // jsTruthy mirrors JS truthiness for honeypot / presence checks.
 func jsTruthy(v any) bool {
 	switch t := v.(type) {
@@ -570,61 +607,29 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	var file, audio *formFile
 	var audioMeta, fileMeta any
 	if strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if formReadsInFlight.Add(1) > maxFormReads {
-			formReadsInFlight.Add(-1)
-			bad(w, "چند دقیقه صبر کن و دوباره امتحان کن.", 429)
-			return
-		}
-		form, tooLarge, ok := readFormCapped(r, int64(maxAudioSealed+maxPicSealed)+200_000)
-		formReadsInFlight.Add(-1)
+		form, ok := readItemForm(w, r, int64(maxAudioSealed+maxPicSealed)+200_000)
 		if !ok {
-			if tooLarge {
-				bad(w, "پیام خیلی بلنده.", 413)
-			} else {
-				bad(w, "درخواست نامعتبره.", 400)
-			}
 			return
-		}
-		parseJSONField := func(k string) any {
-			raw := form.get(k)
-			if raw == "" {
-				return nil
-			}
-			var v any
-			if err := json.Unmarshal([]byte(raw), &v); err != nil {
-				return nil
-			}
-			return v
 		}
 		b = map[string]any{
 			"guest":         formFieldOrNil(form, "guest"),
-			"enc":           parseJSONField("enc"),
+			"enc":           form.jsonField("enc"),
 			"message":       formFieldOrNil(form, "message"),
-			"appendEnc":     parseJSONField("appendEnc"),
+			"appendEnc":     form.jsonField("appendEnc"),
 			"appendMessage": formFieldOrNil(form, "appendMessage"),
 			"audioAction":   formFieldOrNil(form, "audioAction"),
 			"fileAction":    formFieldOrNil(form, "fileAction"),
 		}
-		audioMeta = parseJSONField("audioEnc")
-		fileMeta = parseJSONField("fileEnc")
+		audioMeta = form.jsonField("audioEnc")
+		fileMeta = form.jsonField("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
 	} else {
-		v, tooLarge, ok := readJSONValue(r, maxJSONBody)
+		var ok bool
+		b, ok = readRequestObject(w, r)
 		if !ok {
-			if tooLarge {
-				bad(w, "پیام خیلی بلنده.", 413)
-			} else {
-				bad(w, "درخواست نامعتبره.", 400)
-			}
 			return
 		}
-		obj, isObj := jsonObject(v)
-		if !isObj {
-			bad(w, "درخواست نامعتبره.", 400)
-			return
-		}
-		b = obj
 	}
 	guest, ok := cleanName(b["guest"])
 	if !ok {
@@ -718,90 +723,37 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			message = text
 		}
 	}
-	// New media: same gates and sealed caps as placement.
+	// New media follows the same sealing and size rules as placement.
+	var pending pendingItemMedia
+	defer pending.cleanup()
 	var newAudioStored, newAudioEnc, newFileStored, newFileEnc *string
 	var newFileSize *int64
-	var newFileS3Key string
-	cleanupNew := func() {
-		if newFileStored != nil {
-			_ = os.Remove(filepath.Join(fileDir(), *newFileStored))
-		}
-		if newFileS3Key != "" {
-			_ = deleteS3Object(newFileS3Key)
-		}
-		if newAudioStored != nil {
-			_ = os.Remove(filepath.Join(audioDir(), *newAudioStored))
-		}
-	}
+	var err error
 	if audioAction == "replace" {
-		if sofreh.PubKey == nil {
-			bad(w, "روی این سفره نمی‌شه صدا ضبط کرد.", 400)
+		meta := validateItemAudio(w, sofreh.PubKey != nil, audio, audioMeta)
+		if meta == nil {
 			return
 		}
-		if !audioEnabled() {
-			bad(w, "ضبط صدا فعلاً خاموشه.", 400)
-			return
-		}
-		meta, metaOK := isAudioEnc(audioMeta)
-		if audio == nil || !metaOK {
-			bad(w, "صدا کامل نیست. دوباره ضبط کن.", 400)
-			return
-		}
-		if len(audio.data) == 0 || len(audio.data) > maxAudioSealed {
-			bad(w, "صدا باید کمتر از ۱ مگابایت باشه.", 413)
-			return
-		}
-		stored := newHex(16)
-		encJSON, _ := json.Marshal(meta)
-		es := string(encJSON)
-		newAudioStored, newAudioEnc = &stored, &es
-		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
+		newAudioStored, newAudioEnc, err = pending.store(audioDir(), "", audio.data, meta)
+		if err != nil {
 			w.WriteHeader(500)
 			return
 		}
 	}
 	if fileAction == "replace" {
-		if !fileUploadEnabled() || sofreh.PubKey == nil {
-			bad(w, "روی این سفره نمی‌شه عکس ضمیمه کرد.", 400)
+		meta := validateItemPicture(w, fileUploadEnabled() && sofreh.PubKey != nil, file, fileMeta)
+		if meta == nil {
 			return
 		}
-		meta, metaOK := isFileEnc(fileMeta)
-		if file == nil || !metaOK {
-			bad(w, "عکس رمزنگاری نشده. صفحه رو دوباره باز کن.", 400)
-			return
-		}
-		if len(file.data) == 0 || len(file.data) > maxPicSealed {
-			cleanupNew()
-			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
-			return
-		}
-		stored := newHex(16)
-		sz := int64(len(file.data))
-		encJSON, _ := json.Marshal(meta)
-		es := string(encJSON)
-		newFileStored, newFileSize, newFileEnc = &stored, &sz, &es
-		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
-			cleanupNew()
+		newFileStored, newFileEnc, err = pending.store(fileDir(), "files/", file.data, meta)
+		if err != nil {
 			w.WriteHeader(500)
 			return
 		}
-		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
-			cleanupNew()
-			w.WriteHeader(500)
-			return
-		}
-		if s3Enabled() {
-			if putS3Object("files/"+stored, file.data, "application/octet-stream") {
-				newFileS3Key = "files/" + stored
-			} else {
-				log.Printf("[s3] attachment upload failed, keeping local copy")
-			}
-		}
+		size := int64(len(file.data))
+		newFileSize = &size
 	}
+
 	placementMu.Lock()
 	pageID, old, hasAudio, hasFile, found, owned := editOwnItem(id, guestHash, editOwnItemInput{
 		Guest: guest, LetterMode: mode, Message: message, Enc: encStr,
@@ -810,15 +762,14 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	})
 	placementMu.Unlock()
 	if !found {
-		cleanupNew()
 		bad(w, "این چیزی پیدا نشد.", 404)
 		return
 	}
 	if !owned {
-		cleanupNew()
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
+	pending = nil
 	boardCacheBust(pageID)
 	eraseStoredObjects(old)
 	w.Header().Set("Cache-Control", "no-store")
@@ -1382,30 +1333,8 @@ func handleOwnerDesign(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	design := form.get("design")
-	var image *string
-	if design == "upload" {
-		file := form.files["image"]
-		if file == nil || len(file.data) == 0 {
-			bad(w, "یه عکس انتخاب کن.", 400)
-			return
-		}
-		if len(file.data) > maxUpload {
-			bad(w, "عکس باید کمتر از ۲ مگابایت باشه.", 413)
-			return
-		}
-		imgName, err := processUpload(file.data)
-		if err != nil {
-			if errors.Is(err, errTooManyPixels) {
-				bad(w, "عکس خیلی بزرگه؛ یه عکس کوچیک‌تر انتخاب کن.", 400)
-			} else {
-				bad(w, "فقط عکس (JPG، PNG یا WebP) قبوله.", 400)
-			}
-			return
-		}
-		image = &imgName
-	} else if !carpets[design] {
-		bad(w, "یه طرح انتخاب کن.", 400)
+	design, image, ok := readSofrehDesign(w, form)
+	if !ok {
 		return
 	}
 	if !setSofrehDesign(id, design, image) {
