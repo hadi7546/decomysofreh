@@ -19,7 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type ThemeVars } from "@/lib/catalog"
-import { open as openSealed, openFileMeta, type FileMeta } from "@/lib/e2e"
+import { open as openSealed, type FileMeta } from "@/lib/e2e"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, unlockWithPassword } from "@/lib/owner-key"
 import { useDesktop } from "@/lib/desktop"
@@ -51,7 +51,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   const unlocked = ownerData?.unlocked ?? false
   const rawItems = useMemo(() => ownerData?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS, [ownerData])
   const openRaw = rawItems.find((it) => it.id === openId)
-  const { load: loadAttachment, get: getAttachment } = useOwnerAttachments(unlocked ? key : null, unlocked ? rawItems : EMPTY_ITEMS)
+  const { load: loadAttachment, get: getAttachment, readMeta } = useOwnerAttachments(unlocked ? key : null, unlocked ? rawItems : EMPTY_ITEMS)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -157,12 +157,12 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     Promise.all(
       rawItems
         .filter((it) => it.fileEnc)
-        .map(async (it) => [it.id, await openFileMeta(key, it.fileEnc!).catch(() => null)] as const),
+        .map(async (it) => [it.id, await readMeta(it.fileEnc!)] as const),
     ).then((pairs) => {
       if (current) setFileMetas(Object.fromEntries(pairs.filter(([, m]) => m)) as Record<string, FileMeta>)
     })
     return () => { current = false }
-  }, [rawItems, key, unlocked])
+  }, [rawItems, key, unlocked, readMeta])
 
   // Opening a letter with a sealed picture fetches and decrypts it for preview.
   useEffect(() => {

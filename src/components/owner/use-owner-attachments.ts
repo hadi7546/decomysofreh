@@ -2,7 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useSyncExternalStore } from "rea
 
 import { toastManager } from "@/components/ui/toast"
 import { BlobUrlCache } from "@/lib/blob-url-cache"
-import { openBytes, openFileBytes, openFileMeta } from "@/lib/e2e"
+import { openBytes, openFileBytes, openFileMeta, type FileEnc, type FileMeta } from "@/lib/e2e"
 
 import type { OwnerItem } from "./types"
 
@@ -16,6 +16,21 @@ function attachmentSource(item: OwnerItem, kind: Kind) {
 export function useOwnerAttachments(key: CryptoKey | null | undefined, items: OwnerItem[]) {
   // A URL is safe to reuse only for the same key and sealed attachment.
   const cache = useMemo(() => new BlobUrlCache(), [key])
+  // The list and the preview can ask for metadata at the same time.
+  const readMeta = useMemo(() => {
+    const pending = new WeakMap<FileEnc, Promise<FileMeta | null>>()
+    return (descriptor: FileEnc) => {
+      if (!key) return Promise.resolve(null)
+      const existing = pending.get(descriptor)
+      if (existing) return existing
+      const result = openFileMeta(key, descriptor).catch(() => {
+        pending.delete(descriptor)
+        return null
+      })
+      pending.set(descriptor, result)
+      return result
+    }
+  }, [key])
   const entries = useSyncExternalStore(cache.subscribe, cache.getSnapshot, cache.getSnapshot)
 
   useLayoutEffect(() => {
@@ -50,18 +65,18 @@ export function useOwnerAttachments(key: CryptoKey | null | undefined, items: Ow
       if (!item.fileEnc) throw new Error("Missing file descriptor")
       const plain = await openFileBytes(key, item.fileEnc, bytes)
       signal.throwIfAborted()
-      const meta = await openFileMeta(key, item.fileEnc).catch(() => null)
+      const meta = await readMeta(item.fileEnc)
       return new Blob([plain], { type: meta?.mime || "application/octet-stream" })
     }, () => toastManager.add({
       title: kind === "audio" ? "صدا باز نشد، دوباره امتحان کن." : "عکس باز نشد، دوباره امتحان کن.",
       type: "error",
     }))
-  }, [cache, key])
+  }, [cache, key, readMeta])
 
   function get(item: OwnerItem | null, kind: Kind) {
     const source = item && attachmentSource(item, kind)
     return { url: source ? entries.get(source) : undefined, busy: !!source && entries.has(source) && !entries.get(source) }
   }
 
-  return { load, get }
+  return { load, get, readMeta }
 }
