@@ -4,6 +4,7 @@ import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, Download
 import Link from "next/link"
 import { useCallback, useEffect, useRef, useState } from "react"
 
+import { normalizeUsername, useUsernameAvailability } from "@/hooks/use-username-availability"
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { FalDrawer } from "@/components/guest"
@@ -194,8 +195,16 @@ function Onboarding({ name, slide, setSlide, onDone }: { name: string; slide: nu
   )
 }
 
-export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }) {
-  const [data, setData] = useState<Data | "login" | null>(null)
+type OwnerProps = { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }
+
+export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: OwnerProps) {
+  if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
+  return <OwnerSession key={id} id={id} name={name} themeVars={themeVars} />
+}
+
+function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | "themeVars">) {
+  const [data, setData] = useState<Data | "login" | "error" | null>(null)
+  const sessionRequest = useRef<AbortController | null>(null)
   const [open, setOpen] = useState<OwnerItem | null>(null)
   // the private key lives only in this browser; messages are decrypted here
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
@@ -218,7 +227,12 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   // paid sales toggle; closed hides buy cards, owned decor stays usable
   const [paidEnabled, setPaidEnabled] = useState(true)
   useEffect(() => {
-    fetch("/api/status", { cache: "no-store" }).then((r) => r.json()).then((d) => { if (typeof d.paidEnabled === "boolean") setPaidEnabled(d.paidEnabled) }).catch(() => {})
+    const controller = new AbortController()
+    const { signal } = controller
+    fetch("/api/status", { cache: "no-store", signal }).then((r) => r.json()).then((d) => {
+      if (!signal.aborted && typeof d.paidEnabled === "boolean") setPaidEnabled(d.paidEnabled)
+    }).catch(() => {})
+    return () => controller.abort()
   }, [])
   const [exportBusy, setExportBusy] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState(0)
@@ -374,26 +388,42 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     it.fileEnc ? !!(fileMetas[it.id] && (fileMetas[it.id].mime.startsWith("image/") || isImageName(fileMetas[it.id].name))) : !!(it.fileName && isImageName(it.fileName))
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
-    if (res?.status === 401) return setData("login")
-    if (!res?.ok) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
-    const d = (await res.json()) as Data
-    // Signed in to this sofreh (fresh login or a live session): it becomes
-    // the saved sofreh on this device, replacing the previous one. A
-    // failed login never reaches here, so it saves nothing.
+    sessionRequest.current?.abort()
+    const controller = new AbortController()
+    sessionRequest.current = controller
+    const { signal } = controller
+    const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store", signal }).catch(() => null)
+    if (signal.aborted) return
+    if (res?.status === 401) {
+      setKey(undefined)
+      setOpen(null)
+      setReelsOpen(false)
+      return setData("login")
+    }
+    const d: Data | null = res?.ok ? await res.json().catch(() => null) : null
+    if (signal.aborted) return
+    if (!d) return setData("error")
+    // Save this sofreh on the device once its owner session is verified.
     saveMySofrehRecord(d.sofreh)
     setData(d)
   }, [id])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load()
+    void load()
+    return () => sessionRequest.current?.abort()
   }, [load])
 
+  const unlocked = typeof data === "object" && !!data?.unlocked
   useEffect(() => {
-    if (typeof data !== "object" || !data?.unlocked) return
-    loadKey(id).then((k) => setKey(k ?? null))
-  }, [data, id])
+    if (!unlocked) return
+    let cancelled = false
+    loadKey(id).then((k) => {
+      if (!cancelled) setKey((previous) => previous === undefined ? k ?? null : previous)
+    }).catch(() => {
+      if (!cancelled) setKey((previous) => previous ?? null)
+    })
+    return () => { cancelled = true }
+  }, [id, unlocked])
 
   // Yalda-night welcome: once per device, before the owner dives into
   // the unlocked features.
@@ -475,20 +505,23 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reelsOpen, data])
 
-  if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
-
-  if (data === null)
+  if (data === null || data === "error")
     return (
       <ThemeVarsProvider vars={themeVars}>
       <main className={"flex min-h-dvh items-center justify-center" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
         {themeVars && <ThemeBackdrop />}
-        <Spinner className="size-6 text-muted-foreground" />
+        {data === "error" ? (
+          <div className="space-y-4 text-center">
+            <p role="alert">سفره بار نشد.</p>
+            <Button onClick={() => { setData(null); void load() }}>تلاش دوباره</Button>
+          </div>
+        ) : <Spinner className="size-6 text-muted-foreground" />}
       </main>
       </ThemeVarsProvider>
     )
   if (data === "login") return <Login id={id} name={name} onDone={load} themeVars={themeVars} />
 
-  const { sofreh, unlocked, unlockAt } = data
+  const { sofreh, unlockAt } = data
   const pages = data.pages.map((p) => ({
     sofreh: p.sofreh,
     items: p.items.map((it) =>
@@ -1194,25 +1227,12 @@ function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: string;
 
 function UsernameClaim({ id, initial, prompt = false, bare = false }: { id: string; initial: string | null; prompt?: boolean; bare?: boolean }) {
   const [username, setUsername] = useState(initial ?? "")
-  const [state, setState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
+  const state = useUsernameAvailability(username, !initial)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (initial) return
-    const u = username.trim().toLowerCase().replace(/^@/, "")
-    if (!u) { setState("idle"); return }
-    if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setState("invalid"); return }
-    setState("checking")
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      setState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
-    }, 350)
-    return () => clearTimeout(t)
-  }, [username, initial])
   async function submit(e: React.FormEvent) {
     e.preventDefault(); if (initial || state !== "available") return
     setBusy(true)
-    const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: username.trim().toLowerCase().replace(/^@/, "") }) }).catch(() => null)
+    const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: normalizeUsername(username) }) }).catch(() => null)
     const d = await res?.json().catch(() => null); setBusy(false)
     if (!res?.ok) return toastManager.add({ title: d?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
     setUsername(d.username); toastManager.add({ title: "نام کاربری‌ات ثبت شد.", type: "success" }); location.reload()

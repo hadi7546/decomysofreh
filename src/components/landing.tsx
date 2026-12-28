@@ -1,5 +1,6 @@
 "use client"
 
+import { normalizeUsername, useUsernameAvailability } from "@/hooks/use-username-availability"
 import { ArrowRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon, MenuIcon, SnowflakeIcon, SproutIcon } from "lucide-react"
 import Link from "next/link"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
@@ -170,7 +171,7 @@ function SampleBoard({ design, imageSrc, editing }: {
 function useCreateForm() {
   const [name, setName] = useState("")
   const [username, setUsername] = useState("")
-  const [usernameState, setUsernameState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
+  const usernameState = useUsernameAvailability(username)
   const [tab, setTab] = useState<"carpet" | "upload">("carpet")
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
@@ -191,21 +192,6 @@ function useCreateForm() {
     setFrom(params.get("from"))
     setRef(params.get("ref"))
   }, [])
-
-  useEffect(() => {
-    const u = username.trim().toLowerCase().replace(/^@/, "")
-    if (!u) { setUsernameState("idle"); return }
-    if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setUsernameState("invalid"); return }
-    setUsernameState("checking")
-    let active = true
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      if (!active) return
-      setUsernameState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
-    }, 350)
-    return () => { active = false; clearTimeout(t) }
-  }, [username])
 
   useEffect(() => {
     if (!file) return setPreview(null)
@@ -234,7 +220,7 @@ function useCreateForm() {
     form.set("name", name.trim())
     form.set("website", "")
     form.set("design", tab === "upload" ? "upload" : carpet)
-    form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
+    form.set("username", normalizeUsername(username))
     if (tab === "upload" && file) form.set("image", file)
     setBusy(true)
     // the password never leaves the browser: send authKey and the wrapped private key instead
