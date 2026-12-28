@@ -26,7 +26,7 @@ function release(take: Recording) {
 export function useVoiceRecorder(open: boolean, onTake?: () => void) {
   const { t } = useGuestLanguage()
   const current = useRef<Recording | null>(null)
-  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
+  const [recState, setRecState] = useState<"idle" | "requesting" | "recording" | "done">("idle")
   const [recBlob, setRecBlob] = useState<Blob | null>(null)
   const [recSecs, setRecSecs] = useState(0)
   const [recBytes, setRecBytes] = useState(0)
@@ -60,8 +60,11 @@ export function useVoiceRecorder(open: boolean, onTake?: () => void) {
   function stopRec() {
     const take = current.current
     if (!take) return
-    if (!take.recorder) current.current = null // Permission request is still in flight.
-    else if (take.recorder.state !== "inactive") take.recorder.stop()
+    if (!take.recorder) {
+      // Ignore the eventual permission result and release its stream.
+      current.current = null
+      setRecState("idle")
+    } else if (take.recorder.state !== "inactive") take.recorder.stop()
     release(take)
   }
 
@@ -94,12 +97,14 @@ export function useVoiceRecorder(open: boolean, onTake?: () => void) {
 
     const take: Recording = {}
     current.current = take
+    setRecState("requesting")
     let stream: MediaStream
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (error) {
       if (current.current !== take) return
       current.current = null
+      setRecState("idle")
       const name = (error as Error).name
       if (name === "NotAllowedError") notify("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.")
       else if (name === "NotFoundError") notify("میکروفونی پیدا نشد.")
@@ -165,6 +170,8 @@ export function useVoiceRecorder(open: boolean, onTake?: () => void) {
   }
 
   return {
+    // Remain busy through the asynchronous final data and validation events.
+    recordingPending: recState === "requesting" || recState === "recording",
     recState, recBlob, recSecs, recBytes, recMime: recBlob?.type ?? "",
     recUrl: preview?.blob === recBlob ? preview?.url : null,
     startRec, stopRec, discardRec,

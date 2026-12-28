@@ -27,7 +27,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
   const [newFile, setNewFile] = useState<File | null>(null)
   const [newFileUrl, setNewFileUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
-  const { recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open, () => setAudioDelete(false))
+  const { recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open, () => setAudioDelete(false))
 
   useEffect(() => {
     if (!open) return
@@ -61,7 +61,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || recordingPending) return
     if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس."), type: "error" })
     const mutation = beginBoardMutation()
     if (!mutation) return
@@ -146,7 +146,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
           <p className="text-sm font-bold">{t("یه پیام صوتی گذاشتی.")}</p>
           <div className="flex gap-2">
             {allowAudio && (
-              <Button type="button" variant="outline" size="xl" className="flex-1" onClick={startRec}>
+              <Button type="button" variant="outline" size="xl" className="flex-1" disabled={!!busy || recordingPending} onClick={startRec}>
                 <MicIcon />
                 {t("دوباره ضبط کن")}
               </Button>
@@ -158,7 +158,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
           </div>
         </div>
       ) : allowAudio ? (
-        <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+        <Button type="button" variant="outline" size="xl" className="w-full" disabled={!!busy || recordingPending} onClick={startRec}>
           <MicIcon />
           {t("ضبط صدا")}
         </Button>
@@ -234,10 +234,10 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
       {picBox}
       <p className="text-sm leading-6 text-muted-foreground">{t("تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.")}</p>
       <div className="flex gap-2">
-        <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+        <Button type="button" size="xl" variant="outline" className="flex-1" disabled={busy} onClick={() => onOpenChange(false)}>
           {t("بیخیال")}
         </Button>
-        <Button type="submit" size="xl" className="flex-1" loading={busy}>
+        <Button disabled={recordingPending} type="submit" size="xl" className="flex-1" loading={busy}>
           {t("ذخیره کن")}
         </Button>
       </div>
@@ -246,7 +246,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
 
   if (desktop)
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={busy ? undefined : onOpenChange}>
         <DialogPopup className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">{t("ویرایش نامه‌ام")}</DialogTitle>
@@ -256,7 +256,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
       </Dialog>
     )
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={busy ? undefined : onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-w-md">
         <DrawerHeader>
           <DrawerTitle className="text-xl">{t("ویرایش نامه‌ام")}</DrawerTitle>

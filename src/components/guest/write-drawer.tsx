@@ -61,7 +61,7 @@ export function WriteDrawer({
   const honey = useRef<HTMLInputElement>(null)
 
   // voice note recorder; shown only on E2E sofrehs, sealed in this browser
-  const { recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open)
+  const { recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open)
 
   // thumbnail preview for an attached picture
   useEffect(() => {
@@ -92,10 +92,24 @@ export function WriteDrawer({
     if (mine?.name) setGuest(mine.name.slice(0, LIMITS.name))
   }, [])
 
+  const falRequest = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (!open) {
+      setFalOpen(false)
+      setBusy((value) => value === "fal" ? null : value)
+    }
+    return () => falRequest.current?.abort()
+  }, [open])
+
   async function getFal() {
+    if (busy) return
+    const controller = new AbortController()
+    falRequest.current = controller
     setBusy("fal")
-    const res = await fetch("/api/fal").catch(() => null)
+    const res = await fetch("/api/fal", { signal: controller.signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
+    if (controller.signal.aborted) return
+    falRequest.current = null
     setBusy(null)
     if (!res?.ok) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
     setFal(data)
@@ -104,6 +118,7 @@ export function WriteDrawer({
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
+    if (busy || recordingPending) return
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه."), type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد."), type: "error" })
     const mutation = beginBoardMutation()
@@ -229,7 +244,7 @@ export function WriteDrawer({
         </div>
       ) : (
         <>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={startRec}>
+          <Button type="button" variant="outline" size="xl" className="w-full" disabled={!!busy || recordingPending} onClick={startRec}>
             <MicIcon />
             {t("ضبط صدا")}
           </Button>
@@ -296,14 +311,14 @@ export function WriteDrawer({
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="xl" className="w-full" loading={busy === "fal"} onClick={getFal}>
+                <Button type="button" variant="outline" size="xl" className="w-full" disabled={busy === "send"} loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
                   {t("فال حافظ بگیر")}
                 </Button>
               )}
             </div>
 
-              <Button type="submit" size="xl" className="mt-3 w-full" loading={busy === "send"}>
+              <Button disabled={recordingPending || busy === "fal"} type="submit" size="xl" className="mt-3 w-full" loading={busy === "send"}>
                 {t("بذار روی سفره")}
               </Button>
           </form>
@@ -314,7 +329,7 @@ export function WriteDrawer({
     )
   return (
     <>
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={busy === "send" ? undefined : onOpenChange}>
         <DrawerPopup showBar className={"mx-auto " + (expanded ? "h-[92dvh] max-w-4xl" : "max-w-md")}>
           <form onSubmit={send} className="contents">
             <DrawerHeader>
@@ -355,14 +370,14 @@ export function WriteDrawer({
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="xl" className="mb-3 w-full" loading={busy === "fal"} onClick={getFal}>
+                <Button type="button" variant="outline" size="xl" className="mb-3 w-full" disabled={busy === "send"} loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
                   {t("فال حافظ بگیر")}
                 </Button>
               )}
             </DrawerPanel>
             <DrawerFooter>
-              <Button type="submit" size="xl" className="w-full" loading={busy === "send"}>
+              <Button disabled={recordingPending || busy === "fal"} type="submit" size="xl" className="w-full" loading={busy === "send"}>
                 {t("بذار روی سفره")}
               </Button>
             </DrawerFooter>
