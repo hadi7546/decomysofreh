@@ -76,13 +76,15 @@ func processUpload(data []byte) (string, error) {
 func coverResize(src image.Image, w, h int) image.Image {
 	crop := src.Bounds()
 	sw, sh := crop.Dx(), crop.Dy()
+	sourceWidthAtTargetHeight := int64(sw) * int64(h)
+	sourceHeightAtTargetWidth := int64(sh) * int64(w)
 	switch {
-	case sw*h > sh*w:
-		width := max(1, (sh*w+h/2)/h)
+	case sourceWidthAtTargetHeight > sourceHeightAtTargetWidth:
+		width := max(1, int((sourceHeightAtTargetWidth+int64(h)/2)/int64(h)))
 		crop.Min.X += (sw - width) / 2
 		crop.Max.X = crop.Min.X + width
-	case sw*h < sh*w:
-		height := max(1, (sw*h+w/2)/w)
+	case sourceWidthAtTargetHeight < sourceHeightAtTargetWidth:
+		height := max(1, int((sourceWidthAtTargetHeight+int64(w)/2)/int64(w)))
 		crop.Min.Y += (sh - height) / 2
 		crop.Max.Y = crop.Min.Y + height
 	}
