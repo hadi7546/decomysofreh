@@ -1,3 +1,4 @@
+import { useBeginBoardMutation } from "./use-board-sync"
 import { useVoiceRecorder } from "./use-voice-recorder"
 import type { Ghazal } from "@/lib/types"
 import { SidePanel } from "./item-picker"
@@ -52,6 +53,7 @@ export function WriteDrawer({
   const [message, setMessage] = useState("")
   const [fal, setFal] = useState<Ghazal | null>(null)
   const [falOpen, setFalOpen] = useState(false)
+  const beginBoardMutation = useBeginBoardMutation()
   const [busy, setBusy] = useState<"fal" | "send" | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileUrl, setFileUrl] = useState<string | null>(null)
@@ -104,54 +106,64 @@ export function WriteDrawer({
     e.preventDefault()
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه."), type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد."), type: "error" })
-    setBusy("send")
-    let res: Response | null
-    const hasAudio = !!recBlob && !!sofreh.pubKey
-    if (allowFile || hasAudio) {
-      // multipart: the file rides along with the placement fields
-      const form = new FormData()
-      form.append("kind", draft.kind)
-      form.append("x", String(draft.x))
-      form.append("y", String(draft.y))
-      form.append("guest", guest)
-      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("message", message)
-      if (fal) form.append("falId", String(fal.id))
-      form.append("website", honey.current?.value ?? "")
-      if (paidOrder) {
-        form.append("paidOrderId", paidOrder.id)
-        form.append("paidToken", paidOrder.token)
+    const mutation = beginBoardMutation()
+    if (!mutation) return
+    try {
+      setBusy("send")
+      let res: Response | null
+      const hasAudio = !!recBlob && !!sofreh.pubKey
+      if (allowFile || hasAudio) {
+        // multipart: the file rides along with the placement fields
+        const form = new FormData()
+        form.append("kind", draft.kind)
+        form.append("x", String(draft.x))
+        form.append("y", String(draft.y))
+        form.append("guest", guest)
+        if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("message", message)
+        if (fal) form.append("falId", String(fal.id))
+        form.append("website", honey.current?.value ?? "")
+        if (paidOrder) {
+          form.append("paidOrderId", paidOrder.id)
+          form.append("paidToken", paidOrder.token)
+        }
+        if (giftToken) form.append("giftToken", giftToken)
+        if (file && sofreh.pubKey) {
+          // sealed in this browser: server stores ciphertext only, and
+          // the name/mime/size ride inside the sealed metadata
+          const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await file.arrayBuffer()), {
+            name: file.name.slice(0, 200),
+            mime: file.type || "application/octet-stream",
+            size: file.size,
+          })
+          form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+          form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+        }
+        if (hasAudio && recBlob && sofreh.pubKey) {
+          const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+          form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+          form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+        }
+        res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", body: form, signal: mutation.signal }).catch(() => null)
+      } else {
+        res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
+          method: "POST",
+          signal: mutation.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(giftToken ? { giftToken } : {}), ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
+        }).catch(() => null)
       }
-      if (giftToken) form.append("giftToken", giftToken)
-      if (file && sofreh.pubKey) {
-        // sealed in this browser: server stores ciphertext only, and
-        // the name/mime/size ride inside the sealed metadata
-        const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await file.arrayBuffer()), {
-          name: file.name.slice(0, 200),
-          mime: file.type || "application/octet-stream",
-          size: file.size,
-        })
-        form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
-        form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
-      }
-      if (hasAudio && recBlob && sofreh.pubKey) {
-        const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
-        form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
-        form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
-      }
-      res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", body: form }).catch(() => null)
-    } else {
-      res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(giftToken ? { giftToken } : {}), ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
-      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok || !data?.id) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+      writeSavedLetter(data.id, guest.trim(), message.trim())
+      onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, hasAudio, !!(file && sofreh.pubKey))
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(null)
     }
-    const data = await res?.json().catch(() => null)
-    setBusy(null)
-    if (!res?.ok || !data?.id) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
-    writeSavedLetter(data.id, guest.trim(), message.trim())
-    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, hasAudio, !!(file && sofreh.pubKey))
   }
 
   // optional picture attach while the admin toggle is on; the

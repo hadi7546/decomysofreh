@@ -10,6 +10,7 @@ import { useEffect, useState, type ComponentType } from "react"
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
+import type { GuestBoardProps } from "./guest"
 import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, ThemeVars } from "@/lib/catalog"
 
 type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }[] }
@@ -33,6 +34,7 @@ type MinePayload = {
   themeVars: ThemeVars | null
 }
 type GuestData = {
+  etag: string | null
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile: boolean
   allowAudio: boolean
@@ -49,24 +51,6 @@ type GuestData = {
   unlocked: boolean
   canPlaceMore: boolean
 }
-type BoardProps = {
-  pages: { sofreh: Sofreh; items: PublicItem[] }[]
-  allowFile?: boolean
-  allowAudio?: boolean
-  allowPaid?: boolean
-  paidFree?: boolean
-  prices?: PaidPrices
-  itemConfig?: ItemConfigEntry[]
-  themeVars?: ThemeVars
-  initialMineId: string | null
-  initialMineMoveStartedAt: number | null
-  initialMineGuest?: string | null
-  initialMineHasAudio?: boolean
-  initialMineHasFile?: boolean
-  unlocked?: boolean
-  canPlaceMore?: boolean
-}
-
 // The guest page HTML is a static shell shared by every sofreh; the
 // board loads here from the Go API: /items (cached, ETag) for the
 // pages and /mine for the per-guest bootstrap. The board component
@@ -88,13 +72,13 @@ export function Guest({ id }: { id: string }) {
       root.dir = "rtl"
     }
   }, [])
-  return <GuestEnglish.Provider value={english}><GuestContent id={id} /></GuestEnglish.Provider>
+  return <GuestEnglish.Provider value={english}><GuestContent key={id} id={id} /></GuestEnglish.Provider>
 }
 
 function GuestContent({ id }: { id: string }) {
   const { t, en } = useGuestLanguage()
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; data: GuestData } | { kind: "notfound" } | { kind: "error" }>({ kind: "loading" })
-  const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null)
+  const [Board, setBoard] = useState<ComponentType<GuestBoardProps> | null>(null)
   const [retry, setRetry] = useState(0)
   useEffect(() => {
     let stop = false
@@ -122,6 +106,7 @@ function GuestContent({ id }: { id: string }) {
         setState({
           kind: "ready",
           data: {
+            etag: boardRes.headers.get("ETag"),
             pages: board.pages.map((p) => ({
               sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames },
               items: p.items,
@@ -178,7 +163,7 @@ function GuestContent({ id }: { id: string }) {
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
+      <Board pages={d.pages} initialETag={d.etag} allowFile={d.allowFile} allowAudio={d.allowAudio} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
       {d.canPlaceMore && <AdminSofrehPanel id={id} />}
     </>
   )

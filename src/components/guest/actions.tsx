@@ -1,3 +1,5 @@
+import { MoveCountdown } from "./move-countdown"
+import { useBeginBoardMutation } from "./use-board-sync"
 import { useGuestLanguage } from "../guest-language"
 import { PencilIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
@@ -7,16 +9,26 @@ import { toastManager } from "@/components/ui/toast"
 
 export function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; onDeleted: () => void; onCancel: () => void }) {
   const { t, en } = useGuestLanguage()
+  const beginBoardMutation = useBeginBoardMutation()
   const [busy, setBusy] = useState(false)
 
   async function confirm() {
-    setBusy(true)
-    const res = await fetch("/api/item/" + mineId, { method: "DELETE" }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("حذف نشد، دوباره امتحان کن."), type: "error" })
-    onDeleted()
-    toastManager.add({ title: t("چیدنی‌ت حذف شد. می‌تونی دوباره بچینی."), type: "success" })
+    const mutation = beginBoardMutation()
+    if (!mutation) return
+    try {
+      setBusy(true)
+      const res = await fetch("/api/item/" + mineId, { method: "DELETE", signal: mutation.signal }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("حذف نشد، دوباره امتحان کن."), type: "error" })
+      onDeleted()
+      toastManager.add({ title: t("چیدنی‌ت حذف شد. می‌تونی دوباره بچینی."), type: "success" })
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(false)
+    }
   }
 
   return (
@@ -49,13 +61,10 @@ export function DeleteMineButton({ mineId, onDeleted }: { mineId: string; onDele
   )
 }
 
-// «جابه‌جاش کن»: no timer runs until it is pressed; remainSec is null
-// before the first press and counts down after it.
-export function MoveOffer({ remainSec, onMove }: { remainSec: number | null; onMove: () => void }) {
-  const { t, number: fa } = useGuestLanguage()
+export function MoveOffer({ moveDeadline, onMove }: { moveDeadline: number | null; onMove: () => void }) {
   return (
     <Button size="xl" variant="outline" className="w-full" onClick={onMove}>
-      {remainSec == null ? t("جابه‌جاش کن") : fa(remainSec) + t(" ثانیه")}
+      <MoveCountdown deadline={moveDeadline} />
     </Button>
   )
 }
@@ -77,19 +86,19 @@ export function DonateButton({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
+export function Actions({ mineId, canMove, moveDeadline, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; moveDeadline: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
   const { t } = useGuestLanguage()
   return (
     <div className="flex flex-col gap-2">
       {mineId && !canPlaceMore ? (
         canMove ? (
-          <MoveOffer remainSec={remainSec} onMove={onMove} />
+          <MoveOffer moveDeadline={moveDeadline} onMove={onMove} />
         ) : (
           <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.")}</p>
         )
       ) : (
         <>
-          {mineId && canMove && <MoveOffer remainSec={remainSec} onMove={onMove} />}
+          {mineId && canMove && <MoveOffer moveDeadline={moveDeadline} onMove={onMove} />}
           <Button size="xl" className="w-full" onClick={onPick}>
             {t("یه چیزی بذار روی سفره")}
           </Button>

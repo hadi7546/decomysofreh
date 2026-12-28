@@ -1,3 +1,4 @@
+import { useBeginBoardMutation } from "./use-board-sync"
 import { useVoiceRecorder } from "./use-voice-recorder"
 import { useGuestLanguage } from "../guest-language"
 import { ImageIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
@@ -19,6 +20,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [hadSaved, setHadSaved] = useState(false)
+  const beginBoardMutation = useBeginBoardMutation()
   const [busy, setBusy] = useState(false)
   const [audioDelete, setAudioDelete] = useState(false)
   const [fileDelete, setFileDelete] = useState(false)
@@ -61,40 +63,49 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
     e.preventDefault()
     if (busy) return
     if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس."), type: "error" })
-    setBusy(true)
-    const form = new FormData()
-    form.append("guest", guest.trim())
-    if (hadSaved) {
-      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("message", message.trim())
-    } else if (message.trim()) {
-      if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("appendMessage", message.trim())
+    const mutation = beginBoardMutation()
+    if (!mutation) return
+    try {
+      setBusy(true)
+      const form = new FormData()
+      form.append("guest", guest.trim())
+      if (hadSaved) {
+        if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("message", message.trim())
+      } else if (message.trim()) {
+        if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("appendMessage", message.trim())
+      }
+      form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
+      if (recBlob && sofreh.pubKey) {
+        const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+        form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+        form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+      }
+      form.append("fileAction", newFile ? "replace" : fileDelete ? "delete" : "keep")
+      if (newFile && sofreh.pubKey) {
+        const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await newFile.arrayBuffer()), {
+          name: newFile.name.slice(0, 200),
+          mime: newFile.type || "application/octet-stream",
+          size: newFile.size,
+        })
+        form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+        form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+      }
+      const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", body: form, signal: mutation.signal }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+      if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
+      onSaved(guest.trim(), !!data.hasAudio, !!data.hasFile)
+      onOpenChange(false)
+      toastManager.add({ title: t("نامه‌ات ویرایش شد."), type: "success" })
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(false)
     }
-    form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
-    if (recBlob && sofreh.pubKey) {
-      const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
-      form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
-      form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
-    }
-    form.append("fileAction", newFile ? "replace" : fileDelete ? "delete" : "keep")
-    if (newFile && sofreh.pubKey) {
-      const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await newFile.arrayBuffer()), {
-        name: newFile.name.slice(0, 200),
-        mime: newFile.type || "application/octet-stream",
-        size: newFile.size,
-      })
-      form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
-      form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
-    }
-    const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", body: form }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
-    if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
-    onSaved(guest.trim(), !!data.hasAudio, !!data.hasFile)
-    onOpenChange(false)
-    toastManager.add({ title: t("نامه‌ات ویرایش شد."), type: "success" })
   }
 
   const voiceBox = !sofreh.pubKey ? null : (

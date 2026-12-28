@@ -1,7 +1,6 @@
 "use client"
 
 import { GuestBrand, useGuestLanguage } from "./guest-language"
-import { useVisiblePoll } from "@/hooks/use-visible-poll"
 import { AlertTriangleIcon, CheckCircle2Icon, LoaderCircleIcon, PencilIcon, Trash2Icon } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
@@ -12,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
-import { ITEMS, PAID_ITEMS, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, PAID_ITEMS, type ItemConfigEntry, type ItemKind, type PaidPrices, type ThemeVars } from "@/lib/catalog"
 import { MOVE_WINDOW_MS } from "@/lib/config"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import { Actions, DeleteMineButton, DeleteMineConfirm, DonateButton, MoveOffer } from "./guest/actions"
@@ -20,6 +19,9 @@ import { EditLetter } from "./guest/edit-letter"
 import { ItemGrid, SidePanel } from "./guest/item-picker"
 import { clearSavedLetter, clearSavedPayOrder, darametOpenUrl, readSavedPayOrder, writeSavedPayOrder } from "./guest/storage"
 import { WriteDrawer } from "./guest/write-drawer"
+import { BoardRequestsContext, useBoardSync } from "./guest/use-board-sync"
+import { MoveCountdown, useMoveWindow } from "./guest/move-countdown"
+import type { BoardPage } from "./guest/board-requests"
 
 export { FalDrawer } from "./guest/fal-drawer"
 
@@ -33,7 +35,13 @@ function languageHref(english: boolean) {
   return "?" + params.toString()
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
+export type GuestBoardProps = { pages: BoardPage[]; initialETag?: string | null; allowFile?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }
+
+export function GuestBoard(props: GuestBoardProps) {
+  return <GuestBoardContent key={props.pages[0].sofreh.id} {...props} />
+}
+
+function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: GuestBoardProps) {
   const { t, number: fa, en } = useGuestLanguage()
   const sofreh = initialPages[0].sofreh
   // The server sends the effective prices; PAID_ITEMS is only the
@@ -47,7 +55,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
-  const [pages, setPages] = useState(initialPages)
   // Whose gift is mine comes with the bootstrap (/mine), so the call
   // to action is right from the first loaded paint.
   const [mineId, setMineId] = useState<string | null>(initialMineId)
@@ -81,7 +88,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [moveBusy, setMoveBusy] = useState(false)
   const [nudging, setNudging] = useState(false)
   const lastNudgeToast = useRef(0)
-  const [now, setNow] = useState(() => Date.now())
   const desktop = useDesktop()
   const stack = useRef<HTMLDivElement>(null)
   const mineBoardRef = useRef<HTMLDivElement>(null)
@@ -94,18 +100,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   const [showManualClaim, setShowManualClaim] = useState(false)
   const [autoWaitSec, setAutoWaitSec] = useState(0)
 
+  const editing = step === "pick" || step === "place" || step === "write" || step === "move"
+  const { pages, setPages, requests } = useBoardSync(initialPages, initialETag ?? null, editing)
+
   const total = pages.reduce((n, p) => n + p.items.length, 0)
 
-  const remainSec = mineMoveStartedAt == null ? null : Math.max(0, Math.ceil((mineMoveStartedAt + MOVE_WINDOW_MS - now) / 1000))
-  const canMove = mineId != null && (remainSec == null || remainSec > 0)
-
-  const countingDown = remainSec != null && remainSec > 0
-  useEffect(() => {
-    if (!countingDown) return
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [mineMoveStartedAt, countingDown])
+  const { deadline: moveDeadline, expired: moveExpired } = useMoveWindow(mineMoveStartedAt)
+  const canMove = mineId != null && !moveExpired
 
   useEffect(() => {
     if (!canMove && step === "move") {
@@ -113,27 +114,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
       setStep("view")
     }
   }, [canMove, step])
-
-  // Refresh the board from the (Go-cached) items endpoint every 5s
-  // while placing or moving, so gifts other guests place at the same
-  // moment appear (and names the owner just hid do not linger). The
-  // initial board just came from the same endpoint, so plain viewing
-  // does not fetch again. The draft/drag is untouched.
-  const editing = step === "pick" || step === "place" || step === "write" || step === "move"
-  useVisiblePoll(editing ? sofreh.id : null, 5000, async (signal) => {
-    const res = await fetch("/api/sofreh/" + sofreh.id + "/items", { signal }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
-    setPages((ps) => {
-      const known = new Map(ps.map((p) => [p.sofreh.id, p]))
-      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; items: PublicItem[] }) => {
-        const old = known.get(p.id)
-        return old
-          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames }, items: p.items }
-          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames }, items: p.items }
-      })
-    })
-  })
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("gift")
@@ -413,21 +393,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
   async function startMove() {
     const mine = pages.flatMap((p) => p.items).find((it) => it.id === mineId)
-    if (!mine || !mineId || !canMove || moveStarting) return
+    if (!mine || !mineId || !canMove || (moveDeadline != null && moveDeadline <= Date.now()) || moveStarting) return
     if (mineMoveStartedAt == null) {
       // First press starts the timer on the server; the stamp it returns
       // is the one the move route enforces.
-      setMoveStarting(true)
-      const res = await fetch("/api/item/" + mineId + "/move-start", { method: "POST" }).catch(() => null)
-      const data = await res?.json().catch(() => null)
-      setMoveStarting(false)
-      if (res?.ok && typeof data?.moveStartedAt === "number") setMineMoveStartedAt(data.moveStartedAt)
-      else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
-      else {
-        if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
-        return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+      const mutation = requests.beginMutation()
+      if (!mutation) return
+      try {
+        setMoveStarting(true)
+        const res = await fetch("/api/item/" + mineId + "/move-start", { method: "POST", signal: mutation.signal }).catch(() => null)
+        const data = await res?.json().catch(() => null)
+        if (mutation.signal.aborted) return
+        if (res?.ok && typeof data?.moveStartedAt === "number") setMineMoveStartedAt(data.moveStartedAt)
+        else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
+        else {
+          if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
+          return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+        }
+      } finally {
+        mutation.finish()
+        if (!mutation.signal.aborted) setMoveStarting(false)
       }
-      setNow(Date.now())
     }
     setDoneDelete(false)
     setDraft(null)
@@ -457,22 +443,30 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   async function confirmMove() {
     if (!mineId || !movePos || moveBusy) return
     const spot = nudgeMove() ?? movePos
-    setMoveBusy(true)
-    const res = await fetch("/api/item/" + mineId, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: spot.x, y: spot.y }),
-    }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setMoveBusy(false)
-    if (!res?.ok) {
+    const mutation = requests.beginMutation()
+    if (!mutation) return
+    try {
+      setMoveBusy(true)
+      const res = await fetch("/api/item/" + mineId, {
+        method: "PATCH",
+        signal: mutation.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ x: spot.x, y: spot.y }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok) {
+        setMovePos(null)
+        setStep("view")
+        return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+      }
+      setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
       setMovePos(null)
       setStep("view")
-      return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setMoveBusy(false)
     }
-    setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
-    setMovePos(null)
-    setStep("view")
   }
 
   const draftOverlap = draft ? overlaps(draft.x, draft.y, pages[pages.length - 1]?.items ?? []) : false
@@ -492,6 +486,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
   }, [step])
 
   return (
+    <BoardRequestsContext.Provider value={requests}>
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
@@ -810,7 +805,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <div className="grid grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? t("جابه‌جاش کن") : fa(remainSec) + t(" ثانیه")}
+                        <MoveCountdown deadline={moveDeadline} />
                       </Button>
                     )}
                     {mineId && (
@@ -846,13 +841,13 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
         )}
         {step === "view" && mineKnown && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
+            <Actions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
           </SidePanel>
         )}
         {step === "move" && (
           <SidePanel>
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} {t("ثانیه")}</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite"><MoveCountdown deadline={moveDeadline} moving /></Button>
               <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
                 {t("همین‌جا خوبه")}
               </Button>
@@ -939,7 +934,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
                   <div className="grid w-full grid-cols-2 gap-2">
                     {canMove && (
                       <Button size="xl" variant="outline" loading={moveStarting} onClick={startMove}>
-                        {remainSec == null ? t("جابه‌جاش کن") : fa(remainSec) + t(" ثانیه")}
+                        <MoveCountdown deadline={moveDeadline} />
                       </Button>
                     )}
                     {mineId && (
@@ -972,7 +967,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{fa(remainSec ?? 60)} {t("ثانیه")}</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite"><MoveCountdown deadline={moveDeadline} moving /></Button>
               <div className="flex gap-2">
                 <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
                   {t("همین‌جا خوبه")}
@@ -987,7 +982,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
           ) : mineId ? (
             <>
               {canMove ? (
-                <MoveOffer remainSec={remainSec} onMove={startMove} />
+                <MoveOffer moveDeadline={moveDeadline} onMove={startMove} />
               ) : canPlaceMore ? null : (
                 <p className="py-2 text-center text-[15px] text-muted-foreground">{t("تو قبلا به چیدن این سفره کمک کردی! سفره‌های دیگه‌ای رو پیدا کن.")}</p>
               )}
@@ -1022,5 +1017,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowAudio, allowPa
 
     </main>
     </ThemeVarsProvider>
+    </BoardRequestsContext.Provider>
   )
 }
