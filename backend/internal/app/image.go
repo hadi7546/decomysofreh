@@ -72,27 +72,23 @@ func processUpload(data []byte) (string, error) {
 	return name, nil
 }
 
-// coverResize scales img to cover w×h then center-crops (sharp fit:"cover").
+// coverResize scales the centered source crop needed to cover w×h.
 func coverResize(src image.Image, w, h int) image.Image {
-	sb := src.Bounds()
-	sw, sh := sb.Dx(), sb.Dy()
-	scale := maxF(float64(w)/float64(sw), float64(h)/float64(sh))
-	nw, nh := int(float64(sw)*scale+0.5), int(float64(sh)*scale+0.5)
-	scaled := image.NewRGBA(image.Rect(0, 0, nw, nh))
-	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), src, sb, draw.Over, nil)
-	// center crop
-	x0 := (nw - w) / 2
-	y0 := (nh - h) / 2
-	out := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.Draw(out, out.Bounds(), scaled, image.Pt(x0, y0), draw.Src)
-	return out
-}
-
-func maxF(a, b float64) float64 {
-	if a > b {
-		return a
+	crop := src.Bounds()
+	sw, sh := crop.Dx(), crop.Dy()
+	switch {
+	case sw*h > sh*w:
+		width := max(1, (sh*w+h/2)/h)
+		crop.Min.X += (sw - width) / 2
+		crop.Max.X = crop.Min.X + width
+	case sw*h < sh*w:
+		height := max(1, (sw*h+w/2)/w)
+		crop.Min.Y += (sh - height) / 2
+		crop.Max.Y = crop.Min.Y + height
 	}
-	return b
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	xdraw.CatmullRom.Scale(out, out.Bounds(), src, crop, draw.Src, nil)
+	return out
 }
 
 // jpegOrientation parses the EXIF orientation tag (0x0112) from a JPEG's
