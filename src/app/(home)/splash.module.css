@@ -9,18 +9,34 @@
   color: var(--gold);
   background: radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 12%, transparent), transparent 65%), var(--background);
   /* Release the page even if hydration or the fabric request stalls. */
-  animation: depart 280ms 1200ms ease-in-out forwards;
+  animation: depart 200ms 1460ms ease-in-out forwards;
 }
 
 .icon {
   width: clamp(5rem, 25vmin, 7rem);
   aspect-ratio: 1;
+  animation: dock 590ms 970ms cubic-bezier(.65, 0, .18, 1) forwards;
   filter: drop-shadow(0 10px 24px #0004);
 }
 
 .name {
   width: clamp(8rem, 39vmin, 11rem);
-  animation: rise 650ms 160ms var(--motion-ease) backwards;
+  animation: rise 650ms 160ms var(--motion-ease) backwards,
+    dock 590ms 970ms cubic-bezier(.65, 0, .18, 1) forwards,
+    sweep 590ms 970ms cubic-bezier(.65, 0, .18, 1);
+}
+
+/* Keep the lettering clear of the seal as the stack becomes a row. */
+@keyframes sweep {
+  50% { translate: -4rem 1rem; }
+}
+
+@keyframes dock {
+  to {
+    transform: var(--destination, none);
+    color: var(--foreground);
+    filter: none;
+  }
 }
 
 @keyframes rise {

@@ -80,6 +80,7 @@ export function HeaderBrand({ englishName, linked = true }: { englishName?: stri
   return (
     <div
       className={styles.brand}
+      data-header-brand=""
       onPointerEnter={(event) => {
         if (event.pointerType !== "mouse") return
         setHovered(true)
