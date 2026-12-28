@@ -16,7 +16,7 @@ import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, Dra
 import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { openDaramet } from "@/lib/daramet-open"
-import { ITEMS, ITEMS_EN, PAID_ITEMS, type ItemConfigEntry, type ItemKind, type PaidPrices, type Sofreh, type ThemeVars } from "@/lib/catalog"
+import { ITEMS, ITEMS_EN, PAID_ITEMS, type ItemConfigEntry, type ItemKind, type PaidPrices, type ThemeVars } from "@/lib/catalog"
 import { MOVE_WINDOW_MS } from "@/lib/config"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import { Actions, DeleteMineConfirm, DonateButton, QuietMineActions } from "./guest/actions"
@@ -86,8 +86,6 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
   const [payOrder, setPayOrder] = useState<{ id: string; code: string; amount: number; token: string; darametUrl?: string; channel?: "donation" | "plus"; productUrl?: string } | null>(null)
-  const [claimRef, setClaimRef] = useState("")
-  const [claimEmail, setClaimEmail] = useState("")
   const [payBusy, setPayBusy] = useState(false)
   const [paySheetOpen, setPaySheetOpen] = useState(false)
   const [payConfirmOpen, setPayConfirmOpen] = useState(false)
@@ -121,8 +119,6 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
   // Dynamic gift link issued after a verified purchase.
   const [giftLink, setGiftLink] = useState<string | null>(null)
   const [giftLinkBusy, setGiftLinkBusy] = useState(false)
-  const [showManualClaim, setShowManualClaim] = useState(false)
-  const [autoWaitSec, setAutoWaitSec] = useState(0)
 
   const editing = step === "pick" || step === "place" || step === "write" || step === "move"
   const { pages, setPages, requests } = useBoardSync(initialPages, initialETag ?? null, editing)
@@ -286,7 +282,6 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
       if (stop) return
       if (!document.hidden) await check()
       if (stop) return
-      setAutoWaitSec((v) => v + Math.round(delay / 1000))
       timer = setTimeout(loop, delay)
       delay = Math.min(30000, Math.round(delay * 1.6))
     }

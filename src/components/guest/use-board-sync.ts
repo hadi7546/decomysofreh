@@ -25,7 +25,17 @@ export function useBoardSync(initialPages: BoardPage[], initialETag: string | nu
       setPages((current) => {
         const known = new Map(current.map((page) => [page.sofreh.id, page.sofreh]))
         return next.map(({ items, ...page }) => ({
-          sofreh: { ...(known.get(page.id) ?? sofreh), ...page, language: sofreh.language },
+          sofreh: {
+            ...(known.get(page.id) ?? sofreh),
+            ...page,
+            cat: !!page.cat,
+            catPosition: page.catPosition,
+            catMovable: page.catMovable,
+            catX: page.catX,
+            catY: page.catY,
+            snow: !!page.snow,
+            language: sofreh.language,
+          },
           items,
         }))
       })

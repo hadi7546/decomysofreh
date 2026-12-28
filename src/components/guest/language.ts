@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react"
 import { fa } from "@/components/sofreh"
-import { humanSize, humanSizeEn, type Sofreh } from "@/lib/catalog"
+import { humanSize, humanSizeEn } from "@/lib/catalog"
 
 // Guest language: the owner picks it in settings (Sofreh.language).
 // Persian is the default and every string below keeps its Persian
