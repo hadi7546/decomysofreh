@@ -465,6 +465,9 @@ func setSnowEnabled(id string, on bool) bool {
 		return false
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		boardCacheBust(groupID)
+	}
 	return n > 0
 }
 
@@ -473,7 +476,9 @@ func grantSnow(id string) {
 	if groupID == "" {
 		groupID = id
 	}
-	_, _ = sqldb.Exec("UPDATE sofreh SET snow_paid = 1, snow_enabled = 1 WHERE group_id = ? OR id = ?", groupID, groupID)
+	if _, err := sqldb.Exec("UPDATE sofreh SET snow_paid = 1, snow_enabled = 1 WHERE group_id = ? OR id = ?", groupID, groupID); err == nil {
+		boardCacheBust(groupID)
+	}
 }
 
 func renameSofreh(id, name string) bool {

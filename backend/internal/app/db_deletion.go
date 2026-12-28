@@ -176,6 +176,7 @@ func deleteSofrehGroup(id string) ([]storedObject, bool) {
 		return nil, false
 	}
 
+	boardCacheBust(groupID)
 	// Only erase objects nothing else references any more.
 	var objects []storedObject
 	for name := range images {
