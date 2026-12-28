@@ -10,6 +10,7 @@ import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
 import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, SofrehLanguage, ThemeVars } from "@/lib/catalog"
 
+import type { GuestBoardProps } from "./guest"
 import type { PublicBoardPage } from "./guest/board-requests"
 
 type BoardPayload = { pages: PublicBoardPage[] }
@@ -55,27 +56,6 @@ type GuestData = {
   unlocked: boolean
   canPlaceMore: boolean
 }
-type BoardProps = {
-  initialETag?: string | null
-  pages: { sofreh: Sofreh; items: PublicItem[] }[]
-  allowFile?: boolean
-  allowAudio?: boolean
-  allowVideo?: boolean
-  allowPaid?: boolean
-  paidFree?: boolean
-  prices?: PaidPrices
-  itemConfig?: ItemConfigEntry[]
-  themeVars?: ThemeVars
-  initialMineId: string | null
-  initialMineMoveStartedAt: number | null
-  initialMineGuest?: string | null
-  initialMineHasAudio?: boolean
-  initialMineHasVideo?: boolean
-  initialMineHasFile?: boolean
-  unlocked?: boolean
-  canPlaceMore?: boolean
-}
-
 // The guest page HTML is a static shell shared by every sofreh; the
 // board loads here from the Go API: /items (cached, ETag) for the
 // pages and /mine for the per-guest bootstrap. The board component
@@ -86,7 +66,7 @@ type BoardProps = {
 // never flashes empty.
 export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLanguage?: SofrehLanguage }) {
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; data: GuestData } | { kind: "notfound" } | { kind: "error" }>({ kind: "loading" })
-  const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null)
+  const [Board, setBoard] = useState<ComponentType<GuestBoardProps> | null>(null)
   const [retry, setRetry] = useState(0)
   const language: SofrehLanguage = state.kind === "ready" ? (state.data.pages[0]?.sofreh.language ?? initialLanguage) : initialLanguage
   const en = language === "en"
