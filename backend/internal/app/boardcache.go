@@ -52,7 +52,13 @@ func boardCacheGet(key string, generation uint64) (body []byte, etag string, ok 
 	boardMu.Lock()
 	defer boardMu.Unlock()
 	hit := boardCache[key]
-	if generation != boardGeneration || hit == nil || hit.expires <= nowMs() {
+	if generation != boardGeneration || hit == nil {
+		return nil, "", false
+	}
+	if hit.expires <= nowMs() {
+		delete(boardCache, key)
+		i := slices.Index(boardOrder, key)
+		boardOrder = slices.Delete(boardOrder, i, i+1)
 		return nil, "", false
 	}
 	return hit.body, hit.etag, true
