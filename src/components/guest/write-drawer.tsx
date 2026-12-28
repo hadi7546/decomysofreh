@@ -1,3 +1,4 @@
+import { useVoiceRecorder } from "./use-voice-recorder"
 import type { Ghazal } from "@/lib/types"
 import { SidePanel } from "./item-picker"
 import { useGuestLanguage } from "../guest-language"
@@ -14,7 +15,6 @@ import { LIMITS, type ItemKind, type PaidPrices, type Sofreh } from "@/lib/catal
 import { MAX_AUDIO_RAW, MAX_PIC } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
-import { validateAudioBlob } from "@/lib/filecheck"
 import { FalDrawer } from "./fal-drawer"
 import { writeSavedLetter } from "./storage"
 
@@ -59,25 +59,7 @@ export function WriteDrawer({
   const honey = useRef<HTMLInputElement>(null)
 
   // voice note recorder; shown only on E2E sofrehs, sealed in this browser
-  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
-  const [recBlob, setRecBlob] = useState<Blob | null>(null)
-  const [recMime, setRecMime] = useState("")
-  const [recSecs, setRecSecs] = useState(0)
-  const [recBytes, setRecBytes] = useState(0)
-  const [recUrl, setRecUrl] = useState<string | null>(null)
-  const recRef = useRef<MediaRecorder | null>(null)
-  const recStream = useRef<MediaStream | null>(null)
-  const recChunks = useRef<Blob[]>([])
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const recSecsRef = useRef(0)
-  const recDiscard = useRef(false)
-
-  useEffect(() => {
-    if (!recBlob) return
-    const url = URL.createObjectURL(recBlob)
-    setRecUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [recBlob])
+  const { recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open)
 
   // thumbnail preview for an attached picture
   useEffect(() => {
@@ -100,118 +82,6 @@ export function WriteDrawer({
       return
     }
     setFile(f)
-  }
-
-  function stopRec(tooBig: boolean) {
-    if (tooBig) {
-      recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد."), type: "error" })
-    }
-    const rec = recRef.current
-    if (rec && rec.state !== "inactive") {
-      rec.stop()
-      return
-    }
-    if (recTimer.current) {
-      clearInterval(recTimer.current)
-      recTimer.current = null
-    }
-    recStream.current?.getTracks().forEach((t) => t.stop())
-    recStream.current = null
-  }
-
-  // closing the drawer mid-recording stops the mic; the finished take, if any, is kept
-  useEffect(() => {
-    if (!open) stopRec(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open ])
-
-  async function startRec() {
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه."), type: "error" })
-      return
-    }
-    let mime = ""
-    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
-      if (MediaRecorder.isTypeSupported(m)) {
-        mime = m
-        break
-      }
-    }
-    if (!mime) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه."), type: "error" })
-      return
-    }
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    } catch (e) {
-      const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن."), type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد."), type: "error" })
-      else toastManager.add({ title: t("به میکروفون دسترسی ندادید."), type: "error" })
-      return
-    }
-    recStream.current = stream
-    recChunks.current = []
-    recDiscard.current = false
-    recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
-    recRef.current = rec
-    rec.ondataavailable = (e) => {
-      if (!e.data.size) return
-      recChunks.current.push(e.data)
-      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
-      setRecBytes(total)
-      if (total > MAX_AUDIO_RAW) stopRec(true)
-    }
-    rec.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop())
-      recStream.current = null
-      if (recTimer.current) {
-        clearInterval(recTimer.current)
-        recTimer.current = null
-      }
-      if (recDiscard.current) {
-        recDiscard.current = false
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        return
-      }
-      const blob = new Blob(recChunks.current, { type: mime })
-      // the server can never check sealed audio bytes, so the take is
-      // validated here, before sealing: it must be a real audio container
-      if (!(await validateAudioBlob(blob))) {
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن."), type: "error" })
-        return
-      }
-      setRecMime(mime)
-      setRecBlob(blob)
-      setRecState("done")
-    }
-    rec.start(250)
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("recording")
-    recTimer.current = setInterval(() => {
-      recSecsRef.current += 1
-      setRecSecs(recSecsRef.current)
-      if (recSecsRef.current >= 480) stopRec(false)
-    }, 1000)
-  }
-
-  function discardRec() {
-    setRecBlob(null)
-    setRecMime("")
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("idle")
   }
 
   // if this browser already made a sofreh, prefill the name with it
@@ -329,7 +199,7 @@ export function WriteDrawer({
       {recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <p className="text-sm font-bold tabular-nums">{t("در حال ضبط ·")} {fa(recSecs)} {t("ثانیه ·")} {humanSize(recBytes)}</p>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec()}>
             <SquareIcon />
             {t("توقف")}
           </Button>

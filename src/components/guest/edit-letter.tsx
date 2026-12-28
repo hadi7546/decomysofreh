@@ -1,3 +1,4 @@
+import { useVoiceRecorder } from "./use-voice-recorder"
 import { useGuestLanguage } from "../guest-language"
 import { ImageIcon, MicIcon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -9,9 +10,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { toastManager } from "@/components/ui/toast"
 import { LIMITS, type Sofreh } from "@/lib/catalog"
-import { MAX_AUDIO_RAW, MAX_PIC } from "@/lib/config"
+import { MAX_PIC } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
-import { validateAudioBlob } from "@/lib/filecheck"
 import { readSavedLetter, writeSavedLetter } from "./storage"
 
 export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowAudio, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowAudio?: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasAudio: boolean, hasFile: boolean) => void }) {
@@ -25,18 +25,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
   const [newFile, setNewFile] = useState<File | null>(null)
   const [newFileUrl, setNewFileUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
-  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
-  const [recBlob, setRecBlob] = useState<Blob | null>(null)
-  const [recMime, setRecMime] = useState("")
-  const [recSecs, setRecSecs] = useState(0)
-  const [recBytes, setRecBytes] = useState(0)
-  const [recUrl, setRecUrl] = useState<string | null>(null)
-  const recRef = useRef<MediaRecorder | null>(null)
-  const recStream = useRef<MediaStream | null>(null)
-  const recChunks = useRef<Blob[]>([])
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const recSecsRef = useRef(0)
-  const recDiscard = useRef(false)
+  const { recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open, () => setAudioDelete(false))
 
   useEffect(() => {
     if (!open) return
@@ -50,13 +39,6 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
     discardRec()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mineId])
-
-  useEffect(() => {
-    if (!recBlob) return
-    const url = URL.createObjectURL(recBlob)
-    setRecUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [recBlob])
 
   useEffect(() => {
     if (!newFile) {
@@ -73,109 +55,6 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
     if (f && f.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه."), type: "error" })
     setNewFile(f)
     if (f) setFileDelete(false)
-  }
-
-  function stopRec(tooBig: boolean) {
-    if (tooBig) {
-      recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۱ مگابایت شد."), type: "error" })
-    }
-    const rec = recRef.current
-    if (rec && rec.state !== "inactive") {
-      rec.stop()
-      return
-    }
-    if (recTimer.current) clearInterval(recTimer.current)
-    recTimer.current = null
-    recStream.current?.getTracks().forEach((t) => t.stop())
-    recStream.current = null
-  }
-
-  useEffect(() => {
-    if (!open) stopRec(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-
-  async function startRec() {
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه."), type: "error" })
-      return
-    }
-    let mime = ""
-    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
-      if (MediaRecorder.isTypeSupported(m)) {
-        mime = m
-        break
-      }
-    }
-    if (!mime) return toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه."), type: "error" })
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    } catch (e) {
-      const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن."), type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد."), type: "error" })
-      else toastManager.add({ title: t("به میکروفون دسترسی ندادید."), type: "error" })
-      return
-    }
-    recStream.current = stream
-    recChunks.current = []
-    recDiscard.current = false
-    recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 16000 })
-    recRef.current = rec
-    rec.ondataavailable = (e) => {
-      if (!e.data.size) return
-      recChunks.current.push(e.data)
-      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
-      setRecBytes(total)
-      if (total > MAX_AUDIO_RAW) stopRec(true)
-    }
-    rec.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop())
-      recStream.current = null
-      if (recTimer.current) clearInterval(recTimer.current)
-      recTimer.current = null
-      if (recDiscard.current) {
-        recDiscard.current = false
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        return
-      }
-      const blob = new Blob(recChunks.current, { type: mime })
-      if (!(await validateAudioBlob(blob))) {
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن."), type: "error" })
-        return
-      }
-      setRecMime(mime)
-      setRecBlob(blob)
-      setAudioDelete(false)
-      setRecState("done")
-    }
-    rec.start(250)
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("recording")
-    recTimer.current = setInterval(() => {
-      recSecsRef.current += 1
-      setRecSecs(recSecsRef.current)
-      if (recSecsRef.current >= 480) stopRec(false)
-    }, 1000)
-  }
-
-  function discardRec() {
-    setRecBlob(null)
-    setRecMime("")
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("idle")
   }
 
   async function save(e: React.FormEvent) {
@@ -224,7 +103,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
       {recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <p className="text-sm font-bold tabular-nums">{t("در حال ضبط ·")} {fa(recSecs)} {t("ثانیه ·")} {humanSize(recBytes)}</p>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec()}>
             <SquareIcon />
             {t("توقف")}
           </Button>
