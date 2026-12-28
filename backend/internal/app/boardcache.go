@@ -8,7 +8,7 @@ import (
 	"sync"
 )
 
-// In-process 2s memo for the live board body (board-cache.ts, GET
+// In-process 2s memo for the live board body (GET
 // /api/sofreh/{id}/items). Keyed by requested id + hide-names state;
 // placement and move bust every entry whose chain contains the touched
 // page, so the placer (and anyone polling that chain) sees fresh data
@@ -31,6 +31,17 @@ var (
 	boardOrder      []string // insertion order, for oldest-first eviction
 	boardGeneration uint64
 )
+
+// Every hit still checks visibility in SQLite. Avoid reading owner metadata
+// and design fields just to choose the public cache key.
+func boardVisibility(ctx context.Context, id string) (hideNames, visible bool) {
+	if hidden[id] {
+		return false, false
+	}
+	var hide int
+	err := sqldbRead.QueryRowContext(ctx, "SELECT hide_names FROM sofreh WHERE id = ? AND deleted_at IS NULL", id).Scan(&hide)
+	return hide != 0, err == nil
+}
 
 // boardCacheKey: "<requestedId>|<hideNames?1:0>".
 func boardCacheKey(id string, hideNames bool) string {

@@ -316,12 +316,12 @@ func normalizeTelegram(raw string) *string {
 func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	generation := boardCacheGeneration()
-	sofreh := getSofreh(id)
-	if sofreh == nil {
+	hideNames, visible := boardVisibility(r.Context(), id)
+	if !visible {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
-	key := boardCacheKey(id, sofreh.HideNames)
+	key := boardCacheKey(id, hideNames)
 	body, etag, hit := boardCacheGet(key, generation)
 	if !hit {
 		out, err := loadBoardPages(r.Context(), id)
