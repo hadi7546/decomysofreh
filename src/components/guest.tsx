@@ -151,6 +151,16 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
   const [nudging, setNudging] = useState(false)
   const lastNudgeToast = useRef(0)
   const desktop = useDesktop()
+  const sidePanel = useRef<HTMLElement>(null)
+  const restorePickerFocus = useRef(false)
+  useEffect(() => {
+    if (!desktop) return
+    if (step === "pick") sidePanel.current?.querySelector<HTMLButtonElement>("[data-picker-item]")?.focus({ preventScroll: true })
+    if (step !== "pick" && restorePickerFocus.current) {
+      restorePickerFocus.current = false
+      sidePanel.current?.querySelector<HTMLButtonElement>("[data-open-picker]")?.focus({ preventScroll: true })
+    }
+  }, [desktop, step])
   const stack = useRef<HTMLDivElement>(null)
   const mineBoardRef = useRef<HTMLDivElement>(null)
   // Admin gift link (?gift=<token>): one paid item, placed free on this sofreh.
@@ -901,7 +911,12 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
           )}
         </DrawerPopup>
       </Drawer>
-      <aside className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
+      <aside ref={sidePanel} onKeyDown={(event) => {
+        if (event.key !== "Escape" || step !== "pick" || !event.currentTarget.contains(event.target as Node)) return
+        event.preventDefault()
+        restorePickerFocus.current = true
+        setStep(draft ? "place" : "view")
+      }} className={"hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block" + (step === "write" && letterExpanded ? " z-20" : "")}>
         {(step === "pick" || step === "place") && (
           <SidePanel title={t("چی می‌ذاری؟", "What will you place?")}>
             <ItemGrid onPick={pickItem} unlocked={unlocked} allowPaid={allowPaid} paidFree={paidFree} prices={paidPrices} itemConfig={itemConfig} />
@@ -911,7 +926,7 @@ export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowV
                   {t("همین‌جا خوبه", "This spot is good")}
                 </Button>
                 {!gift && (
-                  <Button size="xl" variant="outline" onClick={() => setStep("pick")}>
+                  <Button data-open-picker="" size="xl" variant="outline" onClick={() => setStep("pick")}>
                     {t("عوضش کن", "Change it")}
                   </Button>
                 )}
@@ -1545,6 +1560,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
   const tile = (k: ItemKind) => (
     <button
       key={k}
+      data-picker-item=""
       type="button"
       className="relative space-y-1 rounded-xl p-1.5 text-center outline-none transition hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onPick(k)}
@@ -1966,7 +1982,7 @@ function Actions({ mineId, canMove, moveDeadline, canPlaceMore, canEdit, onMove,
           {t("سفره خودتو بنداز", "Make your own sofreh")}
         </Button>
       ) : (
-        <Button size="xl" className="w-full" onClick={onPick}>
+        <Button data-open-picker="" size="xl" className="w-full" onClick={onPick}>
           {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
         </Button>
       )}
