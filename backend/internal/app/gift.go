@@ -354,6 +354,7 @@ func handleGiftRedeem(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		return
 	}
+	boardCacheBust(groupID)
 	// A purchase gift link spends its order too, exactly once.
 	_, _ = sqldb.Exec(`UPDATE paid_order SET status='redeemed', redeemed_at=?
 		WHERE id=(SELECT order_id FROM gift_link WHERE id=?) AND status='verified'`, nowMs(), g.ID)

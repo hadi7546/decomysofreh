@@ -3,11 +3,12 @@ package app
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"strconv"
 	"sync"
 )
 
-// In-process 2s memo for the live board body (board-cache.ts, GET
+// In-process 2s memo for the live board body (GET
 // /api/sofreh/{id}/items). Keyed by requested id + hide-names state;
 // placement and move bust every entry whose chain contains the touched
 // page, so the placer (and anyone polling that chain) sees fresh data
@@ -25,10 +26,22 @@ type boardCacheEntry struct {
 }
 
 var (
-	boardMu    sync.Mutex
-	boardCache = map[string]*boardCacheEntry{}
-	boardOrder []string // insertion order, for oldest-first eviction
+	boardMu         sync.Mutex
+	boardCache      = map[string]*boardCacheEntry{}
+	boardOrder      []string // insertion order, for oldest-first eviction
+	boardGeneration uint64
 )
+
+// Every hit still checks visibility in SQLite. Avoid reading owner metadata
+// and design fields just to choose the public cache key.
+func boardVisibility(ctx context.Context, id string) (hideNames, visible bool) {
+	if hidden[id] {
+		return false, false
+	}
+	var hide int
+	err := sqldbRead.QueryRowContext(ctx, "SELECT hide_names FROM sofreh WHERE id = ? AND deleted_at IS NULL", id).Scan(&hide)
+	return hide != 0, err == nil
+}
 
 // boardCacheKey: "<requestedId>|<hideNames?1:0>".
 func boardCacheKey(id string, hideNames bool) string {
@@ -39,72 +52,77 @@ func boardCacheKey(id string, hideNames bool) string {
 	return id + "|" + strconv.Itoa(hide)
 }
 
-func boardCacheGet(key string) (body []byte, etag string, ok bool) {
+// Capture the generation before reading the requested page or its board.
+func boardCacheGeneration() uint64 {
 	boardMu.Lock()
 	defer boardMu.Unlock()
-	hit, found := boardCache[key]
-	if !found {
+	return boardGeneration
+}
+
+func boardCacheGet(key string, generation uint64) (body []byte, etag string, ok bool) {
+	boardMu.Lock()
+	defer boardMu.Unlock()
+	hit := boardCache[key]
+	if generation != boardGeneration || hit == nil {
 		return nil, "", false
 	}
 	if hit.expires <= nowMs() {
-		boardCacheDeleteLocked(key)
+		delete(boardCache, key)
+		i := slices.Index(boardOrder, key)
+		boardOrder = slices.Delete(boardOrder, i, i+1)
 		return nil, "", false
 	}
 	return hit.body, hit.etag, true
 }
 
-func boardCacheSet(key string, body []byte, etag string, pageIDs []string) {
+func boardCacheSet(key string, generation uint64, body []byte, etag string, pageIDs []string) {
 	boardMu.Lock()
 	defer boardMu.Unlock()
+	if generation != boardGeneration {
+		return
+	}
+	now := nowMs()
 	if len(boardCache) >= boardCacheMax {
-		// drop expired first, then oldest; entries live 2s so this stays tiny
-		now := nowMs()
-		for k, v := range boardCache {
-			if v.expires <= now {
-				boardCacheDeleteLocked(k)
-			}
-		}
-		for len(boardCache) >= boardCacheMax && len(boardOrder) > 0 {
-			boardCacheDeleteLocked(boardOrder[0])
-		}
+		// Expire entries and compact insertion order together in one pass.
+		boardCacheRemoveLocked(func(entry *boardCacheEntry) bool {
+			return entry.expires <= now
+		})
 	}
 	if _, exists := boardCache[key]; !exists {
+		if len(boardCache) >= boardCacheMax {
+			delete(boardCache, boardOrder[0])
+			boardOrder = slices.Delete(boardOrder, 0, 1)
+		}
 		boardOrder = append(boardOrder, key)
 	}
 	boardCache[key] = &boardCacheEntry{
 		body:    body,
 		etag:    etag,
 		pageIDs: pageIDs,
-		expires: nowMs() + boardCacheTTLms,
+		expires: now + boardCacheTTLms,
 	}
 }
 
-// boardCacheBust deletes every entry whose chain contains pageID.
+// boardCacheBust removes entries whose chain contains pageID and prevents
+// reads already in flight from publishing snapshots made before the change.
 func boardCacheBust(pageID string) {
 	boardMu.Lock()
 	defer boardMu.Unlock()
-	for k, v := range boardCache {
-		for _, id := range v.pageIDs {
-			if id == pageID {
-				boardCacheDeleteLocked(k)
-				break
-			}
-		}
-	}
+	boardGeneration++
+	boardCacheRemoveLocked(func(entry *boardCacheEntry) bool {
+		return slices.Contains(entry.pageIDs, pageID)
+	})
 }
 
 // Caller holds boardMu.
-func boardCacheDeleteLocked(key string) {
-	if _, ok := boardCache[key]; !ok {
-		return
-	}
-	delete(boardCache, key)
-	for i, k := range boardOrder {
-		if k == key {
-			boardOrder = append(boardOrder[:i], boardOrder[i+1:]...)
-			break
+func boardCacheRemoveLocked(remove func(*boardCacheEntry) bool) {
+	boardOrder = slices.DeleteFunc(boardOrder, func(key string) bool {
+		if !remove(boardCache[key]) {
+			return false
 		}
-	}
+		delete(boardCache, key)
+		return true
+	})
 }
 
 type boardPage struct {

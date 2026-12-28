@@ -641,6 +641,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			bad(w, "این سفره دیگه جا نداره.", 409)
 			return
 		}
+		boardCacheBust(id)
 		targetID = created
 		pages = sofrehPagesOn(sqldb, id)
 	}
@@ -663,6 +664,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && gift != nil && !consumeGift(gift.ID, itemID, targetID, guest) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
+		boardCacheBust(targetID)
 		placementMu.Unlock()
 		cleanup()
 		bad(w, "این هدیه قبلاً استفاده شده.", 410)
@@ -670,6 +672,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && paidNeedsOrder && !consumePaidOrder(paidOrderID, paidToken, groupID, kind, guestHash, itemID) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
+		boardCacheBust(targetID)
 		placementMu.Unlock()
 		cleanup()
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
