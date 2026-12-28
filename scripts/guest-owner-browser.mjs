@@ -1,31 +1,79 @@
-// Node 22.18+, playwright and Chromium. Run against a standalone Next build
+// Node 22.18+, Playwright and the selected browser (BROWSER=chromium|firefox|webkit). Run against a standalone Next build
 // with static/public assets copied in and BACKEND_URL=http://127.0.0.1:39751.
 // Set SOFREH_SERVER to a compiled backend binary. See the verification report.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { createServer } from "node:https"
+import { request } from "node:http"
+import { once } from "node:events"
+import { execFileSync, spawn } from "node:child_process"
 import { createRequire } from "node:module"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { fileURLToPath } from "node:url"
 import { join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { deriveKeys, newKeypair, newSalt } from "../src/lib/e2e.ts"
 
-const { chromium } = createRequire(import.meta.url)("playwright")
+const playwright = createRequire(import.meta.url)("playwright")
+const engine = process.env.BROWSER ?? "chromium"
+assert.ok(["chromium", "firefox", "webkit"].includes(engine))
 const api = "http://127.0.0.1:39751"
-const site = "http://127.0.0.1:39752"
+const next = "http://127.0.0.1:39752"
+const site = "https://127.0.0.1:39753"
 const password = "browser-fixture-only"
 const message = "A private greeting"
 const edited = "یلدا مبارک — edited"
 const env = { PATH: process.env.PATH, HOSTNAME: "127.0.0.1", HOST: "127.0.0.1", NEXT_TELEMETRY_DISABLED: "1" }
 assert.ok(process.env.SOFREH_SERVER, "Set SOFREH_SERVER to the Go server binary")
 const binary = resolve(process.env.SOFREH_SERVER)
-for (const url of [api, site]) {
+for (const url of [api, next]) {
   assert.equal(await fetch(url).catch(() => null), null, "Test address already in use: " + url)
 }
 const data = await mkdtemp(join(tmpdir(), "sofreh-browser-"))
 const children = []
 let browser
+// WebKit needs TLS for Secure __Host- cookies even on loopback.
+const tls = createServer()
+async function startTLS() {
+  const key = join(data, "key.pem"),
+    cert = join(data, "cert.pem")
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=localhost",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+      "-keyout",
+      key,
+      "-out",
+      cert,
+    ],
+    { stdio: "ignore" },
+  )
+  tls.setSecureContext({ key: await readFile(key), cert: await readFile(cert) })
+  tls.on("request", (req, res) => {
+    const upstream = request(
+      next + req.url,
+      { method: req.method, headers: { ...req.headers, "x-forwarded-proto": "https" } },
+      (response) => {
+        res.writeHead(response.statusCode, response.headers)
+        response.pipe(res)
+      },
+    )
+    upstream.on("error", () => res.destroy())
+    req.pipe(upstream)
+  })
+  tls.listen(39753, "127.0.0.1")
+  await once(tls, "listening")
+}
 async function start(command, args, options, url) {
   const child = spawn(command, args, { ...options, stdio: "inherit" })
   children.push(child)
@@ -59,9 +107,10 @@ const errors = []
 async function page(mobile) {
   const p = await browser.newPage({
     viewport: { width: mobile ? 390 : 1280, height: 840 },
-    isMobile: mobile,
+    isMobile: mobile && engine !== "firefox",
     hasTouch: mobile,
-    permissions: mobile ? ["microphone"] : [],
+    ignoreHTTPSErrors: true,
+    permissions: mobile && engine !== "firefox" ? ["microphone"] : [],
   })
   await p.addInitScript(() => {
     const create = URL.createObjectURL.bind(URL)
@@ -73,7 +122,10 @@ async function page(mobile) {
     }
   })
   p.setDefaultTimeout(6000)
-  p.on("pageerror", (e) => errors.push(e.message))
+  p.on("pageerror", (e) => {
+    console.error(e.message)
+    errors.push(e.message)
+  })
   await p.route("**/*", (route) => {
     const url = new URL(route.request().url())
     if (url.origin === site) return route.continue()
@@ -105,21 +157,40 @@ async function drag(p, x, y) {
   await sleep(450)
   const box = await board.boundingBox()
   const from = await board.locator(".cursor-grab").first().boundingBox()
-  const cdp = await p.context().newCDPSession(p)
+  // Playwright's public Touchscreen API only supports tap. Use each engine's
+  // native input protocol for the full gesture (in-process Playwright 1.62).
+  const cdp = engine === "chromium" ? await p.context().newCDPSession(p) : null
+  const raw = cdp ? null : p._connection.toImpl(p).delegate.rawTouchscreen
+  const session = cdp ?? (engine === "firefox" ? raw._client : raw._pageProxySession)
+  const method = engine === "firefox" ? "Page.dispatchTouchEvent" : "Input.dispatchTouchEvent"
+  await p.evaluate(() => {
+    window.gesture = new Set()
+    for (const name of ["pointerdown", "pointermove", "pointerup"]) {
+      document.addEventListener(
+        name,
+        (e) => {
+          if (e.pointerType === "touch" && e.isTrusted) window.gesture.add(name)
+        },
+        { capture: true, once: true },
+      )
+    }
+  })
+  let point
   for (let i = 0; i <= 10; i++) {
     const t = i / 10
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: i ? "touchMove" : "touchStart",
-      touchPoints: [
-        {
-          x: (from.x + from.width / 2) * (1 - t) + (box.x + x * box.width) * t,
-          y: (from.y + from.height / 2) * (1 - t) + (box.y + y * box.height) * t,
-        },
-      ],
-    })
+    point = {
+      x: Math.round((from.x + from.width / 2) * (1 - t) + (box.x + x * box.width) * t),
+      y: Math.round((from.y + from.height / 2) * (1 - t) + (box.y + y * box.height) * t),
+      ...(engine === "webkit" ? { id: 1 } : {}),
+    }
+    await session.send(method, { type: i ? "touchMove" : "touchStart", touchPoints: [point], modifiers: 0 })
+    await sleep(20)
   }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
-  await cdp.detach()
+  await session.send(method, { type: "touchEnd", touchPoints: cdp ? [] : [point], modifiers: 0 })
+  await cdp?.detach()
+  const gesture = await p.evaluate(() => Array.from(window.gesture))
+  console.log("Touch events", gesture)
+  assert.ok(["pointerdown", "pointermove", "pointerup"].every((name) => gesture.includes(name)))
   await sleep(550)
 }
 function position(item, x, y) {
@@ -144,7 +215,7 @@ async function record(p, edit) {
   return preview.evaluate(async (a) => Array.from(new Uint8Array(await window.blobs.get(a.src).arrayBuffer())))
 }
 try {
-  const deadline = Date.now() + 35000
+  const deadline = Date.now() + 40000
   await start(
     binary,
     [],
@@ -156,12 +227,22 @@ try {
     process.execPath,
     ["server.js"],
     { cwd: process.env.NEXT_STANDALONE ?? ".next/standalone", env: { ...env, PORT: "39752", BACKEND_URL: api } },
-    site + "/frontend-version",
+    next + "/frontend-version",
   )
-  browser = await chromium.launch({
-    executablePath: process.env.CHROME_BIN,
-    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-  })
+  await startTLS()
+  browser = await playwright[engine].launch(
+    engine === "firefox"
+      ? {
+          firefoxUserPrefs: { "media.navigator.streams.fake": true, "media.navigator.permission.disabled": true },
+        }
+      : engine === "webkit"
+        ? {}
+        : {
+            executablePath: process.env.CHROME_BIN,
+            args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+          },
+  )
+  console.log(engine, browser.version())
   const guest = await page(true)
   await guest.addInitScript(() => {
     window.tracks = []
@@ -219,11 +300,21 @@ try {
   assert.equal(await guest.locator("#message").inputValue(), message)
   console.log("PASS denied and abandoned microphone permission, draft retained")
   const original = await record(guest, false)
+  if (Buffer.from(original).toString("ascii", 0, 4) === "RIFF")
+    assert.ok(original.slice(44).some(Boolean), "empty microphone signal")
+  console.log(
+    "Recording",
+    await guest
+      .locator("audio:visible")
+      .first()
+      .evaluate((a) => window.blobs.get(a.src).type),
+  )
   const item = await actionResponse(guest, "POST", path + "/items", () => button(guest, "Place on table").tap())
   position(item, 0.28, 0.37)
   console.log("PASS placement and recording")
   const itemPath = "/api/item/" + item.id
   await guest.reload()
+  assert.ok((await guest.context().cookies()).some((c) => c.name === "sofreh_guest" && c.secure))
   await actionResponse(guest, "POST", itemPath + "/move-start", () => button(guest, "Move my item").tap())
   await drag(guest, 0.68, 0.62)
   const moved = await actionResponse(guest, "PATCH", itemPath, () => button(guest, "Place here").tap())
@@ -300,6 +391,8 @@ try {
   console.log("PASS timed unlock, decrypted edited letter, exact replacement audio and playback")
 } finally {
   if (browser) await browser.close()
+  tls.close()
+  tls.closeAllConnections()
   for (const child of children.reverse()) if (child.exitCode === null) child.kill()
   await rm(data, { recursive: true, force: true })
 }
