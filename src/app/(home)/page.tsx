@@ -1,3 +1,4 @@
+import { Splash } from "./splash"
 import { Landing } from "@/components/landing"
 import { SITE_URL, UNLOCK_AT } from "@/lib/config"
 
@@ -23,6 +24,7 @@ export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <Splash />
       <Landing unlockAt={UNLOCK_AT} />
     </>
   )

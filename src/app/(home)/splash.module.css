@@ -1,0 +1,40 @@
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.5rem;
+  color: var(--gold);
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 12%, transparent), transparent 65%), var(--background);
+  /* Release the page even if hydration or the fabric request stalls. */
+  animation: depart 280ms 1200ms ease-in-out forwards;
+}
+
+.icon {
+  width: clamp(5rem, 25vmin, 7rem);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 10px 24px #0004);
+}
+
+.name {
+  width: clamp(8rem, 39vmin, 11rem);
+  animation: rise 650ms 160ms var(--motion-ease) backwards;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+@keyframes depart {
+  to { opacity: 0; visibility: hidden; }
+}
+
+:global(body:has(:focus-visible)) .splash {
+  visibility: hidden !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash { display: none; }
+}

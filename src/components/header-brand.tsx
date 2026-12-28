@@ -7,9 +7,9 @@ import styles from "./header-brand.module.css"
 
 const designs = ["kashan", "gelim", "termeh", "balochi", "qashqai", "golvani", "lori"]
 
-function Envelope({ index }: { index: number | null }) {
+export function Envelope({ index, intro = false }: { index: number | null; intro?: boolean }) {
   // Keep the previous fabric in place until the next SVG has loaded.
-  const [shown, setShown] = useState<number | null>(null)
+  const [shown, setShown] = useState<number | null>(intro ? index : null)
   const [previous, setPrevious] = useState<number | null>(null)
   const layers = [...new Set([previous, shown, index])].filter(layer => layer !== null)
   const active = index !== null && shown !== null
@@ -43,7 +43,7 @@ function Envelope({ index }: { index: number | null }) {
               transform={layout === 1 ? "rotate(90 256 256)" : undefined}
               width="512" height="512"
               onLoad={() => {
-                if (index !== layer) return
+                if (intro || index !== layer) return
                 setPrevious(shown)
                 setShown(layer)
               }}
