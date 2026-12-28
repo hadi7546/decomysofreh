@@ -1,0 +1,305 @@
+// Node 22.18+, playwright and Chromium. Run against a standalone Next build
+// with static/public assets copied in and BACKEND_URL=http://127.0.0.1:39751.
+// Set SOFREH_SERVER to a compiled backend binary. See the verification report.
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { createRequire } from "node:module"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { fileURLToPath } from "node:url"
+import { join, resolve } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
+import { deriveKeys, newKeypair, newSalt } from "../src/lib/e2e.ts"
+
+const { chromium } = createRequire(import.meta.url)("playwright")
+const api = "http://127.0.0.1:39751"
+const site = "http://127.0.0.1:39752"
+const password = "browser-fixture-only"
+const message = "A private greeting"
+const edited = "یلدا مبارک — edited"
+const env = { PATH: process.env.PATH, HOSTNAME: "127.0.0.1", HOST: "127.0.0.1", NEXT_TELEMETRY_DISABLED: "1" }
+assert.ok(process.env.SOFREH_SERVER, "Set SOFREH_SERVER to the Go server binary")
+const binary = resolve(process.env.SOFREH_SERVER)
+for (const url of [api, site]) {
+  assert.equal(await fetch(url).catch(() => null), null, "Test address already in use: " + url)
+}
+const data = await mkdtemp(join(tmpdir(), "sofreh-browser-"))
+const children = []
+let browser
+async function start(command, args, options, url) {
+  const child = spawn(command, args, { ...options, stdio: "inherit" })
+  children.push(child)
+  for (let i = 0; i < 80; i++) {
+    await sleep(100)
+    assert.equal(child.exitCode, null, "local service exited")
+    if (await fetch(url).catch(() => null)) return
+  }
+  throw Error("Local server failed to start")
+}
+async function seed() {
+  const kdfSalt = newSalt()
+  const { authKey, wrapKey } = await deriveKeys(password, kdfSalt)
+  const { pubKey, wrappedKey } = await newKeypair(wrapKey)
+  const form = new FormData()
+  for (const [k, v] of Object.entries({
+    name: "هادی",
+    username: "browserfixture",
+    design: "qashqai",
+    kdfSalt,
+    authKey,
+    pubKey,
+    wrappedKey,
+  }))
+    form.set(k, v)
+  const res = await fetch(api + "/api/sofreh", { method: "POST", body: form })
+  assert.equal(res.status, 200)
+  return (await res.json()).id
+}
+const errors = []
+async function page(mobile) {
+  const p = await browser.newPage({
+    viewport: { width: mobile ? 390 : 1280, height: 840 },
+    isMobile: mobile,
+    hasTouch: mobile,
+    permissions: mobile ? ["microphone"] : [],
+  })
+  await p.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL)
+    window.blobs = new Map()
+    URL.createObjectURL = (blob) => {
+      const url = create(blob)
+      if (blob.type.startsWith("audio/")) window.blobs.set(url, blob)
+      return url
+    }
+  })
+  p.setDefaultTimeout(6000)
+  p.on("pageerror", (e) => errors.push(e.message))
+  await p.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin === site) return route.continue()
+    if (url.hostname === "cdn.decomysofreh.ir" && url.pathname.startsWith("/api/"))
+      return route.fulfill({
+        path: fileURLToPath(new URL("../backend/internal/app/designs/qashqai-540.webp", import.meta.url)),
+        contentType: "image/webp",
+        headers: { "Access-Control-Allow-Origin": "*" },
+      })
+    return route.abort()
+  })
+  return p
+}
+const button = (p, name) => p.getByRole("button", { name, exact: true }).first()
+async function actionResponse(p, method, path, action) {
+  const [response] = await Promise.all([
+    p.waitForResponse((r) => r.request().method() === method && new URL(r.url()).pathname === path),
+    action(),
+  ])
+  assert.equal(response.status(), 200, path)
+  return response.json()
+}
+async function drag(p, x, y) {
+  const board = p
+    .locator("div.touch-none")
+    .filter({ has: p.locator(".cursor-grab") })
+    .last()
+  await board.waitFor()
+  await sleep(450)
+  const box = await board.boundingBox()
+  const from = await board.locator(".cursor-grab").first().boundingBox()
+  const cdp = await p.context().newCDPSession(p)
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: i ? "touchMove" : "touchStart",
+      touchPoints: [
+        {
+          x: (from.x + from.width / 2) * (1 - t) + (box.x + x * box.width) * t,
+          y: (from.y + from.height / 2) * (1 - t) + (box.y + y * box.height) * t,
+        },
+      ],
+    })
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+  await cdp.detach()
+  await sleep(550)
+}
+function position(item, x, y) {
+  assert.ok(Math.abs(item.x - x) < 0.02 && Math.abs(item.y - y) < 0.02, JSON.stringify([item.x, item.y, x, y]))
+}
+async function record(p, edit) {
+  await button(p, edit ? "Record again" : "Record audio").tap()
+  const submit = button(p, edit ? "Save" : "Place on table")
+  await p.waitForFunction(() => !!window.allowMic)
+  assert.ok(await submit.isDisabled(), "submission during microphone permission")
+  await p.evaluate(() => window.allowMic())
+  await button(p, "Stop").waitFor()
+  assert.ok(await submit.isDisabled(), "submission during recording")
+  await sleep(edit ? 1700 : 950)
+  await button(p, "Stop").tap()
+  await p.waitForFunction(() => !!window.finishCheck)
+  assert.ok(await submit.isDisabled(), "submission before recording validation")
+  await p.evaluate(() => window.finishCheck())
+  const preview = p.locator("audio:visible").first()
+  await preview.waitFor()
+  assert.ok(await p.evaluate(() => window.tracks.length > 0 && window.tracks.every((t) => t.readyState === "ended")))
+  return preview.evaluate(async (a) => Array.from(new Uint8Array(await window.blobs.get(a.src).arrayBuffer())))
+}
+try {
+  const deadline = Date.now() + 35000
+  await start(
+    binary,
+    [],
+    { env: { ...env, PORT: "39751", DATA_DIR: data, UNLOCK_AT: String(deadline) } },
+    api + "/api/sofreh/missing",
+  )
+  const id = await seed()
+  await start(
+    process.execPath,
+    ["server.js"],
+    { cwd: process.env.NEXT_STANDALONE ?? ".next/standalone", env: { ...env, PORT: "39752", BACKEND_URL: api } },
+    site + "/frontend-version",
+  )
+  browser = await chromium.launch({
+    executablePath: process.env.CHROME_BIN,
+    args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  })
+  const guest = await page(true)
+  await guest.addInitScript(() => {
+    window.tracks = []
+    // Hold only the header read, leaving MediaRecorder and its output intact.
+    const read = Blob.prototype.arrayBuffer
+    Blob.prototype.arrayBuffer = async function () {
+      if (this.size === 12)
+        await new Promise((resolve) => {
+          window.finishCheck = resolve
+        })
+      return read.call(this)
+    }
+    const get = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async (opts) => {
+      if (window.rejectMic) {
+        window.rejectMic = false
+        throw new DOMException("Test permission denial", "NotAllowedError")
+      }
+      await new Promise((resolve) => {
+        window.allowMic = resolve
+      })
+      const stream = await get(opts)
+      window.tracks.push(...stream.getTracks())
+      return stream
+    }
+  })
+  const boardURL = site + "/s/" + id
+  const path = "/api/sofreh/" + id
+  await guest.goto(boardURL + "?lang=en")
+  await button(guest, "Add an item").tap()
+  await button(guest, "Pomegranate").tap()
+  await drag(guest, 0.28, 0.37)
+  await button(guest, "Place here").tap()
+  await sleep(450)
+  await guest.locator("#guest").fill("Guest")
+  await guest.locator("#message").fill(message)
+  await guest.evaluate(() => {
+    window.rejectMic = true
+  })
+  await button(guest, "Record audio").tap()
+  await guest.getByText("Allow microphone access in your browser settings.", { exact: true }).first().waitFor()
+  assert.ok(await button(guest, "Place on table").isEnabled())
+  // Dismissing a pending permission request must release its late stream.
+  await button(guest, "Record audio").tap()
+  await guest.waitForFunction(() => !!window.allowMic)
+  await guest.keyboard.press("Escape")
+  await guest.locator("#message").waitFor({ state: "hidden" })
+  await guest.evaluate(() => {
+    window.allowMic()
+    window.allowMic = null
+  })
+  await guest.waitForFunction(() => window.tracks.length === 1 && window.tracks[0].readyState === "ended")
+  await button(guest, "Place here").tap()
+  await guest.locator("#message").waitFor()
+  assert.equal(await guest.locator("#message").inputValue(), message)
+  console.log("PASS denied and abandoned microphone permission, draft retained")
+  const original = await record(guest, false)
+  const item = await actionResponse(guest, "POST", path + "/items", () => button(guest, "Place on table").tap())
+  position(item, 0.28, 0.37)
+  console.log("PASS placement and recording")
+  const itemPath = "/api/item/" + item.id
+  await guest.reload()
+  await actionResponse(guest, "POST", itemPath + "/move-start", () => button(guest, "Move my item").tap())
+  await drag(guest, 0.68, 0.62)
+  const moved = await actionResponse(guest, "PATCH", itemPath, () => button(guest, "Place here").tap())
+  position(moved, 0.68, 0.62)
+  console.log("PASS touch move")
+  await button(guest, "Edit my message").tap()
+  const text = guest.locator("#edit-message")
+  await text.waitFor()
+  assert.equal(await text.inputValue(), message)
+  await guest.locator("#edit-guest").fill("Tara")
+  await text.fill(edited)
+  const replacement = await record(guest, true)
+  assert.ok(replacement.length > 0 && original.length > 0 && replacement.length !== original.length)
+  const saving = Promise.withResolvers()
+  await guest.route(
+    site + itemPath + "/letter",
+    async (route) => {
+      await saving.promise
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  const saved = await actionResponse(guest, "PATCH", itemPath + "/letter", async () => {
+    await button(guest, "Save").tap()
+    try {
+      await guest.waitForFunction(() => document.querySelector("#edit-message")?.form.querySelector("[data-loading]"))
+      await guest.keyboard.press("Escape")
+      await sleep(350)
+      assert.ok(await text.isVisible(), "pending edit dismissed")
+    } finally {
+      saving.resolve()
+    }
+  })
+  assert.equal(saved.hasAudio, true)
+  const publicBoard = await (await guest.request.get(site + path + "/items")).json()
+  const stored = publicBoard.pages[0].items[0]
+  position(stored, 0.68, 0.62)
+  assert.equal(stored.guest, "Tara")
+  assert.ok(!stored.enc && !stored.audioEnc && !stored.message)
+  assert.equal(await guest.evaluate(async (url) => (await fetch(url)).status, itemPath + "/audio"), 401)
+  console.log("PASS edited name, text, voice replacement and guest privacy")
+  const owner = await page(false)
+  await owner.route(site + path + "/owner", (r) => r.fulfill({ status: 503, body: "unavailable" }), { times: 1 })
+  await owner.goto(boardURL + "/owner")
+  await button(owner, "تلاش دوباره").click()
+  console.log("PASS owner retry after network failure")
+  await owner.locator("#password").fill("incorrect-password")
+  await button(owner, "ورود").click()
+  await owner.locator('[aria-invalid="true"]#password').waitFor()
+  await owner.locator("#password").fill(password)
+  const locked = await actionResponse(owner, "GET", path + "/owner", () => button(owner, "ورود").click())
+  assert.equal(locked.unlocked, false)
+  const before = locked.pages[0].items[0]
+  assert.ok(!before.message && !before.enc && !before.audioEnc)
+  assert.equal(await owner.evaluate(async (url) => (await fetch(url)).status, itemPath + "/audio"), 404)
+  console.log("PASS owner login and pre-unlock restrictions")
+  const unlock = button(owner, "غروب یلدا شد، پیام‌ها رو باز کن")
+  await unlock.waitFor({ timeout: 40000 })
+  await unlock.click()
+  await owner.getByText(edited, { exact: true }).first().click()
+  await button(owner, "پخش صدا").click()
+  const audio = owner.locator("audio:visible").first()
+  await audio.waitFor()
+  const bytes = await audio.evaluate(async (a) =>
+    Array.from(new Uint8Array(await window.blobs.get(a.src).arrayBuffer())),
+  )
+  assert.ok(Buffer.from(bytes).equals(Buffer.from(replacement)), "owner audio differs from guest preview")
+  await owner.waitForFunction(() => document.querySelector("audio")?.ended)
+  await guest.reload()
+  await button(guest, /seconds/).waitFor()
+  assert.equal(await button(guest, "Edit my message").count(), 0)
+  assert.equal(await guest.evaluate(async (url) => (await fetch(url)).status, itemPath + "/audio"), 401)
+  assert.deepEqual(errors, [])
+  console.log("PASS timed unlock, decrypted edited letter, exact replacement audio and playback")
+} finally {
+  if (browser) await browser.close()
+  for (const child of children.reverse()) if (child.exitCode === null) child.kill()
+  await rm(data, { recursive: true, force: true })
+}
