@@ -63,11 +63,20 @@ export function WriteDrawer({
   const [fileUrl, setFileUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
+  const falRequest = useRef<AbortController | null>(null)
 
   const { pcmFallback, recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(t, open && !!allowAudio && !!sofreh.pubKey)
 
   useEffect(() => {
-    if (!open) setPage(1)
+    if (!open) {
+      setPage(1)
+      setFalOpen(false)
+      setBusy((current) => current === "fal" ? null : current)
+    }
+    return () => {
+      falRequest.current?.abort()
+      falRequest.current = null
+    }
   }, [open])
 
   // thumbnail preview for an attached picture
@@ -100,10 +109,14 @@ export function WriteDrawer({
   }, [])
 
   async function getFal() {
-    if (busy) return
+    if (!open || busy || falRequest.current) return
+    const controller = new AbortController()
+    falRequest.current = controller
     setBusy("fal")
-    const res = await fetch("/api/fal").catch(() => null)
+    const res = await fetch("/api/fal", { signal: controller.signal }).catch(() => null)
     const data = await res?.json().catch(() => null)
+    if (controller.signal.aborted) return
+    falRequest.current = null
     setBusy(null)
     if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
     setFal(data)
