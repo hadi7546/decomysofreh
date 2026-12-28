@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
+import { normalizeUsername, useUsernameAvailability } from "@/hooks/use-username-availability"
 import { CARPETS, designImage, LIMITS, type CarpetKey } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { readMySofreh, saveMySofreh, type Mine } from "@/lib/my-sofreh"
@@ -190,7 +191,7 @@ function SampleBoard({ design, imageSrc, editing }: {
 function useCreateForm() {
   const [name, setName] = useState("")
   const [username, setUsername] = useState("")
-  const [usernameState, setUsernameState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
+  const usernameState = useUsernameAvailability(username)
   const [tab, setTab] = useState<"carpet" | "upload">("carpet")
   const [carpet, setCarpet] = useState<CarpetKey>("toranj")
   const [file, setFile] = useState<File | null>(null)
@@ -213,20 +214,6 @@ function useCreateForm() {
   }, [])
 
   useEffect(() => {
-    const u = username.trim().toLowerCase().replace(/^@/, "")
-    if (!u) { setUsernameState("idle"); return }
-    if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setUsernameState("invalid"); return }
-    setUsernameState("checking")
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      if (username.trim().toLowerCase().replace(/^@/, "") !== u) return
-      setUsernameState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
-    }, 350)
-    return () => clearTimeout(t)
-  }, [username])
-
-  useEffect(() => {
     if (!file) return setPreview(null)
     const url = URL.createObjectURL(file)
     setPreview(url)
@@ -241,7 +228,7 @@ function useCreateForm() {
     if (usernameState !== "available") return toastManager.add({ title: usernameState === "taken" ? "این نام کاربری گرفته شده، یه دونه دیگه انتخاب کن." : usernameState === "checking" ? "یه لحظه صبر کن، دارم نام کاربری رو چک می‌کنم…" : "نام کاربری معتبر انتخاب کن.", type: "error" })
     const form = new FormData(e.currentTarget)
     form.set("design", tab === "upload" ? "upload" : carpet)
-    form.set("username", username.trim().toLowerCase().replace(/^@/, ""))
+    form.set("username", normalizeUsername(username))
     if (tab === "upload") {
       if (!file) return toastManager.add({ title: "یه عکس انتخاب کن.", type: "error" })
       if (file.size > 2 * 1024 * 1024) return toastManager.add({ title: "عکس باید کمتر از ۲ مگابایت باشه.", type: "error" })

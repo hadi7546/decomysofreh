@@ -1,7 +1,8 @@
 "use client"
 
 import { LogOutIcon, PaperclipIcon, PlayIcon, SettingsIcon, Trash2Icon } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
 import { InstallSofreh } from "@/components/install-sofreh"
@@ -18,28 +19,39 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
 import { ITEMS, humanSize, type ThemeVars } from "@/lib/catalog"
-import { open as openSealed, openBytes, openFileBytes, openFileMeta, type FileMeta } from "@/lib/e2e"
+import { open as openSealed, openFileMeta, type FileMeta } from "@/lib/e2e"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
 import { forgetKey, loadKey, ownerAuthKey, unlockWithPassword } from "@/lib/owner-key"
 import { useDesktop } from "@/lib/desktop"
+
 import { ItemDrawer } from "./owner/item-drawer"
 import { Countdown, Login, Restore, UnlockKey } from "./owner/owner-access"
 import { DesignEditor, HideNamesToggle, RenameSofreh, UsernameClaim, UsernameShareToggle } from "./owner/owner-settings"
 import type { OwnerData, OwnerItem } from "./owner/types"
+import { useOwnerAttachments } from "./owner/use-owner-attachments"
 
-export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }) {
+const EMPTY_ITEMS: OwnerItem[] = []
+
+type OwnerProps = { id: string; name: string; themeVars?: ThemeVars; deletedAt?: number; restoreUntil?: number }
+
+export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: OwnerProps) {
+  if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
+  return <OwnerSession key={id} id={id} name={name} themeVars={themeVars} />
+}
+
+function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | "themeVars">) {
   const [data, setData] = useState<OwnerData | "login" | null>(null)
-  const [open, setOpen] = useState<OwnerItem | null>(null)
-  // the private key lives only in this browser; messages are decrypted here
+  const sessionRequest = useRef<AbortController | null>(null)
+  const [openId, setOpen] = useState<string | null>(null)
+  // The private key and decrypted messages live only in this browser.
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
   const [plain, setPlain] = useState<Record<string, string>>({})
-  // decrypted voice notes, one blob URL per item, fetched only when the owner taps play
-  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
-  const [audioBusy, setAudioBusy] = useState<string | null>(null)
-  // sealed attachments: metadata decrypted here, bytes fetched+decrypted on open
   const [fileMetas, setFileMetas] = useState<Record<string, FileMeta>>({})
-  const [fileUrls, setFileUrls] = useState<Record<string, string>>({})
-  const [fileBusy, setFileBusy] = useState<string | null>(null)
+  const ownerData = data === "login" ? null : data
+  const unlocked = ownerData?.unlocked ?? false
+  const rawItems = useMemo(() => ownerData?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS, [ownerData])
+  const openRaw = rawItems.find((it) => it.id === openId)
+  const { load: loadAttachment, get: getAttachment } = useOwnerAttachments(unlocked ? key : null, unlocked ? rawItems : EMPTY_ITEMS)
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -90,50 +102,18 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     location.reload()
   }
 
-  async function playAudio(it: OwnerItem) {
-    if (!key || !it.audioEnc || audioUrls[it.id]) return
-    setAudioBusy(it.id)
-    const res = await fetch("/api/item/" + it.id + "/audio").catch(() => null)
-    if (!res?.ok) {
-      setAudioBusy(null)
-      return toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
-    }
-    try {
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      const plainBytes = await openBytes(key, it.audioEnc, bytes)
-      const url = URL.createObjectURL(new Blob([plainBytes], { type: it.audioEnc.mime }))
-      setAudioUrls((m) => ({ ...m, [it.id]: url }))
-    } catch {
-      toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
-    }
-    setAudioBusy(null)
-  }
-
-  async function loadFile(it: OwnerItem) {
-    if (!key || !it.fileEnc || fileUrls[it.id] || fileBusy === it.id) return
-    setFileBusy(it.id)
-    const res = await fetch("/api/item/" + it.id + "/file").catch(() => null)
-    if (!res?.ok) {
-      setFileBusy(null)
-      return toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
-    }
-    try {
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      const plainBytes = await openFileBytes(key, it.fileEnc, bytes)
-      const meta = fileMetas[it.id]
-      const url = URL.createObjectURL(new Blob([plainBytes], { type: meta?.mime || "application/octet-stream" }))
-      setFileUrls((m) => ({ ...m, [it.id]: url }))
-    } catch {
-      toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
-    }
-    setFileBusy(null)
-  }
-
   const load = useCallback(async () => {
-    const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store" }).catch(() => null)
-    if (res?.status === 401) return setData("login")
-    if (!res?.ok) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
-    const d = (await res.json()) as OwnerData
+    const signal = sessionRequest.current?.signal
+    if (!signal || signal.aborted) return
+    const res = await fetch("/api/sofreh/" + id + "/owner", { cache: "no-store", signal }).catch(() => null)
+    if (signal.aborted) return
+    if (res?.status === 401) {
+      setKey(undefined)
+      return setData("login")
+    }
+    const d: OwnerData | null = res?.ok ? await res.json().catch(() => null) : null
+    if (signal.aborted) return
+    if (!d) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
     // Signed in to this sofreh (fresh login or a live session): it becomes
     // the saved sofreh on this device, replacing the previous one. A
     // failed login never reaches here, so it saves nothing.
@@ -142,22 +122,28 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
   }, [id])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load()
+    const controller = new AbortController()
+    sessionRequest.current = controller
+    void load()
+    return () => controller.abort()
   }, [load])
 
   useEffect(() => {
-    if (typeof data !== "object" || !data?.unlocked) return
-    loadKey(id).then((k) => setKey(k ?? null))
-  }, [data, id])
+    if (!unlocked) return
+    let current = true
+    loadKey(id).then((stored) => {
+      if (current) setKey((previous) => previous ?? stored ?? null)
+    })
+    return () => { current = false }
+  }, [id, unlocked])
 
   useEffect(() => {
-    if (typeof data !== "object" || !data || !key) return
+    if (!unlocked || !key) return
+    let current = true
     // Main letter plus any chunks the guest appended later, joined
     // in order; each chunk was sealed separately in the guest browser.
     Promise.all(
-      data.pages
-        .flatMap((p) => p.items)
+      rawItems
         .filter((it) => it.enc || it.encAppend?.length)
         .map(async (it) => {
           const parts: string[] = []
@@ -165,22 +151,23 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
           for (const chunk of it.encAppend ?? []) parts.push(await openSealed(key, chunk).catch(() => "این پیام باز نشد."))
           return [it.id, parts.join("\n\n")] as const
         }),
-    ).then((pairs) => setPlain(Object.fromEntries(pairs)))
+    ).then((pairs) => {
+      if (current) setPlain(Object.fromEntries(pairs))
+    })
     Promise.all(
-      data.pages
-        .flatMap((p) => p.items)
+      rawItems
         .filter((it) => it.fileEnc)
         .map(async (it) => [it.id, await openFileMeta(key, it.fileEnc!).catch(() => null)] as const),
-    ).then((pairs) => setFileMetas(Object.fromEntries(pairs.filter(([, m]) => m)) as Record<string, FileMeta>))
-  }, [data, key])
+    ).then((pairs) => {
+      if (current) setFileMetas(Object.fromEntries(pairs.filter(([, m]) => m)) as Record<string, FileMeta>)
+    })
+    return () => { current = false }
+  }, [rawItems, key, unlocked])
 
-  // Opening a letter with a sealed picture fetches+decrypts it for preview.
+  // Opening a letter with a sealed picture fetches and decrypts it for preview.
   useEffect(() => {
-    if (open?.fileEnc && key && !fileUrls[open.id]) void loadFile(open)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, key])
-
-  if (deletedAt) return <Restore id={id} name={name} restoreUntil={restoreUntil ?? deletedAt + 24 * 60 * 60 * 1000} themeVars={themeVars} />
+    if (openRaw?.fileEnc) loadAttachment(openRaw, "file")
+  }, [openRaw, loadAttachment])
 
   if (data === null)
     return (
@@ -193,7 +180,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     )
   if (data === "login") return <Login id={id} name={name} onDone={load} themeVars={themeVars} />
 
-  const { sofreh, unlocked, unlockAt } = data
+  const { sofreh, unlockAt } = data
   const pages = data.pages.map((p) => ({
     sofreh: p.sofreh,
     items: p.items.map((it) =>
@@ -205,10 +192,13 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
     ),
   }))
   const items = pages.flatMap((p) => p.items)
+  const open = items.find((it) => it.id === openId) ?? null
+  const audio = getAttachment(open, "audio")
+  const file = getAttachment(open, "file")
   // Username is the user's, stored on the first page; a continuation page
   // opening must not prompt for it again.
   const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
-  const needsKey = unlocked && key === null && items.some((it) => it.enc || it.fileEnc)
+  const needsKey = unlocked && key === null && items.some((it) => it.enc || it.encAppend?.length || it.fileEnc || it.audioEnc)
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   // No username yet: the sofreh itself stays hidden behind a blocking
@@ -335,7 +325,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
               )}
               <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)]" : "")}>
                 {p.items.map((it) => (
-                  <Placed key={it.id} item={it} label={it.guest} compact={items.length > 15} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+                  <Placed key={it.id} item={it} label={it.guest} compact={items.length > 15} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it.id)} />
                 ))}
               </Board>
             </div>
@@ -448,7 +438,7 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
         <ul className="space-y-2 pe-3">
           {items.map((it) => (
             <li key={it.id}>
-              <button type="button" onClick={() => setOpen(it)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
+              <button type="button" onClick={() => setOpen(it.id)} className="flex w-full items-start gap-3 rounded-xl border bg-card p-3 text-start transition hover:bg-muted">
                 <ItemArt kind={it.kind} className="item-shadow w-11 shrink-0" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-bold">
@@ -480,7 +470,20 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: { id: st
       </aside>
       </div>
 
-      <ItemDrawer item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} onClose={() => setOpen(null)} />
+      <ItemDrawer
+        item={open}
+        unlocked={unlocked}
+        unlockAt={unlockAt}
+        priv={key ?? null}
+        audioUrl={audio.url}
+        audioBusy={audio.busy}
+        onPlay={(item) => loadAttachment(item, "audio")}
+        fileMeta={open ? fileMetas[open.id] : undefined}
+        fileUrl={file.url}
+        fileBusy={file.busy}
+        onLoadFile={(item) => loadAttachment(item, "file")}
+        onClose={() => setOpen(null)}
+      />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>

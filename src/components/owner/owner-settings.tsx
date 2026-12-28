@@ -1,5 +1,6 @@
 import { AtSignIcon, EyeOffIcon, ImageUpIcon, PencilIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useState } from "react"
+import { normalizeUsername, useUsernameAvailability } from "@/hooks/use-username-availability"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -54,25 +55,12 @@ export function RenameSofreh({ id, initial, onRenamed }: { id: string; initial: 
 
 export function UsernameClaim({ id, initial, prompt = false, bare = false }: { id: string; initial: string | null; prompt?: boolean; bare?: boolean }) {
   const [username, setUsername] = useState(initial ?? "")
-  const [state, setState] = useState<"idle"|"checking"|"available"|"taken"|"invalid">("idle")
+  const state = useUsernameAvailability(username, !initial)
   const [busy, setBusy] = useState(false)
-  useEffect(() => {
-    if (initial) return
-    const u = username.trim().toLowerCase().replace(/^@/, "")
-    if (!u) { setState("idle"); return }
-    if (!/^[a-z0-9][a-z0-9_.-]{4,29}$/.test(u)) { setState("invalid"); return }
-    setState("checking")
-    const t = setTimeout(async () => {
-      const res = await fetch("/api/username/check?username=" + encodeURIComponent(u)).catch(() => null)
-      const d = await res?.json().catch(() => null)
-      setState(d?.available ? "available" : d?.valid ? "taken" : "invalid")
-    }, 350)
-    return () => clearTimeout(t)
-  }, [username, initial])
   async function submit(e: React.FormEvent) {
     e.preventDefault(); if (initial || state !== "available") return
     setBusy(true)
-    const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: username.trim().toLowerCase().replace(/^@/, "") }) }).catch(() => null)
+    const res = await fetch("/api/sofreh/" + id + "/owner/username", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: normalizeUsername(username) }) }).catch(() => null)
     const d = await res?.json().catch(() => null); setBusy(false)
     if (!res?.ok) return toastManager.add({ title: d?.error ?? "ثبت نشد، دوباره امتحان کن.", type: "error" })
     setUsername(d.username); toastManager.add({ title: "نام کاربری‌ات ثبت شد.", type: "success" }); location.reload()
