@@ -488,3 +488,104 @@ func renameSofreh(id, name string) bool {
 	n, _ := res.RowsAffected()
 	return n > 0
 }
+func setPublic(id string, on bool) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	_, err := sqldb.Exec("UPDATE sofreh SET is_public=? WHERE group_id=? OR id=?", on, group, group)
+	if err == nil {
+		carpetCache.Lock()
+		carpetCache.until = time.Time{}
+		carpetCache.Unlock()
+		bustPublicPageCache()
+	}
+	return err == nil
+}
+
+type publicSofreh struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Design string  `json:"design"`
+	Image  *string `json:"image"`
+	Snow   bool    `json:"snow"`
+}
+
+func publicSofrehs() ([]publicSofreh, error) {
+	rows, err := sqldbRead.Query(`SELECT s.id,s.name,s.design,s.image,
+ s.snow_paid AND s.snow_enabled
+ FROM sofreh s WHERE s.is_public=1 AND s.page=0 AND s.deleted_at IS NULL
+ ORDER BY s.created_at DESC,s.id LIMIT 5000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []publicSofreh{}
+	for rows.Next() {
+		var s publicSofreh
+		if err := rows.Scan(&s.ID, &s.Name, &s.Design, &s.Image, &s.Snow); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func setCat(id string, on bool) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET cat = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", on, group, group)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	boardCacheBust(group)
+	return n > 0
+}
+
+func validCatPosition(p string) bool {
+	switch p {
+	case "bottom-left", "bottom-right", "middle-left", "middle-right", "top-left", "top-right":
+		return true
+	}
+	return false
+}
+
+// setCatSettings stores whether guests may drag the cat and, when the
+// owner tapped a spot on the sofreh preview, that exact point (percent
+// of the guest viewport). A nil point keeps the saved corner position.
+func setCatSettings(id string, movable bool, x, y *float64) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	var res sql.Result
+	var err error
+	if x != nil && y != nil {
+		res, err = sqldb.Exec("UPDATE sofreh SET cat_movable = ?, cat_x = ?, cat_y = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", movable, *x, *y, group, group)
+	} else {
+		res, err = sqldb.Exec("UPDATE sofreh SET cat_movable = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", movable, group, group)
+	}
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	boardCacheBust(group)
+	return n > 0
+}
+
+func setCatPosition(id, position string) bool {
+	group := groupIDOf(id)
+	if group == "" {
+		group = id
+	}
+	res, err := sqldb.Exec("UPDATE sofreh SET cat_position = ? WHERE (group_id = ? OR id = ?) AND cat_paid = 1", position, group, group)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	boardCacheBust(group)
+	return n > 0
+}
