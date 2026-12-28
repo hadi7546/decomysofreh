@@ -158,6 +158,20 @@ type parsedForm struct {
 // get mirrors form.get for text fields: "" when absent or a file part.
 func (f *parsedForm) get(k string) string { return f.fields[k] }
 
+// getJSON reads an optional JSON text field. Malformed fields are
+// treated as absent and handled by the caller's validation.
+func (f *parsedForm) getJSON(k string) any {
+	raw := f.get(k)
+	if raw == "" {
+		return nil
+	}
+	var v any
+	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+		return nil
+	}
+	return v
+}
+
 // honeypot mirrors `if (form.get("website"))`: a non-empty string or any
 // file part under that name counts.
 func (f *parsedForm) honeypot() bool {
@@ -634,30 +648,19 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		parseJSONField := func(k string) any {
-			raw := form.get(k)
-			if raw == "" {
-				return nil
-			}
-			var v any
-			if err := json.Unmarshal([]byte(raw), &v); err != nil {
-				return nil
-			}
-			return v
-		}
 		b = map[string]any{
 			"guest":         formFieldOrNil(form, "guest"),
-			"enc":           parseJSONField("enc"),
+			"enc":           form.getJSON("enc"),
 			"message":       formFieldOrNil(form, "message"),
-			"appendEnc":     parseJSONField("appendEnc"),
+			"appendEnc":     form.getJSON("appendEnc"),
 			"appendMessage": formFieldOrNil(form, "appendMessage"),
 			"audioAction":   formFieldOrNil(form, "audioAction"),
 			"videoAction":   formFieldOrNil(form, "videoAction"),
 			"fileAction":    formFieldOrNil(form, "fileAction"),
 		}
-		audioMeta = parseJSONField("audioEnc")
-		videoMeta = parseJSONField("videoEnc")
-		fileMeta = parseJSONField("fileEnc")
+		audioMeta = form.getJSON("audioEnc")
+		videoMeta = form.getJSON("videoEnc")
+		fileMeta = form.getJSON("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
 		video = form.files["video"]
@@ -771,24 +774,12 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			message = text
 		}
 	}
-	// New media: same gates and sealed caps as placement.
+	// The item owns these sealed uploads only after the edit succeeds.
+	var pending pendingItemMedia
+	defer pending.cleanup()
 	var newVideoStored, newVideoEnc, newAudioStored, newAudioEnc, newFileStored, newFileEnc *string
 	var newFileSize *int64
-	var newFileS3Key string
-	cleanupNew := func() {
-		if newVideoStored != nil {
-			_ = os.Remove(filepath.Join(videoDir(), *newVideoStored))
-		}
-		if newFileStored != nil {
-			_ = os.Remove(filepath.Join(fileDir(), *newFileStored))
-		}
-		if newFileS3Key != "" {
-			_ = deleteS3Object(newFileS3Key)
-		}
-		if newAudioStored != nil {
-			_ = os.Remove(filepath.Join(audioDir(), *newAudioStored))
-		}
-	}
+	var storeErr error
 	if audioAction == "replace" {
 		if sofreh.PubKey == nil {
 			bad(w, "روی این سفره نمی‌شه صدا ضبط کرد.", 400)
@@ -807,15 +798,8 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			bad(w, "صدا باید کمتر از ۱ مگابایت باشه.", 413)
 			return
 		}
-		stored := newHex(16)
-		encJSON, _ := json.Marshal(meta)
-		es := string(encJSON)
-		newAudioStored, newAudioEnc = &stored, &es
-		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
+		newAudioStored, newAudioEnc, storeErr = pending.store(audioDir(), "", audio.data, meta)
+		if storeErr != nil {
 			w.WriteHeader(500)
 			return
 		}
@@ -831,48 +815,29 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(file.data) == 0 || len(file.data) > maxPicSealed {
-			cleanupNew()
 			bad(w, "عکس باید کمتر از ۱ مگابایت باشه.", 413)
 			return
 		}
-		stored := newHex(16)
-		sz := int64(len(file.data))
-		encJSON, _ := json.Marshal(meta)
-		es := string(encJSON)
-		newFileStored, newFileSize, newFileEnc = &stored, &sz, &es
-		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
-			cleanupNew()
+		size := int64(len(file.data))
+		newFileSize = &size
+		newFileStored, newFileEnc, storeErr = pending.store(fileDir(), "files/", file.data, meta)
+		if storeErr != nil {
 			w.WriteHeader(500)
 			return
-		}
-		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
-			cleanupNew()
-			w.WriteHeader(500)
-			return
-		}
-		if s3Enabled() {
-			if putS3Object("files/"+stored, file.data, "application/octet-stream") {
-				newFileS3Key = "files/" + stored
-			} else {
-				log.Printf("[s3] attachment upload failed, keeping local copy")
-			}
 		}
 	}
 	if videoAction == "replace" {
 		meta, valid := isVideoEnc(videoMeta)
 		if sofreh.PubKey == nil || !videoEnabledForSofreh(sofrehID) || !valid || video == nil {
-			cleanupNew()
 			bad(w, "پیام ویدیویی معتبر نیست یا ضبط ویدیو فعلاً خاموشه.", 400)
 			return
 		}
 		if len(video.data) == 0 || len(video.data) > maxVideoSealed {
-			cleanupNew()
 			bad(w, "ویدیو باید حداکثر ۳ مگابایت باشه.", 413)
 			return
 		}
-		newVideoStored, newVideoEnc = storeVideo(video, meta)
-		if newVideoStored == nil {
-			cleanupNew()
+		newVideoStored, newVideoEnc, storeErr = pending.store(videoDir(), "", video.data, meta)
+		if storeErr != nil {
 			w.WriteHeader(500)
 			return
 		}
@@ -886,15 +851,14 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 	})
 	placementMu.Unlock()
 	if !found {
-		cleanupNew()
 		bad(w, "این چیزی پیدا نشد.", 404)
 		return
 	}
 	if !owned {
-		cleanupNew()
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
+	pending = nil
 	boardCacheBust(pageID)
 	eraseStoredObjects(old)
 	w.Header().Set("Cache-Control", "no-store")
@@ -1280,17 +1244,6 @@ func handleItemAudio(w http.ResponseWriter, r *http.Request) {
 }
 func handleItemVideo(w http.ResponseWriter, r *http.Request) {
 	handleItemMedia(w, r, true)
-}
-func storeVideo(video *formFile, meta VideoEnc) (*string, *string) {
-	stored := newHex(16)
-	path := filepath.Join(videoDir(), stored)
-	if err := os.WriteFile(path, video.data, 0o644); err != nil {
-		_ = os.Remove(path)
-		return nil, nil
-	}
-	enc, _ := json.Marshal(meta)
-	es := string(enc)
-	return &stored, &es
 }
 func handleItemMedia(w http.ResponseWriter, r *http.Request, video bool) {
 	prefix, dir := "audio/", audioDir()

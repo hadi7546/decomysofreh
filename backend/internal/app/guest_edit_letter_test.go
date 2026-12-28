@@ -1,7 +1,11 @@
 package app
 
 import (
+	"bytes"
+	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -180,5 +184,59 @@ func TestVideoEnc(t *testing.T) {
 		if _, ok := isVideoEnc(map[string]any{"epk": tc.key, "iv": tc.nonce, "mime": tc.mime}); ok != tc.want {
 			t.Errorf("unexpected validation for %+v", tc)
 		}
+	}
+}
+
+func TestGuestEditRejectedPictureCleansPendingAudio(t *testing.T) {
+	setupTicketTest(t)
+	oldUnlock := unlockAtMs
+	t.Cleanup(func() { unlockAtMs = oldUnlock })
+	unlockAtMs = nowMs() + 3600_000
+	setSetting("audio_enabled", "1")
+	setSetting("file_upload_enabled", "1")
+	const guest = "0123456789abcdefghijklmnopqrstuv"
+	_, err := sqldb.Exec(`
+		INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, created_at, pub_key)
+		VALUES ('media-board','s','h','a','toranj',1,'pk');
+		INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash)
+		VALUES ('media-item','media-board','tea',0.5,0.5,'a','',1,?)`, hashToken(guest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body bytes.Buffer
+	form := multipart.NewWriter(&body)
+	fields := map[string]string{
+		"guest":       "Guest",
+		"audioAction": "replace",
+		"audioEnc":    `{"epk":"` + strings.Repeat("A", 87) + `","iv":"` + strings.Repeat("B", 16) + `","mime":"audio/wav"}`,
+		"fileAction":  "replace",
+	}
+	for name, value := range fields {
+		if err := form.WriteField(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audio, err := form.CreateFormFile("audio", "voice.wav")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := audio.Write([]byte("sealed audio")); err != nil {
+		t.Fatal(err)
+	}
+	if err := form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("PATCH", "/api/item/media-item/letter", &body)
+	req.SetPathValue("id", "media-item")
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.AddCookie(&http.Cookie{Name: guestCookie, Value: guest})
+	rec := httptest.NewRecorder()
+	handleEditLetter(rec, req)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "عکس رمزنگاری نشده") {
+		t.Fatalf("edit = %d %s", rec.Code, rec.Body.String())
+	}
+	entries, err := os.ReadDir(audioDir())
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("rejected edit left pending audio: %v, %v", entries, err)
 	}
 }

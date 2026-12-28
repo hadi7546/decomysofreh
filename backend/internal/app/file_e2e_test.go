@@ -50,9 +50,10 @@ func TestFileUnlockGateGroupSessionAndTicketDedupe(t *testing.T) {
 	exec(`INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at, guest_hash, reported) VALUES
 	('later','p1','tea',0,0,'g','second',4,'g4',0),
 	('early','p1','tea',0,0,'g','first',1,'g5',1)`)
-	stored, enc := storeVideo(&formFile{data: []byte("sealed-video")}, VideoEnc{Epk: strings.Repeat("A", 87), Iv: strings.Repeat("B", 16), Mime: "video/mp4"})
-	if stored == nil {
-		t.Fatal("store video")
+	var pending pendingItemMedia
+	stored, enc, err := pending.store(videoDir(), "", []byte("sealed-video"), VideoEnc{Epk: strings.Repeat("A", 87), Iv: strings.Repeat("B", 16), Mime: "video/mp4"})
+	if err != nil {
+		t.Fatal(err)
 	}
 	exec("UPDATE item SET video_stored=?,video_enc=? WHERE id='iaud'", stored, enc)
 	// Session minted on the continuation page p1 only.

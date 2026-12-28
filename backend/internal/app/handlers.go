@@ -4,10 +4,8 @@ import (
 	crand "crypto/rand"
 	"encoding/json"
 	"errors"
-	"log"
 	"math"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -277,17 +275,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		parseJSONField := func(k string) any {
-			raw := form.get(k)
-			if raw == "" {
-				return nil
-			}
-			var v any
-			if err := json.Unmarshal([]byte(raw), &v); err != nil {
-				return nil
-			}
-			return v
-		}
 		num := func(k string) any {
 			v, present := form.fields[k]
 			if !present || v == "" {
@@ -300,7 +287,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 			"x":           num("x"),
 			"y":           num("y"),
 			"guest":       formFieldOrNil(form, "guest"),
-			"enc":         parseJSONField("enc"),
+			"enc":         form.getJSON("enc"),
 			"message":     formFieldOrNil(form, "message"),
 			"website":     formFieldOrNil(form, "website"),
 			"paidOrderId": formFieldOrNil(form, "paidOrderId"),
@@ -313,9 +300,9 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		if form.files["website"] != nil {
 			b["website"] = true // a File value is truthy in Node
 		}
-		audioMeta = parseJSONField("audioEnc")
-		videoMeta = parseJSONField("videoEnc")
-		fileMeta = parseJSONField("fileEnc")
+		audioMeta = form.getJSON("audioEnc")
+		videoMeta = form.getJSON("videoEnc")
+		fileMeta = form.getJSON("fileEnc")
 		file = form.files["file"]
 		audio = form.files["audio"]
 		video = form.files["video"]
@@ -527,74 +514,31 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		}
 		videoEncVal = &meta
 	}
-	// Store file/audio under random hex names (never user-supplied names);
-	// the original file name stays only in the DB. A write failure here
-	// throws in Node (500, no cleanup of an already-written first file).
-	var fName, fStored, fType, fEnc *string
+	// The item owns these sealed uploads only after placement succeeds.
+	var pending pendingItemMedia
+	defer pending.cleanup()
+	var fStored, fEnc, aStored, aEnc, vStored, vEnc *string
 	var fSize *int64
-	var fS3Key string
-	if file != nil && fileEncVal != nil {
-		stored := newHex(16)
-		sz := int64(len(file.data))
-		encJSON, _ := json.Marshal(*fileEncVal)
-		es := string(encJSON)
-		// No plaintext name/type on the server: both live sealed in
-		// file_enc.meta. file_size is the ciphertext length.
-		fStored, fSize, fEnc = &stored, &sz, &es
-		if err := os.MkdirAll(fileDir(), 0o755); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		if err := os.WriteFile(filepath.Join(fileDir(), stored), file.data, 0o644); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		// Upload the attachment to S3 now instead of waiting for the mirror
-		// cron; the local copy above stays the fallback on failure.
-		if s3Enabled() {
-			ct := "application/octet-stream"
-			if putS3Object("files/"+stored, file.data, ct) {
-				fS3Key = "files/" + stored
-			} else {
-				log.Printf("[s3] attachment upload failed, keeping local copy")
-			}
-		}
-	}
-	var aStored, aEnc *string
-	if audio != nil && audioEncVal != nil {
-		stored := newHex(16)
-		encJSON, _ := json.Marshal(*audioEncVal)
-		es := string(encJSON)
-		aStored, aEnc = &stored, &es
-		if err := os.MkdirAll(audioDir(), 0o755); err != nil {
-			w.WriteHeader(500)
-			return
-		}
-		if err := os.WriteFile(filepath.Join(audioDir(), stored), audio.data, 0o644); err != nil {
+	var storeErr error
+	if fileEncVal != nil {
+		size := int64(len(file.data))
+		fSize = &size
+		fStored, fEnc, storeErr = pending.store(fileDir(), "files/", file.data, fileEncVal)
+		if storeErr != nil {
 			w.WriteHeader(500)
 			return
 		}
 	}
-	var vStored, vEnc *string
-	cleanup := func() {
-		if vStored != nil {
-			_ = os.Remove(filepath.Join(videoDir(), *vStored))
-		}
-		if fStored != nil {
-			_ = os.Remove(filepath.Join(fileDir(), *fStored))
-		}
-		if fS3Key != "" {
-			_ = deleteS3Object(fS3Key)
-		}
-		if aStored != nil {
-			_ = os.Remove(filepath.Join(audioDir(), *aStored))
+	if audioEncVal != nil {
+		aStored, aEnc, storeErr = pending.store(audioDir(), "", audio.data, audioEncVal)
+		if storeErr != nil {
+			w.WriteHeader(500)
+			return
 		}
 	}
-
 	if videoEncVal != nil {
-		vStored, vEnc = storeVideo(video, *videoEncVal)
-		if vStored == nil {
-			cleanup()
+		vStored, vEnc, storeErr = pending.store(videoDir(), "", video.data, videoEncVal)
+		if storeErr != nil {
 			w.WriteHeader(500)
 			return
 		}
@@ -605,13 +549,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	placementMu.Lock()
 	if paidNeedsOrder && !paidOrderUsable(paidOrderID, paidToken, groupID, kind, guestHash) {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
 		return
 	}
 	if gift == nil && !isAdmin && guestItemInChainOn(sqldb, groupID, guestHash) {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, duplicateGuest, 409)
 		return
 	}
@@ -637,7 +579,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		created, err := createContinuation(*sofreh)
 		if err != nil || created == "" {
 			placementMu.Unlock()
-			cleanup()
 			bad(w, "این سفره دیگه جا نداره.", 409)
 			return
 		}
@@ -647,7 +588,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	}
 	if countItems(targetID) >= maxItems {
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "این سفره دیگه جا نداره.", 409)
 		return
 	}
@@ -656,7 +596,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 	itemID, err := addItem(addItemInput{
 		SofrehID: targetID, Kind: kind, X: sx, Y: sy, Guest: guest,
 		Message: message, Enc: encStr, FalID: falID, GuestHash: itemGuestHash,
-		FileName: fName, FileStored: fStored, FileSize: fSize, FileType: fType, FileEnc: fEnc,
+		FileStored: fStored, FileSize: fSize, FileEnc: fEnc,
 		AudioStored: aStored, AudioEnc: aEnc, VideoStored: vStored, VideoEnc: vEnc, Admin: isAdmin && gift == nil,
 	})
 	if err == nil && gift != nil {
@@ -666,7 +606,6 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
 		boardCacheBust(targetID)
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "این هدیه قبلاً استفاده شده.", 410)
 		return
 	}
@@ -674,13 +613,11 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		_, _ = sqldb.Exec("DELETE FROM item WHERE id=?", itemID)
 		boardCacheBust(targetID)
 		placementMu.Unlock()
-		cleanup()
 		bad(w, "پرداختت هنوز تأیید نشده؛ تا تأیید نشه نمی‌تونی بچینیش.", 402)
 		return
 	}
 	placementMu.Unlock()
 	if err != nil {
-		cleanup()
 		if strings.Contains(err.Error(), "UNIQUE") {
 			bad(w, duplicateGuest, 409)
 			return
@@ -688,6 +625,7 @@ func handlePlaceItem(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(500)
 		return
 	}
+	pending = nil
 	boardCacheBust(targetID)
 	// Tell the owner a new item landed (admin placements stay quiet).
 	if !isAdmin {
