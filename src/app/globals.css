@@ -412,26 +412,154 @@ html[data-vt="carpet"]::view-transition-new(carpet) {
   }
 }
 
-/* Nowruz mode (html[data-nowruz], set client-side after Yalda): soft
-   green palette. Admin keeps its own neutral tokens, which override
-   these on the admin shell element. */
-html[data-nowruz] {
-  --background: #101a12;
-  --foreground: #eef6e9;
-  --card: #16241a;
-  --card-foreground: #eef6e9;
-  --popover: #1a2b1f;
-  --popover-foreground: #eef6e9;
-  --primary: #4f9d69;
-  --primary-foreground: #f2fbf0;
-  --secondary: rgb(190 230 190 / 9%);
-  --secondary-foreground: #eef6e9;
-  --muted: rgb(190 230 190 / 7%);
-  --muted-foreground: #b9cfb2;
-  --accent: rgb(190 230 190 / 9%);
-  --accent-foreground: #eef6e9;
-  --border: rgb(190 230 190 / 14%);
-  --input: rgb(190 230 190 / 18%);
-  --ring: #8fce9b;
-  --gold: #a8d5a2;
+/* Winter amber, celadon and deep cypress. Local sofreh and admin themes
+   still override the inherited palette. */
+html[data-nowruz], html:has(.spring-preview), .lens-spring {
+  --spring-bg: #0c1c1b;
+  --spring-card: #142927;
+  --spring-primary: #247160;
+  --spring-gold: #bedb98;
+  --spring-fg: #eef5e5;
+  --logo-seal: color-mix(in oklab, #a61e2a, var(--spring-primary) var(--leaves));
+  --logo-trim: color-mix(in oklab, #f4d084, var(--spring-gold) var(--buds));
+  --background: color-mix(in oklab, #0d0a08, var(--spring-bg) var(--shade));
+  --foreground: color-mix(in oklab, #f6eddd, var(--spring-fg) var(--leaves));
+  --card: color-mix(in oklab, #17110e, var(--spring-card) var(--shade));
+  --popover: color-mix(in oklab, #1b1411, #19302c var(--shade));
+  --primary: color-mix(in oklch shorter hue, #c8323c, var(--spring-primary) var(--leaves));
+  --primary-foreground: #fffaf3;
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --muted-foreground: color-mix(in oklab, #cfbea6, #adc9bc var(--leaves));
+  --wash: color-mix(in oklab, #ffecd2, #bde8cf var(--buds));
+  --secondary: color-mix(in srgb, var(--wash) 8%, transparent);
+  --accent: var(--secondary);
+  --muted: color-mix(in srgb, var(--wash) 6%, transparent);
+  --border: color-mix(in srgb, var(--wash) 12%, transparent);
+  --input: color-mix(in srgb, var(--wash) 16%, transparent);
+  --ring: color-mix(in oklab, #e3a94e, #83ccb3 var(--buds));
+  --gold: color-mix(in oklab, #e7b45a, var(--spring-gold) var(--buds));
+}
+
+/* The page and the hidden table share the same focus in viewport and board coordinates. */
+@property --lens-radius {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+.lens-spring {
+  display: none;
+}
+@media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-nowruz]:not([data-admin]):not(:has(.spring-preview)) {
+    transition: --lens-radius 360ms ease-out;
+    --lens-focus: -500px -500px;
+  }
+  html[data-nowruz][data-lens]:not([data-admin]):not(:has(.spring-preview)) {
+    --lens-radius: clamp(170px, 20vw, 300px);
+    transition-duration: 200ms;
+  }
+  html[data-nowruz] .lens-spring {
+    display: grid;
+    color: var(--foreground);
+    background-color: var(--background);
+    mask-image: radial-gradient(circle max(1px, var(--lens-radius)) at var(--board-focus, -500px -500px),
+      black 72%, transparent 100%);
+    visibility: hidden;
+    transition: visibility 0s 360ms;
+  }
+  html[data-lens] .lens-spring {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  html[data-nowruz]:not([data-admin]):not(:has(.spring-preview)) {
+    body::before {
+      content: "";
+      position: fixed;
+      pointer-events: none;
+      inset: 0;
+      z-index: -1;
+      background: radial-gradient(circle var(--lens-radius) at var(--lens-focus), var(--spring-bg) 72%, transparent);
+    }
+    .bg-primary, .bg-card {
+      --lens-fill: var(--spring-card);
+      background-attachment: fixed;
+      background-image: radial-gradient(circle var(--lens-radius) at var(--lens-focus), var(--lens-fill) 72%, transparent);
+    }
+    .bg-primary {
+      --lens-fill: var(--spring-primary);
+    }
+    .spring-clock {
+      background-attachment: fixed, scroll;
+      background-image: radial-gradient(circle var(--lens-radius) at var(--lens-focus), var(--spring-card) 72%, transparent),
+        linear-gradient(to bottom left, color-mix(in srgb, var(--gold) 10%, transparent), var(--card));
+    }
+    .spring-clock strong.text-gold, header a.text-gold, .spring-heading {
+      background-attachment: fixed;
+      background-image: radial-gradient(circle var(--lens-radius) at var(--lens-focus), var(--spring-gold) 72%, var(--gold));
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .spring-heading {
+      background-image: radial-gradient(circle var(--lens-radius) at var(--lens-focus), var(--spring-fg) 72%, var(--foreground));
+    }
+  }
+}
+
+/* The masked sample and full preview share the final palette. */
+html:has(.spring-preview), .lens-spring {
+  --buds: 100% !important;
+  --leaves: 100% !important;
+  --shade: 100% !important;
+}
+.spring-frame {
+  position: absolute;
+  width: 100%;
+  height: 75%;
+  border-radius: 50%;
+  container-type: inline-size;
+}
+.spring-frame[data-shape="1"] { border-radius: 3%; }
+.spring-frame[data-shape="2"] { border-radius: 2%; height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .spring-frame {
+    transition: height 450ms var(--motion-ease), border-radius 450ms var(--motion-ease);
+  }
+}
+.spring-preview, .spring-sample {
+  border-radius: inherit;
+  background: repeating-conic-gradient(#154338 0deg 3deg, #edcd88 3deg 5deg, #347e70 5deg 8deg);
+  outline: 1cqw solid #d2b778;
+  outline-offset: -1cqw;
+  box-shadow: 0 20px 36px #0007;
+  filter: blur(5px);
+  pointer-events: none;
+}
+
+.spring-preview::before, .spring-sample::before {
+  content: "";
+  position: absolute;
+  inset: 7cqw;
+  border-radius: inherit;
+  background: radial-gradient(#205d4a, #154838);
+  outline: 1cqw solid #e8cd91;
+}
+
+/* Capture the carpet and panel together, so one wave crosses the whole page. */
+html[data-vt="spring"] * {
+  view-transition-name: none !important;
+}
+html[data-vt="spring"]::view-transition-old(root),
+html[data-vt="spring"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-vt="spring"]::view-transition-new(root) {
+  animation: spring-wave 720ms cubic-bezier(.2,.65,.3,1) both;
+}
+@keyframes spring-wave {
+  from { clip-path: circle(0 at var(--spring-origin)); }
+  to { clip-path: circle(var(--spring-radius) at var(--spring-origin)); }
 }

@@ -1,5 +1,7 @@
 "use client"
 
+import { GuestEnglish, GuestBrand, useGuestLanguage } from "./guest-language"
+
 import { useVisiblePoll } from "@/hooks/use-visible-poll"
 
 import Link from "next/link"
@@ -74,6 +76,23 @@ type BoardProps = {
 // chunk both land, the skeleton holds the board's frame so the page
 // never flashes empty.
 export function Guest({ id }: { id: string }) {
+  const [english, setEnglish] = useState(false)
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("lang") !== "en") return
+    setEnglish(true)
+    const root = document.documentElement
+    root.lang = "en"
+    root.dir = "ltr"
+    return () => {
+      root.lang = "fa"
+      root.dir = "rtl"
+    }
+  }, [])
+  return <GuestEnglish.Provider value={english}><GuestContent id={id} /></GuestEnglish.Provider>
+}
+
+function GuestContent({ id }: { id: string }) {
+  const { t, en } = useGuestLanguage()
   const [state, setState] = useState<{ kind: "loading" } | { kind: "ready"; data: GuestData } | { kind: "notfound" } | { kind: "error" }>({ kind: "loading" })
   const [Board, setBoard] = useState<ComponentType<BoardProps> | null>(null)
   const [retry, setRetry] = useState(0)
@@ -143,15 +162,15 @@ export function Guest({ id }: { id: string }) {
     setState((s) => (s.kind === "ready" ? { kind: "ready", data: { ...s.data, canPlaceMore: !!mine.canPlaceMore, allowPaid: !!mine.allowPaid, paidFree: !!mine.paidFree, prices: mine.prices, itemConfig: mine.itemConfig, allowFile: mine.allowFile, allowAudio: mine.allowAudio } } : s))
   }, { immediate: false, onFocus: true })
 
-  if (state.kind === "notfound") return <SofrehNotFound />
+  if (state.kind === "notfound") return en ? <main className="p-10 text-center">Table not found.</main> : <SofrehNotFound />
   if (state.kind === "error")
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center justify-center gap-4 px-6 text-center">
         <Logo className="size-24" />
-        <h1 className="text-xl font-bold">سفره بار نشد</h1>
-        <p className="text-muted-foreground">اینترنت قطع شد، دوباره امتحان کن.</p>
+        <h1 className="text-xl font-bold">{t("سفره بار نشد")}</h1>
+        <p className="text-muted-foreground">{t("اینترنت قطع شد، دوباره امتحان کن.")}</p>
         <button type="button" onClick={() => setRetry((n) => n + 1)} className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-6 text-sm font-medium text-primary-foreground">
-          تلاش دوباره
+          {t("تلاش دوباره")}
         </button>
       </main>
     )
@@ -166,6 +185,7 @@ export function Guest({ id }: { id: string }) {
 }
 
 function DonateLink({ compact = false }: { compact?: boolean }) {
+  const { t } = useGuestLanguage()
   return (
     <a
       href="https://daramet.com/decomysofreh"
@@ -176,7 +196,7 @@ function DonateLink({ compact = false }: { compact?: boolean }) {
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden="true">
         <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
       </svg>
-      دونیت به سایت
+      {t("دونیت به سایت")}
     </a>
   )
 }
@@ -185,25 +205,23 @@ function DonateLink({ compact = false }: { compact?: boolean }) {
 // bar) with the carpet replaced by a quiet placeholder, so first
 // paint is the page's shape and nothing jumps when the board lands.
 function GuestSkeleton() {
+  const { en } = useGuestLanguage()
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" aria-busy="true">
       <header className="flex h-10 items-center justify-between gap-3">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold">
-          <Logo className="size-6" />
-          سفره‌مو بچین
-        </a>
-        <DonateLink compact />
+        <GuestBrand />
+        {!en && <DonateLink compact />}
       </header>
       <div className="lg:mt-4 lg:grid lg:grid-cols-[24rem_minmax(0,auto)] lg:justify-center lg:items-start lg:gap-12">
         <section className="min-w-0 lg:order-2">
-          <div className="mt-4 h-9 w-56 animate-pulse rounded-lg bg-foreground/10 lg:mt-0" />
-          <div className="mt-2 h-5 w-72 max-w-full animate-pulse rounded-lg bg-foreground/10" />
+          <div className="mt-4 h-9 w-56 motion-safe:animate-pulse rounded-lg bg-foreground/10 lg:mt-0" />
+          <div className="mt-2 h-5 w-72 max-w-full motion-safe:animate-pulse rounded-lg bg-foreground/10" />
           <div className="mt-6">
-            <div className="relative mx-auto aspect-[3/4] w-full max-w-[380px] animate-pulse overflow-hidden rounded-[3px] border-2 border-gold/40 bg-gradient-to-b from-[#7e1620]/70 via-[#a61e2a]/40 to-[#7e1620]/70 shadow-[0_28px_50px_-18px_rgb(0_0_0/85%)] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none" />
+            <div className="relative mx-auto aspect-[3/4] w-full max-w-[380px] motion-safe:animate-pulse overflow-hidden rounded-[3px] border-2 border-gold/40 bg-gradient-to-b from-[#7e1620]/70 via-[#a61e2a]/40 to-[#7e1620]/70 shadow-[0_28px_50px_-18px_rgb(0_0_0/85%)] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none" />
           </div>
         </section>
         <aside className="hidden space-y-4 lg:sticky lg:top-8 lg:order-1 lg:block">
-          <div className="h-36 animate-pulse rounded-2xl border bg-card" />
+          <div className="h-36 motion-safe:animate-pulse rounded-2xl border bg-card" />
         </aside>
       </div>
       <div className="fixed inset-x-0 bottom-0 bg-background/95 px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">

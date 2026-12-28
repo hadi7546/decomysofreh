@@ -1,40 +1,48 @@
 "use client"
 
-import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon } from "lucide-react"
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, ImageUpIcon, SproutIcon } from "lucide-react"
 import Link from "next/link"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
 import { UsernameLogin } from "@/components/find-sofreh"
-import { Logo } from "@/components/logo"
+import { SampleItems } from "@/components/haft-sin"
+import { HeaderBrand } from "@/components/header-brand"
 import { NowruzTimer } from "@/components/nowruz-timer"
 import { ShareButton } from "@/components/share"
-import { Board, fa, LinkBox, Placed } from "@/components/sofreh"
+import { Board, fa, LinkBox } from "@/components/sofreh"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerDescription, DrawerFooter, DrawerHeader, DrawerPanel, DrawerPopup, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, LIMITS, type CarpetKey, type ItemKind } from "@/lib/catalog"
+import { CARPETS, designImage, LIMITS, type CarpetKey } from "@/lib/catalog"
 import { deriveKeys, newKeypair, newSalt, unwrapPrivate } from "@/lib/e2e"
 import { readMySofreh, saveMySofreh, type Mine } from "@/lib/my-sofreh"
 import { saveKey } from "@/lib/owner-key"
 import { captureRefHost } from "@/lib/ref-host"
 import { cn } from "@/lib/utils"
 
-const SAMPLE: { kind: ItemKind; x: number; y: number; guest: string }[] = [
-  { kind: "watermelon", x: 0.3, y: 0.3, guest: "هادی" },
-  { kind: "pomegranate", x: 0.68, y: 0.24, guest: "مبینا" },
-  { kind: "candle", x: 0.5, y: 0.5, guest: "طاها" },
-  { kind: "divan", x: 0.27, y: 0.62, guest: "سینا" },
-  { kind: "ajil", x: 0.72, y: 0.6, guest: "نگار" },
-  { kind: "tea", x: 0.45, y: 0.8, guest: "سپهر" },
-  { kind: "persimmon", x: 0.76, y: 0.83, guest: "مهرگان" },
-]
-
 export const jalali = (t: number) =>
   new Intl.DateTimeFormat("fa-IR-u-ca-persian", { day: "numeric", month: "long", timeZone: "Asia/Tehran" }).format(t)
+
+function LandingIntro({ unlockAt }: { unlockAt: number }) {
+  return (
+    <NowruzTimer>
+      <h1 className="mt-6 md:mt-0 text-[28px] leading-[1.5] font-extrabold text-balance lg:text-5xl lg:leading-[1.4]">
+        سفرهٔ یلداتو بنداز،
+        <br />
+        بقیه برات بچیننش
+      </h1>
+      <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
+        یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
+        برات باز می‌شن.
+      </p>
+      <Countdown unlockAt={unlockAt} />
+    </NowruzTimer>
+  )
+}
 
 // Calm countdown to the unlock moment; disappears once the messages are open.
 function Countdown({ unlockAt }: { unlockAt: number }) {
@@ -84,16 +92,100 @@ function Countdown({ unlockAt }: { unlockAt: number }) {
 }
 
 // Runs a state change inside a directional view transition; data-vt picks the part (see globals.css)
-function swap(part: "panel-in" | "panel-out" | "carpet", update: () => void) {
+function swap(part: "panel-in" | "panel-out" | "carpet" | "spring", update: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } }
   // On phones the carpet snapshot/crossfade over the sheet was a visible
   // hitch on every design tap; swap instantly there, keep it on desktop.
   if (part === "carpet" && matchMedia("(max-width: 767px)").matches) return update()
   if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update()
   document.documentElement.dataset.vt = part
-  doc.startViewTransition(() => flushSync(update)).finished.finally(() => delete document.documentElement.dataset.vt)
+  doc.startViewTransition(() => flushSync(update)).finished.finally(() => {
+    if (document.documentElement.dataset.vt === part) delete document.documentElement.dataset.vt
+  })
 }
 
+
+const previewShapes = ["دایره‌ای", "مربعی", "مستطیلی"]
+const defaultPreviewShape = previewShapes.indexOf("مستطیلی")
+
+function SpringPreview({ onBack }: { onBack: React.MouseEventHandler<HTMLButtonElement> }) {
+  const [shape, setShape] = useState(defaultPreviewShape)
+  const next = (shape + 1) % previewShapes.length
+  return (
+    <div className="spring-frame" data-shape={shape}>
+      <div className="spring-preview absolute inset-0">
+        <SampleItems preview />
+      </div>
+      <button type="button" className="absolute inset-0 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-gold"
+        aria-label={`هفت‌سین ${previewShapes[shape]}، تغییر به ${previewShapes[next]}`}
+        onClick={() => setShape(next)} />
+      <button type="button" onClick={onBack}
+        className="absolute bottom-1 left-1/2 flex -translate-x-1/2 cursor-pointer items-center gap-1.5 rounded-full border border-gold/50 bg-background/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap shadow-lg hover:border-gold">
+        <ArrowRightIcon className="size-4 text-gold" />
+        برگشت به یلدا
+      </button>
+    </div>
+  )
+}
+
+function SampleBoard({ design, imageSrc, editing }: {
+  design: CarpetKey | "upload"
+  imageSrc: string | null
+  editing: boolean
+}) {
+  const [preview, setPreview] = useState(false)
+  useEffect(() => {
+    if (!preview) return
+    if (editing) {
+      setPreview(false)
+      return
+    }
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreview(false)
+    }
+    window.addEventListener("keydown", close)
+    return () => window.removeEventListener("keydown", close)
+  }, [editing, preview])
+
+  function toggle(event: React.MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = event.detail ? event.clientX : rect.left + rect.width / 2
+    const y = event.detail ? event.clientY : rect.top + rect.height / 2
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+    const style = document.documentElement.style
+    style.setProperty("--spring-origin", `${x}px ${y}px`)
+    style.setProperty("--spring-radius", `${radius}px`)
+    swap("spring", () => setPreview(value => !value))
+  }
+
+  return (
+    <div className="vt-carpet relative mx-auto mt-6 grid aspect-[3/4] place-items-center max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
+      {preview ? (
+        <SpringPreview onBack={toggle} />
+      ) : (
+        <Board design={design} imageSrc={imageSrc} className={editing ? undefined : "lens-winter"}>
+          <SampleItems />
+        </Board>
+      )}
+      {!editing && !preview && (
+        <button type="button" onClick={toggle} aria-label="پیش‌نمایش هفت‌سین"
+          className="group absolute inset-0 flex cursor-pointer items-end justify-center rounded-sm pb-[3%] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gold">
+          <span className="flex items-center gap-1.5 rounded-full border border-gold/40 bg-background/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-lg transition-colors group-hover:border-gold">
+            <SproutIcon className="size-4 text-gold" />
+            یه نگاه به بهار
+          </span>
+        </button>
+      )}
+      {!editing && !preview && (
+        <div className="lens-spring pointer-events-none absolute inset-0 place-items-center" aria-hidden="true" inert>
+          <div className="spring-frame" data-shape={defaultPreviewShape}>
+            <div className="spring-sample absolute inset-0"><SampleItems preview /></div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function useCreateForm() {
   const [name, setName] = useState("")
@@ -357,8 +449,8 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
   return (
     <main className={cn("mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 md:pb-10", full ? "pb-[27rem]" : "pb-28")}>
       <header className="flex h-10 items-center justify-between">
-        <a href="/" className="inline-flex items-center gap-1.5 text-[15px] font-bold text-gold"><Logo className="size-6" />سفره‌مو بچین</a>
-        <div className="flex items-center gap-1">
+        <HeaderBrand />
+        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap max-[360px]:gap-0 max-[360px]:[&>*]:px-1">
           <Link href="/about" className="px-2 text-sm text-muted-foreground transition hover:text-foreground">
             درباره
           </Link>
@@ -383,14 +475,10 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
           )}
         </div>
       </header>
-      <div className="md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
-      <div className="md:order-2">
-      <Board haftSin design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null} className="vt-carpet mx-auto mt-6 max-w-[300px] md:mt-0 md:max-w-[min(100%,calc((100dvh-8rem)*0.75))]">
-        {SAMPLE.map((it, i) => {
-          const text = ITEMS[it.kind] + "، از طرف " + it.guest
-          return <Placed key={i} item={it} label={it.guest} aria-label={text} />
-        })}
-      </Board>
+      <div className="flex flex-col md:grid md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] md:items-center md:gap-10 lg:gap-16">
+      <div className="order-2">
+        <SampleBoard design={uploaded ? "upload" : f.carpet} imageSrc={uploaded ? f.preview : null}
+          editing={showForm || open || !!f.made} />
       </div>
       <div className="md:order-1">
       <div className="vt-panel hidden md:block">
@@ -407,17 +495,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
             </>
           ) : (
             <>
-              <h1 className="text-[28px] leading-[1.5] font-extrabold text-balance lg:text-5xl lg:leading-[1.4]">
-                سفرهٔ یلداتو بنداز،
-                <br />
-                بقیه برات بچیننش
-              </h1>
-              <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
-                یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
-                برات باز می‌شن.
-              </p>
-              <Countdown unlockAt={unlockAt} />
-              <NowruzTimer />
+              <LandingIntro unlockAt={unlockAt} />
               <div className="mt-8 space-y-3">
                 <ReferralNotice remaining={referralRemaining} className="max-w-xs" />
                 {full ? (
@@ -437,17 +515,7 @@ export function Landing({ unlockAt }: { unlockAt: number }) {
         </div>
       </div>
       <div className="md:hidden">
-          <h1 className="mt-6 text-[28px] leading-[1.5] font-extrabold text-balance">
-            سفرهٔ یلداتو بنداز،
-            <br />
-            بقیه برات بچیننش
-          </h1>
-          <p className="mt-3 text-[15px] leading-7 text-muted-foreground">
-            یه سفره انتخاب کن و لینکش رو بفرست. دوستات انار و هندونه و فال حافظ روش می‌ذارن و برات پیام می‌نویسن. پیام‌ها از غروب {jalali(unlockAt)}، شب یلدا،
-            برات باز می‌شن.
-          </p>
-          <Countdown unlockAt={unlockAt} />
-          <NowruzTimer />
+          <LandingIntro unlockAt={unlockAt} />
           <ReferralNotice remaining={referralRemaining} className="mt-4" />
       </div>
       </div>

@@ -1,7 +1,6 @@
 import { memo } from "react"
 
 import { ItemArt } from "@/components/art/items"
-import { HaftSinStrip } from "@/components/haft-sin"
 import { CopyButton } from "@/components/ui/copy-button"
 import { CDN_BASE, PAID_ITEMS, designImage, type PublicItem, type Sofreh } from "@/lib/catalog"
 import { cn } from "@/lib/utils"
@@ -25,11 +24,10 @@ export function ThemeBackdrop() {
 export function Board({
   design,
   imageSrc,
-  haftSin,
   className,
   children,
   ...props
-}: { design: Sofreh["design"]; imageSrc?: string | null; haftSin?: boolean } & React.ComponentProps<"div">) {
+}: { design: Sofreh["design"]; imageSrc?: string | null } & React.ComponentProps<"div">) {
   return (
     <div className={cn("relative aspect-[3/4] w-full select-none", className)} {...props}>
       <div className="absolute inset-0 overflow-hidden rounded-[3px] shadow-[0_28px_50px_-18px_rgb(0_0_0/85%)]">
@@ -50,7 +48,6 @@ export function Board({
           />
         ) : null}
       </div>
-      {haftSin && <HaftSinStrip />}
       {children}
     </div>
   )

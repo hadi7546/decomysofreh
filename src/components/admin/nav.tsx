@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ExternalLink, LogOut, Menu, Search, X } from "lucide-react"
+import { BookOpen, ExternalLink, LogOut, Menu, Search, X } from "lucide-react"
 import { groups, pages, segment, shortcuts, type Destination } from "./pages"
 import { Logo } from "@/components/logo"
 import { useAdminApp } from "./app"
@@ -53,6 +53,7 @@ const utilityStyle = "flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-
 function Utilities() {
   return (
     <>
+      <a className={utilityStyle} href="/story" target="_blank" rel="noreferrer"><BookOpen className="size-[18px]" />قصه و نمودار یلدا</a>
       <a className={utilityStyle} href="/" target="_blank" rel="noreferrer"><ExternalLink className="size-[18px]" />مشاهده سایت</a>
       <button className={utilityStyle} onClick={logout}><LogOut className="size-[18px]" />خروج از حساب</button>
     </>

@@ -1,0 +1,96 @@
+.brand {
+  display: flex;
+  align-items: center;
+  width: 137px;
+  max-width: 100%;
+  min-width: 0;
+  gap: 6px;
+}
+
+.envelope {
+  position: relative;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+/* Extend the touch target without covering the home link. */
+.envelope::after {
+  content: "";
+  position: absolute;
+  inset: -7px -5px;
+}
+
+.mark {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.fabric, .light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Expand from the seal along the envelope's four diagonal folds. */
+.fabric {
+  clip-path: polygon(50% 50%, 50% 50%, 50% 50%, 50% 50%);
+}
+
+.fabric[data-visible="true"] {
+  clip-path: polygon(50% -52%, 152% 50%, 50% 152%, -52% 50%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark {
+    transition: transform 630ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .mark[data-active="true"] {
+    transform: translateY(-1px) scale(1.09);
+  }
+
+  .fabric {
+    transition: clip-path 525ms cubic-bezier(.55, 0, .35, 1);
+  }
+
+  .fabric[data-visible="true"] {
+    transition: clip-path 910ms cubic-bezier(.25, .65, .18, 1);
+  }
+
+  .fabric[data-visible="true"] .seal {
+    animation: turn 1085ms cubic-bezier(.24, .8, .25, 1);
+  }
+
+  .light {
+    inset: 3.125%;
+    width: auto;
+    height: auto;
+    border-radius: 7%;
+    overflow: hidden;
+  }
+
+  .light::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 26%, #ffedb52b 42%, #fff8df75 50%, transparent 68%);
+    animation: glint 1015ms 193ms cubic-bezier(.32, .05, .24, 1) both;
+  }
+}
+
+@keyframes turn {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(0); }
+}
+
+@keyframes glint {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
+}
