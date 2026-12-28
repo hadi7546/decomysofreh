@@ -1,7 +1,8 @@
 "use client"
 
 import { useVideoMessage } from "./video-message"
-import { useVisiblePoll } from "@/hooks/use-visible-poll"
+import { BoardRequestsContext, useBeginBoardMutation, useBoardSync } from "./guest/use-board-sync"
+import { MoveCountdown, useMoveWindow } from "./guest/move-countdown"
 
 import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
@@ -98,7 +99,7 @@ function clearSavedPayOrder(sofrehId: string) {
   try { localStorage.removeItem(payStoreKey(sofrehId)) } catch {}
 }
 
-export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasVideo, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; allowFile?: boolean; allowVideo?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasVideo?: boolean; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
+export function GuestBoard({ pages: initialPages, initialETag, allowFile, allowVideo, allowAudio, allowPaid, paidFree, prices, itemConfig, themeVars, initialMineId, initialMineMoveStartedAt, initialMineGuest, initialMineHasVideo, initialMineHasAudio, initialMineHasFile, unlocked: lettersUnlocked, canPlaceMore }: { pages: { sofreh: Sofreh; items: PublicItem[] }[]; initialETag?: string | null; allowFile?: boolean; allowVideo?: boolean; allowAudio?: boolean; allowPaid?: boolean; paidFree?: boolean; prices?: PaidPrices; itemConfig?: ItemConfigEntry[]; themeVars?: ThemeVars; initialMineId: string | null; initialMineMoveStartedAt: number | null; initialMineGuest?: string | null; initialMineHasVideo?: boolean; initialMineHasAudio?: boolean; initialMineHasFile?: boolean; unlocked?: boolean; canPlaceMore?: boolean }) {
   const sofreh = initialPages[0].sofreh
   const en = sofreh.language === "en"
   const t = (faText: string, enText: string) => (en ? enText : faText)
@@ -115,7 +116,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
   // «سفره خودتو بنداز» carries this sofreh as the referral source, so the
   // admin can see which sofrehs bring new ones (first page id = logical id)
   const createHref = "/?from=" + sofreh.id
-  const [pages, setPages] = useState(initialPages)
   // Whose gift is mine comes with the bootstrap (/mine), so the call
   // to action is right from the first loaded paint.
   const [mineId, setMineId] = useState<string | null>(initialMineId)
@@ -130,7 +130,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
   const [mineHasFile, setMineHasFile] = useState(!!initialMineHasFile)
   const [letterExpanded, setLetterExpanded] = useState(false)
   const [moveStarting, setMoveStarting] = useState(false)
-  const mineKnown = true
   const [step, setStep] = useState<Step>("view")
   const [draft, setDraft] = useState<{ kind: ItemKind; x: number; y: number } | null>(null)
   const [payKind, setPayKind] = useState<ItemKind | null>(null)
@@ -151,7 +150,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
   const [moveBusy, setMoveBusy] = useState(false)
   const [nudging, setNudging] = useState(false)
   const lastNudgeToast = useRef(0)
-  const [now, setNow] = useState(() => Date.now())
   const desktop = useDesktop()
   const stack = useRef<HTMLDivElement>(null)
   const mineBoardRef = useRef<HTMLDivElement>(null)
@@ -164,18 +162,11 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
   const [showManualClaim, setShowManualClaim] = useState(false)
   const [autoWaitSec, setAutoWaitSec] = useState(0)
 
+  const editing = step === "pick" || step === "place" || step === "write" || step === "move"
+  const { pages, setPages, requests } = useBoardSync(initialPages, initialETag ?? null, editing)
   const total = pages.reduce((n, p) => n + p.items.length, 0)
-
-  const remainSec = mineMoveStartedAt == null ? null : Math.max(0, Math.ceil((mineMoveStartedAt + MOVE_WINDOW_MS - now) / 1000))
-  const canMove = mineId != null && (remainSec == null || remainSec > 0)
-
-  const countingDown = remainSec != null && remainSec > 0
-  useEffect(() => {
-    if (!countingDown) return
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [mineMoveStartedAt, countingDown])
+  const { deadline: moveDeadline, expired: moveExpired } = useMoveWindow(mineMoveStartedAt)
+  const canMove = mineId != null && !moveExpired
 
   useEffect(() => {
     if (!canMove && step === "move") {
@@ -183,27 +174,6 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
       setStep("view")
     }
   }, [canMove, step])
-
-  // Refresh the board from the (Go-cached) items endpoint about every 8s
-  // while placing or moving, so gifts other guests place at the same
-  // moment appear (and names the owner just hid do not linger). The
-  // initial board just came from the same endpoint, so plain viewing
-  // does not fetch again. The draft/drag is untouched.
-  const editing = step === "pick" || step === "place" || step === "write" || step === "move"
-  useVisiblePoll(editing ? sofreh.id : null, 8000, async (signal) => {
-    const res = await fetch("/api/sofreh/" + sofreh.id + "/items", { signal }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    if (signal.aborted || !res?.ok || !Array.isArray(data?.pages)) return
-    setPages((ps) => {
-      const known = new Map(ps.map((p) => [p.sofreh.id, p]))
-      return data.pages.map((p: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; cat?: boolean; catPosition?: Sofreh["catPosition"]; catMovable?: boolean; catX?: number | null; catY?: number | null; snow?: boolean; items: PublicItem[] }) => {
-        const old = known.get(p.id)
-        return old
-          ? { sofreh: { ...old.sofreh, hideNames: p.hideNames, cat: !!p.cat, catPosition: p.catPosition, catMovable: p.catMovable, catX: p.catX, catY: p.catY, snow: !!p.snow }, items: p.items }
-          : { sofreh: { ...sofreh, id: p.id, design: p.design, image: p.image, hideNames: p.hideNames, cat: !!p.cat, catPosition: p.catPosition, catMovable: p.catMovable, catX: p.catX, catY: p.catY, snow: !!p.snow }, items: p.items }
-      })
-    })
-  })
 
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("gift")
@@ -496,21 +466,27 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
 
   async function startMove() {
     const mine = pages.flatMap((p) => p.items).find((it) => it.id === mineId)
-    if (!mine || !mineId || !canMove || moveStarting) return
+    if (!mine || !mineId || !canMove || (moveDeadline != null && moveDeadline <= Date.now()) || moveStarting || moveBusy) return
     if (mineMoveStartedAt == null) {
       // First press starts the timer on the server; the stamp it returns
       // is the one the move route enforces.
-      setMoveStarting(true)
-      const res = await fetch("/api/item/" + mineId + "/move-start", { method: "POST" }).catch(() => null)
-      const data = await res?.json().catch(() => null)
-      setMoveStarting(false)
-      if (res?.ok && typeof data?.moveStartedAt === "number") setMineMoveStartedAt(data.moveStartedAt)
-      else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
-      else {
-        if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
-        return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+      const mutation = requests.beginMutation()
+      if (!mutation) return
+      try {
+        setMoveStarting(true)
+        const res = await fetch("/api/item/" + mineId + "/move-start", { method: "POST", signal: mutation.signal }).catch(() => null)
+        const data = await res?.json().catch(() => null)
+        if (mutation.signal.aborted) return
+        if (res?.ok && typeof data?.moveStartedAt === "number") setMineMoveStartedAt(data.moveStartedAt)
+        else if (res?.status === 404) setMineMoveStartedAt(Date.now()) // backend from before move-start; placement window still applies there
+        else {
+          if (res?.status === 410) setMineMoveStartedAt(Date.now() - MOVE_WINDOW_MS)
+          return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+        }
+      } finally {
+        mutation.finish()
+        if (!mutation.signal.aborted) setMoveStarting(false)
       }
-      setNow(Date.now())
     }
     setDoneDelete(false)
     setDraft(null)
@@ -520,6 +496,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
   }
 
   function cancelMove() {
+    if (moveBusy) return
     setMovePos(null)
     setStep("view")
   }
@@ -539,23 +516,31 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
 
   async function confirmMove() {
     if (!mineId || !movePos || moveBusy) return
+    const mutation = requests.beginMutation()
+    if (!mutation) return
     const spot = nudgeMove() ?? movePos
-    setMoveBusy(true)
-    const res = await fetch("/api/item/" + mineId, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: spot.x, y: spot.y }),
-    }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setMoveBusy(false)
-    if (!res?.ok) {
+    try {
+      setMoveBusy(true)
+      const res = await fetch("/api/item/" + mineId, {
+        method: "PATCH",
+        signal: mutation.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ x: spot.x, y: spot.y }),
+      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok || typeof data?.x !== "number" || typeof data?.y !== "number") {
+        setMovePos(null)
+        setStep((current) => current === "move" ? "view" : current)
+        return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+      }
+      setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
       setMovePos(null)
-      setStep("view")
-      return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+      setStep((current) => current === "move" ? "view" : current)
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setMoveBusy(false)
     }
-    setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
-    setMovePos(null)
-    setStep("view")
   }
 
   const draftOverlap = draft ? overlaps(draft.x, draft.y, pages[pages.length - 1]?.items ?? []) : false
@@ -576,6 +561,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
 
   return (
     <LangCtx.Provider value={en}>
+    <BoardRequestsContext.Provider value={requests}>
     <ThemeVarsProvider vars={themeVars}>
     <main className={"mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-5 pt-5 pb-32 lg:pb-10" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
       {themeVars && <ThemeBackdrop />}
@@ -908,7 +894,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
                   </Button>
                 )}
                 {mineId && (
-                  <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
+                  <QuietMineActions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
                 )}
               </DrawerFooter>
             </>
@@ -933,19 +919,19 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
             )}
           </SidePanel>
         )}
-        {step === "view" && mineKnown && (
+        {step === "view" && (
           <SidePanel>
-            <Actions mineId={mineId} canMove={canMove} remainSec={remainSec} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
+            <Actions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} canPlaceMore={canPlaceMore} canEdit={!lettersUnlocked} onMove={startMove} onPick={() => setStep("pick")} createHref={createHref} onDeleted={onMineDeleted} onEdit={() => setEditOpen(true)} />
           </SidePanel>
         )}
         {step === "move" && (
           <SidePanel>
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{num(remainSec ?? 60)}{t(" ثانیه", " seconds")}</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite"><MoveCountdown deadline={moveDeadline} en={en} moving /></Button>
               <Button size="xl" className="w-full" loading={moveBusy} onClick={confirmMove}>
                 {t("همین‌جا خوبه", "This spot is good")}
               </Button>
-              <Button size="xl" variant="outline" className="w-full" onClick={cancelMove}>
+              <Button size="xl" variant="outline" className="w-full" disabled={moveBusy} onClick={cancelMove}>
                 {t("بیخیال", "Never mind")}
               </Button>
             </div>
@@ -1021,7 +1007,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
                   </Button>
                 )}
                 {mineId && (
-                  <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
+                  <QuietMineActions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
                 )}
               </div>
             )}
@@ -1045,18 +1031,16 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
             </div>
           ) : step === "move" ? (
             <div className="flex flex-col gap-2">
-              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite">{num(remainSec ?? 60)}{t(" ثانیه", " seconds")}</Button>
+              <Button size="xl" variant="outline" className="w-full pointer-events-none" tabIndex={-1} aria-live="polite"><MoveCountdown deadline={moveDeadline} en={en} moving /></Button>
               <div className="flex gap-2">
                 <Button size="xl" className="flex-1" loading={moveBusy} onClick={confirmMove}>
                   {t("همین‌جا خوبه", "This spot is good")}
                 </Button>
-                <Button size="xl" variant="outline" onClick={cancelMove}>
+                <Button size="xl" variant="outline" disabled={moveBusy} onClick={cancelMove}>
                   {t("بیخیال", "Never mind")}
                 </Button>
               </div>
             </div>
-          ) : !mineKnown ? (
-            <div className="h-11" aria-hidden />
           ) : mineId ? (
             <>
               {canPlaceMore ? (
@@ -1068,7 +1052,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
                 </Button>
               )}
-              <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
+              <QuietMineActions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} moveStarting={moveStarting} canEdit={!lettersUnlocked} onMove={startMove} onEdit={() => setEditOpen(true)} onDeleted={onMineDeleted} />
               {canPlaceMore && (
                 <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} prefetch={false} />}>
                   {t("سفره خودتو بنداز", "Make your own sofreh")}
@@ -1090,6 +1074,7 @@ export function GuestBoard({ pages: initialPages, allowFile, allowVideo, allowAu
 
     </main>
     </ThemeVarsProvider>
+    </BoardRequestsContext.Provider>
     </LangCtx.Provider>
   )
 }
@@ -1126,6 +1111,7 @@ function WriteDrawer({
   onExpandedChange: (v: boolean) => void
 }) {
   const { en, t, num, size, err } = useLang()
+  const beginMutation = useBeginBoardMutation()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   // mobile bottom sheet: page 1 is name + text letter, page 2 the
@@ -1321,55 +1307,65 @@ function WriteDrawer({
     if (video.busy) return
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
-    setBusy("send")
-    let res: Response | null
-    const hasAudio = !!recBlob && !!sofreh.pubKey
-    if (allowFile || hasAudio || video.blob) {
-      // multipart: the file rides along with the placement fields
-      const form = new FormData()
-      form.append("kind", draft.kind)
-      form.append("x", String(draft.x))
-      form.append("y", String(draft.y))
-      form.append("guest", guest)
-      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("message", message)
-      if (fal) form.append("falId", String(fal.id))
-      form.append("website", honey.current?.value ?? "")
-      if (paidOrder) {
-        form.append("paidOrderId", paidOrder.id)
-        form.append("paidToken", paidOrder.token)
+    const mutation = beginMutation()
+    if (!mutation) return
+    try {
+      setBusy("send")
+      let res: Response | null
+      const hasAudio = !!recBlob && !!sofreh.pubKey
+      if (allowFile || hasAudio || video.blob) {
+        // multipart: the file rides along with the placement fields
+        const form = new FormData()
+        form.append("kind", draft.kind)
+        form.append("x", String(draft.x))
+        form.append("y", String(draft.y))
+        form.append("guest", guest)
+        if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("message", message)
+        if (fal) form.append("falId", String(fal.id))
+        form.append("website", honey.current?.value ?? "")
+        if (paidOrder) {
+          form.append("paidOrderId", paidOrder.id)
+          form.append("paidToken", paidOrder.token)
+        }
+        if (giftToken) form.append("giftToken", giftToken)
+        if (file && sofreh.pubKey) {
+          // sealed in this browser: server stores ciphertext only, and
+          // the name/mime/size ride inside the sealed metadata
+          const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await file.arrayBuffer()), {
+            name: file.name.slice(0, 200),
+            mime: file.type || "application/octet-stream",
+            size: file.size,
+          })
+          form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+          form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+        }
+        await video.append(form)
+        if (hasAudio && recBlob && sofreh.pubKey) {
+          const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+          form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+          form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+        }
+        res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", signal: mutation.signal, body: form }).catch(() => null)
+      } else {
+        res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
+          method: "POST",
+          signal: mutation.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(giftToken ? { giftToken } : {}), ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
+        }).catch(() => null)
       }
-      if (giftToken) form.append("giftToken", giftToken)
-      if (file && sofreh.pubKey) {
-        // sealed in this browser: server stores ciphertext only, and
-        // the name/mime/size ride inside the sealed metadata
-        const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await file.arrayBuffer()), {
-          name: file.name.slice(0, 200),
-          mime: file.type || "application/octet-stream",
-          size: file.size,
-        })
-        form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
-        form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
-      }
-      await video.append(form)
-      if (hasAudio && recBlob && sofreh.pubKey) {
-        const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
-        form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
-        form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
-      }
-      res = await fetch("/api/sofreh/" + sofreh.id + "/items", { method: "POST", body: form }).catch(() => null)
-    } else {
-      res = await fetch("/api/sofreh/" + sofreh.id + "/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...draft, guest, paidOrderId: paidOrder?.id, paidToken: paidOrder?.token, ...(giftToken ? { giftToken } : {}), ...(sofreh.pubKey ? { enc: await seal(sofreh.pubKey, message.trim()) } : { message }), falId: fal?.id ?? null, website: honey.current?.value }),
-      }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok || !data?.id) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+      writeSavedLetter(data.id, guest.trim(), message.trim())
+      onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, !!video.blob, hasAudio, !!(file && sofreh.pubKey))
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(null)
     }
-    const data = await res?.json().catch(() => null)
-    setBusy(null)
-    if (!res?.ok || !data?.id) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
-    writeSavedLetter(data.id, guest.trim(), message.trim())
-    onDone(data.id, guest.trim(), data.sofrehId ?? sofreh.id, data.x ?? draft.x, data.y ?? draft.y, !!video.blob, hasAudio, !!(file && sofreh.pubKey))
   }
 
   // optional picture attach while the admin toggle is on; the
@@ -1726,6 +1722,7 @@ function ItemGrid({ onPick, unlocked, allowPaid, paidFree, prices, itemConfig }:
 // new chunk instead of replacing a letter they cannot read back.
 function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop, allowFile, allowVideo, allowAudio, hasVideo, hasAudio, hasFile, onSaved }: { open: boolean; onOpenChange: (o: boolean) => void; mineId: string; sofreh: Sofreh; initialGuest: string; desktop: boolean; allowFile?: boolean; allowVideo?: boolean; allowAudio?: boolean; hasVideo: boolean; hasAudio: boolean; hasFile: boolean; onSaved: (guest: string, hasVideo: boolean, hasAudio: boolean, hasFile: boolean) => void }) {
   const { t, num, size, err } = useLang()
+  const beginMutation = useBeginBoardMutation()
   const [guest, setGuest] = useState("")
   const [message, setMessage] = useState("")
   const [hadSaved, setHadSaved] = useState(false)
@@ -1894,42 +1891,51 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     e.preventDefault()
     if (busy || video.busy) return
     if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس.", "Write a message."), type: "error" })
-    setBusy(true)
-    const form = new FormData()
-    form.append("guest", guest.trim())
-    if (hadSaved) {
-      if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("message", message.trim())
-    } else if (message.trim()) {
-      if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
-      else form.append("appendMessage", message.trim())
+    const mutation = beginMutation()
+    if (!mutation) return
+    try {
+      setBusy(true)
+      const form = new FormData()
+      form.append("guest", guest.trim())
+      if (hadSaved) {
+        if (sofreh.pubKey) form.append("enc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("message", message.trim())
+      } else if (message.trim()) {
+        if (sofreh.pubKey) form.append("appendEnc", JSON.stringify(await seal(sofreh.pubKey, message.trim())))
+        else form.append("appendMessage", message.trim())
+      }
+      form.append("videoAction", video.action)
+      await video.append(form)
+      form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
+      if (recBlob && sofreh.pubKey) {
+        const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
+        form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
+        form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
+      }
+      form.append("fileAction", newFile ? "replace" : fileDelete ? "delete" : "keep")
+      if (newFile && sofreh.pubKey) {
+        const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await newFile.arrayBuffer()), {
+          name: newFile.name.slice(0, 200),
+          mime: newFile.type || "application/octet-stream",
+          size: newFile.size,
+        })
+        form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
+        form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
+      }
+      const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", signal: mutation.signal, body: form }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+      if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
+      onSaved(guest.trim(), !!data.hasVideo, !!data.hasAudio, !!data.hasFile)
+      onOpenChange(false)
+      toastManager.add({ title: t("نامه‌ات ویرایش شد.", "Your letter was updated."), type: "success" })
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(false)
     }
-    form.append("videoAction", video.action)
-    await video.append(form)
-    form.append("audioAction", recBlob ? "replace" : audioDelete ? "delete" : "keep")
-    if (recBlob && sofreh.pubKey) {
-      const sealed = await sealBytes(sofreh.pubKey, new Uint8Array(await recBlob.arrayBuffer()))
-      form.append("audio", new File([sealed.ct], "audio.bin", { type: "application/octet-stream" }))
-      form.append("audioEnc", JSON.stringify({ epk: sealed.epk, iv: sealed.iv, mime: recMime }))
-    }
-    form.append("fileAction", newFile ? "replace" : fileDelete ? "delete" : "keep")
-    if (newFile && sofreh.pubKey) {
-      const sealedFile = await sealFile(sofreh.pubKey, new Uint8Array(await newFile.arrayBuffer()), {
-        name: newFile.name.slice(0, 200),
-        mime: newFile.type || "application/octet-stream",
-        size: newFile.size,
-      })
-      form.append("file", new File([sealedFile.ct], "file.bin", { type: "application/octet-stream" }))
-      form.append("fileEnc", JSON.stringify(sealedFile.fileEnc))
-    }
-    const res = await fetch("/api/item/" + mineId + "/letter", { method: "PATCH", body: form }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: err(data?.error, "اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
-    if (hadSaved) writeSavedLetter(mineId, guest.trim(), message.trim())
-    onSaved(guest.trim(), !!data.hasVideo, !!data.hasAudio, !!data.hasFile)
-    onOpenChange(false)
-    toastManager.add({ title: t("نامه‌ات ویرایش شد.", "Your letter was updated."), type: "success" })
   }
 
   const voiceBox = !sofreh.pubKey ? null : (
@@ -2098,21 +2104,31 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
 // guest-cookie bootstrap).
 function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; onDeleted: () => void; onCancel: () => void }) {
   const { t, err } = useLang()
+  const beginMutation = useBeginBoardMutation()
   const [busy, setBusy] = useState(false)
 
   async function confirm() {
-    setBusy(true)
-    const res = await fetch("/api/item/" + mineId, { method: "DELETE" }).catch(() => null)
-    const data = await res?.json().catch(() => null)
-    setBusy(false)
-    if (!res?.ok) return toastManager.add({ title: err(data?.error, "حذف نشد، دوباره امتحان کن.", "It was not deleted. Try again."), type: "error" })
-    onDeleted()
-    toastManager.add({ title: t("چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", "Your item was deleted. You can place another one."), type: "success" })
+    const mutation = beginMutation()
+    if (!mutation) return
+    try {
+      setBusy(true)
+      const res = await fetch("/api/item/" + mineId, { method: "DELETE", signal: mutation.signal }).catch(() => null)
+      const data = await res?.json().catch(() => null)
+      if (mutation.signal.aborted) return
+      if (!res?.ok) return toastManager.add({ title: err(data?.error, "حذف نشد، دوباره امتحان کن.", "It was not deleted. Try again."), type: "error" })
+      onDeleted()
+      toastManager.add({ title: t("چیدنی‌ت حذف شد. می‌تونی دوباره بچینی.", "Your item was deleted. You can place another one."), type: "success" })
+    } catch {
+      if (!mutation.signal.aborted) toastManager.add({ title: t("اینترنت قطع شد، دوباره امتحان کن.", "The connection dropped. Try again."), type: "error" })
+    } finally {
+      mutation.finish()
+      if (!mutation.signal.aborted) setBusy(false)
+    }
   }
 
   return (
     <div className="flex gap-2">
-      <Button variant="outline" size="xl" className="flex-1" onClick={onCancel}>
+      <Button variant="outline" size="xl" className="flex-1" disabled={busy} onClick={onCancel}>
         {t("نه، نگهش دار", "No, keep it")}
       </Button>
       <Button variant="destructive" size="xl" className="flex-1" loading={busy} onClick={confirm}>
@@ -2124,10 +2140,10 @@ function DeleteMineConfirm({ mineId, onDeleted, onCancel }: { mineId: string; on
 
 // The guest's own-item actions as one quiet row under the single
 // primary button, instead of a stack of full-width buttons: edit,
-// move («جابه‌جاش کن», no timer until pressed; remainSec counts down
+// move («جابه‌جاش کن», no timer until pressed; moveDeadline counts down
 // after), and delete. Delete confirms in a box under the row.
-function QuietMineActions({ mineId, canMove, remainSec, moveStarting, canEdit, onMove, onEdit, onDeleted }: { mineId: string; canMove: boolean; remainSec: number | null; moveStarting?: boolean; canEdit?: boolean; onMove: () => void; onEdit: () => void; onDeleted: () => void }) {
-  const { t, num } = useLang()
+function QuietMineActions({ mineId, canMove, moveDeadline, moveStarting, canEdit, onMove, onEdit, onDeleted }: { mineId: string; canMove: boolean; moveDeadline: number | null; moveStarting?: boolean; canEdit?: boolean; onMove: () => void; onEdit: () => void; onDeleted: () => void }) {
+  const { t, en } = useLang()
   const [deleteOpen, setDeleteOpen] = useState(false)
   const chip = "h-10 flex-1 rounded-xl px-2 text-sm"
   return (
@@ -2141,7 +2157,7 @@ function QuietMineActions({ mineId, canMove, remainSec, moveStarting, canEdit, o
         )}
         {canMove && (
           <Button variant="outline" className={chip} loading={moveStarting} onClick={onMove}>
-            {remainSec == null ? t("جابه‌جاش کن", "Move it") : num(remainSec) + t(" ثانیه", " seconds")}
+            <MoveCountdown deadline={moveDeadline} en={en} />
           </Button>
         )}
         <Button variant="ghost" className={chip + " text-destructive-foreground"} onClick={() => setDeleteOpen((o) => !o)}>
@@ -2176,7 +2192,7 @@ function DonateButton({ compact = false }: { compact?: boolean }) {
   )
 }
 
-function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; remainSec: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
+function Actions({ mineId, canMove, moveDeadline, canPlaceMore, canEdit, onMove, onPick, createHref, onDeleted, onEdit }: { mineId: string | null; canMove: boolean; moveDeadline: number | null; canPlaceMore?: boolean; canEdit?: boolean; onMove: () => void; onPick: () => void; createHref: string; onDeleted: () => void; onEdit: () => void }) {
   const { t } = useLang()
   return (
     <div className="flex flex-col gap-2">
@@ -2189,7 +2205,7 @@ function Actions({ mineId, canMove, remainSec, canPlaceMore, canEdit, onMove, on
           {t("یه چیزی بذار روی سفره", "Place something on the sofreh")}
         </Button>
       )}
-      {mineId && <QuietMineActions mineId={mineId} canMove={canMove} remainSec={remainSec} canEdit={canEdit} onMove={onMove} onEdit={onEdit} onDeleted={onDeleted} />}
+      {mineId && <QuietMineActions mineId={mineId} canMove={canMove} moveDeadline={moveDeadline} canEdit={canEdit} onMove={onMove} onEdit={onEdit} onDeleted={onDeleted} />}
       {(!mineId || canPlaceMore) && (
         <Button variant="link" className="h-8 text-muted-foreground" render={<Link href={createHref} prefetch={false} />}>
           {t("سفره خودتو بنداز", "Make your own sofreh")}

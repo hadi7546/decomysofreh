@@ -10,7 +10,9 @@ import { Logo } from "@/components/logo"
 import { SofrehNotFound } from "@/components/sofreh-not-found"
 import type { ItemConfigEntry, PaidPrices, PublicItem, Sofreh, SofrehLanguage, ThemeVars } from "@/lib/catalog"
 
-type BoardPayload = { pages: { id: string; design: Sofreh["design"]; image: string | null; hideNames: boolean; cat?: boolean; snow?: boolean; items: PublicItem[] }[] }
+import type { PublicBoardPage } from "./guest/board-requests"
+
+type BoardPayload = { pages: PublicBoardPage[] }
 type MinePayload = {
   mineId: string | null
   minePlacedAt: number | null
@@ -34,6 +36,7 @@ type MinePayload = {
   themeVars: ThemeVars | null
 }
 type GuestData = {
+  etag: string | null
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile: boolean
   allowAudio: boolean
@@ -53,6 +56,7 @@ type GuestData = {
   canPlaceMore: boolean
 }
 type BoardProps = {
+  initialETag?: string | null
   pages: { sofreh: Sofreh; items: PublicItem[] }[]
   allowFile?: boolean
   allowAudio?: boolean
@@ -127,8 +131,9 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
         setState({
           kind: "ready",
           data: {
+            etag: boardRes.headers.get("ETag"),
             pages: board.pages.map((p) => ({
-              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames, cat: !!p.cat, snow: !!p.snow, language: mine.language === "en" ? "en" : "fa" },
+              sofreh: { id: p.id, name: mine.name, design: p.design, image: p.image, pubKey: mine.pubKey, hideNames: p.hideNames, cat: !!p.cat, catPosition: p.catPosition, catMovable: p.catMovable, catX: p.catX, catY: p.catY, snow: !!p.snow, language: mine.language === "en" ? "en" : "fa" },
               items: p.items,
             })),
             allowFile: mine.allowFile,
@@ -185,7 +190,7 @@ export function Guest({ id, initialLanguage = "fa" }: { id: string; initialLangu
   const d = state.data
   return (
     <>
-      <Board pages={d.pages} allowFile={d.allowFile} allowAudio={d.allowAudio} allowVideo={d.allowVideo} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasVideo={d.mineHasVideo} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
+      <Board key={id} pages={d.pages} initialETag={d.etag} allowFile={d.allowFile} allowAudio={d.allowAudio} allowVideo={d.allowVideo} allowPaid={d.allowPaid} paidFree={d.paidFree} prices={d.prices} itemConfig={d.itemConfig} themeVars={d.themeVars} initialMineId={d.mineId} initialMineMoveStartedAt={d.mineMoveStartedAt} initialMineGuest={d.mineGuest} initialMineHasAudio={d.mineHasAudio} initialMineHasVideo={d.mineHasVideo} initialMineHasFile={d.mineHasFile} unlocked={d.unlocked} canPlaceMore={d.canPlaceMore} />
       {d.canPlaceMore && <AdminSofrehPanel id={id} />}
     </>
   )
