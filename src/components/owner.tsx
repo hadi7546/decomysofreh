@@ -40,14 +40,14 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: OwnerPro
 }
 
 function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | "themeVars">) {
-  const [data, setData] = useState<OwnerData | "login" | null>(null)
+  const [data, setData] = useState<OwnerData | "login" | "error" | null>(null)
   const sessionRequest = useRef<AbortController | null>(null)
   const [openId, setOpen] = useState<string | null>(null)
   // The private key and decrypted messages live only in this browser.
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
   const [plain, setPlain] = useState<Record<string, string>>({})
   const [fileMetas, setFileMetas] = useState<Record<string, FileMeta>>({})
-  const ownerData = data === "login" ? null : data
+  const ownerData = typeof data === "object" ? data : null
   const unlocked = ownerData?.unlocked ?? false
   const rawItems = useMemo(() => ownerData?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS, [ownerData])
   const openRaw = rawItems.find((it) => it.id === openId)
@@ -113,7 +113,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     }
     const d: OwnerData | null = res?.ok ? await res.json().catch(() => null) : null
     if (signal.aborted) return
-    if (!d) return toastManager.add({ title: "اینترنت قطع شد، صفحه رو دوباره باز کن.", type: "error" })
+    if (!d) return setData("error")
     // Signed in to this sofreh (fresh login or a live session): it becomes
     // the saved sofreh on this device, replacing the previous one. A
     // failed login never reaches here, so it saves nothing.
@@ -169,12 +169,17 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     if (openRaw?.fileEnc) loadAttachment(openRaw, "file")
   }, [openRaw, loadAttachment])
 
-  if (data === null)
+  if (data === null || data === "error")
     return (
       <ThemeVarsProvider vars={themeVars}>
       <main className={"flex min-h-dvh items-center justify-center" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
         {themeVars && <ThemeBackdrop />}
-        <Spinner className="size-6 text-muted-foreground" />
+        {data === "error" ? (
+          <div className="space-y-4 text-center">
+            <p role="alert">سفره بار نشد.</p>
+            <Button onClick={() => { setData(null); void load() }}>تلاش دوباره</Button>
+          </div>
+        ) : <Spinner className="size-6 text-muted-foreground" />}
       </main>
       </ThemeVarsProvider>
     )
