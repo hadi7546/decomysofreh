@@ -3,6 +3,7 @@
 import { useVideoMessage } from "./video-message"
 import { BoardRequestsContext, useBeginBoardMutation, useBoardSync } from "./guest/use-board-sync"
 import { MoveCountdown, useMoveWindow } from "./guest/move-countdown"
+import { useVoiceRecorder } from "./guest/use-voice-recorder"
 
 import { AlertTriangleIcon, BookOpenIcon, CheckCircle2Icon, CircleHelpIcon, ImageIcon, LoaderCircleIcon, LockIcon, Maximize2Icon, PencilIcon, MicIcon, Minimize2Icon, RotateCcwIcon, SquareIcon, Trash2Icon, XIcon } from "lucide-react"
 import Link from "next/link"
@@ -25,10 +26,9 @@ import { toastManager } from "@/components/ui/toast"
 import { useDesktop } from "@/lib/desktop"
 import { openDaramet } from "@/lib/daramet-open"
 import { ITEMS, ITEMS_EN, LIMITS, PAID_ITEMS, humanSize, humanSizeEn, type ItemConfigEntry, type ItemKind, type PaidPrices, type PublicItem, type Sofreh, type ThemeVars } from "@/lib/catalog"
-import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS, RECORDING_AUDIO_CONSTRAINTS, VOICE_AUDIO_BITS_PER_SECOND } from "@/lib/config"
+import { MAX_AUDIO_RAW, MAX_PIC, MOVE_WINDOW_MS } from "@/lib/config"
 import { seal, sealBytes, sealFile } from "@/lib/e2e"
 import { readMySofreh } from "@/lib/my-sofreh"
-import { validateAudioBlob } from "@/lib/filecheck"
 import { nearestFreeSpot, overlaps } from "@/lib/placement"
 import type { Ghazal } from "@/lib/types"
 
@@ -1125,26 +1125,11 @@ function WriteDrawer({
   const imgRef = useRef<HTMLInputElement>(null)
   const honey = useRef<HTMLInputElement>(null)
 
-  // voice note recorder; shown only on E2E sofrehs, sealed in this browser
-  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
-  const [recBlob, setRecBlob] = useState<Blob | null>(null)
-  const [recMime, setRecMime] = useState("")
-  const [recSecs, setRecSecs] = useState(0)
-  const [recBytes, setRecBytes] = useState(0)
-  const [recUrl, setRecUrl] = useState<string | null>(null)
-  const recRef = useRef<MediaRecorder | null>(null)
-  const recStream = useRef<MediaStream | null>(null)
-  const recChunks = useRef<Blob[]>([])
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const recSecsRef = useRef(0)
-  const recDiscard = useRef(false)
+  const { pcmFallback, recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(t, open && !!allowAudio && !!sofreh.pubKey)
 
   useEffect(() => {
-    if (!recBlob) return
-    const url = URL.createObjectURL(recBlob)
-    setRecUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [recBlob])
+    if (!open) setPage(1)
+  }, [open])
 
   // thumbnail preview for an attached picture
   useEffect(() => {
@@ -1169,121 +1154,6 @@ function WriteDrawer({
     setFile(f)
   }
 
-  function stopRec(tooBig: boolean) {
-    if (tooBig) {
-      recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
-    }
-    const rec = recRef.current
-    if (rec && rec.state !== "inactive") {
-      rec.stop()
-      return
-    }
-    if (recTimer.current) {
-      clearInterval(recTimer.current)
-      recTimer.current = null
-    }
-    recStream.current?.getTracks().forEach((t) => t.stop())
-    recStream.current = null
-  }
-
-  // closing the drawer mid-recording stops the mic; the finished take, if any, is kept
-  useEffect(() => {
-    if (!open) {
-      stopRec(false)
-      setPage(1)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open ])
-
-  async function startRec() {
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
-      return
-    }
-    let mime = ""
-    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
-      if (MediaRecorder.isTypeSupported(m)) {
-        mime = m
-        break
-      }
-    }
-    if (!mime) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
-      return
-    }
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: RECORDING_AUDIO_CONSTRAINTS })
-    } catch (e) {
-      const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد.", "No microphone was found."), type: "error" })
-      else toastManager.add({ title: t("به میکروفون دسترسی ندادید.", "Microphone access was not granted."), type: "error" })
-      return
-    }
-    recStream.current = stream
-    recChunks.current = []
-    recDiscard.current = false
-    recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: VOICE_AUDIO_BITS_PER_SECOND })
-    recRef.current = rec
-    rec.ondataavailable = (e) => {
-      if (!e.data.size) return
-      recChunks.current.push(e.data)
-      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
-      setRecBytes(total)
-      if (total > MAX_AUDIO_RAW) stopRec(true)
-    }
-    rec.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop())
-      recStream.current = null
-      if (recTimer.current) {
-        clearInterval(recTimer.current)
-        recTimer.current = null
-      }
-      if (recDiscard.current) {
-        recDiscard.current = false
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        return
-      }
-      const blob = new Blob(recChunks.current, { type: mime })
-      // the server can never check sealed audio bytes, so the take is
-      // validated here, before sealing: it must be a real audio container
-      if (!(await validateAudioBlob(blob))) {
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", "That recording is not valid. Record it again."), type: "error" })
-        return
-      }
-      setRecMime(mime)
-      setRecBlob(blob)
-      setRecState("done")
-    }
-    rec.start(250)
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("recording")
-    recTimer.current = setInterval(() => {
-      recSecsRef.current += 1
-      setRecSecs(recSecsRef.current)
-      if (recSecsRef.current >= 480) stopRec(false)
-    }, 1000)
-  }
-
-  function discardRec() {
-    setRecBlob(null)
-    setRecMime("")
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("idle")
-  }
-
   // if this browser already made a sofreh, prefill the name with it
   useEffect(() => {
     const mine = readMySofreh()
@@ -1291,6 +1161,7 @@ function WriteDrawer({
   }, [])
 
   async function getFal() {
+    if (busy) return
     setBusy("fal")
     const res = await fetch("/api/fal").catch(() => null)
     const data = await res?.json().catch(() => null)
@@ -1300,11 +1171,11 @@ function WriteDrawer({
     setFalOpen(true)
   }
 
-  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, !!busy || recState === "recording")
+  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, !!busy || recordingPending)
 
   async function send(e: React.FormEvent) {
     e.preventDefault()
-    if (video.busy) return
+    if (busy || video.busy || recordingPending) return
     if (file && file.size > MAX_PIC) return toastManager.add({ title: t("عکس باید کمتر از ۱ مگابایت باشه.", "The picture must be under 1 MB."), type: "error" })
     if (recBlob && recBlob.size > MAX_AUDIO_RAW) return toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
     const mutation = beginMutation()
@@ -1410,10 +1281,16 @@ function WriteDrawer({
   const recorder = !sofreh.pubKey || !allowAudio ? null : (
     <div className="space-y-2">
       <Label>{t("یه پیام صوتی هم بذار (اختیاری)", "Add a voice message too (optional)")}</Label>
-      {recState === "recording" ? (
+      {recState === "requesting" || recState === "finishing" ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {recState === "requesting"
+            ? t("منتظر دسترسی به میکروفون…", "Waiting for microphone access…")
+            : t("در حال آماده‌سازی صدا…", "Preparing the recording…")}
+        </p>
+      ) : recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <p className="text-sm font-bold tabular-nums">{t("در حال ضبط", "Recording")} · {num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBytes)}</p>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={stopRec}>
             <SquareIcon />
             {t("توقف", "Stop")}
           </Button>
@@ -1431,11 +1308,11 @@ function WriteDrawer({
         </div>
       ) : (
         <>
-          <Button type="button" variant="outline" size="xl" className="w-full" disabled={video.busy} onClick={startRec}>
+          <Button type="button" variant="outline" size="xl" className="w-full" disabled={!!busy || video.busy || recordingPending} onClick={startRec}>
             <MicIcon />
             {t("ضبط صدا", "Record a voice message")}
           </Button>
-          <p className="text-xs text-muted-foreground">{t("حداکثر ۵ مگابایت، حدود ۸ دقیقه.", "Up to 5 MB, about 8 minutes.")}</p>
+          <p className="text-xs text-muted-foreground">{pcmFallback ? t("در این مرورگر حداکثر ۳۰ ثانیه.", "Up to 30 seconds in this browser.") : t("حداکثر ۵ مگابایت، حدود ۸ دقیقه.", "Up to 5 MB, about 8 minutes.")}</p>
         </>
       )}
     </div>
@@ -1499,14 +1376,14 @@ function WriteDrawer({
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="xl" className="w-full" loading={busy === "fal"} onClick={getFal}>
+                <Button type="button" variant="outline" size="xl" className="w-full" disabled={busy === "send"} loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
                   {t("فال حافظ بگیر", "Draw a Hafez fal")}
                 </Button>
               )}
             </div>
 
-              <Button type="submit" size="xl" className="mt-3 w-full" disabled={video.busy} loading={busy === "send"}>
+              <Button type="submit" size="xl" className="mt-3 w-full" disabled={!!busy || video.busy || recordingPending} loading={busy === "send"}>
                 {t("بذار روی سفره", "Place it on the sofreh")}
               </Button>
           </form>
@@ -1523,7 +1400,7 @@ function WriteDrawer({
   }
   return (
     <>
-      <Drawer open={open} onOpenChange={onOpenChange}>
+      <Drawer open={open} onOpenChange={busy === "send" ? undefined : onOpenChange}>
         <DrawerPopup showBar className={"mx-auto " + (expanded ? "h-[92dvh] max-w-4xl" : "max-w-md")}>
           <form onSubmit={send} className="contents">
             <DrawerHeader>
@@ -1586,7 +1463,7 @@ function WriteDrawer({
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="outline" size="xl" className="mb-3 w-full" loading={busy === "fal"} onClick={getFal}>
+                <Button type="button" variant="outline" size="xl" className="mb-3 w-full" disabled={busy === "send"} loading={busy === "fal"} onClick={getFal}>
                   <BookOpenIcon />
                   {t("فال حافظ بگیر", "Draw a Hafez fal")}
                 </Button>
@@ -1599,15 +1476,15 @@ function WriteDrawer({
                 </Button>
               ) : hasSecondPage ? (
                 <div className="flex w-full gap-2">
-                  <Button type="button" variant="outline" size="xl" className="shrink-0" disabled={video.busy || busy === "send"} onClick={() => setPage(1)}>
+                  <Button type="button" variant="outline" size="xl" className="shrink-0" disabled={!!busy || video.busy || recordingPending} onClick={() => setPage(1)}>
                     {t("برگشت", "Back")}
                   </Button>
-                  <Button type="submit" size="xl" className="flex-1" disabled={video.busy} loading={busy === "send"}>
+                  <Button type="submit" size="xl" className="flex-1" disabled={!!busy || video.busy || recordingPending} loading={busy === "send"}>
                     {t("بذار روی سفره", "Place it on the sofreh")}
                   </Button>
                 </div>
               ) : (
-                <Button type="submit" size="xl" className="w-full" disabled={video.busy} loading={busy === "send"}>
+                <Button type="submit" size="xl" className="w-full" disabled={!!busy || video.busy || recordingPending} loading={busy === "send"}>
                   {t("بذار روی سفره", "Place it on the sofreh")}
                 </Button>
               )}
@@ -1732,18 +1609,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   const [newFile, setNewFile] = useState<File | null>(null)
   const [newFileUrl, setNewFileUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
-  const [recState, setRecState] = useState<"idle" | "recording" | "done">("idle")
-  const [recBlob, setRecBlob] = useState<Blob | null>(null)
-  const [recMime, setRecMime] = useState("")
-  const [recSecs, setRecSecs] = useState(0)
-  const [recBytes, setRecBytes] = useState(0)
-  const [recUrl, setRecUrl] = useState<string | null>(null)
-  const recRef = useRef<MediaRecorder | null>(null)
-  const recStream = useRef<MediaStream | null>(null)
-  const recChunks = useRef<Blob[]>([])
-  const recTimer = useRef<ReturnType<typeof setInterval> | null>(null)
-  const recSecsRef = useRef(0)
-  const recDiscard = useRef(false)
+  const { pcmFallback, recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(t, open && !!allowAudio && !!sofreh.pubKey, () => setAudioDelete(false))
 
   useEffect(() => {
     if (!open) return
@@ -1757,13 +1623,6 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     discardRec()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mineId])
-
-  useEffect(() => {
-    if (!recBlob) return
-    const url = URL.createObjectURL(recBlob)
-    setRecUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [recBlob])
 
   useEffect(() => {
     if (!newFile) {
@@ -1782,114 +1641,11 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
     if (f) setFileDelete(false)
   }
 
-  function stopRec(tooBig: boolean) {
-    if (tooBig) {
-      recDiscard.current = true
-      toastManager.add({ title: t("صدا بیشتر از ۵ مگابایت شد.", "The voice note went over 5 MB."), type: "error" })
-    }
-    const rec = recRef.current
-    if (rec && rec.state !== "inactive") {
-      rec.stop()
-      return
-    }
-    if (recTimer.current) clearInterval(recTimer.current)
-    recTimer.current = null
-    recStream.current?.getTracks().forEach((t) => t.stop())
-    recStream.current = null
-  }
-
-  useEffect(() => {
-    if (!open) stopRec(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-
-  async function startRec() {
-    if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
-      return
-    }
-    let mime = ""
-    for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) {
-      if (MediaRecorder.isTypeSupported(m)) {
-        mime = m
-        break
-      }
-    }
-    if (!mime) return toastManager.add({ title: t("این مرورگر ضبط صدا رو پشتیبانی نمی‌کنه.", "This browser does not support voice recording."), type: "error" })
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: RECORDING_AUDIO_CONSTRAINTS })
-    } catch (e) {
-      const name = (e as Error)?.name
-      if (name === "NotAllowedError") toastManager.add({ title: t("دسترسی به میکروفون رد شده. تو تنظیمات مرورگر، برای این سایت میکروفون رو فعال کن.", "Microphone access was denied. Allow the microphone for this site in your browser settings."), type: "error" })
-      else if (name === "NotFoundError") toastManager.add({ title: t("میکروفونی پیدا نشد.", "No microphone was found."), type: "error" })
-      else toastManager.add({ title: t("به میکروفون دسترسی ندادید.", "Microphone access was not granted."), type: "error" })
-      return
-    }
-    recStream.current = stream
-    recChunks.current = []
-    recDiscard.current = false
-    recSecsRef.current = 0
-    const rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: VOICE_AUDIO_BITS_PER_SECOND })
-    recRef.current = rec
-    rec.ondataavailable = (e) => {
-      if (!e.data.size) return
-      recChunks.current.push(e.data)
-      const total = recChunks.current.reduce((n, c) => n + c.size, 0)
-      setRecBytes(total)
-      if (total > MAX_AUDIO_RAW) stopRec(true)
-    }
-    rec.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop())
-      recStream.current = null
-      if (recTimer.current) clearInterval(recTimer.current)
-      recTimer.current = null
-      if (recDiscard.current) {
-        recDiscard.current = false
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        return
-      }
-      const blob = new Blob(recChunks.current, { type: mime })
-      if (!(await validateAudioBlob(blob))) {
-        recChunks.current = []
-        setRecBlob(null)
-        setRecMime("")
-        setRecState("idle")
-        toastManager.add({ title: t("صدای ضبط‌شده معتبر نیست. دوباره ضبط کن.", "That recording is not valid. Record it again."), type: "error" })
-        return
-      }
-      setRecMime(mime)
-      setRecBlob(blob)
-      setAudioDelete(false)
-      setRecState("done")
-    }
-    rec.start(250)
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("recording")
-    recTimer.current = setInterval(() => {
-      recSecsRef.current += 1
-      setRecSecs(recSecsRef.current)
-      if (recSecsRef.current >= 480) stopRec(false)
-    }, 1000)
-  }
-
-  function discardRec() {
-    setRecBlob(null)
-    setRecMime("")
-    setRecSecs(0)
-    setRecBytes(0)
-    setRecState("idle")
-  }
-
-  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, busy || recState === "recording", hasVideo)
+  const video = useVideoMessage(t, open, sofreh.pubKey, allowVideo, busy || recordingPending, hasVideo)
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
-    if (busy || video.busy) return
+    if (busy || video.busy || recordingPending) return
     if (hadSaved && !message.trim()) return toastManager.add({ title: t("یه پیام بنویس.", "Write a message."), type: "error" })
     const mutation = beginMutation()
     if (!mutation) return
@@ -1941,10 +1697,16 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
   const voiceBox = !sofreh.pubKey ? null : (
     <div className="space-y-2">
       <Label>{t("پیام صوتی", "Voice message")}</Label>
-      {recState === "recording" ? (
+      {recState === "requesting" || recState === "finishing" ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {recState === "requesting"
+            ? t("منتظر دسترسی به میکروفون…", "Waiting for microphone access…")
+            : t("در حال آماده‌سازی صدا…", "Preparing the recording…")}
+        </p>
+      ) : recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <p className="text-sm font-bold tabular-nums">{t("در حال ضبط", "Recording")} · {num(recSecs)}{t(" ثانیه", " seconds")} · {size(recBytes)}</p>
-          <Button type="button" variant="outline" size="xl" className="w-full" onClick={() => stopRec(false)}>
+          <Button type="button" variant="outline" size="xl" className="w-full" onClick={stopRec}>
             <SquareIcon />
             {t("توقف", "Stop")}
           </Button>
@@ -1976,7 +1738,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
           <p className="text-sm font-bold">{t("یه پیام صوتی گذاشتی.", "You added a voice message.")}</p>
           <div className="flex gap-2">
             {allowAudio && (
-              <Button type="button" variant="outline" size="xl" className="flex-1" disabled={video.busy} onClick={startRec}>
+              <Button type="button" variant="outline" size="xl" className="flex-1" disabled={!!busy || video.busy || recordingPending} onClick={startRec}>
                 <MicIcon />
                 {t("دوباره ضبط کن", "Record again")}
               </Button>
@@ -1988,11 +1750,14 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
           </div>
         </div>
       ) : allowAudio ? (
-        <Button type="button" variant="outline" size="xl" className="w-full" disabled={video.busy} onClick={startRec}>
+        <Button type="button" variant="outline" size="xl" className="w-full" disabled={!!busy || video.busy || recordingPending} onClick={startRec}>
           <MicIcon />
           {t("ضبط صدا", "Record a voice message")}
         </Button>
       ) : null}
+      {pcmFallback && allowAudio && recState === "idle" && !audioDelete && (
+        <p className="text-xs text-muted-foreground">{t("در این مرورگر حداکثر ۳۰ ثانیه.", "Up to 30 seconds in this browser.")}</p>
+      )}
     </div>
   )
 
@@ -2065,10 +1830,10 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       {picBox}
       <p className="text-sm leading-6 text-muted-foreground">{t("تا شب یلدا که نامه‌ها باز بشن می‌تونی ویرایشش کنی.", "You can edit it until the letters open on Yalda night.")}</p>
       <div className="flex gap-2">
-        <Button type="button" size="xl" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+        <Button type="button" size="xl" variant="outline" className="flex-1" disabled={busy} onClick={() => onOpenChange(false)}>
           {t("بیخیال", "Never mind")}
         </Button>
-        <Button type="submit" size="xl" className="flex-1" disabled={video.busy} loading={busy}>
+        <Button type="submit" size="xl" className="flex-1" disabled={!!busy || video.busy || recordingPending} loading={busy}>
           {t("ذخیره کن", "Save")}
         </Button>
       </div>
@@ -2077,7 +1842,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
 
   if (desktop)
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={busy ? undefined : onOpenChange}>
         <DialogPopup className="max-h-[90dvh] max-w-md overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">{t("ویرایش نامه‌ام", "Edit my letter")}</DialogTitle>
@@ -2087,7 +1852,7 @@ function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, desktop,
       </Dialog>
     )
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={busy ? undefined : onOpenChange}>
       <DrawerPopup showBar className="mx-auto max-w-md">
         <DrawerHeader>
           <DrawerTitle className="text-xl">{t("ویرایش نامه‌ام", "Edit my letter")}</DrawerTitle>
