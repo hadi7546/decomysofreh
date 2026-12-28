@@ -393,7 +393,7 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
 
   async function startMove() {
     const mine = pages.flatMap((p) => p.items).find((it) => it.id === mineId)
-    if (!mine || !mineId || !canMove || (moveDeadline != null && moveDeadline <= Date.now()) || moveStarting) return
+    if (!mine || !mineId || !canMove || (moveDeadline != null && moveDeadline <= Date.now()) || moveStarting || moveBusy) return
     if (mineMoveStartedAt == null) {
       // First press starts the timer on the server; the stamp it returns
       // is the one the move route enforces.
@@ -442,9 +442,9 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
 
   async function confirmMove() {
     if (!mineId || !movePos || moveBusy) return
-    const spot = nudgeMove() ?? movePos
     const mutation = requests.beginMutation()
     if (!mutation) return
+    const spot = nudgeMove() ?? movePos
     try {
       setMoveBusy(true)
       const res = await fetch("/api/item/" + mineId, {
@@ -455,14 +455,14 @@ function GuestBoardContent({ pages: initialPages, initialETag, allowFile, allowA
       }).catch(() => null)
       const data = await res?.json().catch(() => null)
       if (mutation.signal.aborted) return
-      if (!res?.ok) {
+      if (!res?.ok || typeof data?.x !== "number" || typeof data?.y !== "number") {
         setMovePos(null)
-        setStep("view")
+        setStep((current) => current === "move" ? "view" : current)
         return toastManager.add({ title: (en && data?.error ? "Something went wrong. Please try again." : data?.error) ?? t("اینترنت قطع شد، دوباره امتحان کن."), type: "error" })
       }
       setPages((ps) => ps.map((p) => ({ ...p, items: p.items.map((it) => (it.id === mineId ? { ...it, x: data.x, y: data.y } : it)) })))
       setMovePos(null)
-      setStep("view")
+      setStep((current) => current === "move" ? "view" : current)
     } finally {
       mutation.finish()
       if (!mutation.signal.aborted) setMoveBusy(false)
