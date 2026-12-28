@@ -26,3 +26,31 @@ func TestBoardPagesFromContinuation(t *testing.T) {
 		t.Fatalf("unexpected pages: %+v", pages)
 	}
 }
+
+func TestBoardCacheRejectsInFlightSnapshotAfterBust(t *testing.T) {
+	const root, continuation = "cache-race-root", "cache-race-new-page"
+	key := boardCacheKey(root, false)
+	t.Cleanup(func() { boardCacheBust(root) })
+	read, resume, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(finished)
+		generation := boardCacheGeneration()
+		// The snapshot predates a new continuation page.
+		close(read)
+		<-resume
+		boardCacheSet(key, generation, []byte("stale"), "stale", []string{root})
+	}()
+	<-read
+	boardCacheBust(root)
+	generation := boardCacheGeneration()
+	boardCacheSet(key, generation, []byte("fresh"), "fresh", []string{root, continuation})
+	close(resume)
+	<-finished
+	if body, etag, hit := boardCacheGet(key, generation); !hit || string(body) != "fresh" || etag != "fresh" {
+		t.Fatalf("stale fill overwrote fresh entry: body=%q etag=%q hit=%v", body, etag, hit)
+	}
+	boardCacheBust(continuation)
+	if _, _, hit := boardCacheGet(key, boardCacheGeneration()); hit {
+		t.Fatal("continuation invalidation left a cached root board")
+	}
+}

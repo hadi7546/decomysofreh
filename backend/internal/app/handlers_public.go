@@ -278,13 +278,14 @@ func normalizeTelegram(raw string) *string {
 
 func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	generation := boardCacheGeneration()
 	sofreh := getSofreh(id)
 	if sofreh == nil {
 		bad(w, "این سفره پیدا نشد.", 404)
 		return
 	}
 	key := boardCacheKey(id, sofreh.HideNames)
-	body, etag, hit := boardCacheGet(key)
+	body, etag, hit := boardCacheGet(key, generation)
 	if !hit {
 		out, err := loadBoardPages(r.Context(), id)
 		if err != nil {
@@ -302,7 +303,7 @@ func handleBoardItems(w http.ResponseWriter, r *http.Request) {
 		body = bytes.TrimRight(buf.Bytes(), "\n")
 		sum := sha256.Sum256(body)
 		etag = `"` + hex.EncodeToString(sum[:])[:16] + `"`
-		boardCacheSet(key, body, etag, pageIDs)
+		boardCacheSet(key, generation, body, etag, pageIDs)
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/json")
@@ -539,8 +540,8 @@ func handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
-	eraseStoredObjects(objects)
 	boardCacheBust(sofrehID)
+	eraseStoredObjects(objects)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
@@ -818,8 +819,8 @@ func handleEditLetter(w http.ResponseWriter, r *http.Request) {
 		bad(w, "این مال تو نیست.", 403)
 		return
 	}
-	eraseStoredObjects(old)
 	boardCacheBust(pageID)
+	eraseStoredObjects(old)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"ok": true, "guest": guest, "hasAudio": hasAudio, "hasFile": hasFile})
 }
@@ -996,7 +997,9 @@ func handleHideNames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"ok": true, "hideNames": setHideNames(id, hide)})
+	hide = setHideNames(id, hide)
+	boardCacheBust(id)
+	writeJSON(w, 200, map[string]any{"ok": true, "hideNames": hide})
 }
 
 // ── POST /api/sofreh/{id}/owner/rename ─────────────────────────────
@@ -1097,6 +1100,9 @@ func handleOwnerDelete(w http.ResponseWriter, r *http.Request) {
 
 	placementMu.Lock()
 	deleted := softDeleteSofrehGroup(id, nowMs())
+	if deleted {
+		boardCacheBust(id)
+	}
 	placementMu.Unlock()
 	if !deleted {
 		bad(w, "حذف نشد، دوباره امتحان کن.", 500)
@@ -1180,6 +1186,9 @@ func handleOwnerRestore(w http.ResponseWriter, r *http.Request) {
 	}
 	placementMu.Lock()
 	restored := restoreSofrehGroup(id)
+	if restored {
+		boardCacheBust(id)
+	}
 	placementMu.Unlock()
 	if !restored {
 		bad(w, "برنگشت، دوباره امتحان کن.", 500)
@@ -1404,6 +1413,7 @@ func handleOwnerDesign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	boardCacheBust(id)
 	writeJSON(w, 200, map[string]any{"ok": true, "design": design, "image": image})
 }
 
