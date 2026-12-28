@@ -27,7 +27,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
   const [newFile, setNewFile] = useState<File | null>(null)
   const [newFileUrl, setNewFileUrl] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
-  const { recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open, () => setAudioDelete(false))
+  const { pcmFallback, recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open, () => setAudioDelete(false))
 
   useEffect(() => {
     if (!open) return
@@ -111,6 +111,7 @@ export function EditLetter({ open, onOpenChange, mineId, sofreh, initialGuest, d
   const voiceBox = !sofreh.pubKey ? null : (
     <div className="space-y-2">
       <Label>{t("پیام صوتی")}</Label>
+      {pcmFallback && allowAudio && <p className="text-xs text-muted-foreground">{t("در این مرورگر حداکثر ۳۰ ثانیه.")}</p>}
       {recState === "recording" ? (
         <div className="space-y-2 rounded-xl border bg-muted p-3">
           <p className="text-sm font-bold tabular-nums">{t("در حال ضبط ·")} {fa(recSecs)} {t("ثانیه ·")} {humanSize(recBytes)}</p>

@@ -61,7 +61,7 @@ export function WriteDrawer({
   const honey = useRef<HTMLInputElement>(null)
 
   // voice note recorder; shown only on E2E sofrehs, sealed in this browser
-  const { recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open)
+  const { pcmFallback, recordingPending, recState, recBlob, recMime, recSecs, recBytes, recUrl, startRec, stopRec, discardRec } = useVoiceRecorder(open)
 
   // thumbnail preview for an attached picture
   useEffect(() => {
@@ -248,7 +248,7 @@ export function WriteDrawer({
             <MicIcon />
             {t("ضبط صدا")}
           </Button>
-          <p className="text-xs text-muted-foreground">{t("حداکثر ۱ مگابایت، حدود ۸ دقیقه.")}</p>
+          <p className="text-xs text-muted-foreground">{t(pcmFallback ? "در این مرورگر حداکثر ۳۰ ثانیه." : "حداکثر ۱ مگابایت، حدود ۸ دقیقه.")}</p>
         </>
       )}
     </div>

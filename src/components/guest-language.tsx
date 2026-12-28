@@ -57,6 +57,7 @@ const translations: Record<string, string> = {
   "توقف": "Stop",
   "دوباره ضبط کن": "Record again",
   "ضبط صدا": "Record audio",
+  "در این مرورگر حداکثر ۳۰ ثانیه.": "Up to 30 seconds in this browser.",
   "حداکثر ۱ مگابایت، حدود ۸ دقیقه.": "Up to 1 MB, about 8 minutes.",
   "کوچک کردن فرم": "Collapse form",
   "بزرگ کردن فرم": "Expand form",
