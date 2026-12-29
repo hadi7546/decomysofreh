@@ -36,10 +36,14 @@ export function ShareButton({ name, url, card, className, language = "fa" }: { n
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
   const cardKey = card ? [name, card.design, card.imageSrc ?? "", card.count, card.language ?? "fa", card.items.map((i) => i.kind + ":" + i.x.toFixed(3) + ":" + i.y.toFixed(3)).join(",")].join("|") : ""
 
+  const generation = useRef(0)
+  const storyRef = useRef<Promise<File | null> | null>(null)
   function fetchImage() {
     if (!fetchRef.current) {
+      const current = generation.current
       fetchRef.current = (async () => {
         const rendered = card ? await renderShareImage(name, card) : null
+        if (current !== generation.current) return null
         if (rendered) {
           fileRef.current = rendered
           setDownloadUrl(URL.createObjectURL(rendered))
@@ -48,6 +52,7 @@ export function ShareButton({ name, url, card, className, language = "fa" }: { n
         const blob = await fetch(imageUrl)
           .then((r) => (r.ok ? r.blob() : null))
           .catch(() => null)
+        if (current !== generation.current) return null
         const file = blob ? new File([blob], "sofreh.png", { type: blob.type || "image/png" }) : null
         fileRef.current = file
         return file
@@ -57,18 +62,28 @@ export function ShareButton({ name, url, card, className, language = "fa" }: { n
   }
 
   useEffect(() => {
+    setDownloadUrl(null)
+    storyRef.current = null
     fetchRef.current = null
     fileRef.current = null
     if (typeof navigator.share === "function" && typeof navigator.canShare === "function") fetchImage()
+    return () => {
+      generation.current++
+      storyRef.current = null
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageUrl, cardKey])
 
-  const storyRef = useRef<Promise<File | null> | null>(null)
+  useEffect(() => {
+    if (downloadUrl) return () => URL.revokeObjectURL(downloadUrl)
+  }, [downloadUrl])
+
   async function shareStory() {
     if (!card) return
     storyRef.current ??= renderStoryImage(name, card)
-    const file = await storyRef.current
-    if (!file) return
+    const pending = storyRef.current
+    const file = await pending
+    if (!file || pending !== storyRef.current) return
     if (typeof navigator.share === "function" && navigator.canShare?.({ files: [file] })) {
       try {
         return await navigator.share({ files: [file], title, text: text + "\n" + url, url })
@@ -89,7 +104,9 @@ export function ShareButton({ name, url, card, className, language = "fa" }: { n
       // inside the text as well; it always travels.
       const withImage = (file: File) => ({ files: [file], title, text: text + "\n" + url, url })
       try {
+        const current = generation.current
         const file = fileRef.current ?? (await fetchImage())
+        if (current !== generation.current) return
         if (file && navigator.canShare?.(withImage(file))) return await navigator.share(withImage(file))
         return await navigator.share({ title, text, url })
       } catch (err) {
