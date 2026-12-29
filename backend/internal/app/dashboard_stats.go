@@ -22,7 +22,7 @@ import (
 const dashboardStatsTTLMs = 300_000 // 5 minutes
 
 var dashboardStatsMu sync.Mutex
-var dashboardStatsInflight bool
+var dashboardStatsDone chan struct{}
 
 // dashboardSnapshot returns the stored aggregates plus when they
 // were computed (ms). It never runs the scans itself: a missing or
@@ -73,16 +73,18 @@ func refreshDashboardStatsAsync() {
 		return
 	}
 	dashboardStatsMu.Lock()
-	if dashboardStatsInflight {
+	if dashboardStatsDone != nil {
 		dashboardStatsMu.Unlock()
 		return
 	}
-	dashboardStatsInflight = true
+	done := make(chan struct{})
+	dashboardStatsDone = done
 	dashboardStatsMu.Unlock()
 	go func() {
 		defer func() {
 			dashboardStatsMu.Lock()
-			dashboardStatsInflight = false
+			dashboardStatsDone = nil
+			close(done)
 			dashboardStatsMu.Unlock()
 		}()
 		if err := refreshDashboardStats(); err != nil {

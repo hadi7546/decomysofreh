@@ -1,23 +1,24 @@
 package app
 
-import (
-	"testing"
-	"time"
-)
+import "testing"
 
 // A missing snapshot must not block the panel on the scans: the
 // caller gets empty aggregates with computedAt=0 while the first
 // refresh runs in the background, then the stored snapshot is
 // served (and survives as a plain row, i.e. across deploys).
 func TestDashboardSnapshotMissingThenStored(t *testing.T) {
-	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
-	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
-	dataDir = t.TempDir()
-	if err := openDB(); err != nil {
-		t.Fatal(err)
+	setupTicketTest(t)
+	waitForRefresh := func() {
+		dashboardStatsMu.Lock()
+		done := dashboardStatsDone
+		dashboardStatsMu.Unlock()
+		if done != nil {
+			<-done
+		}
 	}
-	defer sqldb.Close()
-	defer sqldbRead.Close()
+	// Join any refresh even if an earlier assertion fails, before the
+	// test fixture closes and restores the global database handles.
+	t.Cleanup(waitForRefresh)
 
 	agg, computedAt := dashboardSnapshot()
 	if computedAt != 0 {
@@ -27,17 +28,10 @@ func TestDashboardSnapshotMissingThenStored(t *testing.T) {
 		t.Fatalf("missing snapshot totalGuests = %v, want 0", agg["totalGuests"])
 	}
 
-	// The async refresh kicked above should land the row.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		agg, computedAt = dashboardSnapshot()
-		if computedAt != 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("background refresh never stored a snapshot")
-		}
-		time.Sleep(20 * time.Millisecond)
+	waitForRefresh()
+	agg, computedAt = dashboardSnapshot()
+	if computedAt == 0 {
+		t.Fatal("background refresh never stored a snapshot")
 	}
 	if agg["extra"] == nil || agg["series"] == nil {
 		t.Fatalf("stored snapshot missing keys: %+v", agg)
@@ -55,4 +49,10 @@ func TestDashboardSnapshotMissingThenStored(t *testing.T) {
 	if staleAt == 0 || nowMs()-staleAt < dashboardStatsTTLMs {
 		t.Fatalf("stale snapshot not served, computedAt = %d", staleAt)
 	}
+	waitForRefresh()
+	_, refreshedAt := dashboardSnapshot()
+	if refreshedAt <= staleAt || nowMs()-refreshedAt >= dashboardStatsTTLMs {
+		t.Fatalf("snapshot was not refreshed, computedAt = %d", refreshedAt)
+	}
+
 }
