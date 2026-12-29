@@ -6,9 +6,8 @@ Use Node 22.18+ and the Go version in backend/go.mod. After installing
 dependencies, run from the project root.
 
 ```sh
-(cd backend && go test ./... && go test -race ./... && go vet ./... && go build ./...)
-node --test scripts/guest-board-sync-test.mjs scripts/voice-pcm-test.mjs scripts/owner-resources-test.mjs
-node scripts/find-test.mjs
+npm test
+(cd backend && go test -race ./... && go vet ./... && go build ./...)
 export BACKEND_URL=http://127.0.0.1:39751
 npm run build
 node_modules/.bin/tsc --noEmit
@@ -38,8 +37,7 @@ payment and storage providers were used.
 ## Results
 
 Go tests, race detector, vet, build, TypeScript, Next production build,
-standalone guest-cache, the three regression suites and all 16 link parsing
-cases passed. A separate local API run passed 15 checks.
+standalone guest-cache and all six Node test files passed. A separate local API run passed 15 checks.
 
 Chrome 156, Firefox 153 and WebKit 26.5 passed guest placement, touch drag,
 voice permission denial and cancellation, draft retention, recording and
@@ -75,18 +73,24 @@ in Chrome, with one item, a 100 ms simulated attachment response and
 a counted decryption stub. The browser test separately verifies actual
 decryption and compares the downloaded bytes with the guest recording.
 
-## Historical scripts
+## Regression coverage
 
-The old standalone HTTP scripts assume a previous app version. A comparison
-with disposable Go servers sharing each script's temporary data directory
-gave identical first failures on both trees. The design-image and overlap
-tests passed. The following scripts stopped at the same assertions on both
-trees, so assertions after those points remain unverified.
+The former Node API scripts have been retired. Their replacements check
+the current service and browser behavior. They do not require a live site,
+a production database, or an analytics account.
 
-- admin-summary, contact-reply, countdown-og, hide-names, new-designs
-- pre-yalda-fixes, quick-wins, referral, security-http, sofreh-cap, umami-admin
+| Area | Coverage |
+| --- | --- |
+| Access and privacy | Real SQLite sessions, cross-board requests, concealed names, cached pages, admin replies, malformed encrypted records and legacy downloads |
+| Capacity and creation | Concurrent callers competing for the last slot, continuation pages, username requirements, carpet previews, invalid and oversized images |
+| Admin queries | Logical board counts, search with literal wildcards, referral edges and expired sessions |
+| Analytics | Outbound header allowlist, anonymous access denial, token reuse, time buckets, stale cache fallback and upstream failures |
+| Placement and design | Direct calls to disposable Go servers, simultaneous placements, collision handling, movement limits, ETags and WebP responses |
+| Browser and guest shell | Referral links, no owner analytics requests, preview metadata and language-specific preview versions |
 
-Several creation fixtures omit the now-required username. The separate
-admin-query script passed its SQL comparisons before attempting to import
-the removed Node module src/lib/db.ts in both trees. The active CI tests
-use Go and the standalone guest-cache test.
+The default npm test command runs the Go suite and Node tests. The
+placement and image tests build their own temporary Go binaries. The
+standalone cache and browser checks require a production frontend build
+and are separate commands. The tests cover the current contracts, so
+retired Node-specific SQL benchmarks and exact historical UI strings
+are no longer assertions.

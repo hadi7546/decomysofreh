@@ -138,6 +138,10 @@ async function page(mobile) {
   })
   await p.route("**/*", (route) => {
     const url = new URL(route.request().url())
+    // Never send a fixture visit to an external analytics service.
+    if (url.origin === site && url.pathname === "/stats/script.js") {
+      return route.fulfill({ contentType: "application/javascript", body: "/* local fixture */" })
+    }
     if (url.origin === site) return route.continue()
     if (url.hostname === "cdn.decomysofreh.ir" && url.pathname.startsWith("/api/"))
       return route.fulfill({
@@ -239,6 +243,11 @@ try {
     { cwd: process.env.NEXT_STANDALONE ?? ".next/standalone", env: { ...env, PORT: "39752", BACKEND_URL: api } },
     next + "/frontend-version",
   )
+  const home = await fetch(next + "/")
+  assert.equal(home.status, 200)
+  const html = await home.text()
+  assert.ok(html.includes("/api/design/toranj?w=1080"), "missing home board image")
+  assert.ok(!html.includes("feTurbulence"), "unexpected inline carpet SVG")
   await startTLS()
   browser = await playwright[engine].launch(
     engine === "firefox"
@@ -282,6 +291,7 @@ try {
   const boardURL = site + "/s/" + id
   const path = "/api/sofreh/" + id
   await guest.goto(boardURL)
+  await guest.locator('script[data-website-id][src="/stats/script.js"]').waitFor({ state: "attached" })
   await button(guest, "Place something on the sofreh").tap()
   await button(guest, "Pomegranate").tap()
   await drag(guest, 0.28, 0.37)
@@ -327,6 +337,7 @@ try {
   const itemPath = "/api/item/" + item.id
   await guest.reload()
   assert.ok((await guest.context().cookies()).some((c) => c.name === "sofreh_guest" && c.secure))
+  await guest.locator('a[href="/?from=' + id + '"]').first().waitFor({ state: "attached" })
   await actionResponse(guest, "POST", itemPath + "/move-start", () => button(guest, "Move it").tap())
   await drag(guest, 0.68, 0.62)
   const moved = await actionResponse(guest, "PATCH", itemPath, () => button(guest, "This spot is good").tap())
@@ -369,6 +380,10 @@ try {
   assert.equal(await guest.evaluate(async (url) => (await fetch(url)).status, itemPath + "/audio"), 401)
   console.log("PASS edited name, text, voice replacement and guest privacy")
   const owner = await page(process.env.MOBILE_OWNER === "1")
+  const tracking = []
+  owner.on("request", (req) => {
+    if (new URL(req.url()).pathname.startsWith("/stats/")) tracking.push(req.url())
+  })
   await owner.route(site + path + "/owner", (r) => r.fulfill({ status: 503, body: "unavailable" }), { times: 1 })
   await owner.goto(boardURL + "/owner")
   await button(owner, "تلاش دوباره").click()
@@ -436,6 +451,8 @@ try {
     assert.equal(downloads, 1)
     console.log("PASS PDF with embedded MP3 and no repeated download")
   }
+  assert.deepEqual(tracking, [], "owner page requested analytics")
+  assert.equal(await owner.locator("script[data-website-id]").count(), 0)
   assert.deepEqual(errors, [])
   console.log("PASS timed unlock, decrypted edited letter, exact replacement audio and playback")
 } finally {

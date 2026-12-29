@@ -32,12 +32,25 @@ const server = spawn(process.execPath, ["server.js"], {
   stdio: "inherit",
   env: { ...process.env, HOSTNAME: process.env.TEST_BIND || "0.0.0.0", PORT: port, BACKEND_URL: "http://127.0.0.1:" + backend.address().port },
 })
+function previewURL(html) {
+  const og = html.match(/<meta property="og:image" content="([^"]+)"/)?.[1]
+  const twitter = html.match(/<meta name="twitter:image" content="([^"]+)"/)?.[1]
+  assert.ok(og, "missing Open Graph image")
+  assert.equal(og, twitter)
+  const url = new URL(og)
+  assert.equal(url.pathname, path + "/opengraph-image")
+  assert.ok(url.searchParams.get("v"), "missing preview cache version")
+  return og
+}
+
 async function visit(url, title, hit = false, headers) {
   const res = await fetch(base + url, { headers })
   assert.equal(res.status, 200)
   assert.match(res.headers.get("cache-control"), /no-store/)
   if (hit && !process.env.TEST_BIND) assert.equal(res.headers.get("x-nextjs-cache"), "HIT")
-  assert.ok((await res.text()).includes("<title>سفره‌ی یلدای " + title + "</title>"))
+  const html = await res.text()
+  assert.ok(html.includes("<title>سفره‌ی یلدای " + title + "</title>"))
+  return previewURL(html)
 }
 try {
   let ready = null
@@ -69,12 +82,14 @@ try {
   await rsc.text()
   name = "Renamed"
   await visit(path, name)
-  await visit(path, name, true)
+  const persianImage = await visit(path, name, true)
   // Owner switched the sofreh to English: title follows, shell re-caches.
   language = "en"
   const enRes = await fetch(base + path)
   assert.equal(enRes.status, 200)
-  assert.match(await enRes.text(), /<title>Renamed(?:'|&#x27;)s Yalda sofreh<\/title>/)
+  const english = await enRes.text()
+  assert.notEqual(previewURL(english), persianImage)
+  assert.match(english, /<title>Renamed(?:'|&#x27;)s Yalda sofreh<\/title>/)
   name = null
   assert.equal((await fetch(base + path)).status, 404)
   assert.equal((await fetch(base + path + "/render/nZm9v")).status, 404)

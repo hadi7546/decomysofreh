@@ -2,17 +2,12 @@
 // nudge on POST/PATCH, simultaneous placements ending non-overlapping, full
 // board spilling to a continuation page at the drop point, the live-refresh
 // endpoint (hide_names respected, ETag), and unchanged move rate limit.
-// Run after `npm run build` with: node scripts/overlap-test.mjs
 import assert from "node:assert/strict"
-import { spawn, execSync } from "node:child_process"
-import { mkdtempSync, openSync } from "node:fs"
-import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
-import { pathToFileURL } from "node:url"
+import { nearestFreeSpot, overlaps } from "../src/lib/placement.ts"
+import { withTestAPI } from "./test-api.mjs"
 
-const PORT = 3831
-const BASE = "http://127.0.0.1:" + PORT
 const MIN_GAP = 0.11
 const dist = (a, b) => Math.hypot(a.x - b.x, (a.y - b.y) * (4 / 3))
 
@@ -22,11 +17,6 @@ const t = async (name, fn) => {
   passed++
   console.log("ok", name)
 }
-
-// --- unit: compile the shared algorithm standalone and exercise it ---
-const unitDir = mkdtempSync(join(tmpdir(), "yalda-placement-"))
-execSync(`./node_modules/.bin/tsc src/lib/placement.ts --outDir ${unitDir} --module nodenext --target es2022 --skipLibCheck`)
-const { nearestFreeSpot, overlaps } = await import(pathToFileURL(join(unitDir, "placement.js")))
 
 await t("unit: free drop point is unchanged", () => {
   const s = nearestFreeSpot(0.2, 0.2, [{ x: 0.8, y: 0.8 }])
@@ -66,49 +56,28 @@ await t("unit: excluded item (own gift while moving) does not block", () => {
   assert.deepEqual(s, { x: 0.5, y: 0.5, nudged: false })
 })
 
-// --- HTTP ---
-const dataDir = mkdtempSync(join(tmpdir(), "yalda-overlap-"))
-const log = openSync(`/tmp/overlap-server-${PORT}.log`, "w")
-const server = spawn("./node_modules/.bin/next", ["start", "-p", String(PORT)], {
-  env: { ...process.env, DATA_DIR: dataDir, SITE_URL: BASE },
-  stdio: ["ignore", log, log],
-})
+await withTestAPI(async (BASE, dataDir) => {
+  const db = () => new DatabaseSync(join(dataDir, "sofreh.db"))
+  const A = "a".repeat(24)
+  const B = "b".repeat(24)
 
-async function waitUp() {
-  for (let i = 0; i < 60; i++) {
-    try {
-      // an items 404 still opens the DB, so the schema exists before seeding
-      const r = await fetch(BASE + "/api/sofreh/" + "z".repeat(24) + "/items")
-      if (r.status === 404) return
-    } catch {}
-    await new Promise((r) => setTimeout(r, 500))
+  function seedSofreh(id, items) {
+    const d = db()
+    d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, group_id, page) VALUES (?, ?, ?, 'تارا', 'toranj', NULL, ?, ?, 0)").run(
+      id, "00".repeat(16), "00".repeat(32), Date.now(), id,
+    )
+    const ins = d.prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at) VALUES (?, ?, 'pomegranate', ?, ?, ?, '', ?)")
+    items.forEach((it, i) => ins.run(id.slice(0, 20) + String(i).padStart(4, "0"), id, it.x, it.y, it.guest ?? "مهمون", Date.now()))
+    d.close()
   }
-  throw new Error("server did not come up")
-}
 
-const db = () => new DatabaseSync(join(dataDir, "sofreh.db"))
-const A = "a".repeat(24)
-const B = "b".repeat(24)
+  const place = (sofrehId, x, y, guest) =>
+    fetch(`${BASE}/api/sofreh/${sofrehId}/items`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "watermelon", x, y, guest, message: "یلدا مبارک", website: "" }),
+    })
 
-function seedSofreh(id, items) {
-  const d = db()
-  d.prepare("INSERT INTO sofreh (id, owner_salt, owner_hash, name, design, image, created_at, group_id, page) VALUES (?, ?, ?, 'تارا', 'toranj', NULL, ?, ?, 0)").run(
-    id, "00".repeat(16), "00".repeat(32), Date.now(), id,
-  )
-  const ins = d.prepare("INSERT INTO item (id, sofreh_id, kind, x, y, guest, message, created_at) VALUES (?, ?, 'pomegranate', ?, ?, ?, '', ?)")
-  items.forEach((it, i) => ins.run(id.slice(0, 20) + String(i).padStart(4, "0"), id, it.x, it.y, it.guest ?? "مهمون", Date.now()))
-  d.close()
-}
-
-const place = (sofrehId, x, y, guest) =>
-  fetch(`${BASE}/api/sofreh/${sofrehId}/items`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ kind: "watermelon", x, y, guest, message: "یلدا مبارک", website: "" }),
-  })
-
-try {
-  await waitUp()
   seedSofreh(A, [{ x: 0.5, y: 0.5, guest: "مهمون‌خاص‌یک" }])
 
   await t("drop on an occupied spot is nudged server-side and stored there", async () => {
@@ -199,6 +168,4 @@ try {
   })
 
   console.log(`\n${passed} overlap tests passed`)
-} finally {
-  server.kill()
-}
+})
