@@ -49,6 +49,15 @@ async function subscribePush(id: string): Promise<"on" | "denied" | "off"> {
   return "on"
 }
 
+// A subscription can deliver notifications only with permission. Probing
+// getSubscription before consent also breaks some desktop WebKit builds.
+// Register the worker on opt-in or through the installation flow.
+async function currentSubscription() {
+  if (Notification.permission !== "granted") return null
+  const reg = await navigator.serviceWorker.getRegistration("/sw.js")
+  return reg?.pushManager.getSubscription()
+}
+
 // Opt-in for Web Push: the owner gets a browser notification when a guest
 // places an item. iOS only delivers push to an installed PWA (16.4+), so
 // there the button explains the home-screen step instead.
@@ -67,8 +76,7 @@ export function PushNotify({ id }: { id: string }) {
         return
       }
       try {
-        const reg = await navigator.serviceWorker.register("/sw.js")
-        const sub = await reg.pushManager.getSubscription()
+        const sub = await currentSubscription()
         if (!cancelled) setState(sub ? "on" : "off")
       } catch {
         if (!cancelled) setState("unsupported")
@@ -161,8 +169,7 @@ export function PushPrompt({ id }: { id: string }) {
       }
       if (Notification.permission === "denied") { try { localStorage.setItem(PROMPT_KEY, "1") } catch {} return }
       try {
-        const reg = await navigator.serviceWorker.register("/sw.js")
-        const sub = await reg.pushManager.getSubscription()
+        const sub = await currentSubscription()
         if (sub) { try { localStorage.setItem(PROMPT_KEY, "1") } catch {} return }
       } catch { return }
       if (!cancelled) setOpen(true)
