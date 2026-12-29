@@ -3,8 +3,9 @@
 import { memo, useEffect, useState } from "react"
 import { useVisiblePoll } from "./use-visible-poll"
 import { useAdminApp } from "./app"
+import { DashboardTasks } from "./dashboard-tasks"
 import Link from "next/link"
-import { AudioLines, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, MemoryStick, Share2, Trophy, Users, Zap } from "lucide-react"
+import { AudioLines, ChevronLeft, Cpu, Files, Gauge, Gift, HardDrive, Images, Layers, MemoryStick, Share2, Trophy, Users, Video, Zap } from "lucide-react"
 
 import { fa } from "@/lib/format"
 import { Badge } from "@/components/ui/badge"
@@ -48,7 +49,7 @@ export function SummaryPage({
   rates: AdminRates
   computedAt?: number
 }) {
-  const { setUnread, counts, refresh } = useAdminApp()
+  const { setUnread, counts, refresh, role } = useAdminApp()
   useEffect(() => {
     // First snapshot still computing, or snapshot stale and a
     // background refresh was kicked by this load: refetch until
@@ -71,11 +72,29 @@ export function SummaryPage({
     if (next) {
       setUpdate(next)
       setUnread(next.unread)
+      setUnread(next.unreadOrders, true)
     }
   }, 25_000)
   const liveSofrehs = rates.count ?? stats.sofrehs
   const liveItems = rates.itemsTotal ?? stats.items
   const liveGuests = rates.totalGuests ?? totalGuests
+  if (role === "analyst" || !server) {
+    return (
+      <div className="space-y-4">
+        {offline && <button className="text-sm text-gold" onClick={refresh}>به‌روزرسانی ناموفق · تلاش دوباره</button>}
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <StatCard label="سفره‌ها" value={fa(liveSofrehs)} icon={Layers} tone={2} delta={deltaOf(rates.sofrehsToday, extra.sofrehsYesterday)} hint={fa(rates.sofrehsToday) + " امروز"} />
+          <StatCard label="چیدنی‌ها" value={fa(liveItems)} icon={Gift} delta={deltaOf(rates.itemsToday, extra.itemsYesterday)} hint={fa(rates.itemsToday) + " امروز"} />
+          <StatCard label="مهمانان یکتا" value={fa(liveGuests)} icon={Users} tone={3} />
+          <StatCard label="پیام‌های صوتی" value={fa(rates.audioCount)} icon={AudioLines} tone={4} />
+        </section>
+        <OverviewCharts series={series} itemTypes={itemTypes} total={stats.items} />
+        <SectionCard title="طرح سفره‌ها">
+          <DesignBars data={designs} total={Math.max(1, designs.reduce((s, d) => s + d.n, 0))} />
+        </SectionCard>
+      </div>
+    )
+  }
   const liveAudio = rates.audioCount ?? storage.audio.count
   const liveAvg = liveSofrehs > 0 ? Math.round((liveItems / liveSofrehs) * 10) / 10 : stats.avgItems
   const fa2 = (n: number) => n.toLocaleString("fa-IR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -90,9 +109,10 @@ export function SummaryPage({
   const storageRows = [
     { label: "عکس‌های سفره", icon: Images, countText: fa(storage.photos.count) + " عکس", bytes: storage.photos.bytes },
     { label: "پیام‌های صوتی", icon: AudioLines, countText: fa(storage.audio.count) + " پیام", bytes: storage.audio.bytes },
+    { label: "ویدیوهای روی سرور", icon: Video, countText: fa(storage.video?.count ?? 0) + " ویدیو", bytes: storage.video?.bytes ?? 0 },
     { label: "فایل‌های ضمیمه", icon: Files, countText: fa(storage.files.count) + " فایل", bytes: storage.files.bytes },
   ]
-  const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes
+  const storageTotal = storage.photos.bytes + storage.audio.bytes + storage.files.bytes + (storage.video?.bytes ?? 0)
   const voiceShare = liveItems > 0 ? Math.round((liveAudio / liveItems) * 100) : 0
   const referredShare = referrals.total > 0 ? Math.round((referrals.referred / referrals.total) * 100) : 0
   const usernameShare = extra.usersTotal > 0 ? Math.round((extra.usersWithUsername / extra.usersTotal) * 1000) / 10 : 0
@@ -130,6 +150,7 @@ export function SummaryPage({
         </span>}
       </div>
       {tab === "overview" && <>
+        <DashboardTasks rates={rates} server={server} onServer={() => setTab("server")} />
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:gap-5" aria-label="شاخص‌های اصلی">
           <StatCard label="سفره‌ها" value={fa(liveSofrehs)} icon={Layers} tone={2}
             delta={deltaOf(today, extra.sofrehsYesterday)} hint={fa(today) + " امروز"}
@@ -184,9 +205,13 @@ export function SummaryPage({
         </SectionCard>
           <SectionCard
             title="فضای ذخیره‌سازی"
-            description={storage.source === "s3" ? "فایل‌های ذخیره‌شده در باکت" : "فایل‌های روی دیسک سرور"}
+            description={storage.source === "s3" ? "عکس، صدا و فایل از باکت و ویدیو از دیسک سرور" : "فایل‌های روی دیسک سرور"}
             action={<HardDrive className="size-5 text-muted-foreground" />}
           >
+            {rates.tasks?.diskUsed != null && <div className="mb-4 space-y-2 text-xs">
+              <p>مصرف کل دیسک سرور · {fa(rates.tasks.diskUsed)}٪</p>
+              <ProgressBar value={rates.tasks.diskUsed} max={100} />
+            </div>}
             <ul className="divide-y">
               {storageRows.map((row) => {
                 const Icon = row.icon
@@ -339,13 +364,13 @@ export function SummaryPage({
 
 // Static reports do not need to re-render with every live rate sample.
 const OverviewCharts = memo(function OverviewCharts({ slug, series, itemTypes, total }: {
-  slug: string; series: AdminDay[]; itemTypes: ItemKindCount[]; total: number
+  slug?: string; series: AdminDay[]; itemTypes: ItemKindCount[]; total: number
 }) {
   return (
     <section className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
       <SectionCard
         title="روند فعالیت روزانه"
-        action={
+        action={slug &&
           <Link href={`/${slug}/activity`} prefetch={false} className="inline-flex items-center gap-1 text-xs font-medium text-gold hover:underline">
             جزئیات فعالیت
             <ChevronLeft className="size-3.5" />

@@ -105,6 +105,7 @@ export type PrefixStats = { count: number; bytes: number }
 
 export type StorageStats = {
   photos: PrefixStats
+  video: PrefixStats
   audio: PrefixStats
   files: PrefixStats
   source: "s3" | "local"
@@ -112,7 +113,7 @@ export type StorageStats = {
 
 export type TopGuest = { guest: string; n: number; last: number }
 
-export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files" | "voice" | "upload"
+export type SofrehFilter = "all" | "empty" | "full" | "multi" | "files" | "voice" | "upload" | "reported"
 
 export type AdminGuest = { id: string; guest: string; kind: PublicItem["kind"]; page: number; created_at: number; voice: boolean; file: boolean; reported: boolean }
 
@@ -164,6 +165,18 @@ export interface UmamiStats {
 export type RateWindow = { count1m: number; count5m: number; count60m: number; perSec: number; perMin: number }
 
 export type AdminRates = {
+  unreadOrders: number
+  tasks?: {
+    unanswered: number
+    orders: number
+    claims: number
+    pending: number
+    failed: number
+    reported: number
+    today: number
+    yesterday: number
+    diskUsed: number | null
+  }
   requests: RateWindow
   items: RateWindow
   sofrehs: RateWindow

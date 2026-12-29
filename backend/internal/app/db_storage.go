@@ -13,6 +13,7 @@ type DirStats struct {
 }
 
 type StorageStats struct {
+	Video  DirStats `json:"video"`
 	Photos DirStats `json:"photos"`
 	Audio  DirStats `json:"audio"`
 	Files  DirStats `json:"files"`
@@ -58,7 +59,7 @@ func fetchStorageStats() (StorageStats, bool) {
 		go func() { defer wg.Done(); files, ok3 = s3ListPrefix("files/") }()
 		wg.Wait()
 		if ok1 && ok2 && ok3 {
-			return StorageStats{Photos: photos, Audio: audio, Files: files, Source: "s3"}, true
+			return StorageStats{Photos: photos, Audio: audio, Files: files, Video: dirStats(videoDir()), Source: "s3"}, true
 		}
 		return localStorageStats(), false
 	}
@@ -70,6 +71,7 @@ func localStorageStats() StorageStats {
 		Photos: dirStats(uploadDir()),
 		Audio:  dirStats(audioDir()),
 		Files:  dirStats(fileDir()),
+		Video:  dirStats(videoDir()),
 		Source: "local",
 	}
 }

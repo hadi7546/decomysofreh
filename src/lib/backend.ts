@@ -93,7 +93,7 @@ export const getAboutPage = cache(() => fetchPage<AboutPage>("/api/page/about"))
 // X-Admin-Slug header so the backend can answer isAdminPath / 404 without
 // the slug landing in its access logs as a path.
 
-export type AdminSession = { isAdminPath: boolean; signedIn: boolean; counts: AdminCounts | null }
+export type AdminSession = { role: string; username: string; isAdminPath: boolean; signedIn: boolean; counts: AdminCounts | null }
 
 export const getAdminSession = cache((slug: string) =>
   fetchPage<AdminSession>("/api/page/admin/session", { "x-admin-slug": slug }),
@@ -138,6 +138,7 @@ export type CapacityStats = {
 export type AdminSettingsProps = {
   fileUploadEnabled: boolean
   audioEnabled: boolean
+  videoEnabled: boolean
   carpetThemeEnabled: boolean
   paidItemsEnabled: boolean
   maxSofrehs: number

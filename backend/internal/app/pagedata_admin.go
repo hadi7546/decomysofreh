@@ -415,16 +415,24 @@ func serverMetrics() ServerMetrics {
 // Counts are never exposed on a wrong slug, even with a valid cookie.
 func handlePageAdminSession(w http.ResponseWriter, r *http.Request) {
 	isPath := isAdminPath(r.Header.Get("X-Admin-Slug"))
-	signedIn := isPath && adminSignedIn(r)
+	var username, role string
+	if isPath {
+		username, role = adminIdentity(r)
+	}
+	signedIn := role != ""
 	var counts map[string]int
 	if signedIn {
 		c := adminCounts()
+		if role == "analyst" {
+			c.Unread, c.UnreadOrders = 0, 0
+		}
 		counts = map[string]int{"unread": c.Unread, "unreadOrders": c.UnreadOrders, "sofrehs": c.Sofrehs, "items": c.Items}
 	}
 	noStoreJSON(w, map[string]any{
 		"isAdminPath": isPath,
 		"signedIn":    signedIn,
-		"counts":      counts,
+		"role":        role, "username": username,
+		"counts": counts,
 	})
 }
 
@@ -444,7 +452,12 @@ func adminPageData(w http.ResponseWriter, r *http.Request, props func() map[stri
 // topSofrehs/topGuests/referralStats 5, adminActivity 30,
 // recentItems 8).
 func handlePageAdminSummary(w http.ResponseWriter, r *http.Request) {
-	if !adminSignedIn(r) {
+	_, role := adminIdentity(r)
+	if role == "analyst" {
+		noStoreJSON(w, analystSummary())
+		return
+	}
+	if role != "owner" && role != "manager" {
 		w.WriteHeader(404)
 		return
 	}
@@ -617,6 +630,7 @@ func handlePageAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return map[string]any{
 			"fileUploadEnabled":  fileUploadEnabled(),
 			"audioEnabled":       audioEnabled(),
+			"videoEnabled":       videoEnabled(),
 			"carpetThemeEnabled": carpetThemeEnabled(),
 			"paidItemsEnabled":   paidItemsEnabled(),
 			"maxSofrehs":         maxSofrehs(),
@@ -675,4 +689,20 @@ func handlePageAdminGallery(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	noStoreJSON(w, map[string]any{"total": total, "items": items})
+}
+
+// Build the analyst response from an allowlist, without fetching recent
+// letters, reading personal rankings or sampling the host.
+func analystSummary() map[string]any {
+	agg, at := cachedSummary()
+	return analystSummaryProps(agg, at, adminStats(), adminRates())
+}
+
+func analystSummaryProps(agg map[string]any, at int64, stats AdminStats, rates AdminRates) map[string]any {
+	stats.Contacts, stats.Unread, stats.MaxSofrehs = 0, 0, 0
+	return map[string]any{
+		"stats": stats, "extra": agg["extra"], "itemTypes": agg["itemTypes"],
+		"series": agg["series"], "designs": agg["designs"], "totalGuests": agg["totalGuests"],
+		"computedAt": at, "rates": ratesForRole(rates, "analyst"),
+	}
 }

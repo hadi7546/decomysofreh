@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +39,19 @@ func waitForStorage(t *testing.T, want int64) StorageStats {
 // A slow S3 listing must not block the caller, and once it lands the
 // S3 totals replace the local placeholder.
 func TestStorageStatsS3Totals(t *testing.T) {
+	previous := dataDir
+	dataDir = t.TempDir()
+	defer func() { dataDir = previous }()
+	if err := os.MkdirAll(videoDir(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(videoDir(), "test"), []byte("video"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if st := localStorageStats(); st.Video != (DirStats{1, 5}) {
+		t.Fatal(st)
+	}
+
 	oldHook := s3ListPrefix
 	oldEndpoint, oldBucket, oldAccess, oldSecret := s3Endpoint, s3Bucket, s3AccessKey, s3SecretKey
 	defer func() {
@@ -66,6 +81,9 @@ func TestStorageStatsS3Totals(t *testing.T) {
 		t.Fatalf("first call should serve the local placeholder, got %q", st.Source)
 	}
 	st = waitForStorage(t, 2316)
+	if st.Video != (DirStats{1, 5}) {
+		t.Fatal("S3 totals omitted local video", st)
+	}
 	if st.Photos.Count != 314 {
 		t.Fatalf("photos count = %d, want 314", st.Photos.Count)
 	}

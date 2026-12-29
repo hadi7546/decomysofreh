@@ -84,13 +84,15 @@ type AdminRates struct {
 	At         int64    `json:"at"`
 	// Top stat row of the summary page, so it can poll this same
 	// endpoint and update in place instead of waiting for a refresh.
-	ItemsTotal   int `json:"itemsTotal"`
-	SofrehsToday int `json:"sofrehsToday"`
-	ItemsToday   int `json:"itemsToday"`
-	PeopleToday  int `json:"peopleToday"`
-	TotalGuests  int `json:"totalGuests"`
-	AudioCount   int `json:"audioCount"`
-	Unread       int `json:"unread"`
+	ItemsTotal   int             `json:"itemsTotal"`
+	SofrehsToday int             `json:"sofrehsToday"`
+	ItemsToday   int             `json:"itemsToday"`
+	PeopleToday  int             `json:"peopleToday"`
+	TotalGuests  int             `json:"totalGuests"`
+	AudioCount   int             `json:"audioCount"`
+	Unread       int             `json:"unread"`
+	UnreadOrders int             `json:"unreadOrders"`
+	Tasks        *DashboardTasks `json:"tasks,omitempty"`
 }
 
 func etaSeconds(count, max int, perSec float64) *float64 {
@@ -101,11 +103,11 @@ func etaSeconds(count, max int, perSec float64) *float64 {
 	return &eta
 }
 
-// The summary page polls rates every 10s and every summary load
+// The summary page polls rates every 25s and every summary load
 // embeds them. Cache stale-while-revalidate just under the poll
 // interval: polls answer instantly, one background refresh per
-// cycle keeps the numbers a few seconds old at most. The query
-// itself is only indexed range counts; the unique-guest distinct
+// cycle keeps the numbers a few seconds old at most. The inbox classification and
+// payment counts share this snapshot. The unique-guest distinct
 // scans that used to ride it every 9s now come from their own
 // longer-lived caches (cachedTotalGuests/cachedGuestsToday).
 var ratesCache swrCache[AdminRates]
@@ -119,7 +121,7 @@ func computeAdminRates() AdminRates {
 	nowSec := now / 1000
 	today := dayStart(now)
 	var items1, items5, items60, sof1, sof5, sof60 int64
-	var itemsTotal, sofrehsToday, itemsToday, audioCount, unread int
+	var itemsTotal, sofrehsToday, itemsToday, audioCount, unread, unreadOrders int
 	_ = sqldbRead.QueryRow(`
 		SELECT
 			(SELECT COUNT(*) FROM item WHERE created_at > ?),
@@ -132,12 +134,13 @@ func computeAdminRates() AdminRates {
 			(SELECT COUNT(*) FROM sofreh WHERE page = 0 AND created_at >= ?),
 			(SELECT COUNT(*) FROM item WHERE created_at >= ?),
 			(SELECT COUNT(*) FROM item INDEXED BY item_audio WHERE audio_enc IS NOT NULL),
-			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL)`,
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL AND NOT (`+orderRelatedExpr+`)),
+			(SELECT COUNT(*) FROM contact WHERE read = 0 AND archived_at IS NULL AND (`+orderRelatedExpr+`))`,
 		now-60_000, now-300_000, now-3_600_000,
 		now-60_000, now-300_000, now-3_600_000,
 		today, today).
 		Scan(&items1, &items5, &items60, &sof1, &sof5, &sof60,
-			&itemsTotal, &sofrehsToday, &itemsToday, &audioCount, &unread)
+			&itemsTotal, &sofrehsToday, &itemsToday, &audioCount, &unread, &unreadOrders)
 	count := logicalSofrehCount()
 	max := maxSofrehs()
 	sofrehs := rateWindow(sof1, sof5, sof60)
@@ -159,16 +162,28 @@ func computeAdminRates() AdminRates {
 		EtaSeconds: etaSeconds(count, max, sofrehs.PerSec),
 		At:         now,
 		ItemsTotal: itemsTotal, SofrehsToday: sofrehsToday, ItemsToday: itemsToday,
-		PeopleToday: cachedGuestsToday(), TotalGuests: cachedTotalGuests(), AudioCount: audioCount, Unread: unread,
+		PeopleToday: cachedGuestsToday(), TotalGuests: cachedTotalGuests(), AudioCount: audioCount, Unread: unread, UnreadOrders: unreadOrders, Tasks: dashboardTasks(today),
 	}
 }
 
 // GET /api/page/admin/rates: the dashboard rates section polls this
-// every 10s. Admin-session gated like the other page-data endpoints.
+// every 25s. Admin-session gated like the other page-data endpoints.
 func handlePageAdminRates(w http.ResponseWriter, r *http.Request) {
-	if !adminSignedIn(r) {
+	_, role := adminIdentity(r)
+	if role != "analyst" && role != "manager" && role != "owner" {
 		w.WriteHeader(404)
 		return
 	}
-	noStoreJSON(w, adminRates())
+	noStoreJSON(w, ratesForRole(adminRates(), role))
+}
+
+func ratesForRole(rates AdminRates, role string) AdminRates {
+	if role == "analyst" {
+		return AdminRates{
+			Count: rates.Count, ItemsTotal: rates.ItemsTotal, At: rates.At,
+			SofrehsToday: rates.SofrehsToday, ItemsToday: rates.ItemsToday,
+			PeopleToday: rates.PeopleToday, TotalGuests: rates.TotalGuests, AudioCount: rates.AudioCount,
+		}
+	}
+	return rates
 }
