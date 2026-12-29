@@ -31,16 +31,16 @@ func TestNormalizeUsername(t *testing.T) {
 	}
 }
 
-func TestCreateSofrehRequiresUsername(t *testing.T) {
-	oldDir, oldDB, oldRead := dataDir, sqldb, sqldbRead
-	defer func() { dataDir, sqldb, sqldbRead = oldDir, oldDB, oldRead }()
-	dataDir = t.TempDir()
-	if err := openDB(); err != nil {
-		t.Fatal(err)
-	}
-	defer sqldb.Close()
-	defer sqldbRead.Close()
+func setupCreationTest(t *testing.T) {
+	t.Helper()
+	setupReferralTest(t)
+	previous := hits
+	hits = newHitTable()
+	t.Cleanup(func() { hits = previous })
+}
 
+func creationRequest(t *testing.T, username, design string, photo []byte) *http.Request {
+	t.Helper()
 	priv, err := ecdh.P256().GenerateKey(crand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -51,24 +51,43 @@ func TestCreateSofrehRequiresUsername(t *testing.T) {
 		"x": base64.RawURLEncoding.EncodeToString(pub[1:33]),
 		"y": base64.RawURLEncoding.EncodeToString(pub[33:65]),
 	})
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fields := map[string]string{
+		"name": "تارا", "design": design,
+		"kdfSalt": strings.Repeat("A", 22), "authKey": strings.Repeat("A", 43),
+		"pubKey":     string(pubKey),
+		"wrappedKey": `{"iv":"` + strings.Repeat("A", 16) + `","ct":"` + strings.Repeat("A", 120) + `"}`,
+	}
+	if username != "" {
+		fields["username"] = username
+	}
+	for k, v := range fields {
+		if err := mw.WriteField(k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if photo != nil {
+		part, err := mw.CreateFormFile("image", "photo.jpg")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(photo); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/sofreh", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return req
+}
+
+func TestCreateSofrehRequiresUsername(t *testing.T) {
+	setupCreationTest(t)
 	create := func(username string) *httptest.ResponseRecorder {
-		var body bytes.Buffer
-		mw := multipart.NewWriter(&body)
-		fields := map[string]string{
-			"name": "تارا", "design": "toranj",
-			"kdfSalt": strings.Repeat("A", 22), "authKey": strings.Repeat("A", 43),
-			"pubKey":     string(pubKey),
-			"wrappedKey": `{"iv":"` + strings.Repeat("A", 16) + `","ct":"` + strings.Repeat("A", 120) + `"}`,
-		}
-		if username != "" {
-			fields["username"] = username
-		}
-		for k, v := range fields {
-			_ = mw.WriteField(k, v)
-		}
-		_ = mw.Close()
-		req := httptest.NewRequest("POST", "/api/sofreh", &body)
-		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req := creationRequest(t, username, "toranj", nil)
 		rec := httptest.NewRecorder()
 		handleCreateSofreh(rec, req)
 		return rec

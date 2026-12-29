@@ -92,3 +92,39 @@ func TestBadScryptBusyRetryAfter(t *testing.T) {
 		t.Fatalf("busy body missing retry fields: %s", body)
 	}
 }
+
+// Concurrent reservations must enforce the same account/IP limit as
+// sequential attempts, before any expensive password verification starts.
+func TestConcurrentLoginReservations(t *testing.T) {
+	previous := fails
+	fails = newHitTable()
+	t.Cleanup(func() { fails = previous })
+	const account = "reservation-test"
+	r := httptest.NewRequest("POST", "/", nil)
+	start := make(chan struct{})
+	results := make(chan int64, 3*loginPairLimit)
+	for range cap(results) {
+		go func() {
+			<-start
+			stamp, ok := beginLoginAttempt(r, account)
+			if !ok {
+				stamp = 0
+			}
+			results <- stamp
+		}()
+	}
+	close(start)
+	var stamps []int64
+	for range cap(results) {
+		if stamp := <-results; stamp != 0 {
+			stamps = append(stamps, stamp)
+		}
+	}
+	if len(stamps) != loginPairLimit || !loginLocked(r, account) {
+		t.Fatalf("reserved %d attempts, expected exactly %d", len(stamps), loginPairLimit)
+	}
+	clearLoginAttempt(r, account, stamps[0])
+	if _, ok := beginLoginAttempt(r, account); !ok || !loginLocked(r, account) {
+		t.Fatal("clearing a successful attempt must free exactly one reservation")
+	}
+}
