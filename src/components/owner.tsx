@@ -1,13 +1,11 @@
 "use client"
 
-import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, KeyRoundIcon, LanguagesIcon, LinkIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SearchIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
-import Link from "next/link"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { BookOpenIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, DownloadIcon, FileDownIcon, AtSignIcon, ClapperboardIcon, GlobeIcon, EyeIcon, EyeOffIcon, HeartIcon, ImageDownIcon, ImageUpIcon, KeyRoundIcon, LanguagesIcon, LogOutIcon, MicIcon, SnowflakeIcon, PaperclipIcon, PencilIcon, PlayIcon, ScrollTextIcon, SearchIcon, SettingsIcon, Share2Icon, Trash2Icon, VideoIcon, XIcon } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { normalizeUsername, useUsernameAvailability } from "@/hooks/use-username-availability"
 import { AdminSofrehPanel } from "@/components/admin-sofreh-panel"
 import { ItemArt } from "@/components/art/items"
-import { FalDrawer } from "@/components/guest"
 import { FalView } from "@/components/fal"
 import { InstallSofreh } from "@/components/install-sofreh"
 import { PushNotify, PushPrompt } from "@/components/push-notify"
@@ -16,7 +14,6 @@ import { Logo } from "@/components/logo"
 import { jalali } from "@/components/landing"
 import { ShareButton } from "@/components/share"
 import { WalkingCat } from "./walking-cat"
-import { VideoPlayer } from "./video-message"
 import { VoicePlayer } from "./voice-player"
 import { CatArt, CAT_VARIANTS, type CatVariant } from "./cat-art"
 import { SnowOverlay } from "@/components/snow"
@@ -30,25 +27,30 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { toastManager } from "@/components/ui/toast"
-import { CARPETS, designImage, ITEMS, CAT_POSITIONS, CAT_PRICE, DECOR_BUNDLE_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type PublicItem, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
-import { decryptWrappedPkcs8, deriveKeys, open as openSealed, openBytes, isVideoEnc, openVideoBytes, type VideoEnc, openFileBytes, openFileMeta, type AudioEnc, type FileEnc, type FileMeta, type Sealed } from "@/lib/e2e"
+import { CARPETS, designImage, ITEMS, CAT_PRICE, DECOR_BUNDLE_PRICE, SNOW_PRICE, humanSize, type CarpetKey, type CatPosition, type Sofreh, type SofrehLanguage, type ThemeVars } from "@/lib/catalog"
+import { open as openSealed, isVideoEnc, type FileMeta } from "@/lib/e2e"
 import type { Ghazal } from "@/lib/types"
 import { clearMySofrehIf, saveMySofrehRecord } from "@/lib/my-sofreh"
-import { changePassword, forgetKey, loadKey, ownerAuthKey, ownerLogin, unlockWithPassword } from "@/lib/owner-key"
-import { PasswordChecklist, passwordChecks } from "@/components/password-checklist"
+import { forgetKey, loadKey, ownerAuthKey, unlockWithPassword } from "@/lib/owner-key"
 import { canRecordVideo, downloadFile, messageImageFilename, messageLink, renderMessageImage, renderVoiceVideo, shareOrDownload, shareTextLink, voiceFilename } from "@/lib/owner-export"
 import { cn } from "@/lib/utils"
 import { openDaramet } from "@/lib/daramet-open"
 import { matchesSearch } from "@/lib/message-search"
 
-type OwnerItem = PublicItem & { message?: string; messageAppend?: string; enc?: Sealed | null; encAppend?: Sealed[] | null; falId?: number | null; videoEnc?: VideoEnc | null; audioEnc?: AudioEnc | null; fileEnc?: FileEnc | null }
+import { ExportLettersPdf } from "./owner/export-letters-pdf"
+import { ItemDrawer, OwnerVideo } from "./owner/item-drawer"
+import { ChangePassword, Login, Restore, UnlockKey } from "./owner/owner-access"
+import { isImageName, type OwnerData, type OwnerItem, type PdfMedia } from "./owner/types"
+import { useOwnerAttachments } from "./owner/use-owner-attachments"
 
-// Decrypted media for one letter's PDF export: the photo is painted
-// into the page, voice/video/file ride inside the PDF as attachments.
-type PdfMedia = {
-  photo: Blob | null
-  files: { name: string; mime: string; data: Uint8Array; desc: string }[]
-  failed: number
+const EMPTY_ITEMS: OwnerItem[] = []
+const EMPTY_MESSAGES: Record<string, string> = {}
+const EMPTY_FILE_METAS: Record<string, FileMeta> = {}
+
+function hasPhoto(item: OwnerItem, fileMeta?: FileMeta) {
+  return item.fileEnc
+    ? !!fileMeta && (fileMeta.mime.startsWith("image/") || isImageName(fileMeta.name))
+    : !!item.fileName && isImageName(item.fileName)
 }
 
 // The fal endpoint is cheap and cached server-side, but on Yalda night the
@@ -62,10 +64,6 @@ async function fetchFal(id?: number): Promise<Ghazal | null> {
   }
   return null
 }
-
-// An attached picture is previewed inline; anything else stays a download.
-const isImageName = (n: string) => /\.(jpe?g|png|gif|webp|avif|bmp|ico)$/i.test(n)
-type Data = { sofreh: Sofreh; unlockAt: number; unlocked: boolean; pages: { sofreh: Sofreh; items: OwnerItem[] }[]; keys: { kdfSalt: string; wrappedKey: string } }
 
 const ONBOARDING_SLIDES = [
   { icon: null, title: "یلدات مبارک", text: "سفره‌ات باز شد. ممنون که سفره‌ات رو به ما سپردی و این شب رو با ما شریک شدی؛ حالا نوبت خوندن حرف‌هاییه که برات چیدن." },
@@ -203,19 +201,21 @@ export function Owner({ id, name, themeVars, deletedAt, restoreUntil }: OwnerPro
 }
 
 function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | "themeVars">) {
-  const [data, setData] = useState<Data | "login" | "error" | null>(null)
+  const [data, setData] = useState<OwnerData | "login" | "error" | null>(null)
   const sessionRequest = useRef<AbortController | null>(null)
-  const [open, setOpen] = useState<OwnerItem | null>(null)
+  const [openId, setOpen] = useState<string | null>(null)
   // the private key lives only in this browser; messages are decrypted here
   const [key, setKey] = useState<CryptoKey | null | undefined>(undefined)
-  const [plain, setPlain] = useState<Record<string, string>>({})
-  // decrypted voice notes, one blob URL per item, fetched only when the owner taps play
-  const [audioUrls, setAudioUrls] = useState<Record<string, string>>({})
-  const [audioBusy, setAudioBusy] = useState<string | null>(null)
-  // sealed attachments: metadata decrypted here, bytes fetched+decrypted on open
-  const [fileMetas, setFileMetas] = useState<Record<string, FileMeta>>({})
-  const [fileUrls, setFileUrls] = useState<Record<string, string>>({})
-  const [fileBusy, setFileBusy] = useState<string | null>(null)
+  const ownerData = typeof data === "object" ? data : null
+  const unlocked = ownerData?.unlocked ?? false
+  const rawItems = useMemo(() => ownerData?.pages.flatMap((page) => page.items) ?? EMPTY_ITEMS, [ownerData])
+  const openRaw = rawItems.find((item) => item.id === openId)
+  const { get: attachment, read: readAttachment, previewFile: loadFile, readMeta } = useOwnerAttachments(unlocked ? key : undefined, rawItems)
+  const [messages, setMessages] = useState<{ items: OwnerItem[]; key: CryptoKey; entries: Record<string, string> }>()
+  const [metadata, setMetadata] = useState<{ items: OwnerItem[]; key: CryptoKey; entries: Record<string, FileMeta> }>()
+  const plain = messages?.items === rawItems && messages.key === key ? messages.entries : EMPTY_MESSAGES
+  const fileMetas = metadata?.items === rawItems && metadata.key === key ? metadata.entries : EMPTY_FILE_METAS
+
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
   const [tab, setTab] = useState<"sofreh" | "arastani" | "settings">("sofreh")
@@ -274,6 +274,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   // then go home. Signing back in needs the password again.
   async function logout(pageIds: string[]) {
     setLogoutBusy(true)
+    setKey(undefined)
     await fetch("/api/sofreh/" + id + "/owner/logout", { method: "POST" }).catch(() => null)
     await Promise.all(pageIds.map((pid) => forgetKey(pid)))
     clearMySofrehIf(pageIds)
@@ -320,72 +321,25 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
       return false
     }
     setOpen(null)
+    setData((current) => current && typeof current === "object" ? {
+      ...current,
+      pages: current.pages.map((page) => ({ ...page, items: page.items.filter((item) => item.id !== it.id) })),
+    } : current)
     toastManager.add({ title: "چیدنی حذف شد.", type: "success" })
     await load()
     return true
   }
 
-  // Fetch and decrypt a voice note here; the plain bytes never leave
-  // this device except inside an export the owner asks for.
-  async function audioBlob(it: OwnerItem): Promise<Blob | null> {
-    if (!key || !it.audioEnc) return null
-    const res = await fetch("/api/item/" + it.id + "/audio").catch(() => null)
-    if (!res?.ok) return null
-    try {
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      const plainBytes = await openBytes(key, it.audioEnc, bytes)
-      return new Blob([plainBytes], { type: it.audioEnc.mime })
-    } catch {
-      return null
-    }
+  function playAudio(it: OwnerItem) {
+    void readAttachment(it, "audio", { preview: true, error: "صدا باز نشد، دوباره امتحان کن." })
   }
 
-  async function playAudio(it: OwnerItem) {
-    if (!key || !it.audioEnc || audioUrls[it.id]) return
-    setAudioBusy(it.id)
-    const blob = await audioBlob(it)
-    setAudioBusy(null)
-    if (!blob) return toastManager.add({ title: "صدا باز نشد، دوباره امتحان کن.", type: "error" })
-    setAudioUrls((m) => ({ ...m, [it.id]: URL.createObjectURL(blob) }))
-  }
-
-  async function loadFile(it: OwnerItem, silent = false): Promise<string | null> {
-    if (fileUrls[it.id]) return fileUrls[it.id]
-    if (!key || !it.fileEnc || fileBusy === it.id) return null
-    setFileBusy(it.id)
-    const res = await fetch("/api/item/" + it.id + "/file").catch(() => null)
-    if (!res?.ok) {
-      setFileBusy(null)
-      if (!silent) toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
-      return null
-    }
-    try {
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      const plainBytes = await openFileBytes(key, it.fileEnc, bytes)
-      const meta = fileMetas[it.id] ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
-      if (meta) setFileMetas((m) => ({ ...m, [it.id]: meta }))
-      const url = URL.createObjectURL(new Blob([plainBytes], { type: meta?.mime || "application/octet-stream" }))
-      setFileUrls((m) => ({ ...m, [it.id]: url }))
-      setFileBusy(null)
-      return url
-    } catch {
-      if (!silent) toastManager.add({ title: "عکس باز نشد، دوباره امتحان کن.", type: "error" })
-    }
-    setFileBusy(null)
-    return null
-  }
-
-  // Attached photo source for reels/exports: sealed photos are decrypted
-  // on this device first; legacy plaintext photos load owner-only.
+  // Legacy plaintext photos are still served by the owner-only endpoint.
   async function photoSrc(it: OwnerItem): Promise<string | null> {
-    if (!it.fileEnc) return it.fileName && isImageName(it.fileName) ? "/api/item/" + it.id + "/file" : null
-    if (!key) return null
-    const meta = fileMetas[it.id] ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
-    if (!meta || !(meta.mime.startsWith("image/") || isImageName(meta.name))) return null
-    return loadFile(it)
+    if (!it.fileEnc) return hasPhoto(it) ? "/api/item/" + it.id + "/file" : null
+    const meta = fileMetas[it.id] ?? await readMeta(it.fileEnc)
+    return hasPhoto(it, meta ?? undefined) ? loadFile(it) : null
   }
-  const hasPhoto = (it: OwnerItem) =>
-    it.fileEnc ? !!(fileMetas[it.id] && (fileMetas[it.id].mime.startsWith("image/") || isImageName(fileMetas[it.id].name))) : !!(it.fileName && isImageName(it.fileName))
 
   const load = useCallback(async () => {
     sessionRequest.current?.abort()
@@ -396,11 +350,13 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     if (signal.aborted) return
     if (res?.status === 401) {
       setKey(undefined)
+      setMessages(undefined)
+      setMetadata(undefined)
       setOpen(null)
       setReelsOpen(false)
       return setData("login")
     }
-    const d: Data | null = res?.ok ? await res.json().catch(() => null) : null
+    const d: OwnerData | null = res?.ok ? await res.json().catch(() => null) : null
     if (signal.aborted) return
     if (!d) return setData("error")
     // Save this sofreh on the device once its owner session is verified.
@@ -413,7 +369,6 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     return () => sessionRequest.current?.abort()
   }, [load])
 
-  const unlocked = typeof data === "object" && !!data?.unlocked
   useEffect(() => {
     if (!unlocked) return
     let cancelled = false
@@ -433,61 +388,62 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   }, [data])
 
   useEffect(() => {
-    if (typeof data !== "object" || !data || !key) return
-    // Main letter plus any chunks the guest appended later, joined
-    // in order; each chunk was sealed separately in the guest browser.
+    if (!unlocked || !key) return
+    let cancelled = false
+    // Each appended chunk was sealed separately. Keep them in letter order.
     Promise.all(
-      data.pages
-        .flatMap((p) => p.items)
-        .filter((it) => it.enc || it.encAppend?.length)
-        .map(async (it) => {
-          const parts: string[] = []
-          if (it.enc) parts.push(await openSealed(key, it.enc).catch(() => "این پیام باز نشد."))
-          for (const chunk of it.encAppend ?? []) parts.push(await openSealed(key, chunk).catch(() => "این پیام باز نشد."))
-          return [it.id, parts.join("\n\n")] as const
-        }),
-    ).then((pairs) => setPlain(Object.fromEntries(pairs)))
+      rawItems.filter((it) => it.enc || it.encAppend?.length).map(async (it) => {
+        const parts: string[] = []
+        if (it.enc) parts.push(await openSealed(key, it.enc).catch(() => "این پیام باز نشد."))
+        for (const chunk of it.encAppend ?? []) parts.push(await openSealed(key, chunk).catch(() => "این پیام باز نشد."))
+        return [it.id, parts.join("\n\n")] as const
+      }),
+    ).then((pairs) => {
+      if (!cancelled) setMessages({ items: rawItems, key, entries: Object.fromEntries(pairs) })
+    })
     Promise.all(
-      data.pages
-        .flatMap((p) => p.items)
-        .filter((it) => it.fileEnc)
-        .map(async (it) => [it.id, await openFileMeta(key, it.fileEnc!).catch(() => null)] as const),
-    ).then((pairs) => setFileMetas(Object.fromEntries(pairs.filter(([, m]) => m)) as Record<string, FileMeta>))
-  }, [data, key])
+      rawItems.flatMap((it) => it.fileEnc ? [readMeta(it.fileEnc).then((meta) => [it.id, meta] as const)] : []),
+    ).then((pairs) => {
+      if (!cancelled) setMetadata({ items: rawItems, key, entries: Object.fromEntries(pairs.filter(([, meta]) => meta)) as Record<string, FileMeta> })
+    })
+    return () => { cancelled = true }
+  }, [key, rawItems, readMeta, unlocked])
 
-  // Opening a letter with a sealed picture fetches+decrypts it for preview.
+  // Opening a letter with a sealed attachment fetches it for the preview.
   useEffect(() => {
-    if (open?.fileEnc && key && !fileUrls[open.id]) void loadFile(open)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, key])
+    if (openRaw?.fileEnc) void loadFile(openRaw)
+  }, [openRaw, loadFile])
 
-  // Reels reading: decrypt attached photos ahead of scrolling to them,
-  // one at a time and silently, so a sofreh full of photos does not
-  // burst the rate limit or toast errors the owner never asked for.
+  // Load reader photos in sequence to avoid a burst of requests.
   useEffect(() => {
-    if (!reelsOpen || typeof data !== "object" || !data?.unlocked) return
-    let stop = false
+    if (!reelsOpen || !unlocked) return
+    let cancelled = false
     void (async () => {
-      for (const it of data.pages.flatMap((pg) => pg.items)) {
-        if (stop) return
-        if (hasPhoto(it) && it.fileEnc && !fileUrls[it.id]) await loadFile(it, true)
+      for (const it of rawItems) {
+        if (cancelled) return
+        if (it.fileEnc && hasPhoto(it, fileMetas[it.id])) await loadFile(it, true)
       }
     })()
-    return () => { stop = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reelsOpen, data, fileMetas])
+    return () => { cancelled = true }
+  }, [reelsOpen, unlocked, rawItems, fileMetas, loadFile])
 
-  async function falFor(it: OwnerItem): Promise<Ghazal | null> {
-    if (!it.falId) return null
-    if (falMap[it.falId]) return falMap[it.falId]
-    const ghazal = await fetchFal(it.falId)
-    if (ghazal) {
-      setFalMap((m) => ({ ...m, [ghazal.id]: ghazal }))
-      setFalFailed((m) => ({ ...m, [it.falId!]: false }))
-    } else {
-      setFalFailed((m) => ({ ...m, [it.falId!]: true }))
-    }
-    return ghazal
+  const falRequests = useRef(new Map<number, Promise<Ghazal | null>>())
+
+  function falFor(id: number): Promise<Ghazal | null> {
+    if (falMap[id]) return Promise.resolve(falMap[id])
+    const pending = falRequests.current.get(id)
+    if (pending) return pending
+    const request = fetchFal(id).then((ghazal) => {
+      if (ghazal) {
+        setFalMap((current) => ({ ...current, [id]: ghazal }))
+        setFalFailed((current) => ({ ...current, [id]: false }))
+      } else {
+        setFalFailed((current) => ({ ...current, [id]: true }))
+      }
+      return ghazal
+    }).finally(() => { falRequests.current.delete(id) })
+    falRequests.current.set(id, request)
+    return request
   }
 
   // Reels reading: bring each divan item's ghazal in before it scrolls by.
@@ -498,7 +454,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     void (async () => {
       for (const falId of ids.filter((falId) => !falMap[falId])) {
         if (stop) return
-        await falFor({ falId } as OwnerItem)
+        await falFor(falId)
       }
     })()
     return () => { stop = true }
@@ -533,6 +489,9 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     ),
   }))
   const items = pages.flatMap((p) => p.items)
+  const open = items.find((item) => item.id === openId) ?? null
+  const openAudio = attachment(open, "audio")
+  const openFile = attachment(open, "file")
   const searching = unlocked && msgQuery.trim().length > 0
   const visibleItems = searching ? items.filter((it) => matchesSearch(msgQuery, it.guest, it.message, ITEMS[it.kind])) : items
   // The reader follows the same list the owner sees: filtered while
@@ -541,14 +500,14 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   // Username is the user's, stored on the first page; a continuation page
   // opening must not prompt for it again.
   const username = sofreh.username ?? pages.find((p) => p.sofreh.username)?.sofreh.username ?? null
-  const needsKey = unlocked && key === null && items.some((it) => it.enc || it.fileEnc)
+  const needsKey = unlocked && key === null && items.some((it) => it.enc || it.encAppend?.length || it.fileEnc || it.audioEnc || isVideoEnc(it.videoEnc))
   const shareUrl = location.origin + "/s/" + sofreh.id
 
   // Exports after unlock, all rendered on this device from the already
   // decrypted letters: picture, link and voice video.
   const cardFor = (it: OwnerItem) => ({ sofrehName: sofreh.name, guest: it.guest, kind: it.kind, message: it.message ?? "" })
   const cardWithFal = async (it: OwnerItem) => {
-    const ghazal = await falFor(it)
+    const ghazal = it.falId ? await falFor(it.falId) : null
     return { ...cardFor(it), fal: ghazal ? { title: ghazal.title, couplets: ghazal.couplets, summary: ghazal.summary } : null }
   }
 
@@ -573,7 +532,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     if (!canRecordVideo()) return toastManager.add({ title: "این مرورگر ویدیو ساختن رو پشتیبانی نمی‌کنه.", type: "error" })
     setExportBusy("voice:" + it.id)
     setExportProgress(0)
-    const blob = await audioBlob(it)
+    const blob = await readAttachment(it, "audio")
     const file = blob ? await renderVoiceVideo({ ...(await cardWithFal(it)), photoSrc: await photoSrc(it), design: sofreh.design, imageSrc: imageSrc(sofreh) }, blob, setExportProgress) : null
     setExportBusy(null)
     if (!file) return toastManager.add({ title: "ویدیوی صدا ساخته نشد، دوباره امتحان کن.", type: "error" })
@@ -583,9 +542,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   async function downloadAudio(it: OwnerItem) {
     if (exportBusy || !it.audioEnc) return
     setExportBusy("audio:" + it.id)
-    const blob = audioUrls[it.id]
-      ? await fetch(audioUrls[it.id]).then((r) => r.blob()).catch(() => null)
-      : await audioBlob(it)
+    const blob = await readAttachment(it, "audio")
     setExportBusy(null)
     if (!blob) return toastManager.add({ title: "صدا دانلود نشد، دوباره امتحان کن.", type: "error" })
     downloadFile(new File([blob], voiceFilename(it.guest, it.audioEnc.mime, it.id), { type: blob.type || it.audioEnc.mime }))
@@ -598,7 +555,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
   async function pdfMedia(it: OwnerItem): Promise<PdfMedia> {
     const out: PdfMedia = { photo: null, files: [], failed: 0 }
     if (it.audioEnc) {
-      const blob = await audioBlob(it)
+      const blob = await readAttachment(it, "audio")
       if (blob) {
         // A webm/opus attachment has no player in most PDF readers,
         // so the voice rides as MP3; if transcoding fails the
@@ -613,9 +570,9 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
     }
     if (key && isVideoEnc(it.videoEnc)) {
       try {
-        const res = await fetch("/api/item/" + it.id + "/video")
-        if (!res.ok) throw new Error()
-        const bytes = await openVideoBytes(key, it.videoEnc, new Uint8Array(await res.arrayBuffer()))
+        const blob = await readAttachment(it, "video")
+        if (!blob) throw new Error()
+        const bytes = new Uint8Array(await blob.arrayBuffer())
         const ext = it.videoEnc.mime.includes("mp4") ? "mp4" : "webm"
         const name = messageImageFilename(it.guest, it.id).replace(/^پیام-/, "پیام-ویدیویی-").replace(/\.png$/, "." + ext)
         out.files.push({ name, mime: it.videoEnc.mime, data: bytes, desc: "پیام ویدیویی " + it.guest })
@@ -628,11 +585,10 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
         let bytes: Uint8Array<ArrayBuffer>
         let meta: FileMeta | null = fileMetas[it.id] ?? null
         if (it.fileEnc) {
-          if (!key) throw new Error()
-          const res = await fetch("/api/item/" + it.id + "/file")
-          if (!res.ok) throw new Error()
-          bytes = await openFileBytes(key, it.fileEnc, new Uint8Array(await res.arrayBuffer()))
-          meta = meta ?? (await openFileMeta(key, it.fileEnc).catch(() => null))
+          const blob = await readAttachment(it, "file")
+          if (!blob) throw new Error()
+          bytes = new Uint8Array(await blob.arrayBuffer())
+          meta = meta ?? await readMeta(it.fileEnc)
         } else {
           // Legacy plaintext attachment, owner-only endpoint.
           const res = await fetch("/api/item/" + it.id + "/file")
@@ -834,7 +790,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
               )}
               <Board design={p.sofreh.design} imageSrc={imageSrc(p.sofreh)} className={"mx-auto max-w-[380px] lg:w-[min(32rem,calc((100dvh-15rem)*0.75))] lg:max-w-none " + (newest ? "shadow-[0_0_55px_-14px_var(--gold)]" : "")}>
                 {p.items.map((it) => (
-                  <Placed key={it.id} item={it} label={it.guest} compact={items.length > 15} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it)} />
+                  <Placed key={it.id} item={it} label={it.guest} compact={items.length > 15} aria-label={ITEMS[it.kind] + " از " + it.guest} onClick={() => setOpen(it.id)} />
                 ))}
               </Board>
             </div>
@@ -872,7 +828,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
             {unlocked ? "پیام‌ها" : "این سفره رو برات چیدن"}
             {items.length > 0 && <span className="rounded-full bg-gold/15 px-2.5 py-0.5 text-[13px] font-bold text-gold">{fa(items.length)}</span>}
           </h2>
-          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={(id) => falFor({ falId: id } as OwnerItem)} onLoadMedia={pdfMedia} />}
+          {unlocked && items.length > 0 && <ExportLettersPdf sofrehName={sofreh.name} items={items} fileMetas={fileMetas} falMap={falMap} onNeedFal={falFor} onLoadMedia={pdfMedia} />}
         </div>
         {unlocked && items.length > 0 && (
           <div className="mb-3">
@@ -913,7 +869,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
             const file = fileMetas[it.id] ? fileMetas[it.id].name + " · " + humanSize(fileMetas[it.id].size) : it.fileName && it.fileSize != null ? it.fileName + " · " + humanSize(it.fileSize) : null
             return (
             <li key={it.id}>
-              <button type="button" onClick={() => setOpen(it)} className="group flex w-full items-start gap-3.5 rounded-[1.35rem] border border-border/70 bg-card/80 p-4 text-start shadow-[0_10px_30px_-18px_rgb(0_0_0/0.8)] transition duration-200 hover:-translate-y-0.5 hover:border-gold/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60">
+              <button type="button" onClick={() => setOpen(it.id)} className="group flex w-full items-start gap-3.5 rounded-[1.35rem] border border-border/70 bg-card/80 p-4 text-start shadow-[0_10px_30px_-18px_rgb(0_0_0/0.8)] transition duration-200 hover:-translate-y-0.5 hover:border-gold/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60">
                 <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-muted ring-1 ring-border/60">
                   <ItemArt kind={it.kind} className="item-shadow w-10" />
                 </span>
@@ -1049,8 +1005,10 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
             const longTafsir = (fal?.summary?.length ?? 0) > 360
             const tafsirOpen = !!tafsirExpanded[it.id]
             const fileMeta = fileMetas[it.id]
+            const file = attachment(it, "file")
+            const audio = attachment(it, "audio")
             const fileIsImage = fileMeta ? fileMeta.mime.startsWith("image/") || isImageName(fileMeta.name) : it.fileName ? isImageName(it.fileName) : false
-            const hasMedia = hasPhoto(it) || !!it.audioEnc || isVideoEnc(it.videoEnc) || !!it.fileEnc || !!it.fileName
+            const hasMedia = hasPhoto(it, fileMeta) || !!it.audioEnc || isVideoEnc(it.videoEnc) || !!it.fileEnc || !!it.fileName
             return (
             <section key={it.id} className="relative flex h-dvh snap-start flex-col items-center overflow-hidden px-6 pt-14 pb-6 text-center sm:px-8 lg:px-16 lg:py-10">
               <div className="relative flex min-h-0 w-full max-w-md flex-1 flex-col items-center lg:max-w-3xl lg:rounded-[2rem] lg:border lg:border-white/10 lg:bg-white/[0.035] lg:px-16 lg:py-10 lg:shadow-[0_30px_90px_-30px_rgba(0,0,0,0.9)]">
@@ -1062,19 +1020,23 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
                 <ItemArt kind={it.kind} className={"item-shadow shrink-0 " + (hasMedia ? "mt-3 h-14 w-14 object-contain sm:h-16 sm:w-16 lg:h-20 lg:w-20" : "mt-5 h-24 w-24 object-contain sm:h-28 sm:w-28 lg:h-32 lg:w-32")} />
                 <h3 className="mt-3 max-w-full truncate text-[26px] leading-tight font-extrabold lg:text-4xl">{it.guest}</h3>
                 <p className="mt-1 text-sm text-[#cfbea6] lg:text-[15px]">{ITEMS[it.kind]} برای سفره‌ی {sofreh.name}</p>
-                {hasPhoto(it) && (it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file") && (
-                  <img src={it.fileEnc ? fileUrls[it.id] : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-4 max-h-[20dvh] w-full shrink-0 rounded-3xl object-contain lg:max-h-[26dvh]" />
+                {hasPhoto(it, fileMeta) && (it.fileEnc ? file.url : "/api/item/" + it.id + "/file") && (
+                  <img src={it.fileEnc ? file.url : "/api/item/" + it.id + "/file"} alt={"عکس " + it.guest} className="mt-4 max-h-[20dvh] w-full shrink-0 rounded-3xl object-contain lg:max-h-[26dvh]" />
                 )}
-                {hasPhoto(it) && it.fileEnc && !fileUrls[it.id] && <p className="mt-4 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>}
+                {hasPhoto(it, fileMeta) && it.fileEnc && !file.url && (
+                  file.busy
+                    ? <p className="mt-4 shrink-0 text-sm text-[#cfbea6]">دارم عکس رو باز می‌کنم…</p>
+                    : <Button variant="outline" size="xl" className="mt-4 shrink-0" onClick={() => void loadFile(it)}>باز کردن عکس ضمیمه</Button>
+                )}
                 {!fileIsImage && it.fileEnc && key && (
-                  fileUrls[it.id] && fileMeta ? (
-                    <a href={fileUrls[it.id]} download={fileMeta.name} className="mt-4 flex w-full shrink-0 items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-start text-[15px] font-bold text-[#e7b45a] transition hover:bg-white/10 lg:max-w-md">
+                  file.url && fileMeta ? (
+                    <a href={file.url} download={fileMeta.name} className="mt-4 flex w-full shrink-0 items-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-start text-[15px] font-bold text-[#e7b45a] transition hover:bg-white/10 lg:max-w-md">
                       <PaperclipIcon className="size-5 shrink-0" />
                       <span className="min-w-0 flex-1 truncate">{fileMeta.name}</span>
                       <span className="shrink-0 text-sm font-normal text-[#cfbea6]">{humanSize(fileMeta.size)}</span>
                     </a>
                   ) : (
-                    <Button variant="outline" size="xl" className="mt-4 w-full shrink-0 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10 lg:max-w-md" loading={fileBusy === it.id} onClick={() => void loadFile(it)}>
+                    <Button variant="outline" size="xl" className="mt-4 w-full shrink-0 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10 lg:max-w-md" loading={file.busy} onClick={() => void loadFile(it)}>
                       <PaperclipIcon /> باز کردن فایل ضمیمه
                     </Button>
                   )
@@ -1086,14 +1048,14 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
                     <span className="shrink-0 text-sm font-normal text-[#cfbea6]">{humanSize(it.fileSize)}</span>
                   </a>
                 )}
-                {it.audioEnc && key && (audioUrls[it.id] ? (
-                  <VoicePlayer src={audioUrls[it.id]} onDownload={() => void downloadAudio(it)} downloadBusy={exportBusy === "audio:" + it.id} className="mt-4 shrink-0 lg:max-w-md" />
+                {it.audioEnc && key && (audio.url ? (
+                  <VoicePlayer src={audio.url} onDownload={() => void downloadAudio(it)} downloadBusy={exportBusy === "audio:" + it.id} className="mt-4 shrink-0 lg:max-w-md" />
                 ) : (
-                  <Button size="xl" className="mt-4 w-full shrink-0 lg:max-w-md" loading={audioBusy === it.id} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
+                  <Button size="xl" className="mt-4 w-full shrink-0 lg:max-w-md" loading={audio.busy} onClick={() => playAudio(it)}><PlayIcon /> پخش پیام صوتی</Button>
                 ))}
                 {key && isVideoEnc(it.videoEnc) && (
                   <div className="mt-4 w-full shrink-0 lg:max-w-md">
-                    <OwnerVideo id={it.id} meta={it.videoEnc} priv={key} english={sofreh.language === "en"} />
+                    <OwnerVideo key={JSON.stringify(it.videoEnc)} english={sofreh.language === "en"} load={() => readAttachment(it, "video")} />
                   </div>
                 )}
                 {!key && (it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc) && (
@@ -1140,7 +1102,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
                     ) : falFailed[it.falId] ? (
                       <div className="mt-10 pb-6">
                         <p className="text-sm text-[#cfbea6]">فال حافظ باز نشد.</p>
-                        <Button variant="outline" size="lg" className="mt-3 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10" onClick={() => { setFalFailed((m) => ({ ...m, [it.falId!]: false })); void falFor(it) }}>
+                        <Button variant="outline" size="lg" className="mt-3 border-white/20 bg-transparent text-[#f6eddd] hover:bg-white/10" onClick={() => { setFalFailed((m) => ({ ...m, [it.falId!]: false })); void falFor(it.falId!) }}>
                           <BookOpenIcon /> دوباره باز کن
                         </Button>
                       </div>
@@ -1174,7 +1136,7 @@ function OwnerSession({ id, name, themeVars }: Pick<OwnerProps, "id" | "name" | 
           })}
         </div>
       )}
-      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={open ? audioUrls[open.id] : undefined} audioBusy={open ? audioBusy === open.id : false} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={open ? fileUrls[open.id] : undefined} fileBusy={open ? fileBusy === open.id : false} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDownloadAudio={downloadAudio} onDelete={deleteItem} onClose={() => setOpen(null)} />
+      <ItemDrawer english={sofreh.language === "en"} item={open} unlocked={unlocked} unlockAt={unlockAt} priv={key ?? null} audioUrl={openAudio.url} audioBusy={openAudio.busy} onPlay={playAudio} fileMeta={open ? fileMetas[open.id] : undefined} fileUrl={openFile.url} fileBusy={openFile.busy} onLoadFile={loadFile} exportBusy={exportBusy} exportProgress={exportProgress} onExportImage={exportMessageImage} onExportLink={exportMessageLink} onExportVoice={exportVoiceVideo} onDownloadAudio={downloadAudio} onLoadVideo={(item) => readAttachment(item, "video")} onNeedFal={falFor} onDelete={deleteItem} onClose={() => setOpen(null)} />
       <AdminSofrehPanel id={id} />
     </main>
     </ThemeVarsProvider>
@@ -1957,644 +1919,5 @@ function Countdown({ unlockAt, count }: { unlockAt: number; count: number }) {
         ))}
       </div>
     </div>
-  )
-}
-
-function Restore({ id, name, restoreUntil, themeVars }: { id: string; name: string; restoreUntil: number; themeVars?: ThemeVars }) {
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const leftHours = Math.max(0, Math.ceil((restoreUntil - Date.now()) / 3600000))
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    const authKey = await ownerAuthKey(id, password).catch(() => null)
-    const res = authKey
-      ? await fetch("/api/sofreh/" + id + "/owner/restore", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ authKey }),
-        }).catch(() => null)
-      : null
-    if (res?.ok) return location.reload()
-    setBusy(false)
-    const d = await res?.json().catch(() => null)
-    setError(d?.error ?? "برنگشت، دوباره امتحان کن.")
-  }
-
-  return (
-    <ThemeVarsProvider vars={themeVars}>
-    <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
-      {themeVars && <ThemeBackdrop />}
-      <div className="mb-8 self-start"><HeaderBrand /></div>
-      <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name} حذف شده</h1>
-      <p className="mt-1 text-[15px] leading-7 text-muted-foreground">
-        هنوز حدود {fa(leftHours)} ساعت فرصت داری برش گردونی. بعد از اون برای همیشه پاک می‌شه. برای برگردوندنش رمزت رو بزن.
-      </p>
-      <form onSubmit={submit} className="mt-6 space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="restore-password">رمز</Label>
-          <Input
-            id="restore-password"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="h-11 text-base"
-            aria-invalid={!!error}
-          />
-          {error && (
-            <p role="alert" className="text-sm text-destructive-foreground">
-              {error}
-            </p>
-          )}
-        </div>
-        <Button type="submit" size="xl" className="w-full" loading={busy}>
-          برگردوندن سفره
-        </Button>
-      </form>
-    </main>
-    </ThemeVarsProvider>
-  )
-}
-
-function Login({ id, name, onDone, themeVars }: { id: string; name: string; onDone: () => void; themeVars?: ThemeVars }) {
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    const r = await ownerLogin(id, password).catch(() => ({ error: "اینترنت قطع شد، دوباره امتحان کن." }))
-    setBusy(false)
-    if (!r.error) return onDone()
-    setError(r.error)
-  }
-
-  return (
-    <ThemeVarsProvider vars={themeVars}>
-    <main className={"mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-6 pb-16" + (themeVars ? " isolate" : "")} style={themeVars as React.CSSProperties}>
-      {themeVars && <ThemeBackdrop />}
-      <div className="mb-8 self-start"><HeaderBrand /></div>
-      <h1 className="text-2xl leading-[1.6] font-extrabold">سفره‌ی {name}</h1>
-      <p className="mt-1 text-[15px] text-muted-foreground">این صفحه مخصوص خودته. رمزی رو که موقع ساختن سفره گذاشتی وارد کن.</p>
-      <form onSubmit={submit} className="mt-6 space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor="password">رمز</Label>
-          <Input
-            id="password"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="h-11 text-base"
-            aria-invalid={!!error}
-          />
-          {error && (
-            <p role="alert" className="text-sm text-destructive-foreground">
-              {error}
-            </p>
-          )}
-        </div>
-        <Button type="submit" size="xl" className="w-full" loading={busy}>
-          ورود
-        </Button>
-      </form>
-    </main>
-    </ThemeVarsProvider>
-  )
-}
-
-// Change password from the logged-in session, no current password
-// needed. The session stays valid after the change.
-function ChangePassword({ id }: { id: string }) {
-  const [password, setPassword] = useState("")
-  const [password2, setPassword2] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState(false)
-  const valid = passwordChecks(password).every((c) => c.ok) && password === password2
-  return (
-    <div className="mt-6 border-t border-foreground/10 pt-5">
-      <h3 className="mb-1 flex items-center gap-2 text-base font-bold"><KeyRoundIcon className="size-5" />تغییر رمز</h3>
-      <p className="mb-3 text-sm leading-6 text-muted-foreground">
-        رمز جدید رو بزن؛ رمز قبلی لازم نیست و بعد از عوض شدنش هم از سفره بیرون نمی‌ری. هشدار: هر کسی که به همین حساب واردشده دسترسی داشته باشه می‌تونه رمز رو عوض کنه، پس گوشی و مرورگرت رو دست کسی نده.
-      </p>
-      <form
-        className="space-y-3"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          if (!valid || busy) return
-          setBusy(true)
-          setError(null)
-          setDone(false)
-          const r = await changePassword(id, password).catch(() => ({ error: "رمز عوض نشد، دوباره امتحان کن." }))
-          setBusy(false)
-          if (r.error) return setError(r.error)
-          setPassword("")
-          setPassword2("")
-          setDone(true)
-          toastManager.add({ title: "رمزت عوض شد.", type: "success" })
-        }}
-      >
-        <div className="space-y-2">
-          <Label htmlFor="new-password">رمز جدید</Label>
-          <Input id="new-password" type="password" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="new-password2">تکرار رمز جدید</Label>
-          <Input id="new-password2" type="password" required autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} className="h-11 text-base" aria-invalid={password2.length > 0 && password !== password2} />
-        </div>
-        <PasswordChecklist password={password} password2={password2} />
-        {error && <p role="alert" className="text-sm leading-6 text-destructive-foreground">{error}</p>}
-        {done && <p className="text-sm font-bold text-gold">رمزت عوض شد. از این به بعد با رمز جدید وارد شو.</p>}
-        <Button type="submit" size="xl" className="w-full" loading={busy} disabled={!valid}>تغییر رمز</Button>
-      </form>
-    </div>
-  )
-}
-
-function UnlockKey({ onPassword }: { onPassword: (password: string) => Promise<boolean> }) {
-  const [password, setPassword] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
-  return (
-    <form
-      className="mt-6 space-y-3 rounded-2xl border border-gold/40 bg-card p-5"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        setBusy(true)
-        setError(false)
-        const ok = await onPassword(password)
-        setBusy(false)
-        setError(!ok)
-      }}
-    >
-      <p className="text-[15px] leading-7">پیام‌ها رمزنگاری شدن و فقط با رمز خودت باز می‌شن. رمزت رو بزن تا روی این دستگاه باز بشن.</p>
-      <Input type="password" required autoComplete="current-password" aria-label="رمز" value={password} onChange={(e) => setPassword(e.target.value)} className="h-11 text-base" aria-invalid={error} />
-      {error && <p role="alert" className="text-sm text-destructive-foreground">رمز درست نیست.</p>}
-      <Button type="submit" size="xl" className="w-full" loading={busy}>
-        باز کردن پیام‌ها
-      </Button>
-    </form>
-  )
-}
-
-function ItemDrawer({
-  english,
-  item,
-  unlocked,
-  unlockAt,
-  priv,
-  audioUrl,
-  audioBusy,
-  onPlay,
-  fileMeta,
-  fileUrl,
-  fileBusy,
-  onLoadFile,
-  exportBusy,
-  exportProgress,
-  onExportImage,
-  onExportLink,
-  onExportVoice,
-  onDownloadAudio,
-  onDelete,
-  onClose,
-}: {
-  english: boolean
-  item: OwnerItem | null
-  unlocked: boolean
-  unlockAt: number
-  priv: CryptoKey | null
-  audioUrl?: string
-  audioBusy?: boolean
-  onPlay?: (it: OwnerItem) => void
-  fileMeta?: FileMeta
-  fileUrl?: string
-  fileBusy?: boolean
-  onLoadFile?: (it: OwnerItem) => void
-  exportBusy?: string | null
-  exportProgress?: number
-  onExportImage?: (it: OwnerItem) => void
-  onExportLink?: (it: OwnerItem) => void
-  onExportVoice?: (it: OwnerItem) => void
-  onDownloadAudio?: (it: OwnerItem) => void
-  onDelete?: (it: OwnerItem) => Promise<boolean>
-  onClose: () => void
-}) {
-  const [fal, setFal] = useState<Ghazal | null>(null)
-  const [falOpen, setFalOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [deleteOpen, setDeleteOpen] = useState(false)
-  const [deleteBusy, setDeleteBusy] = useState(false)
-  useEffect(() => { setDeleteOpen(false) }, [item?.id])
-
-  async function openFal() {
-    if (fal?.id !== item?.falId) {
-      setBusy(true)
-      const ghazal = item?.falId ? await fetchFal(item.falId) : null
-      setBusy(false)
-      if (!ghazal) return toastManager.add({ title: "الان به دیوان حافظ دسترسی نداریم، کمی بعد امتحان کن.", type: "error" })
-      setFal(ghazal)
-    }
-    setFalOpen(true)
-  }
-
-  return (
-    <>
-      <Drawer open={!!item} onOpenChange={(o) => !o && onClose()}>
-        <DrawerPopup showBar className="mx-auto w-full max-w-[min(100vw,28rem)] lg:max-w-3xl">
-          {item && (
-            <>
-              <DrawerHeader className="flex-row items-center gap-3 lg:px-8">
-                <ItemArt kind={item.kind} className="item-shadow w-14 shrink-0 lg:w-16" />
-                <div>
-                  <DrawerTitle className="text-xl lg:text-2xl">{item.guest}</DrawerTitle>
-                  <DrawerDescription>{ITEMS[item.kind]}</DrawerDescription>
-                </div>
-              </DrawerHeader>
-              <DrawerPanel className="min-w-0 space-y-4 overflow-x-hidden lg:px-8">
-                {unlocked && item.audioEnc && priv && (
-                  audioUrl ? (
-                    <VoicePlayer src={audioUrl} autoPlay onDownload={() => onDownloadAudio?.(item)} downloadBusy={exportBusy === "audio:" + item.id} />
-                  ) : (
-                    <Button variant="outline" size="xl" className="w-full" loading={audioBusy} onClick={() => onPlay?.(item)}>
-                      <PlayIcon />
-                      پخش صدا
-                    </Button>
-                  )
-                )}
-                {unlocked && priv && isVideoEnc(item.videoEnc) && <OwnerVideo key={item.id} id={item.id} meta={item.videoEnc} priv={priv} english={english} />}
-                {unlocked ? (
-                  <p className="text-[17px] leading-8 whitespace-pre-wrap lg:text-[19px] lg:leading-10">{item.message}</p>
-                ) : (
-                  <p className="rounded-xl bg-muted p-4 text-muted-foreground">پیامش از غروب {jalali(unlockAt)}، شب یلدا، باز می‌شه.</p>
-                )}
-                {unlocked && item.falId ? (
-                  <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={openFal}>
-                    <ScrollTextIcon />
-                    فالی که برات گرفته
-                  </Button>
-                ) : unlocked && item.kind === "divan" ? (
-                  <p className="rounded-xl bg-muted p-4 text-muted-foreground">این مهمون فالی کنار پیامش نگرفته.</p>
-                ) : null}
-                {unlocked && item.fileEnc && priv && (
-                  fileUrl && fileMeta ? (
-                    <>
-                      {(fileMeta.mime.startsWith("image/") || isImageName(fileMeta.name)) && (
-                        <img src={fileUrl} alt={fileMeta.name} className="max-h-80 w-full rounded-xl border object-contain" />
-                      )}
-                      <a href={fileUrl} download={fileMeta.name} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
-                        <PaperclipIcon className="size-5 shrink-0" />
-                        <span className="min-w-0 flex-1 truncate">{fileMeta.name}</span>
-                        <span className="shrink-0 font-normal text-muted-foreground">{humanSize(fileMeta.size)}</span>
-                      </a>
-                    </>
-                  ) : (
-                    <Button variant="outline" size="xl" className="w-full" loading={fileBusy} onClick={() => onLoadFile?.(item)}>
-                      <PaperclipIcon />
-                      باز کردن عکس ضمیمه
-                    </Button>
-                  )
-                )}
-                {unlocked && !item.fileEnc && item.fileName && item.fileSize != null && (
-                  <>
-                    {isImageName(item.fileName) && (
-                      <img src={"/api/item/" + item.id + "/file"} alt={item.fileName} className="max-h-80 w-full rounded-xl border object-contain" />
-                    )}
-                    <a href={"/api/item/" + item.id + "/file"} className="flex items-center gap-2 rounded-xl border bg-card px-4 py-3 text-[15px] font-bold text-gold transition hover:bg-muted">
-                      <PaperclipIcon className="size-5 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
-                      <span className="shrink-0 font-normal text-muted-foreground">{humanSize(item.fileSize)}</span>
-                    </a>
-                  </>
-                )}
-                {unlocked && priv && (
-                  <div className="space-y-2 border-t pt-4">
-                    <p className="text-sm font-bold">خروجی گرفتن از این پیام</p>
-                    <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
-                      <Button variant="outline" size="xl" loading={exportBusy === "image:" + item.id} disabled={!!exportBusy && exportBusy !== "image:" + item.id} onClick={() => onExportImage?.(item)}>
-                        <ImageDownIcon />
-                        عکس پیام
-                      </Button>
-                      <Button variant="outline" size="xl" disabled={!!exportBusy} onClick={() => onExportLink?.(item)}>
-                        <LinkIcon />
-                        لینک پیام
-                      </Button>
-                    </div>
-                    {item.audioEnc && (
-                      <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0">
-                        <Button variant="outline" size="xl" loading={exportBusy === "voice:" + item.id} disabled={!!exportBusy && exportBusy !== "voice:" + item.id} onClick={() => onExportVoice?.(item)}>
-                          <ClapperboardIcon />
-                          {exportBusy === "voice:" + item.id ? fa(Math.round((exportProgress ?? 0) * 100)) + "٪" : "ویدیوی صدا"}
-                        </Button>
-                        <Button variant="outline" size="xl" loading={exportBusy === "audio:" + item.id} disabled={!!exportBusy && exportBusy !== "audio:" + item.id} onClick={() => onDownloadAudio?.(item)}>
-                          <DownloadIcon />
-                          دانلود صدا
-                        </Button>
-                      </div>
-                    )}
-                    <p className="text-xs leading-5 text-muted-foreground">عکس و ویدیو روی همین دستگاه ساخته می‌شن. لینک پیام، خود پیام رو توی لینک داره؛ هرکی لینک رو داشته باشه می‌تونه بخونتش.</p>
-                  </div>
-                )}
-                {onDelete && (
-                  deleteOpen ? (
-                    <div className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-3">
-                      <p className="text-center text-[15px] leading-7">این چیدنی با پیامش برای همیشه از سفره‌ات پاک می‌شه و برنمی‌گرده. مطمئنی؟</p>
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="xl" className="flex-1" onClick={() => setDeleteOpen(false)}>
-                          نه، نگهش دار
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="xl"
-                          className="flex-1"
-                          loading={deleteBusy}
-                          onClick={async () => {
-                            setDeleteBusy(true)
-                            const ok = await onDelete(item)
-                            setDeleteBusy(false)
-                            if (ok) setDeleteOpen(false)
-                          }}
-                        >
-                          آره، حذف کن
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <Button variant="ghost" size="xl" className="w-full text-destructive-foreground" onClick={() => setDeleteOpen(true)}>
-                      <Trash2Icon />
-                      حذف این چیدنی
-                    </Button>
-                  )
-                )}
-              </DrawerPanel>
-            </>
-          )}
-        </DrawerPopup>
-      </Drawer>
-      <FalDrawer ghazal={fal} open={falOpen} onOpenChange={setFalOpen} note={item ? "از طرف " + item.guest : undefined} />
-    </>
-  )
-}
-
-
-function OwnerVideo({ id, priv, meta, english }: { id: string; priv: CryptoKey; meta: VideoEnc; english: boolean }) {
-  const [busy, setBusy] = useState(false)
-  const [blob, setBlob] = useState<Blob | null>(null)
-  const [url, setUrl] = useState("")
-  const t = (fa: string, en: string) => english ? en : fa
-
-  useEffect(() => {
-    if (!blob) return
-    const src = URL.createObjectURL(blob)
-    setUrl(src)
-    return () => URL.revokeObjectURL(src)
-  }, [blob])
-
-  async function play() {
-    setBusy(true)
-    try {
-      const res = await fetch("/api/item/" + id + "/video")
-      if (!res.ok) throw new Error()
-      const bytes = await openVideoBytes(priv, meta, new Uint8Array(await res.arrayBuffer()))
-      setBlob(new Blob([bytes], { type: meta.mime }))
-    } catch {
-      toastManager.add({ title: t("ویدیو باز نشد، دوباره امتحان کن.", "Could not open the video. Try again."), type: "error" })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return url ? <VideoPlayer src={url} fa={!english} autoPlay /> : (
-    <Button variant="outline" size="xl" className="w-full" loading={busy} onClick={play}>
-      <PlayIcon />{t("پخش پیام ویدیویی", "Play video message")}
-    </Button>
-  )
-}
-
-// PDF of all letters, built entirely in this browser from the
-// already-decrypted messages; a file password is optional.
-function ExportLettersPdf({ sofrehName, items, fileMetas, falMap, onNeedFal, onLoadMedia }: { sofrehName: string; items: OwnerItem[]; fileMetas: Record<string, FileMeta>; falMap: Record<number, Ghazal>; onNeedFal: (id: number) => Promise<Ghazal | null>; onLoadMedia: (it: OwnerItem) => Promise<PdfMedia> }) {
-  const [open, setOpen] = useState(false)
-  const [pdfTheme, setPdfTheme] = useState<"dark" | "cream" | "white">("dark")
-  // Media inclusion is the owner's call at export time; default on
-  // (that is what was asked for), with the size cost stated plainly.
-  const [withMedia, setWithMedia] = useState(true)
-  const mediaCount = items.filter((it) => it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc || it.fileName).length
-  const [withPassword, setWithPassword] = useState(false)
-  const [pw, setPw] = useState("")
-  const [pw2, setPw2] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [readyUrl, setReadyUrl] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  function close(next: boolean) {
-    if (busy) return
-    if (!next && readyUrl) URL.revokeObjectURL(readyUrl)
-    if (!next) setReadyUrl(null)
-    setOpen(next)
-  }
-
-  function download(url: string) {
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "namehaye-sofreh.pdf"
-    a.click()
-  }
-
-  async function run() {
-    if (withPassword && pw.length < 4) return setError("رمز PDF حداقل ۴ حرف باشه.")
-    if (withPassword && pw !== pw2) return setError("دو تا رمز یکی نیستن.")
-    setBusy(true)
-    setProgress(0)
-    setError(null)
-    try {
-      const { exportLettersPdf } = await import("@/lib/letters-pdf")
-      // Progress: fal + media fetching/decrypting is the first half,
-      // page painting/encoding the second (all of it when no media).
-      const prepSteps = items.length
-      let prepDone = 0
-      const prep = () => setProgress(Math.round((++prepDone / Math.max(prepSteps, 1)) * (withMedia && mediaCount ? 50 : 20)))
-      // Bring in each letter's fal (deduped by id); a fal that fails
-      // to load is skipped, the letter itself still exports.
-      const falIds = [...new Set(items.map((it) => it.falId).filter((v): v is number => !!v))]
-      const fals = new Map<number, Ghazal>()
-      let skippedFals = 0
-      for (const id of falIds) {
-        const ghazal = falMap[id] ?? (await onNeedFal(id))
-        if (ghazal) fals.set(id, ghazal)
-        else skippedFals++
-      }
-      // Media, when the owner asked for it: decrypted here, photo
-      // painted into the page, voice/video/file embedded in the PDF.
-      const media = new Map<string, PdfMedia>()
-      let skippedMedia = 0
-      for (const it of items) {
-        if (withMedia && (it.audioEnc || isVideoEnc(it.videoEnc) || it.fileEnc || it.fileName)) {
-          const loaded = await onLoadMedia(it).catch(() => null)
-          if (loaded) {
-            media.set(it.id, loaded)
-            skippedMedia += loaded.failed
-          } else skippedMedia++
-        }
-        prep()
-      }
-      const letters = items.map((it) => {
-        const loaded = media.get(it.id)
-        const voice = loaded?.files.find((f) => f.desc.startsWith("پیام صوتی"))
-        const video = loaded?.files.find((f) => f.desc.startsWith("پیام ویدیویی"))
-        const otherFiles = loaded?.files.filter((f) => f !== voice && f !== video) ?? []
-        return {
-          guest: it.guest,
-          kind: ITEMS[it.kind],
-          text: it.message && it.message !== "این پیام هنوز باز نشده." ? it.message : "",
-          fal: it.falId ? (fals.get(it.falId) ?? null) : null,
-          photo: loaded?.photo ?? null,
-          attachments: loaded?.files ?? [],
-          notes: [
-            ...(it.audioEnc ? [voice ? { text: "پیام صوتی ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن", attachment: voice.name } : "پیام صوتی داره"] : []),
-            ...(isVideoEnc(it.videoEnc) ? [video ? { text: "پیام ویدیویی ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن", attachment: video.name } : "پیام ویدیویی داره"] : []),
-            ...otherFiles.map((f) => ({ text: `فایل «${f.name}» ضمیمهٔ همین PDF است؛ روش بزن، اگه باز نشد از بخش ضمیمه‌های PDF بازش کن`, attachment: f.name })),
-            ...(!loaded?.photo && !otherFiles.length && (fileMetas[it.id] || it.fileName) ? ["عکس یا فایل داره"] : []),
-          ],
-        }
-      })
-      const base = withMedia && mediaCount ? 50 : 20
-      const blob = await exportLettersPdf(sofrehName, letters, withPassword ? pw : null, (done, total) =>
-        setProgress(base + Math.round((done / total) * (100 - base))),
-      pdfTheme)
-      const url = URL.createObjectURL(blob)
-      setReadyUrl(url)
-      // Try to start the download right away, but keep the dialog
-      // open with a download button: after a long build some mobile
-      // browsers ignore a programmatic download, and then this tap
-      // is what actually saves the file.
-      download(url)
-      setPw("")
-      setPw2("")
-      const skipped = [
-        ...(skippedFals ? [`فال ${skippedFals.toLocaleString("fa-IR")} نامه نیومد`] : []),
-        ...(skippedMedia ? [`${skippedMedia.toLocaleString("fa-IR")} مدیا باز نشد و نیومد`] : []),
-      ]
-      toastManager.add({ title: skipped.length ? `PDF ساخته شد؛ ${skipped.join(" و ")}.` : "PDF نامه‌ها ساخته شد.", type: "success" })
-    } catch (err) {
-      console.error("letters pdf export failed", err)
-      setError("PDF ساخته نشد، دوباره امتحان کن.")
-    }
-    setBusy(false)
-  }
-
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <FileDownIcon />
-        خروجی PDF نامه‌ها
-      </Button>
-      <Dialog open={open} onOpenChange={close}>
-        <DialogPopup className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>خروجی PDF نامه‌ها</DialogTitle>
-            <DialogDescription>
-              همهٔ نامه‌ها با قالب و لوگوی سایت توی یه PDF میان. فایل همین‌جا توی مرورگرت ساخته می‌شه؛ اگه خواستی می‌تونی روش رمز هم بذاری.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogPanel className="space-y-4">
-            {readyUrl ? (
-              <>
-                <p className="text-sm">PDF ساخته شد و دانلودش شروع شد. اگه دانلود نشد، این دکمه رو بزن:</p>
-                <Button size="xl" className="w-full" onClick={() => download(readyUrl)}>
-                  <FileDownIcon />
-                  دانلود PDF
-                </Button>
-                <Button variant="outline" size="xl" className="w-full" onClick={() => close(false)}>بستن</Button>
-              </>
-            ) : (
-              <>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">تم PDF</p>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="تم PDF">
-                {([
-                  { key: "dark", label: "تیرهٔ سایت", bg: "#171008", ink: "#f6eddd" },
-                  { key: "cream", label: "کرمی روشن", bg: "#f3e5c8", ink: "#33241a" },
-                  { key: "white", label: "سفید ساده", bg: "#ffffff", ink: "#2b2118" },
-                ] as const).map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={pdfTheme === t.key}
-                    disabled={busy}
-                    onClick={() => setPdfTheme(t.key)}
-                    className={"rounded-xl border p-2 text-center transition disabled:opacity-50 " + (pdfTheme === t.key ? "border-[#e7b45a] ring-2 ring-[#e7b45a]/40" : "hover:border-foreground/30")}
-                  >
-                    <span className="mx-auto block h-14 w-10 rounded-[4px] border border-[#e7b45a]/50 p-1" style={{ background: t.bg }}>
-                      <span className="block h-1 rounded-full bg-[#e7b45a]" />
-                      <span className="mt-1.5 block h-1 w-3/4 rounded-full opacity-70" style={{ background: t.ink }} />
-                      <span className="mt-1 block h-1 w-1/2 rounded-full opacity-50" style={{ background: t.ink }} />
-                    </span>
-                    <span className="mt-1.5 block text-xs font-bold">{t.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {mediaCount > 0 && (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={withMedia}
-                disabled={busy}
-                onChange={(e) => { setWithMedia(e.target.checked); setError(null) }}
-                className="mt-0.5 size-5 shrink-0 accent-[#e7b45a]"
-              />
-              <span>
-                عکس، صدا و ویدیوی پیام‌ها هم توی PDF باشه
-                <span className="mt-1 block text-xs leading-5 font-normal text-muted-foreground">
-                  عکس تو صفحهٔ نامه میاد و صدا و ویدیو ضمیمهٔ خود PDF می‌شن؛ حجم فایل بیشتر می‌شه. برای باز کردن ضمیمه‌ها PDF رو با Acrobat یا فایرفاکس باز کن؛ کروم ضمیمه‌ها رو نشون نمی‌ده.
-                </span>
-              </span>
-            </label>
-            )}
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={withPassword}
-                disabled={busy}
-                onChange={(e) => { setWithPassword(e.target.checked); setError(null) }}
-                className="size-5 shrink-0 accent-[#e7b45a]"
-              />
-              <span>روی PDF رمز بذار</span>
-            </label>
-            {withPassword && (<>
-            <div className="space-y-2">
-              <Label htmlFor="pdf-password">رمز فایل PDF</Label>
-              <Input id="pdf-password" type="password" autoComplete="new-password" value={pw} disabled={busy} onChange={(e) => setPw(e.target.value)} className="h-11 text-base" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="pdf-password-2">تکرار رمز</Label>
-              <Input id="pdf-password-2" type="password" autoComplete="new-password" value={pw2} disabled={busy} onChange={(e) => setPw2(e.target.value)} className="h-11 text-base" aria-invalid={!!error} />
-            </div>
-            </>)}
-            {error && <p role="alert" className="text-sm text-destructive-foreground">{error}</p>}
-            <div className="flex gap-2">
-              <Button variant="outline" size="xl" className="flex-1" disabled={busy} onClick={() => close(false)}>بی‌خیال</Button>
-              <Button size="xl" className="flex-1" loading={busy} disabled={withPassword && (!pw || !pw2)} onClick={run}>
-                {busy ? `در حال ساختن… ${progress.toLocaleString("fa-IR")}٪` : "ساختن PDF"}
-              </Button>
-            </div>
-              </>
-            )}
-          </DialogPanel>
-        </DialogPopup>
-      </Dialog>
-    </>
   )
 }
