@@ -1,12 +1,30 @@
 "use client"
 
 import { useLayoutEffect, useRef, useState } from "react"
-import { Envelope } from "@/components/header-brand"
+import { Envelope, envelopeVariantCount } from "@/components/header-brand"
 import { Wordmark } from "@/components/logo"
 import styles from "./splash.module.css"
 
+const storageKey = "splash.nextEnvelope"
+let fallbackIndex: number | undefined
+
+function nextEnvelope() {
+  let index = fallbackIndex ?? Math.floor(Math.random() * envelopeVariantCount)
+  try {
+    const stored = Number(localStorage.getItem(storageKey) ?? NaN)
+    if (Number.isInteger(stored) && stored >= 0 && stored < envelopeVariantCount) index = stored
+    localStorage.setItem(storageKey, String((index + 1) % envelopeVariantCount))
+  } catch {
+    // Keep rotating within this page when browser storage is blocked.
+  }
+  fallbackIndex = (index + 1) % envelopeVariantCount
+  return index
+}
+
 export function Splash() {
   const [dismissed, setDismissed] = useState(false)
+  const [theme, setTheme] = useState<number | null>(null)
+  const selected = useRef<number | null>(null)
   const splash = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -16,6 +34,10 @@ export function Splash() {
 
     const skip = () => setDismissed(true)
     if (window.scrollY) return skip()
+
+    // Choose once per visible splash, including Strict Mode effect replays.
+    selected.current ??= nextEnvelope()
+    setTheme(selected.current)
 
     // Measure the real header, including its responsive margins and any flex shrink.
     const place = (part: HTMLElement, target: Element) => {
@@ -53,7 +75,7 @@ export function Splash() {
         if (event.target === event.currentTarget) setDismissed(true)
       }}
     >
-      <div className={styles.icon}><Envelope index={0} intro /></div>
+      <div className={styles.icon}><Envelope key={theme} index={theme} intro /></div>
       <div className={styles.name}><Wordmark /></div>
     </div>
   )

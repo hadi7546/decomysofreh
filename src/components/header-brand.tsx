@@ -6,6 +6,8 @@ import { EnvelopePaper, EnvelopeSeal, Logo, Wordmark } from "@/components/logo"
 import styles from "./header-brand.module.css"
 
 const designs = ["kashan", "gelim", "termeh", "balochi", "qashqai", "golvani", "lori"]
+const layoutCount = 3
+export const envelopeVariantCount = designs.length * layoutCount
 
 export function Envelope({ index, intro = false }: { index: number | null; intro?: boolean }) {
   // Keep the previous fabric in place until the next SVG has loaded.
@@ -18,7 +20,7 @@ export function Envelope({ index, intro = false }: { index: number | null; intro
     <span className={styles.mark} data-active={active}>
       <Logo className="size-full" />
       {layers.map((layer) => {
-        const layout = layer % 3
+        const layout = layer % layoutCount
         const design = designs[layer % designs.length]
         return (
           <svg
