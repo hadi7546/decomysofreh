@@ -26,10 +26,18 @@ export SOFREH_SERVER="$(mktemp -d)/server"
 (cd backend && go build -o "$SOFREH_SERVER" ./cmd/server)
 for engine in chromium firefox webkit; do
   BROWSER=$engine node scripts/guest-owner-browser.mjs || exit 1
+  BROWSER=$engine node scripts/admin-browser.mjs || exit 1
 done
 ```
 
-The test uses temporary data, local TLS and simulated microphone and touch
+The admin suite starts a disposable SQLite database and HTTPS proxy. It checks
+keyboard lookup by username and order code, staff-only ticket notes, video
+toggle persistence across navigation, owner confirmation, mobile support access,
+direct URL and API permissions, session revocation, audit history and page width
+at 390 and 1280 pixels. Go tests also exercise the role matrix, workflow conflicts,
+reported boards and payment pagination.
+
+The guest suite uses temporary data, local TLS and simulated microphone and touch
 input. It checks an English mobile guest and a Persian desktop owner.
 Firefox uses a touch-enabled small viewport. No physical devices or live
 payment and storage providers were used.

@@ -15,7 +15,7 @@ The limits are worth knowing:
 
 - The guest name and the item they placed are not encrypted, because they are visible on the carpet. The time of placing and other metadata are public too.
 - If you forget the password, the messages are lost. There is no way to recover them.
-- The site admin panel never shows message text.
+- The admin panel never shows sealed guest message text. Support conversations are separate and visible to authorized staff.
 - Older sofrehs whose messages were stored in plaintext migrate on the owner's first login: the keys are built from the same old password, the messages are sealed and the plaintext is deleted.
 - This encryption keeps the message content away from the server operator, but it does not help if the owner's browser or device is compromised. In theory the server operator could serve different code to the browser; that is what the next section is for.
 
@@ -58,11 +58,28 @@ Environment variables:
 | `UNLOCK_AT` | When messages open, e.g. `2026-12-21T18:00:00+03:30` |
 | `DATA_DIR` | Location of the database file and uploads |
 | `HIDDEN_SOFREHS` | IDs of hidden sofrehs, comma separated |
-| `ADMIN_PATH` | Admin panel path, e.g. `admin-xyz` |
+| `ADMIN_PATH` | Private admin path segment of at least 16 characters |
 | `ADMIN_PASSWORD_HASH` | Admin panel password hash in the form `scrypt$<salt>$<hash>` |
 | `CF_BEACON_TOKEN` | Cloudflare Web Analytics token; empty means disabled |
 
 For deploying to a server, see `DEPLOY.md`.
+
+## Admin access
+
+Sign in with the configured admin password and an empty username for owner access.
+Only the owner can manage staff accounts, revoke sessions and read the audit log.
+Changes to accounts and sessions require the owner's password again. Changing a
+role ends that account's sessions.
+
+Existing named accounts default to manager. Managers have operational access
+except for owner-only controls. Support can handle messages and orders. Finance
+can handle orders, payments, gifts and donations. Analysts see aggregate
+dashboard and traffic statistics. The server checks permissions on each request.
+
+The backend creates the role, audit, ticket workflow and internal note tables
+on startup. No manual data conversion is needed. Deploy the backend and frontend
+together. Staff account writes now require `confirmPassword`, and creation also
+requires a `role`. Internal ticket notes stay in the admin panel.
 
 ## License
 
