@@ -16,28 +16,72 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 <!-- END:nextjs-agent-upgrade -->
 
-## Codex orchestration
+## T3 Code orchestration
 
-For complex development tasks, automatically use subagents for separable work.
-Keep simple changes local. The lead (prefer GPT-6.3 Astra) owns architecture,
-cross-cutting changes, difficult debugging, integration and final verification.
+Use GPT-6.3 Astra with medium reasoning as the lead. Astra owns architecture,
+acceptance criteria, cross-cutting changes, difficult debugging, high-risk
+decisions, integration and final verification. Keep simple changes local.
+For complex work, automatically delegate well-scoped tasks that can be
+verified independently. Only the lead may delegate.
 
-- Use `writing-plans` to define dependencies, acceptance criteria and checks.
-- Use `dispatching-parallel-agents` for independent investigations, test
-  analysis and reviews. Parallel edits require disjoint file ownership and
-  agreed interfaces. Sequence dependent changes.
-- Use `subagent-driven-development` for scoped implementation tasks. Give each
-  agent its file scope, relevant context, expected result and verification
-  command. Preserve concurrent edits. Check requirements and code quality
-  before integrating. Only the lead delegates.
-- Prefer lightweight workers. Use `gpt-6-luna` with high reasoning for narrow,
-  repeatable checks and `gpt-6.2-sol` with medium reasoning for routine coding
-  and tests. Use isolated context (`fork_turns: "none"`) for explicit model
-  selection and pass relevant project instructions. If a model is unavailable
-  or a task becomes ambiguous, return it to the lead.
-- Inspect the combined diff and run relevant checks, including `npm run build`
-  for app changes when feasible. Report any unverified behavior.
+### Routing and cost controls
 
-For homepage animation work, use lightweight subagents for independent motion
-and mobile accessibility checks. Keep integration and visual verification with
-the lead. Check touch, keyboard, reverse scroll and reduced motion.
+Use T3 `delegate_task` with provider `fx` and an explicit model from this table.
+Choose the smallest sufficient worker for each task. Skip unnecessary stages.
+
+| Task | T3 model slug |
+| --- | --- |
+| Discovery, sanitized logs, test reproduction, small fixes | `gateway:deepseek/deepseek-v4.1-flash-1214` |
+| Implementation and tests with defined interfaces | `gateway:zai/glm-5.3` |
+| Complex implementation or difficult independent review | `gateway:zai/glm-5.4` |
+
+Before dispatch, confirm the parent is Astra Medium and the fx instance uses
+a Token Pass-scoped key. Accept existing user confirmation or trusted
+configuration. Never request or print the key. A Vercel sign-in or positive
+balance alone does not establish a spending limit.
+
+If the parent differs, the credential scope is uncertain, T3 delegation is
+unavailable or the route cannot be pinned, stop before dispatch and report
+the blocker. On quota, authorization or routing errors, stop and report the
+failed route. Never retry automatically, switch to paid fallback, or substitute
+native Codex or fx subagents, shell agents or another provider.
+
+### Planning and execution
+
+- Use `writing-plans` to identify dependencies, acceptance criteria and checks.
+- Use `dispatching-parallel-agents` to separate independent investigations,
+  test analysis and reviews. Prefer one worker. Run at most two at a time,
+  only for independent tasks. Keep reviews read-only.
+- Use `subagent-driven-development` for scoped implementation and review.
+  Apply these skills through T3 only. Ignore any conflicting native agent,
+  model-selection or fan-out defaults.
+- Agree on interfaces before parallel edits. Give each editor a separate
+  isolated T3 worktree and disjoint file ownership. Serialize overlapping
+  or dependent edits and any edits that cannot be isolated.
+- Give each worker a goal, owned paths, exclusions, relevant project rules,
+  sanitized context, acceptance criteria and a targeted verification command.
+  Include the Next.js documentation requirement for every coding task.
+  Never share secrets or production data.
+
+Include these constraints in every worker brief:
+
+> Stay within scope and preserve concurrent edits. Do not delegate, change
+> credentials, access secrets or production data, deploy, push or run
+> destructive commands. Return ambiguous decisions and blockers to Astra.
+> In at most 300 words, report findings and changed files with file:line
+> references where applicable, tests run and results or reasons skipped,
+> and remaining risks or blockers.
+
+### Integration and verification
+
+Inspect each targeted diff and verify important findings against the code.
+Check requirements and code quality before integrating. Avoid repeating a
+worker's investigation. Inspect the combined diff, run relevant checks and
+include `npm run build` for app changes when feasible. Report failed checks,
+unverified behavior and any routing failures. Do not deploy, push or run
+destructive commands.
+
+For homepage animation work, use DeepSeek for independent motion and mobile
+accessibility checks when delegation is warranted. Astra owns integration
+and visual verification. Check touch, keyboard navigation, reverse scrolling
+and reduced motion. Distinguish observed browser behavior from static review.
