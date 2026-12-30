@@ -388,6 +388,10 @@ func handleAdminContactReply(w http.ResponseWriter, r *http.Request) {
 		}
 		reply = &cleaned
 	}
+	if !adminCanEditTicket(r, id) {
+		w.WriteHeader(404)
+		return
+	}
 	if !replyContact(id, reply) {
 		w.WriteHeader(404)
 		return
@@ -420,6 +424,10 @@ func handleAdminContactModerate(w http.ResponseWriter, r *http.Request) {
 	action, actionOK := jsField(b, "action").(string)
 	if !idOK || utf16Len(id) > 40 || !actionOK {
 		bad(w, "درخواست نامعتبره.", 400)
+		return
+	}
+	if !adminCanEditTicket(r, id) {
+		w.WriteHeader(404)
 		return
 	}
 	done := false
@@ -493,7 +501,7 @@ func handleAdminSearch(w http.ResponseWriter, r *http.Request) {
 	limit := adminLimit(r, 30)
 	offset := adminOffset(r)
 	switch filter {
-	case "all", "empty", "full", "multi", "files", "voice", "upload":
+	case "all", "empty", "full", "multi", "files", "voice", "upload", "reported":
 	default:
 		bad(w, "فیلتر نامعتبره.", 400)
 		return

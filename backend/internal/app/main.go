@@ -134,7 +134,34 @@ func Run() {
 		startDarametPoller()
 		startPlusSyncPoller()
 	}
-	mux := http.NewServeMux()
+	mux := newServerMux()
+	handler := requestCounter(globalHeaders(gzipMiddleware(mux)))
+	if readOnly {
+		// Phase-2 read routes only: refuse anything that could write.
+		// /stats/api/send is a pure proxy POST (no DB/file writes).
+		inner := handler
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.URL.Path != "/stats/api/send" {
+				http.Error(w, "read-only", http.StatusMethodNotAllowed)
+				return
+			}
+			inner.ServeHTTP(w, r)
+		})
+	}
+	log.Printf("yalda-go listening on %s:%s data=%s unlockAt=%d readOnly=%v", host, port, dataDir, unlockAtMs, readOnly)
+	// Header/idle timeouts only: no Read/WriteTimeout, so large file
+	// uploads, voice downloads and OG rendering are never cut off.
+	srv := &http.Server{
+		Addr:              host + ":" + port,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	log.Fatal(srv.ListenAndServe())
+}
+
+func newServerMux() *http.ServeMux {
+	mux := policyMux{http.NewServeMux()}
 	// public
 	mux.HandleFunc("POST /api/sofreh", handleCreateSofreh)
 	mux.HandleFunc("GET /api/username/check", handleUsernameCheck)
@@ -282,6 +309,13 @@ func Run() {
 	mux.HandleFunc("GET /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("POST /api/admin/accounts", handleAdminAccounts)
 	mux.HandleFunc("DELETE /api/admin/accounts", handleAdminAccounts)
+	mux.HandleFunc("PATCH /api/admin/accounts", handleAdminAccounts)
+	mux.HandleFunc("GET /api/admin/sessions", handleAdminSessions)
+	mux.HandleFunc("DELETE /api/admin/sessions", handleAdminSessions)
+	mux.HandleFunc("GET /api/admin/audit", handleAdminAudit)
+	mux.HandleFunc("GET /api/admin/lookup", handleAdminLookup)
+	mux.HandleFunc("POST /api/admin/ticket-workflow", handleTicketWorkflow)
+	mux.HandleFunc("POST /api/admin/video", func(w http.ResponseWriter, r *http.Request) { adminToggle(w, r, "video_enabled", videoEnabled) })
 	registerPlusSalesRoutes(mux)
 	mux.HandleFunc("POST /api/admin/paid-orders", handleAdminPaidOrderUpdate)
 	mux.HandleFunc("GET /api/admin/gifts", handleAdminGiftList)
@@ -316,32 +350,12 @@ func Run() {
 	mux.HandleFunc("GET /stats/script.js", handleUmamiScript)
 	mux.HandleFunc("POST /stats/api/send", handleUmamiSend)
 
-	handler := requestCounter(globalHeaders(gzipMiddleware(mux)))
-	if readOnly {
-		// Phase-2 read routes only: refuse anything that could write.
-		// /stats/api/send is a pure proxy POST (no DB/file writes).
-		inner := handler
-		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.URL.Path != "/stats/api/send" {
-				http.Error(w, "read-only", http.StatusMethodNotAllowed)
-				return
-			}
-			inner.ServeHTTP(w, r)
-		})
-	}
-	log.Printf("yalda-go listening on %s:%s data=%s unlockAt=%d readOnly=%v", host, port, dataDir, unlockAtMs, readOnly)
-	// Header/idle timeouts only: no Read/WriteTimeout, so large file
-	// uploads, voice downloads and OG rendering are never cut off.
-	srv := &http.Server{
-		Addr:              host + ":" + port,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-	log.Fatal(srv.ListenAndServe())
+	return mux.ServeMux
 }
 
-func registerPlusSalesRoutes(mux *http.ServeMux) {
+func registerPlusSalesRoutes(mux interface {
+	HandleFunc(string, func(http.ResponseWriter, *http.Request))
+}) {
 	mux.HandleFunc("POST /api/admin/plus-sales/sync", handleAdminPlusSync)
 	mux.HandleFunc("POST /api/admin/plus-sales/import", handleAdminPlusSalesImport)
 	mux.HandleFunc("GET /api/admin/plus-sales", handleAdminPlusSales)

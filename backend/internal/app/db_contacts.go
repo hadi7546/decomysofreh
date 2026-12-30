@@ -7,6 +7,8 @@ import (
 // ── Contact / support replies ──────────────────────────────────────
 
 type ContactMessage struct {
+	TicketStatus string          `json:"ticketStatus,omitempty"`
+	Assignee     string          `json:"assignee,omitempty"`
 	Preview      *string         `json:"preview,omitempty"`
 	ID           string          `json:"id"`
 	Contact      string          `json:"contact"`

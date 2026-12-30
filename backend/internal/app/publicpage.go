@@ -177,7 +177,7 @@ func publicPageJSON() ([]byte, error) {
 var publicPageViewers = map[string]bool{"hadi": true, "lllllllll": true, "tara_mas": true}
 
 func canViewPublicPage(r *http.Request) bool {
-	if hasAdminSession(readCookie(r, adminCookie)) {
+	if adminSignedIn(r) {
 		return true
 	}
 	return publicPageViewers[ownerSessionUsername(r)]

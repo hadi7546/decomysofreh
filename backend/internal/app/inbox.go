@@ -15,6 +15,9 @@ import (
 // orders=true lists only product-order tickets; orders=false lists
 // general messages only. The two admin sections never mix.
 func inboxPage(ctx context.Context, term string, unread, orders bool, limit, offset int) ([]ContactMessage, error) {
+	return filteredInbox(ctx, term, unread, orders, limit, offset, "", "", false)
+}
+func filteredInbox(ctx context.Context, term string, unread, orders bool, limit, offset int, status, assignee string, codes bool) ([]ContactMessage, error) {
 	ids := []string{}
 	for id, hide := range hidden {
 		if hide {
@@ -40,15 +43,36 @@ func inboxPage(ctx context.Context, term string, unread, orders bool, limit, off
 	}
 	if q := strings.TrimPrefix(strings.TrimSpace(term), "@"); q != "" {
 		args = append(args, q)
-		where += ` AND (instr(lower(contact),lower(?2)) OR instr(lower(telegram),lower(?2))
+		codeMatch := ""
+		if codes && orders {
+			codeMatch = ` OR EXISTS(SELECT 1 FROM payment_claim pc JOIN paid_order po ON po.id=pc.order_id WHERE pc.sender_hash=contact.sender_hash AND pc.sender_hash<>'' AND instr(lower(po.code),lower(?2)))`
+		}
+		where += ` AND (instr(lower(contact.id),lower(?2)) OR instr(lower(contact),lower(?2)) OR instr(lower(telegram),lower(?2))
  OR instr(lower(message),lower(?2)) OR instr(lower(reply),lower(?2))
  OR instr(lower('#'||substr(sender_hash,1,8)),lower(?2))
  OR EXISTS (SELECT 1 FROM contact_message m WHERE m.contact_id=contact.id AND instr(lower(m.message),lower(?2)))
- OR EXISTS (SELECT 1 FROM sofreh WHERE ` + linked + ` AND (instr(lower(name),lower(?2)) OR instr(lower(username),lower(?2)))))`
+ ` + codeMatch + ` OR EXISTS (SELECT 1 FROM sofreh WHERE ` + linked + ` AND (instr(lower(id),lower(?2)) OR instr(lower(name),lower(?2)) OR instr(lower(username),lower(?2)))))`
+	}
+	switch status {
+	case "open":
+		where += " AND " + ticketOpenExpr
+	case "unanswered":
+		where += " AND " + ticketUnansweredExpr
+	case "":
+	default:
+		where += " AND " + ticketStatusExpr + "=?"
+		args = append(args, status)
+	}
+	if assignee != "" {
+		if assignee == "-" {
+			assignee = ""
+		}
+		where += " AND " + ticketAssigneeExpr + "=?"
+		args = append(args, assignee)
 	}
 	rows, err := sqldbRead.QueryContext(ctx, `SELECT `+contactCols+`,
  (SELECT username FROM sofreh WHERE `+linked+` AND username IS NOT NULL ORDER BY created_at DESC LIMIT 1),
- (SELECT substr(message,1,160) FROM contact_message WHERE contact_id=contact.id ORDER BY created_at DESC,rowid DESC LIMIT 1)
+ (SELECT substr(message,1,160) FROM contact_message WHERE contact_id=contact.id ORDER BY created_at DESC,rowid DESC LIMIT 1),`+ticketStatusExpr+`,`+ticketAssigneeExpr+`
  FROM contact WHERE `+where+`
  ORDER BY COALESCE((SELECT MAX(created_at) FROM contact_message WHERE contact_id=contact.id),created_at) DESC,id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
@@ -58,10 +82,12 @@ func inboxPage(ctx context.Context, term string, unread, orders bool, limit, off
 	out := []ContactMessage{}
 	for rows.Next() {
 		var username, preview *string
-		c, err := scanContact(func(dest ...any) error { return rows.Scan(append(dest, &username, &preview)...) })
+		var state, assigned string
+		c, err := scanContact(func(dest ...any) error { return rows.Scan(append(dest, &username, &preview, &state, &assigned)...) })
 		if err != nil {
 			return nil, err
 		}
+		c.TicketStatus, c.Assignee = state, assigned
 		c.Username = username
 		c.Preview = preview
 		c.Thread = []TicketMessage{}
@@ -71,7 +97,8 @@ func inboxPage(ctx context.Context, term string, unread, orders bool, limit, off
 }
 
 func handleInbox(w http.ResponseWriter, r *http.Request) {
-	if !adminSignedIn(r) {
+	user, role := adminIdentity(r)
+	if !ticketRole(role) {
 		w.WriteHeader(404)
 		return
 	}
@@ -89,10 +116,22 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(500)
 			return
 		}
+		if role == "finance" && !c.OrderRelated {
+			w.WriteHeader(404)
+			return
+		}
 		list := []ContactMessage{c}
 		linkContactSofrehs(list)
 		list[0].Thread = threadFor(c.ID)
-		noStoreJSON(w, list[0])
+		details, err := ticketDetails(c, role)
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		noStoreJSON(w, struct {
+			ContactMessage
+			Workflow ticketWorkflow `json:"workflow"`
+		}{list[0], details})
 		return
 	}
 	offset, err := strconv.Atoi(q.Get("offset"))
@@ -100,7 +139,34 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
 		return
 	}
-	rows, err := inboxPage(r.Context(), q.Get("q"), q.Get("unread") == "1", q.Get("order") == "1", 31, offset)
+	orders := q.Get("order") == "1"
+	if role == "finance" && !orders {
+		w.WriteHeader(404)
+		return
+	}
+	status := q.Get("status")
+	switch status {
+	case "", "open", "unanswered", "new", "waiting", "in-progress", "resolved":
+	default:
+		w.WriteHeader(400)
+		return
+	}
+	assignee := ""
+	switch q.Get("assignment") {
+	case "mine":
+		if user == "" {
+			w.WriteHeader(400)
+			return
+		}
+		assignee = user
+	case "unassigned":
+		assignee = "-"
+	case "":
+	default:
+		w.WriteHeader(400)
+		return
+	}
+	rows, err := filteredInbox(r.Context(), q.Get("q"), q.Get("unread") == "1", orders, 31, offset, status, assignee, role != "support")
 	if err != nil {
 		w.WriteHeader(500)
 		return

@@ -148,7 +148,18 @@ func openDB() error {
 			created_at INTEGER NOT NULL,
 			enabled INTEGER NOT NULL DEFAULT 1
 		);
-		CREATE TABLE IF NOT EXISTS owner_recovery (
+		CREATE TABLE IF NOT EXISTS admin_role (
+   username TEXT PRIMARY KEY REFERENCES admin_user(username) ON DELETE CASCADE,
+   role TEXT NOT NULL CHECK(role IN ('manager','support','finance','analyst'))
+  );
+  CREATE TABLE IF NOT EXISTS admin_audit (
+   id INTEGER PRIMARY KEY,
+   username TEXT NOT NULL,
+   action TEXT NOT NULL,
+   target TEXT NOT NULL,
+   created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS owner_recovery (
 			group_id TEXT PRIMARY KEY,
 			email TEXT NOT NULL,
 			wrapped_key TEXT NOT NULL,
@@ -268,6 +279,7 @@ func openDB() error {
 		}
 	}
 	for _, idx := range []string{
+		"CREATE INDEX IF NOT EXISTS item_reported ON item(sofreh_id) WHERE reported=1",
 		"CREATE INDEX IF NOT EXISTS contact_sender ON contact (sender_hash, created_at)",
 		"CREATE INDEX IF NOT EXISTS contact_message_ticket ON contact_message (contact_id, created_at)",
 		"CREATE INDEX IF NOT EXISTS sofreh_referrer ON sofreh (referrer_id)",
@@ -383,5 +395,5 @@ func openDB() error {
 	ensureGiftSchema()
 	ensurePaymentClaimSchema()
 	ensureGroupGiftSchema()
-	return nil
+	return ensureTicketWorkflowSchema()
 }

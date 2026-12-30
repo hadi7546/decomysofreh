@@ -404,7 +404,12 @@ func handleAdminPaidOrders(w http.ResponseWriter, r *http.Request) {
 	stats["total"], stats["claimed"], stats["verified"], stats["used"], stats["rejected"], stats["revenue"] = total, claimed, verified, used, rejected, revenue
 	data := map[string]any{"orders": orders, "darametTokenSet": darametTokenSet(), "enabled": paidItemsEnabled(), "adminTestEnabled": paidAdminTestEnabled(), "stats": stats, "snow": snowSales()}
 	if view != "buyers" {
-		data["activity"] = listPaidActivity()
+		activity, count, clicked, err := listPaidActivity(r)
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		data["activity"], data["activityTotal"], data["clicked"] = activity, count, clicked
 	}
 	if view != "payments" {
 		data["placements"] = listPaidPlacements()
@@ -576,9 +581,51 @@ type paidActivity struct {
 	Placed       bool   `json:"placed"`
 }
 
-func listPaidActivity() []paidActivity {
+// The unpaged API remains available for older clients. Only text search
+// needs to inspect guest names beyond the selected page.
+func listPaidActivity(r *http.Request) ([]paidActivity, int, int, error) {
+	params := r.URL.Query()
 	out := []paidActivity{}
-	rows, err := sqldbRead.Query(`SELECT o.id, o.code, o.kind, o.amount, o.status, o.created_at, o.pay_clicked_at,
+	condition, suffix := "1", ""
+	var args []any
+	var count, clickedCount, offset int
+	letters := strings.NewReplacer("ي", "ی", "ك", "ک", "‌", " ")
+	normalize := func(s string) string {
+		return strings.ToLower(letters.Replace(normalizeDigits(s)))
+	}
+	q := ""
+	labels := map[string]bool{}
+	if params.Has("page") {
+		page, _ := strconv.Atoi(params.Get("page"))
+		offset = max(0, min(page, 10000000)) * 8
+		switch params.Get("filter") {
+		case "clicked":
+			condition = "o.pay_clicked_at IS NOT NULL"
+		case "paid":
+			condition = "o.status IN ('verified','used')"
+		case "placed":
+			condition = "o.status='used' OR EXISTS (SELECT 1 FROM item i WHERE i.id=o.item_id)"
+		case "pending":
+			condition = "o.status IN ('pending','claimed')"
+		case "failed":
+			condition = "o.status IN ('expired','rejected','refunded')"
+		}
+		q = normalize(strings.TrimSpace(params.Get("q")))
+		for _, k := range params["label"] {
+			labels[k] = true
+		}
+		if err := sqldbRead.QueryRowContext(r.Context(), "SELECT count(*), count(o.pay_clicked_at) FROM paid_order o WHERE "+condition).Scan(&count, &clickedCount); err != nil {
+			return nil, 0, 0, err
+		}
+		if q == "" {
+			suffix = " LIMIT 8 OFFSET ?"
+			args = []any{offset}
+		} else {
+			count = 0
+			clickedCount = 0
+		}
+	}
+	rows, err := sqldbRead.QueryContext(r.Context(), `SELECT o.id, o.code, o.kind, o.amount, o.status, o.created_at, o.pay_clicked_at,
 		COALESCE(placed.guest, earlier.guest, ''),
 		CASE WHEN placed.id IS NOT NULL THEN 1 ELSE 0 END,
 		COALESCE(r.id, s.id, o.sofreh_id),
@@ -592,17 +639,17 @@ func listPaidActivity() []paidActivity {
 			WHERE i.guest_hash = o.guest_hash AND i.guest <> '' AND i.admin_item = 0
 			ORDER BY i.created_at DESC LIMIT 1
 		)
-		ORDER BY o.created_at DESC`)
+		WHERE `+condition+` ORDER BY o.created_at DESC, o.id DESC`+suffix, args...)
 	if err != nil {
-		return out
+		return nil, 0, 0, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var a paidActivity
 		var clicked sql.NullInt64
 		var placed int
-		if rows.Scan(&a.ID, &a.Code, &a.Kind, &a.Amount, &a.Status, &a.CreatedAt, &clicked, &a.Guest, &placed, &a.SofrehID, &a.SofrehName) != nil {
-			continue
+		if err := rows.Scan(&a.ID, &a.Code, &a.Kind, &a.Amount, &a.Status, &a.CreatedAt, &clicked, &a.Guest, &placed, &a.SofrehID, &a.SofrehName); err != nil {
+			return nil, 0, 0, err
 		}
 		if clicked.Valid {
 			v := clicked.Int64
@@ -610,9 +657,21 @@ func listPaidActivity() []paidActivity {
 		}
 		a.Placed = placed != 0
 		a.NameKnown = a.Guest != ""
+		if q != "" {
+			if !strings.Contains(normalize(a.Guest), q) && !strings.Contains(normalize(a.Code), q) && !strings.Contains(normalize(a.SofrehName), q) && !strings.Contains(strconv.FormatInt(int64(a.Amount), 10), q) && !labels[a.Kind] && !labels[a.Status] {
+				continue
+			}
+			count++
+			if clicked.Valid {
+				clickedCount++
+			}
+			if count <= offset || len(out) >= 8 {
+				continue
+			}
+		}
 		out = append(out, a)
 	}
-	return out
+	return out, count, clickedCount, rows.Err()
 }
 
 func handleOwnerSnowOrder(w http.ResponseWriter, r *http.Request) {

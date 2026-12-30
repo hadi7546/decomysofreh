@@ -33,6 +33,7 @@ func TestSearchSofrehsScoped(t *testing.T) {
 		`INSERT INTO item VALUES ('i2','a1',2500,'f',NULL)`,
 		`INSERT INTO item VALUES ('i3','a1',2600,NULL,NULL)`,
 		`INSERT INTO item VALUES ('i4','c0',4500,NULL,NULL)`,
+		`ALTER TABLE sofreh ADD COLUMN username TEXT`,
 	} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)

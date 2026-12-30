@@ -42,8 +42,8 @@ func handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	where := "s.page = 0 AND s.creator_hash IS NOT NULL"
 	args := []any{}
 	if q != "" {
-		where += " AND (s.name LIKE ? OR s.username LIKE ?)"
-		args = append(args, "%"+q+"%", "%"+q+"%")
+		where += " AND (instr(lower(s.name),lower(?))>0 OR instr(lower(s.username),lower(?))>0)"
+		args = append(args, q, strings.TrimPrefix(q, "@"))
 	}
 	var total int64
 	_ = sqldbRead.QueryRowContext(r.Context(), "SELECT COUNT(DISTINCT s.creator_hash) FROM sofreh s WHERE "+where, args...).Scan(&total)
@@ -134,5 +134,26 @@ func adminUserDetail(w http.ResponseWriter, short string) {
 		}
 		mrows.Close()
 	}
-	noStoreJSON(w, map[string]any{"id": short, "sofrehs": sofrehs, "support": msgs})
+	orders := []string{}
+	payments, err := sqldbRead.Query(`SELECT o.code FROM paid_order o JOIN sofreh s ON s.id=o.sofreh_id
+        JOIN sofreh root ON root.id=COALESCE(s.group_id,s.id) WHERE root.creator_hash=?
+        ORDER BY o.created_at DESC,o.id DESC LIMIT 20`, hash)
+	if err != nil {
+		w.WriteHeader(500)
+		return
+	}
+	defer payments.Close()
+	for payments.Next() {
+		var code string
+		if payments.Scan(&code) != nil {
+			w.WriteHeader(500)
+			return
+		}
+		orders = append(orders, code)
+	}
+	if payments.Err() != nil {
+		w.WriteHeader(500)
+		return
+	}
+	noStoreJSON(w, map[string]any{"orderCodes": orders, "id": short, "sofrehs": sofrehs, "support": msgs})
 }

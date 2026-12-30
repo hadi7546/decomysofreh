@@ -279,13 +279,14 @@ func recentItems(limit int) []AdminItem {
 // as "all" here — the handler 400s before calling.
 func searchSofrehs(q, filter string, showDeleted bool, limit, offset float64) (int, []AdminSofreh, error) {
 	filterSQL := map[string]string{
-		"all":    "1 = 1",
-		"empty":  "g.items = 0",
-		"full":   "g.latestItems >= " + strconv.Itoa(maxItems),
-		"multi":  "g.pages > 1",
-		"files":  "g.files > 0",
-		"voice":  "g.voices > 0",
-		"upload": "g.design = 'upload'",
+		"all":      "1 = 1",
+		"empty":    "g.items = 0",
+		"full":     "g.latestItems >= " + strconv.Itoa(maxItems),
+		"multi":    "g.pages > 1",
+		"files":    "g.files > 0",
+		"voice":    "g.voices > 0",
+		"reported": "g.k IN (SELECT COALESCE(s.group_id,s.id) FROM item i JOIN sofreh s ON s.id=i.sofreh_id WHERE i.reported=1 AND s.deleted_at IS NULL)",
+		"upload":   "g.design = 'upload'",
 	}[filter]
 	if filterSQL == "" {
 		filterSQL = "1 = 1"
@@ -304,7 +305,7 @@ func searchSofrehs(q, filter string, showDeleted bool, limit, offset float64) (i
 	if q != "" {
 		inner = `WITH cand AS MATERIALIZED (
         SELECT id, name, design, created_at, rowid AS rid, COALESCE(group_id, id) AS k
-        FROM sofreh WHERE page = 0 AND name LIKE ? ESCAPE '\'
+        FROM sofreh WHERE page = 0 AND (name LIKE ? ESCAPE '\' OR username = lower(?) OR COALESCE(group_id,id) IN (SELECT COALESCE(group_id,id) FROM sofreh WHERE id = ?))
       ),
       pages AS MATERIALIZED (
         SELECT s.id, COALESCE(s.group_id, s.id) AS k, s.page, s.created_at,
@@ -332,14 +333,14 @@ func searchSofrehs(q, filter string, showDeleted bool, limit, offset float64) (i
             FROM pages) WHERE rn = 1) l ON l.k = c.k
         LEFT JOIN per li ON li.sofreh_id = l.id
       )
-      SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
+      SELECT a.k AS k, a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
         MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rid AS rid, a.latest_hide_names AS hideNames, a.deleted
       FROM cand s
       JOIN agg a ON a.k = s.k`
-		innerParams = []any{pattern}
+		innerParams = []any{pattern, strings.TrimPrefix(q, "@"), q}
 	} else {
 		inner = `WITH ` + chainAgg + `
-      SELECT a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
+      SELECT a.k AS k, a.latest_id AS id, s.name, s.design, a.first_at AS created_at, a.items, a.pages,
         MAX(COALESCE(a.last_item, 0), s.created_at) AS last, a.latestItems, a.files, a.voices, s.rowid AS rid, a.latest_hide_names AS hideNames, a.deleted
       FROM sofreh s
       JOIN agg a ON a.k = COALESCE(s.group_id, s.id)

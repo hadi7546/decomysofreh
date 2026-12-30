@@ -34,7 +34,9 @@ func checkAdminPasswordHash(ctx context.Context, stored, password string) (bool,
 }
 
 func adminSignedIn(r *http.Request) bool {
-	return hasAdminSession(readCookie(r, adminCookie))
+	_, role := adminIdentity(r)
+	// Limited admin roles have no public placement or rate-limit bypass.
+	return role == "owner" || role == "manager" || role != "" && (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/page/admin/"))
 }
 
 // handleAdminLogin (§13): body cap first (413/400 before the slug
@@ -95,6 +97,7 @@ func handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	clearLoginAttempt(r, "admin", stamp)
 	w.Header().Set("Cache-Control", "no-store")
 	setCookie(w, adminCookie, newAdminSessionFor(username), adminMaxAge)
+	recordAdminEvent(username, "POST /api/admin/login", "")
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -124,6 +127,10 @@ func handleAdminRead(w http.ResponseWriter, r *http.Request) {
 	}
 	if all, _ := jsField(b, "all").(bool); all {
 		orders, _ := jsField(b, "orders").(bool)
+		if _, role := adminIdentity(r); role == "finance" && !orders {
+			w.WriteHeader(404)
+			return
+		}
 		markAllContactsRead(orders)
 		noStoreJSON(w, map[string]bool{"ok": true})
 		return
@@ -135,6 +142,10 @@ func handleAdminRead(w http.ResponseWriter, r *http.Request) {
 	}
 	// read = (read !== false): only a literal false marks unread.
 	readVal, isBool := jsField(b, "read").(bool)
+	if !adminCanEditTicket(r, id) {
+		w.WriteHeader(404)
+		return
+	}
 	setContactRead(id, !(isBool && !readVal))
 	noStoreJSON(w, map[string]bool{"ok": true})
 }

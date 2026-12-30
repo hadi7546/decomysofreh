@@ -148,69 +148,111 @@ func checkAdminUser(ctx context.Context, username, password string) (bool, error
 }
 
 type adminAccount struct {
+	Role      string `json:"role"`
 	Username  string `json:"username"`
 	CreatedAt int64  `json:"createdAt"`
 	Enabled   bool   `json:"enabled"`
 }
 
 func handleAdminAccounts(w http.ResponseWriter, r *http.Request) {
-	if !adminSignedIn(r) {
+	if _, role := adminIdentity(r); role != "owner" {
 		w.WriteHeader(404)
 		return
 	}
 	if r.Method == http.MethodGet {
-		rows, _ := sqldbRead.Query("SELECT username,created_at,enabled FROM admin_user ORDER BY created_at")
-		out := []adminAccount{}
-		if rows != nil {
-			for rows.Next() {
-				var a adminAccount
-				var en int
-				if rows.Scan(&a.Username, &a.CreatedAt, &en) == nil {
-					a.Enabled = en != 0
-					out = append(out, a)
-				}
-			}
-			rows.Close()
-		}
-		noStoreJSON(w, map[string]any{"admins": out})
-		return
-	}
-	v, _, ok := readJSONValue(r, maxJSONBody)
-	if !ok {
-		bad(w, "درخواست نامعتبره.", 400)
-		return
-	}
-	b, _ := jsonObject(v)
-	raw, _ := b["username"].(string)
-	u, valid := normalizeUsername(raw)
-	if r.Method == http.MethodDelete {
-		u, valid = normalizeExistingUsername(raw)
-		if !valid {
-			bad(w, "نام کاربری نامعتبره.", 400)
+		rows, err := sqldbRead.QueryContext(r.Context(), "SELECT u.username,u.created_at,u.enabled,COALESCE(ar.role,'manager') FROM admin_user u LEFT JOIN admin_role ar ON u.username=ar.username ORDER BY u.created_at")
+		if err != nil {
+			w.WriteHeader(500)
 			return
 		}
-		_, _ = sqldb.Exec("DELETE FROM admin_user WHERE username=?", u)
-		_, _ = sqldb.Exec("DELETE FROM admin_session WHERE username=?", u)
-		noStoreJSON(w, map[string]bool{"ok": true})
+		defer rows.Close()
+		admins := []adminAccount{}
+		for rows.Next() {
+			var a adminAccount
+			if rows.Scan(&a.Username, &a.CreatedAt, &a.Enabled, &a.Role) != nil {
+				w.WriteHeader(500)
+				return
+			}
+			admins = append(admins, a)
+		}
+		if rows.Err() != nil {
+			w.WriteHeader(500)
+			return
+		}
+		noStoreJSON(w, map[string]any{"admins": admins})
 		return
 	}
-	password, _ := b["password"].(string)
-	if !valid || len([]rune(password)) < 8 || len([]rune(password)) > 200 {
-		bad(w, "نام کاربری معتبر و رمز حداقل ۸ حرف لازم است.", 400)
+	body, ok := cappedJSONBody(w, r, 8000, "درخواست طولانی است.")
+	if !ok {
 		return
 	}
-	if !usernameAvailable(u) {
-		bad(w, "این نام کاربری گرفته شده.", 409)
+	b, _ := jsonObject(body)
+	raw, _ := b["username"].(string)
+	u, valid := normalizeExistingUsername(raw)
+	role, _ := b["role"].(string)
+	if r.Method == http.MethodPost {
+		u, valid = normalizeUsername(raw)
+	}
+	if !valid {
+		bad(w, "نام کاربری نامعتبره.", 400)
 		return
 	}
-	hash, err := hashAdminPassword(password)
+	if r.Method != http.MethodDelete && role != "manager" && role != "support" && role != "finance" && role != "analyst" {
+		bad(w, "نقش را انتخاب کنید.", 400)
+		return
+	}
+	if !confirmOwner(w, r, b) {
+		return
+	}
+	var hash string
+	if r.Method == http.MethodPost {
+		password, _ := b["password"].(string)
+		if len([]rune(password)) < 8 || utf16Len(password) > 200 {
+			bad(w, "رمز باید دست‌کم ۸ حرف داشته باشد.", 400)
+			return
+		}
+		if !usernameAvailable(u) {
+			bad(w, "این نام کاربری گرفته شده.", 409)
+			return
+		}
+		var err error
+		hash, err = hashAdminPassword(password)
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+	}
+	tx, err := sqldb.BeginTx(r.Context(), nil)
 	if err != nil {
 		w.WriteHeader(500)
 		return
 	}
-	if _, err := sqldb.Exec("INSERT INTO admin_user (username,password_hash,created_at) VALUES (?,?,?)", u, hash, nowMs()); err != nil {
-		bad(w, "این نام کاربری گرفته شده.", 409)
+	defer tx.Rollback()
+	if r.Method == http.MethodPost {
+		if _, err = tx.Exec("INSERT INTO admin_user(username,password_hash,created_at) VALUES(?,?,?)", u, hash, nowMs()); err != nil {
+			bad(w, "ساخت حساب انجام نشد.", 409)
+			return
+		}
+	} else {
+		var exists int
+		if tx.QueryRow("SELECT 1 FROM admin_user WHERE username=?", u).Scan(&exists) != nil {
+			bad(w, "این حساب وجود ندارد.", 409)
+			return
+		}
+		if _, err = tx.Exec("DELETE FROM admin_session WHERE username=?", u); err != nil {
+			w.WriteHeader(500)
+			return
+		}
+	}
+	if r.Method == http.MethodDelete {
+		_, err = tx.Exec("DELETE FROM admin_user WHERE username=?", u)
+	} else {
+		_, err = tx.Exec("INSERT INTO admin_role(username,role) VALUES(?,?) ON CONFLICT(username) DO UPDATE SET role=excluded.role", u, role)
+	}
+	if err != nil || tx.Commit() != nil {
+		w.WriteHeader(500)
 		return
 	}
+	auditTarget(w, u)
 	noStoreJSON(w, map[string]any{"ok": true, "username": u})
 }
