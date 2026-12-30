@@ -18,7 +18,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
   return (
     <>
       <AdminRouteAttr />
-      <AdminShell slug={slug} counts={session.counts} initialTheme={theme}>
+      <AdminShell slug={slug} counts={session.counts} role={session.role} username={session.username} initialTheme={theme}>
         {children}
       </AdminShell>
     </>

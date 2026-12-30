@@ -1,7 +1,9 @@
 "use client"
 
-import { useEffect, useState, type ComponentType } from "react"
-import { AudioLines, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
+import { AccessPanel } from "./access"
+import { useAdminApp } from "./app"
+import { useState, type ComponentType } from "react"
+import { AudioLines, Video, Ban, Gauge, Layers, Palette, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react"
 
 import type { CapacityStats } from "@/lib/backend"
 
@@ -307,46 +309,7 @@ function BlockedReferrersRow({ initial }: { initial: BlockedEntry[] }) {
 }
 
 
-function AdminAccounts() {
-  const [admins, setAdmins] = useState<{username:string;createdAt:number}[] | null>(null)
-  const [username, setUsername] = useState("")
-  const [password, setPassword] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const load = async () => { const r = await fetch("/api/admin/accounts").catch(()=>null); const d = await r?.json().catch(()=>null); setAdmins(d?.admins ?? []) }
-  useEffect(() => { load() }, [])
-  async function add() {
-    setBusy(true); setError("")
-    const r = await fetch("/api/admin/accounts", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username: username.trim().toLowerCase().replace(/^@/, ""), password}) }).catch(()=>null)
-    const d = await r?.json().catch(()=>null); setBusy(false)
-    if (!r?.ok) return setError(d?.error ?? "ساخته نشد.")
-    setUsername(""); setPassword(""); load()
-  }
-  async function remove(u:string) {
-    if (!window.confirm(`دسترسی مدیر @${u} حذف شود؟`)) return
-    await fetch("/api/admin/accounts", { method:"DELETE", headers:{"Content-Type":"application/json"}, body: JSON.stringify({username:u}) }).catch(()=>null); load()
-  }
-  return (
-    <SectionCard title="ادمین‌ها" description="ادمین‌های جدا با نام کاربری و رمز خودشون. ادمین اصلی همچنان با رمز اصلی وارد می‌شه.">
-      <div className="space-y-2">
-        {admins == null ? <Spinner /> : admins.length === 0 ? <p className="text-sm text-muted-foreground">هنوز ادمین جدایی ساخته نشده.</p> : admins.map(a => (
-          <div key={a.username} className="flex items-center gap-2 rounded-xl border px-3 py-2">
-            <span dir="ltr" className="min-w-0 flex-1 truncate text-left text-sm font-bold">@{a.username}</span>
-            <Button size="sm" variant="outline" onClick={() => remove(a.username)}>حذف</Button>
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-2 pt-2">
-          <Input dir="ltr" autoCapitalize="none" spellCheck={false} value={username} onChange={e=>setUsername(e.target.value)} placeholder="username" aria-label="نام کاربری ادمین" className="h-9 max-w-44 text-left" />
-          <Input type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="رمز حداقل ۸ حرف" aria-label="رمز ادمین" className="h-9 max-w-52" />
-          <Button size="sm" disabled={busy || !username.trim() || password.length < 8} loading={busy} onClick={add}>ساختن ادمین</Button>
-        </div>
-        {error && <p className="text-sm text-destructive">{error}</p>}
-      </div>
-    </SectionCard>
-  )
-}
-
-function useFeatureToggle(feature: "file-upload" | "audio" | "carpet-theme", initial: boolean) {
+function useFeatureToggle(feature: "file-upload" | "audio" | "video" | "carpet-theme", initial: boolean) {
   const [enabled, setEnabled] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -374,7 +337,9 @@ function useFeatureToggle(feature: "file-upload" | "audio" | "carpet-theme", ini
   return { enabled, busy, onToggle: toggle, failed }
 }
 
-export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabled, paidItemsEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; carpetThemeEnabled: boolean; paidItemsEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
+export function SettingsPage({ fileUploadEnabled, audioEnabled, videoEnabled, carpetThemeEnabled, paidItemsEnabled, maxSofrehs, sofrehCount, capacity, blockedReferrers }: { fileUploadEnabled: boolean; audioEnabled: boolean; videoEnabled: boolean; carpetThemeEnabled: boolean; paidItemsEnabled: boolean; maxSofrehs: number; sofrehCount: number; capacity: CapacityStats; blockedReferrers: BlockedEntry[] }) {
+  const { role } = useAdminApp()
+  const video = useFeatureToggle("video", videoEnabled)
   const files = useFeatureToggle("file-upload", fileUploadEnabled)
   const audio = useFeatureToggle("audio", audioEnabled)
   const theme = useFeatureToggle("carpet-theme", carpetThemeEnabled)
@@ -387,7 +352,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
           description="این کلیدها بلافاصله روی همه‌ی سفره‌ها اعمال می‌شن."
           action={<SlidersHorizontal className="size-5 text-muted-foreground" />}
         >
-          {(files.failed || audio.failed || theme.failed) && <p role="alert" className="text-sm text-destructive">ذخیره نشد. دوباره تلاش کنید.</p>}
+          {(files.failed || video.failed || audio.failed || theme.failed) && <p role="alert" className="text-sm text-destructive">ذخیره نشد. دوباره تلاش کنید.</p>}
           <div className="divide-y">
             <SettingRow
               icon={Paperclip}
@@ -402,6 +367,12 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
               {...audio}
             />
             <SettingRow
+              icon={Video}
+              title="پیام ویدیویی روی سفره"
+              description="مهمون‌ها بتونن همراه هدیه‌شون ویدیو بفرستن."
+              {...video}
+            />
+            <SettingRow
               icon={Palette}
               title="پس‌زمینهٔ هماهنگ با فرش"
               description="پس‌زمینهٔ صفحهٔ مهمون و صاحب سفره با رنگ فرش هر سفره هماهنگ بشه. پیش‌فرض خاموشه و پس‌زمینه ثابت می‌مونه."
@@ -412,7 +383,7 @@ export function SettingsPage({ fileUploadEnabled, audioEnabled, carpetThemeEnabl
         <p className="px-1 text-xs leading-5 text-muted-foreground">
           خاموش کردن هر قابلیت، چیدنی‌های قبلی رو پاک نمی‌کنه؛ فقط جلوی ثبت موردهای تازه رو می‌گیره.
         </p>
-        <AdminAccounts />
+        {role === "owner" && <AccessPanel />}
       </div>
       <div className="min-w-0 space-y-5">
         <SectionCard title="ظرفیت ساخت سفره" description="محدودیت کلی و ساعتی را جداگانه تنظیم کنید.">

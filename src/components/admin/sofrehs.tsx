@@ -1,5 +1,6 @@
 "use client"
 
+import { useAdminApp } from "./app"
 import Link from "next/link"
 import { Fragment, memo, useEffect, useRef, useState } from "react"
 import { ChevronDown, ChevronLeft, EyeOff, Layers, Mic, Paperclip, Search, Trash2, Users } from "lucide-react"
@@ -18,8 +19,8 @@ import { EmptyState, ProgressBar } from "@/components/admin/primitives"
 
 type GuestsState = { rows: AdminGuest[]; total: number } | "loading" | "error"
 
-const SearchBox = memo(function SearchBox({ onQuery }: { onQuery: (q: string) => void }) {
-  const [value, setValue] = useState("")
+const SearchBox = memo(function SearchBox({ initial, onQuery }: { initial: string; onQuery: (q: string) => void }) {
+  const [value, setValue] = useState(initial)
   useEffect(() => {
     const timer = setTimeout(() => onQuery(value), value ? 140 : 0)
     return () => clearTimeout(timer)
@@ -31,9 +32,9 @@ const SearchBox = memo(function SearchBox({ onQuery }: { onQuery: (q: string) =>
         value={value}
         onChange={e => setValue(e.target.value)}
         type="search"
-        placeholder="جست‌وجوی اسم سفره"
+        placeholder="نام سفره، نام کاربری یا شناسه"
         className="h-10 ps-9"
-        aria-label="جست‌وجوی اسم سفره"
+        aria-label="نام سفره، نام کاربری یا شناسه"
       />
     </div>
   )
@@ -41,7 +42,15 @@ const SearchBox = memo(function SearchBox({ onQuery }: { onQuery: (q: string) =>
 
 export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; totalSofrehs: number }) {
   const isDesktop = useIsDesktop()
-  const [query, setQuery] = useState("")
+  const { filter: target, route } = useAdminApp()
+  const initial = target.startsWith("find:") ? target.slice(5) : ""
+  const [query, setQuery] = useState(initial)
+  useEffect(() => {
+    if (route !== "sofrehs") return
+    setQuery(initial)
+    setFilter(target === "reported" ? "reported" : "all")
+    setShowDeleted(false)
+  }, [route, target, initial])
   const [filter, setFilter] = useState<SofrehFilter>("all")
   // Owner-deleted sofrehs stay hidden unless explicitly shown.
   const [showDeleted, setShowDeleted] = useState(false)
@@ -148,7 +157,7 @@ export function SofrehsPage({ recent, totalSofrehs }: { recent: AdminSofreh[]; t
       {failed && <p role="alert" className="text-sm text-destructive">جست‌وجو انجام نشد. نتایج قبلی نمایش داده می‌شوند.</p>}
       <Card className="p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <SearchBox onQuery={setQuery} />
+          <SearchBox key={target} initial={initial} onQuery={setQuery} />
           <div className="flex flex-wrap items-center gap-1 rounded-lg border bg-muted/40 p-1" role="group" aria-label="فیلتر سفره‌ها">
             {(Object.keys(FILTER_LABELS) as SofrehFilter[]).map((f) => (
               <Button

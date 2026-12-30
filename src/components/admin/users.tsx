@@ -1,4 +1,5 @@
 "use client"
+import { useAdminApp } from "./app"
 import { useEffect, useState } from "react"
 import { ChevronDown, Search, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -9,9 +10,16 @@ import { fa } from "@/lib/format"
 import { SectionCard } from "@/components/admin/primitives"
 
 type User = { id: string; names: string[]; usernames?: string[]; sofrehs: number; items: number; voice: number; support: number; firstAt: number; lastAt: number; deleted: number }
-type Detail = { sofrehs: { id: string; name: string; username?: string | null; createdAt: number; deleted: boolean; items: number; voice: number }[]; support: { message: string; createdAt: number; read: boolean }[] }
+type Detail = { orderCodes?: string[]; sofrehs: { id: string; name: string; username?: string | null; createdAt: number; deleted: boolean; items: number; voice: number }[]; support: { message: string; createdAt: number; read: boolean }[] }
 
 export function UsersPage() {
+  const { filter, navigate, route } = useAdminApp()
+  useEffect(() => {
+    if (route !== "users" || !filter.startsWith("find:")) return
+    setQ(filter.slice(5))
+    setOffset(0)
+    setOpen(null)
+  }, [filter,route])
   const [q, setQ] = useState("")
   const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -100,6 +108,10 @@ export function UsersPage() {
                           </div>
                         ))}
                       </div>
+                      {!!detail.orderCodes?.length && <div className="flex flex-wrap items-center gap-2">
+                        <span>آخرین سفارش‌های این سفره‌ها</span>
+                        {detail.orderCodes.map(code => <Button key={code} size="sm" variant="outline" onClick={() => navigate("paid", null, "find:"+code)}>{code}</Button>)}
+                      </div>}
                       {!!detail.support.length && (
                         <div className="space-y-1.5 border-t pt-3">
                           <p className="text-xs font-bold text-muted-foreground">پیام‌های پشتیبانی</p>

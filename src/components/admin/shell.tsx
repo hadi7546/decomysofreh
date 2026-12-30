@@ -7,9 +7,11 @@ import { AdminAppProvider, type AdminCounts } from "./app"
 
 export type AdminTheme = "dark" | "light"
 
-export function AdminShell({ slug, counts, initialTheme = "dark", children }: {
+export function AdminShell({ slug, counts, role, username, initialTheme = "dark", children }: {
   slug: string
   counts: AdminCounts
+  role?: string
+  username?: string
   initialTheme?: AdminTheme
   children: ReactNode
 }) {
@@ -29,14 +31,14 @@ export function AdminShell({ slug, counts, initialTheme = "dark", children }: {
     const next = theme === "dark" ? "light" : "dark"
     setTheme(next)
     document.cookie = `admin-theme=${next}; path=/; max-age=31536000; samesite=lax`
-    const bg = next === "light" ? "#f5f6fa" : "#101010"
+    const bg = next === "light" ? "#faf6ef" : "#0d0a08"
     document.documentElement.style.backgroundColor = bg
     document.documentElement.style.colorScheme = next
     document.body.style.backgroundColor = bg
     try { localStorage.setItem("admin-theme", next) } catch {}
   }
   return (
-    <AdminAppProvider slug={slug} initialCounts={counts}>
+    <AdminAppProvider slug={slug} initialCounts={counts} role={role} username={username}>
       <div className={`admin-${theme} flex min-h-dvh bg-background text-foreground`}>
         <Sidebar />
         <div className="min-w-0 flex-1">

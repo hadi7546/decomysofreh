@@ -1,5 +1,7 @@
 "use client"
 
+import { allowed, roleOf, type Role } from "./roles"
+import { useVisiblePoll } from "./use-visible-poll"
 import dynamic from "next/dynamic"
 import { usePathname } from "next/navigation"
 import type { AdminContactsProps } from "@/lib/backend"
@@ -39,6 +41,9 @@ type Entry = { props: Record<string, unknown>; at: number; version: number }
 export type AdminCounts = { sofrehs: number; items: number; unread: number; unreadOrders?: number }
 
 type AdminApp = {
+  role: Role
+  username: string
+  filter: string
   slug: string
   route: AdminPageKey
   contactId: string | null
@@ -49,7 +54,7 @@ type AdminApp = {
   counts: AdminCounts
   entries: Partial<Record<AdminPageKey, Entry>>
   visited: AdminPageKey[]
-  navigate: (key: AdminPageKey, contactId?: string | null) => void
+  navigate: (key: AdminPageKey, contactId?: string | null, filter?: string) => void
   prefetch: (key: AdminPageKey) => void
   refresh: () => Promise<void>
   seed: (key: AdminPageKey, props: Record<string, unknown> | null) => void
@@ -81,15 +86,20 @@ function parsePath(slug: string, pathname: string): { key: AdminPageKey; contact
 }
 
 export function AdminAppProvider({
-  slug,
+  slug, role: initialRole, username = "",
   initialCounts,
   children,
 }: {
   slug: string
+  role?: string
+  username?: string
   initialCounts: AdminCounts
   children: ReactNode
 }) {
   // The initial route is available during SSR too, including ticket IDs.
+  const role = roleOf(initialRole)
+  const [filter, setFilter] = useState("")
+  useEffect(() => setFilter(history.state?.adminFilter ?? ""), [])
   const path = usePathname()
   const [initial] = useState(() => parsePath(slug, path))
   const [route, setRoute] = useState<AdminPageKey>(initial?.key ?? "summary")
@@ -102,6 +112,11 @@ export function AdminAppProvider({
   const entriesRef = useRef(entries)
   entriesRef.current = entries
   const inflight = useRef(new Map<AdminPageKey, Promise<boolean>>())
+  const pending = useRef(new Map<AdminPageKey, AbortController>())
+  useEffect(() => {
+    const requests = pending.current
+    return () => requests.forEach(c => c.abort())
+  }, [])
   const setUnread = useCallback((unread: number, orders = false) => {
     setCounts(old => orders
       ? (old.unreadOrders === unread ? old : { ...old, unreadOrders: unread })
@@ -109,6 +124,7 @@ export function AdminAppProvider({
   }, [])
   const updateInbox = useCallback<AdminApp["updateInbox"]>((change, orders = false) => {
     const key = orders ? "orders" : "contacts"
+    pending.current.get(key)?.abort()
     setEntries(prev => {
       const current = prev[key]
       if (!current) return prev
@@ -129,10 +145,15 @@ export function AdminAppProvider({
       const entry = entriesRef.current[key]
       if (!force && entry && Date.now() - entry.at < STALE_MS) return Promise.resolve(true)
       const existing = inflight.current.get(key)
-      if (existing) return existing
+      if (!force && existing && !pending.current.get(key)?.signal.aborted) return existing
+      pending.current.get(key)?.abort()
+      const controller = new AbortController()
+      pending.current.set(key, controller)
+      const { signal } = controller
       setFailed(old => old[key] ? { ...old, [key]: false } : old)
-      const p = fetch(`/api/page/admin/${endpoint}`, { headers: { "x-admin-slug": slug } })
+      const p = fetch(`/api/page/admin/${endpoint}`, { signal, headers: { "x-admin-slug": slug } })
         .then(async (res) => {
+          if (signal.aborted) return false
           if (res.status === 404) {
             // Session expired mid-visit: a full reload lands on the
             // login form through the normal server gate.
@@ -141,6 +162,7 @@ export function AdminAppProvider({
           }
           if (!res.ok) return false
           const props = (await res.json()) as Record<string, unknown>
+          if (signal.aborted) return false
           if ((key === "contacts" || key === "orders") && typeof props.unread === "number") setUnread(props.unread, key === "orders")
           setEntries((prev) => ({
             ...prev,
@@ -150,10 +172,15 @@ export function AdminAppProvider({
         })
         .catch(() => false)
         .then(ok => {
-          if (!ok) setFailed(old => ({ ...old, [key]: true }))
+          if (!ok && !signal.aborted) setFailed(old => ({ ...old, [key]: true }))
           return ok
         })
-        .finally(() => inflight.current.delete(key))
+        .finally(() => {
+          if (pending.current.get(key) === controller) {
+            inflight.current.delete(key)
+            pending.current.delete(key)
+          }
+        })
       inflight.current.set(key, p)
       return p
     },
@@ -163,13 +190,19 @@ export function AdminAppProvider({
   const positions = useRef(new Map<AdminPageKey, number>())
   const currentPage = useRef(route)
   const show = useCallback((key: AdminPageKey, nextContactId: string | null = null) => {
+    // Settings controls keep local state. Drop their old seed on exit so a
+    // return never restores pre-mutation values or a password form.
+    if (currentPage.current === "settings" && key !== "settings") {
+      pending.current.get("settings")?.abort()
+      setEntries(prev => ({ ...prev, settings: undefined }))
+    }
     setRoute(key)
     setContactId(nextContactId)
     // Bounded keep-alive: only the most recent pages stay mounted.
     // Evicted pages keep their cached data, so returning is still a
     // fetch-free remount, but the DOM never accumulates every page
     // (charts, gallery images, the referral graph) at once.
-    setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-8))
+    setVisited((prev) => [...prev.filter((k) => k !== key), key].slice(-5))
     document.title = "مدیریت · " + pageTitle(key)
     positions.current.set(currentPage.current, window.scrollY)
     currentPage.current = key
@@ -179,11 +212,13 @@ export function AdminAppProvider({
   }, [])
 
   const navigate = useCallback(
-    (key: AdminPageKey, nextContactId: string | null = null) => {
+    (key: AdminPageKey, nextContactId: string | null = null, nextFilter = "") => {
+      if (!allowed(role, key)) return
       const seg = segment(key)
       const url = (key === "contact" || key === "order") && nextContactId ? `/${slug}/${seg}/${encodeURIComponent(nextContactId)}` : seg ? `/${slug}/${seg}` : `/${slug}`
-      if (window.location.pathname !== url) window.history.pushState(null, "", url)
-      if (key === route && nextContactId === contactId) return
+      if (key === route && nextContactId === contactId && nextFilter === filter) return
+      window.history.pushState({ adminFilter: nextFilter }, "", url)
+      setFilter(nextFilter)
       // Switch this frame, always. A cold page shows its skeleton
       // while chunk+data land; staying on the old page until both
       // arrived read as the tap being ignored, worst on mobile
@@ -192,26 +227,36 @@ export function AdminAppProvider({
       void loadChunk(key)
       void fetchPage(key)
     },
-    [slug, route, contactId, show, fetchPage, loadChunk],
+    [role, filter, slug, route, contactId, show, fetchPage, loadChunk],
   )
 
   const prefetch = useCallback(
     (key: AdminPageKey) => {
+      if (!allowed(role, key)) return
       void fetchPage(key)
       void loadChunk(key)
     },
-    [fetchPage, loadChunk],
+    [role, fetchPage, loadChunk],
   )
 
+  const sessionVersion = useRef(0)
+  const checkSession = useCallback(async (signal?: AbortSignal) => {
+    const version = ++sessionVersion.current
+    try {
+      const res = await fetch("/api/page/admin/session", { signal, headers: { "x-admin-slug": slug } })
+      const data = res.ok ? await res.json() : null
+      if (signal?.aborted || version !== sessionVersion.current) return
+      if (res.status === 404 || (data && (!data.signedIn || data.role !== role || (data.username ?? "") !== username))) {
+        location.reload()
+      } else if (data?.counts) {
+        setCounts(old => Object.keys(data.counts).every(k => data.counts[k] === old[k as keyof AdminCounts]) ? old : data.counts)
+      }
+    } catch { /* Retry on the next visible poll. */ }
+  }, [slug, role, username])
+  useVisiblePoll(checkSession, 25000)
   const refresh = useCallback(async () => {
-    await Promise.all([
-      fetchPage(route, true),
-      fetch("/api/page/admin/session", { headers: { "x-admin-slug": slug } })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => d?.counts && setCounts(d.counts))
-        .catch(() => {}),
-    ])
-  }, [route, slug, fetchPage])
+    await Promise.all([fetchPage(route, true), checkSession()])
+  }, [route, checkSession, fetchPage])
 
   const seed = useCallback((key: AdminPageKey, props: Record<string, unknown> | null) => {
     if (!props) return
@@ -225,7 +270,8 @@ export function AdminAppProvider({
   useEffect(() => {
     const onPop = () => {
       const parsed = parsePath(slug, window.location.pathname)
-      if (!parsed) return
+      if (!parsed || !allowed(role, parsed.key)) return
+      setFilter(history.state?.adminFilter ?? "")
       const { key, contactId: nextContactId } = parsed
       show(key, nextContactId)
       void loadChunk(key)
@@ -233,7 +279,7 @@ export function AdminAppProvider({
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [slug, show, fetchPage, loadChunk])
+  }, [role, slug, show, fetchPage, loadChunk])
 
 
   // Intercept in-panel links (nav, summary shortcuts, sidebar) so they
@@ -258,8 +304,8 @@ export function AdminAppProvider({
   }, [slug, navigate])
 
   const value = useMemo<AdminApp>(
-    () => ({ slug, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed }),
-    [slug, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed],
+    () => ({ slug, role, username, filter, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed }),
+    [slug, role, username, filter, route, contactId, failed, setUnread, drafts, updateInbox, counts, entries, visited, navigate, prefetch, refresh, seed],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
@@ -349,10 +395,12 @@ export function AdminHost({
   initialProps: Record<string, unknown> | null
 }) {
   const { slug, route, contactId, entries, visited, seed, failed, refresh, prefetch } = useAdminApp()
+  const [seeded, setSeeded] = useState(false)
   const activeKey = route
   useEffect(() => {
     if (!initialProps) prefetch(initial)
     seed(initial, initialProps)
+    setSeeded(true)
     // Seed once; initialProps identity is the SSR payload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -367,10 +415,10 @@ export function AdminHost({
         // holds dozens of decoded images; keeping either mounted
         // behind the current page taxes every style/layout pass.
         // They unmount on leave and remount from cache on return.
-        if ((key === "referrals" || key === "gallery" || key === "contact" || key === "order") && key !== route) return null
+        if ((key === "settings" || key === "referrals" || key === "gallery" || key === "contact" || key === "order") && key !== route) return null
         const cacheKey = key
         const entry = entries[cacheKey]
-        const props = entry?.props ?? (key === initial ? initialProps : null)
+        const props = entry?.props ?? (!seeded && key === initial ? initialProps : null)
         if (failed[cacheKey] && key === route && !props) {
           return <div key={key} role="alert" className="rounded-2xl border bg-card p-8 text-center text-sm">
             دریافت اطلاعات انجام نشد.

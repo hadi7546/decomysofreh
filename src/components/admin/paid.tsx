@@ -1,5 +1,6 @@
 "use client"
-import { useRef, useState } from "react"
+import { useAdminApp } from "./app"
+import { useEffect, useRef, useState } from "react"
 import { useVisiblePoll } from "./use-visible-poll"
 import { Gem, RefreshCw, Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
@@ -165,8 +166,8 @@ function SnowSalesCard({ snow, onStatus }: { snow: SnowSales | null; onStatus: (
   )
 }
 
-type ActivityFilter = "all" | "clicked" | "paid" | "placed"
-const ACTIVITY_FILTERS: [ActivityFilter, string][] = [["all", "همه"], ["clicked", "دکمه پرداخت رو زده"], ["paid", "پرداخت تأییدشده"], ["placed", "چیده شده"]]
+type ActivityFilter = "all" | "clicked" | "paid" | "placed" | "pending" | "failed"
+const ACTIVITY_FILTERS: [ActivityFilter, string][] = [["all", "همه"], ["clicked", "دکمه پرداخت رو زده"], ["paid", "پرداخت تأییدشده"], ["placed", "چیده شده"], ["pending","در انتظار"], ["failed","ناموفق"]]
 
 function norm(s: string) {
   return s
@@ -175,35 +176,43 @@ function norm(s: string) {
     .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, " ")
     .toLowerCase().trim()
 }
-function hit(q: string, ...fields: (string | number | null | undefined)[]) {
-  if (!q) return true
-  return fields.some((f) => f != null && norm(String(f)).includes(q))
+type ActivitySearch = { filter: ActivityFilter; query: string; page: number }
+function activityParams({filter,query,page}: ActivitySearch) {
+  const q = norm(query)
+  const params = new URLSearchParams({filter,page:String(page),q})
+  if (q) {
+    for (const kind of [...Object.keys(ITEMS),"snow","cat","bundle"]) {
+      if (norm(kindLabel(kind)).includes(q)) params.append("label",kind)
+    }
+    for (const [status,label] of Object.entries(STATUS)) {
+      if (norm(label).includes(q)) params.append("label",status)
+    }
+  }
+  return params.toString()
 }
 
-function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (id: string, status: string) => void }) {
-  const [filter, setFilter] = useState<ActivityFilter>("all")
-  const [page, setPage] = useState(0)
-  const [query, setQuery] = useState("")
+function PaidActivity({ list, count, clicked, search, update, onStatus }: {
+  list: Activity[] | null; count: number; clicked: number; search: ActivitySearch
+  update: (next: ActivitySearch) => void; onStatus: (id: string, status: string) => void
+}) {
+  const {filter,page,query} = search
+  const rows = list ?? []
   const pageSize = 8
-  const q = norm(query)
-  const rows = (list ?? []).filter((a) =>
-    (filter === "clicked" ? !!a.payClickedAt : filter === "paid" ? a.status === "verified" || a.status === "used" : filter === "placed" ? a.placed || a.status === "used" : true)
-    && hit(q, a.guest, a.code, a.sofrehName, kindLabel(a.kind), a.amount, STATUS[a.status] ?? a.status))
-  const clicked = (list ?? []).filter((a) => a.payClickedAt).length
+  const setPage = (page:number) => update({...search,page})
   return (
-    <SectionCard title="پرداخت‌ها" description={list ? `${fa(list.length)} سفارش · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
+    <SectionCard title="پرداخت‌ها" description={list ? `${fa(count)} سفارش · ${fa(clicked)} نفر دکمه «پرداخت تو دارمت» رو زدن. اسم مهمون موقع چیدن نوشته می‌شه.` : "هر سفارش با اسم، سفره، آیتم و اینکه دکمه پرداخت زده شده یا نه."}>
       <div className="relative mb-2">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id="paid-orders-search" aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0) }} placeholder="کد سفارش، نام، سفره یا مبلغ…" className="h-11 ps-9" />
+        <Input id="paid-orders-search" maxLength={100} aria-label="جست‌وجوی سفارش" value={query} onChange={(e) => { update({...search,query:e.target.value,page:0}) }} placeholder="کد سفارش، نام، سفره یا مبلغ…" className="h-11 ps-9" />
       </div>
       <div className="mb-2 flex flex-wrap gap-1">
         {ACTIVITY_FILTERS.map(([k, label]) => (
-          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { setFilter(k); setPage(0) }}>{label}</Button>
+          <Button key={k} size="sm" variant={filter === k ? "default" : "outline"} onClick={() => { update({...search,filter:k,page:0}) }}>{label}</Button>
         ))}
       </div>
-      {list == null ? <Spinner /> : rows.length === 0 ? <p className="text-sm text-muted-foreground">موردی نیست.</p> : (
+      {list == null ? <Spinner /> : count === 0 ? <p className="text-sm text-muted-foreground">موردی نیست.</p> : (
         <div className="divide-y">
-          {rows.slice(page * pageSize, page * pageSize + pageSize).map((a) => {
+          {rows.map((a) => {
             const name = a.guest
               ? a.placed ? a.guest : `${a.guest} (اسم قبلی همین مهمون)`
               : "هنوز اسم ننوشته"
@@ -225,11 +234,11 @@ function PaidActivity({ list, onStatus }: { list: Activity[] | null; onStatus: (
               </div>
             )
           })}
-          {rows.length > pageSize && (
+          {count > pageSize && (
             <div className="flex items-center justify-center gap-2 pt-3">
               <Button size="sm" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)}>قبلی</Button>
-              <span className="text-xs text-muted-foreground">{fa(page + 1)} از {fa(Math.ceil(rows.length / pageSize))}</span>
-              <Button size="sm" variant="outline" disabled={(page + 1) * pageSize >= rows.length} onClick={() => setPage(page + 1)}>بعدی</Button>
+              <span className="text-xs text-muted-foreground">{fa(page + 1)} از {fa(Math.ceil(count / pageSize))}</span>
+              <Button size="sm" variant="outline" disabled={(page + 1) * pageSize >= count} onClick={() => setPage(page + 1)}>بعدی</Button>
             </div>
           )}
         </div>
@@ -262,17 +271,37 @@ export function PaidPage() {
   const [busy, setBusy] = useState(false)
   const [busyTest, setBusyTest] = useState(false)
   const [tab, setTab] = useState<PaidTab>("payments")
+  const { role, filter: target, route } = useAdminApp()
+  const [search, update] = useState<ActivitySearch>({ filter:"all",query:"",page:0 })
+  const [count,setCount] = useState(0)
+  const [clicked,setClicked] = useState(0)
+  const [query,setQuery] = useState("")
+  useEffect(() => {
+    if (route !== "paid") return
+    const text = target.startsWith("find:") ? target.slice(5) : ""
+    update({filter:target === "pending" || target === "failed" ? target : "all",query:text,page:0})
+    setQuery(text)
+    if (!target) return
+    setTab("payments")
+    const frame = requestAnimationFrame(() => document.getElementById(target === "claims" ? "claims" : "paid-panel-payments")?.scrollIntoView({block:"center"}))
+    return () => cancelAnimationFrame(frame)
+  }, [target,route])
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.query),300)
+    return () => clearTimeout(timer)
+  },[search.query])
+  const resource = tab === "payments" ? "payments&" + activityParams({...search,query}) : "buyers"
   const latest = useRef(0)
   const [loadError, setLoadError] = useState(false)
   async function load(signal?: AbortSignal) {
     const id = ++latest.current
-    const res = await fetch("/api/admin/paid-orders?view=" + (tab === "payments" ? "payments" : "buyers"), { signal }).catch(() => null)
+    const res = await fetch("/api/admin/paid-orders?view=" + resource, { signal }).catch(() => null)
     const d = await res?.json().catch(() => null)
     if (signal?.aborted || latest.current !== id) return
     setLoadError(!res?.ok || !d)
-    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); if (d.placements) setPlacements(d.placements); if (d.activity) setActivity(d.activity); if (d.snow) setSnow(d.snow) }
+    if (res?.ok && d) { setOrders(d.orders ?? []); setEnabled(!!d.enabled); setTestEnabled(!!d.adminTestEnabled); setStats(d.stats ?? null); setTokenSet(!!d.darametTokenSet); if (d.placements) setPlacements(d.placements); if (d.activity) { setActivity(d.activity); setCount(d.activityTotal); setClicked(d.clicked); if (search.page && !d.activity.length) update({...search,page:0}) } if (d.snow) setSnow(d.snow) }
   }
-  useVisiblePoll(load, 5000, true, tab === "payments" ? "payments" : "buyers")
+  useVisiblePoll(load, 5000, true, resource)
   async function toggle() {
     if (enabled == null) return
     const next = !enabled; setEnabled(next); setBusy(true)
@@ -288,7 +317,9 @@ export function PaidPage() {
     if (!res?.ok || !d?.ok) setTestEnabled(!next); else setTestEnabled(d.enabled)
   }
   async function setStatus(id: string, status: string) {
-    await fetch("/api/admin/paid-orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) }).catch(() => null)
+    if (!window.confirm(status === "verified" ? "پرداخت تأیید شود؟" : "پرداخت رد شود؟")) return
+    const response = await fetch("/api/admin/paid-orders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, status }) }).catch(() => null)
+    if (!response?.ok) return window.alert("وضعیت پرداخت تغییر نکرد.")
     load()
   }
   const cards = stats ? [
@@ -307,8 +338,8 @@ export function PaidPage() {
         ))}
       </div>
       <SnowSalesCard snow={snow} onStatus={setStatus} />
-      <PurchaseClaimsCard />
-      <details className="rounded-2xl border bg-card px-4">
+      <div id="claims"><PurchaseClaimsCard /></div>
+      {role !== "finance" && <details className="rounded-2xl border bg-card px-4">
         <summary className="cursor-pointer py-4 text-sm font-bold">
           تنظیمات چیدنی‌های پولی
           <span className="ms-2 text-xs font-medium text-gold">{enabled == null ? "…" : enabled ? "فعال" : "غیرفعال"}</span>
@@ -332,7 +363,7 @@ export function PaidPage() {
           <Button size="sm" variant="outline" disabled={busyTest || testEnabled == null} onClick={toggleTest}>{testEnabled ? "خاموش کن" : "روشن کن"}</Button>
         </div>
         <p className="my-4 border-t pt-4 text-xs text-muted-foreground">قیمت چیدنی‌های پولی تو بخش «چیدنی‌ها» ویرایش می‌شه.</p>
-      </details>
+      </details>}
       <div className="flex flex-wrap gap-1 rounded-2xl border bg-card p-1" role="tablist" aria-label="بخش‌های پولی‌ها">
         {PAID_TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" id={"paid-tab-" + k} aria-selected={tab === k} aria-controls={"paid-panel-" + k} onClick={() => setTab(k)}
@@ -343,7 +374,7 @@ export function PaidPage() {
       </div>
       {tab === "payments" && (
         <div role="tabpanel" id="paid-panel-payments" aria-labelledby="paid-tab-payments">
-          <PaidActivity list={activity} onStatus={setStatus} />
+          <PaidActivity count={count} clicked={clicked} search={search} update={update} list={activity} onStatus={setStatus} />
         </div>
       )}
       {tab === "sofrehs" && <div role="tabpanel" id="paid-panel-sofrehs" aria-labelledby="paid-tab-sofrehs"><PaidSofrehs list={placements} /></div>}

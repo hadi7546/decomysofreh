@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { BookOpen, ExternalLink, LogOut, Menu, Search, X } from "lucide-react"
 import { groups, pages, segment, shortcuts, type Destination } from "./pages"
+import { allowed, roles, home } from "./roles"
 import { Logo } from "@/components/logo"
 import { useAdminApp } from "./app"
 import { fa } from "@/lib/format"
@@ -62,23 +63,24 @@ function Utilities() {
 }
 
 export function Sidebar() {
-  const { slug } = useAdminApp()
+  const { slug, role, username } = useAdminApp()
+  const start = segment(home(role))
   return (
     <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col overflow-y-auto border-e bg-card px-4 pb-4 [scrollbar-width:thin] lg:flex xl:w-60">
-      <a href={`/${slug}`} className="flex min-h-20 items-center [@media(max-height:820px)]:min-h-16 gap-2 border-b px-1">
+      <a href={start ? `/${slug}/${start}` : `/${slug}`} className="flex min-h-20 items-center [@media(max-height:820px)]:min-h-16 gap-2 border-b px-1">
         <Logo className="size-11" />
-        <span className="font-black">سفره‌مو بچین<span className="block text-xs font-medium text-muted-foreground">پنل مدیریت</span></span>
+        <span className="font-black">سفره‌مو بچین<span className="block text-xs font-medium text-muted-foreground">{roles[role]} <bdi>{username}</bdi></span></span>
       </a>
       <nav aria-label="مدیریت" className="mb-3">
-        {groups.map(([group, ids]) => (
+        {groups.filter(([,ids]) => ids.some(id => allowed(role,id))).map(([group, ids]) => (
           <section key={group} className="mt-5 space-y-0.5 [@media(max-height:820px)]:mt-3">
             <h2 className="mb-2 px-3 text-xs font-medium text-muted-foreground">{group}</h2>
-            {ids.map(id => <NavLink key={id} id={id} />)}
+            {ids.filter(id => allowed(role,id)).map(id => <NavLink key={id} id={id} />)}
           </section>
         ))}
       </nav>
       <div className="mt-auto grid border-t pt-3">
-        <NavLink id="settings" />
+        {allowed(role,"settings") && <NavLink id="settings" />}
         <Utilities />
       </div>
     </aside>
@@ -86,11 +88,12 @@ export function Sidebar() {
 }
 
 export function MobileNav({ open }: { open: () => void }) {
-  const { route } = useAdminApp()
+  const { route, role } = useAdminApp()
+  const links = [...new Set([...shortcuts, ...groups.flatMap(([,ids]) => ids)])].filter(id => allowed(role,id)).slice(0,4)
   return (
-    <nav aria-label="مدیریت موبایل" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden">
-      {shortcuts.map(id => <NavLink key={id} id={id} compact />)}
-      <button onClick={open} className={cn("flex flex-col items-center justify-center gap-1 rounded-xl text-[11px]", route !== "contact" && route !== "order" && !shortcuts.includes(route) ? "bg-accent font-bold text-gold" : "text-muted-foreground")}>
+    <nav aria-label="مدیریت موبایل" style={{ gridTemplateColumns: `repeat(${links.length+1},minmax(0,1fr))` }} className="fixed inset-x-0 bottom-0 z-30 grid border-t bg-card px-1 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] lg:hidden">
+      {links.map(id => <NavLink key={id} id={id} compact />)}
+      <button onClick={open} className={cn("flex flex-col items-center justify-center gap-1 rounded-xl text-[11px]", route !== "contact" && route !== "order" && !links.includes(route) ? "bg-accent font-bold text-gold" : "text-muted-foreground")}>
         <Menu className="size-5" />بیشتر
       </button>
     </nav>
@@ -100,11 +103,33 @@ export function MobileNav({ open }: { open: () => void }) {
 const normalize = (s: string) => s.toLowerCase().replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\s\u200c]/g, "")
 
 export function PagePicker({ close, focusSearch }: { close: () => void; focusSearch: boolean }) {
-  const { navigate, route } = useAdminApp()
+  const { navigate, route, role } = useAdminApp()
   const ref = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState(0)
-  const results = (Object.keys(pages) as Destination[]).filter(key => normalize(key + pages[key][0]).includes(normalize(query)))
+  type Match = {page: Destination; label: string; value?: string}
+  const [matches, setMatches] = useState<Match[]>([])
+  const q = query.trim()
+  useEffect(() => {
+    if (q.length < 2 || !allowed(role, "paid")) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch("/api/admin/lookup?q=" + encodeURIComponent(q), {signal: controller.signal})
+        if (!res.ok) return
+        const data = await res.json()
+        if (!controller.signal.aborted) { setMatches(data.results); setIndex(0) }
+      } catch { /* Local shortcuts remain available offline. */ }
+    }, 300)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [q, role])
+  const results: Match[] = (Object.keys(pages) as Destination[])
+    .filter(key => allowed(role,key) && normalize(key + pages[key][0]).includes(normalize(query)))
+    .map(page => ({page,label:pages[page][0]}))
+  results.push(...matches.filter(m => allowed(role,m.page)))
+  if (q) for (const page of ["contacts","orders","users","paid","sofrehs"] as const) {
+    if (allowed(role,page)) results.push({page,label:"جست‌وجو در " + pages[page][0],value:q})
+  }
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -116,9 +141,9 @@ export function PagePicker({ close, focusSearch }: { close: () => void; focusSea
   useEffect(() => {
     ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" })
   }, [index, query])
-  function choose(key: Destination) {
+  function choose({page, value}: Match) {
     close()
-    navigate(key)
+    navigate(page, null, value ? "find:" + value : "")
   }
   return (
     <dialog ref={ref} aria-label="رفتن به بخش" onCancel={close} onClick={e => { if (e.target === e.currentTarget) close() }}
@@ -126,9 +151,9 @@ export function PagePicker({ close, focusSearch }: { close: () => void; focusSea
       <div>
         <div className="sticky top-0 flex items-center gap-3 border-b bg-popover px-4 py-3">
           <button className="grid size-11 place-items-center rounded-xl hover:bg-muted" onClick={close} aria-label="بستن"><X className="size-5" /></button>
-          <input role="combobox" aria-controls="admin-options" aria-expanded="true" aria-activedescendant={results[index] && "go-" + results[index]}
-            className="min-w-0 flex-1 outline-none" placeholder="جست‌وجو در بخش‌ها…" aria-label="جست‌وجو در بخش‌ها" value={query}
-            onChange={e => { setQuery(e.target.value); setIndex(0) }}
+          <input role="combobox" aria-controls="admin-options" aria-expanded="true" aria-activedescendant={results[index] && "go-" + index}
+            className="min-w-0 flex-1 outline-none" maxLength={80} placeholder={allowed(role,"paid") ? "بخش، شناسه یا کد سفارش…" : "جست‌وجو…"} aria-label="جست‌وجو در بخش‌ها" value={query}
+            onChange={e => { setMatches([]); setQuery(e.target.value); setIndex(0) }}
             onKeyDown={e => {
               if (!results.length || e.nativeEvent.isComposing) return
               if (e.key === "Enter") choose(results[index])
@@ -140,14 +165,14 @@ export function PagePicker({ close, focusSearch }: { close: () => void; focusSea
           <Search className="size-5 text-muted-foreground" />
         </div>
         <div id="admin-options" role="listbox" className="p-2">
-          {results.map((id, i) => {
-            const [label, Icon] = pages[id]
+          {results.map(({page:id,label,value}, i) => {
+            const [, Icon] = pages[id]
             const group = groups.find(([, ids]) => ids[0] === id)?.[0]
-            return <div key={id} role="presentation">
+            return <div key={i} role="presentation">
               {!query && group && <div role="presentation" className="px-3 pt-3 pb-1 text-xs font-bold text-muted-foreground">{group}</div>}
-              <button id={"go-" + id} role="option" aria-selected={i === index} onClick={() => choose(id)}
+              <button id={"go-" + i} role="option" aria-selected={i === index} onClick={() => choose(results[i])}
               className="flex w-full scroll-mt-14 items-center gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-muted aria-selected:bg-accent aria-selected:text-gold">
-              <Icon className="size-4" />{label}{id === route && <span className="ms-auto text-xs">صفحه فعلی</span>}
+              <Icon className="size-4" /><bdi className="truncate">{label}</bdi>{!value && id === route && <span className="ms-auto text-xs">صفحه فعلی</span>}
               </button>
             </div>
           })}

@@ -1,3 +1,4 @@
+import { checkAdminPage } from "@/components/admin/page-access"
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 
@@ -14,6 +15,7 @@ export default async function AdminPage({ params }: { params: Promise<{ slug: st
   const session = await getAdminSession(slug)
   if (!session?.isAdminPath) notFound()
   if (!session.signedIn) return <AdminLogin slug={slug} />
+  checkAdminPage(slug, session.role, "summary")
   // The panel shell renders immediately; summary stats load async
   // on the client (skeleton meanwhile) so login never waits on them.
   return <AdminHost initial="summary" initialProps={null} />

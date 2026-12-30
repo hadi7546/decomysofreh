@@ -34,10 +34,11 @@ export function PurchaseClaimsCard() {
   useVisiblePoll(load, 5000, true, "payment-claims")
 
   async function onAction(id: string, action: "approve" | "reject") {
+    if (!window.confirm(action === "approve" ? "خرید تأیید و لینک هدیه ساخته شود؟" : "درخواست رد شود؟")) return
     setBusyId(id)
     const res = await fetch("/api/admin/payment-claims", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action }) }).catch(() => null)
     setBusyId("")
-    if (!res?.ok) setLoadError(true)
+    if (!res?.ok) return window.alert("تغییر وضعیت درخواست انجام نشد.")
     load()
   }
 

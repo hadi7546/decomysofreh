@@ -49,7 +49,7 @@ export const DESIGN_TINT: Record<string, string> = {
   upload: "border-border bg-muted text-muted-foreground",
 }
 
-export const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empty: "خالی", full: "پُر", multi: "چندصفحه‌ای", files: "فایل‌دار", voice: "ویس‌دار", upload: "عکس دلخواه" }
+export const FILTER_LABELS: Record<SofrehFilter, string> = { all: "همه", empty: "خالی", full: "پُر", multi: "چندصفحه‌ای", files: "فایل‌دار", voice: "ویس‌دار", upload: "عکس دلخواه", reported: "گزارش‌شده" }
 
 // Signed today-vs-yesterday delta, for stat-card chips.
 export function deltaOf(today: number, yesterday: number) {

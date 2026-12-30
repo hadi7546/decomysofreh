@@ -51,43 +51,43 @@
 /* Scoped to the admin shell, including its native dialogs. */
 .admin-light {
   color-scheme: light;
-  --background: #f5f6fa;
-  --foreground: #202338;
-  --card: white;
-  --primary: #6350cd;
-  --primary-foreground: white;
-  --muted: #eff1f7;
-  --muted-foreground: #626881;
-  --accent: #eeebff;
-  --destructive: #bd3047;
-  --border: #e2e5ef;
-  --input: #d3d8e6;
-  --gold: #624acd;
-  --chart-1: #7457ec;
-  --chart-2: #098779;
-  --chart-3: #ce761d;
-  --chart-4: #d75489;
-  --chart-5: #4085e5;
+  --background: #faf6ef;
+  --foreground: #341f19;
+  --card: #fffdfa;
+  --primary: #ae2135;
+  --primary-foreground: #fff7ef;
+  --muted: #f5ede3;
+  --muted-foreground: #796055;
+  --accent: #f9e9d3;
+  --destructive: #ae2135;
+  --border: #e8dbcc;
+  --input: #d3bfae;
+  --gold: #8b5112;
+  --chart-1: #aa263b;
+  --chart-2: #187168;
+  --chart-3: #a25b12;
+  --chart-4: #805789;
+  --chart-5: #426d99;
 }
 .admin-dark {
   color-scheme: dark;
-  --background: #101010;
-  --foreground: #f5f5f5;
-  --card: #1a1a1a;
-  --primary: #5edac4;
-  --primary-foreground: #092a24;
-  --muted: #282828;
-  --muted-foreground: #b3b3b3;
-  --accent: #16352f;
-  --destructive: #ff897d;
-  --border: #303030;
-  --input: #424242;
-  --gold: #5edac4;
-  --chart-1: #63b4fa;
-  --chart-2: #46d5b9;
-  --chart-3: #ffb861;
-  --chart-4: #ff8b75;
-  --chart-5: #c3cd74;
+  --background: #0d0a08;
+  --foreground: #f6eddd;
+  --card: #19130f;
+  --primary: #bc2639;
+  --primary-foreground: #fff7ef;
+  --muted: #2a201a;
+  --muted-foreground: #c6b39e;
+  --accent: #382719;
+  --destructive: #ff9186;
+  --border: #382c23;
+  --input: #564335;
+  --gold: #e7b45a;
+  --chart-1: #e7b45a;
+  --chart-2: #79c7af;
+  --chart-3: #ef8191;
+  --chart-4: #c7a6dd;
+  --chart-5: #97bcea;
 }
 :is(.admin-dark, .admin-light) {
   --admin-shell: var(--background);
@@ -420,8 +420,8 @@ html[data-admin]::view-transition-new(.page) {
    panel on every click, which read as a black flash. The document
    canvas also follows the admin theme class directly, so no frame can
    show the public near-black background behind the panel. */
-body:has(.admin-light) { background-color: #f5f6fa; }
-body:has(.admin-dark) { background-color: #101010; }
+body:has(.admin-light) { background-color: #faf6ef; }
+body:has(.admin-dark) { background-color: #0d0a08; }
 
 /* Hero/form swap and carpet preview, started by swap() in landing.tsx */
 .vt-panel {

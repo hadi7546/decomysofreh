@@ -10,11 +10,15 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import type { ContactMessage } from "@/lib/types"
+import type { ContactMessage as BaseContact } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { relativeTime, when } from "@/components/admin/common"
 import { EmptyState } from "@/components/admin/primitives"
 import { PurchaseClaimsCard } from "./purchase-claims"
+
+import { TicketWorkflow, QuickReplies, statuses, selectClass, type Workflow } from "./ticket-workflow"
+
+type ContactMessage = BaseContact & { ticketStatus?: Workflow["status"]; assignee?: string; workflow?: Workflow }
 
 function contactName(c: ContactMessage) {
   return c.telegram ? "@" + c.telegram : c.contact || "بی‌نام"
@@ -44,7 +48,8 @@ const ContactCard = memo(function ContactCard({ slug, contact: c }: { slug: stri
           {c.order_related && <Badge variant="gold"><ShoppingBag />سفارش</Badge>}
           {c.closed && <Badge variant="outline">بسته</Badge>}
           {c.blocked && <Badge variant="destructive">مسدود</Badge>}
-          {c.reply && !c.closed && <Badge variant="success">پاسخ داده شده</Badge>}
+          {!c.closed && c.ticketStatus && <Badge variant={c.ticketStatus === "waiting" ? "success" : "outline"}>{statuses[c.ticketStatus]}</Badge>}
+          {c.assignee && <span dir="ltr" className="max-w-24 truncate text-xs text-gold">@{c.assignee}</span>}
           <span className="text-[11px] text-muted-foreground sm:w-24 sm:text-end" title={when(c.created_at)}>{relativeTime(c.created_at)}</span>
         </span>
         <ChevronLeft className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
@@ -62,6 +67,7 @@ export function ContactTicketPage({
   const orders = route === "order"
   const [found, setOlder] = useState<ContactMessage | null>(null)
   const [searching, setSearching] = useState(true)
+  const [revision, reload] = useState(0)
   const [lookupFailed, setLookupFailed] = useState(false)
   const [draft, setText] = useState(() => drafts.get(contactId ?? "") ?? "")
   function setDraft(text: string) {
@@ -77,6 +83,7 @@ export function ContactTicketPage({
 
   useEffect(() => {
     if (!contactId) return
+    setLookupFailed(false)
     const ctl = new AbortController()
     fetch("/api/admin/inbox?id=" + encodeURIComponent(contactId), { signal: ctl.signal })
       .then(async res => {
@@ -84,11 +91,11 @@ export function ContactTicketPage({
         if (!res.ok) throw new Error()
         return res.json()
       })
-      .then(ticket => { if (!ctl.signal.aborted) setOlder(ticket) })
+      .then(ticket => { if (!ctl.signal.aborted) { setOlder(ticket) } })
       .catch(() => { if (!ctl.signal.aborted) setLookupFailed(true) })
       .finally(() => { if (!ctl.signal.aborted) setSearching(false) })
     return () => ctl.abort()
-  }, [contactId])
+  }, [contactId, revision])
 
   const back = (
     <a href={`/${slug}/${orders ? "orders" : "contacts"}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-gold underline-offset-4 hover:underline">
@@ -116,12 +123,13 @@ export function ContactTicketPage({
   function commit(change: Partial<ContactMessage>) {
     const delta = change.read === undefined ? 0 : Number(c.read) - change.read
     if (delta) setUnread(Math.max(0, (orders ? counts.unreadOrders ?? 0 : counts.unread) + delta), orders)
-    setOlder({ ...c, ...change })
+    setOlder(current => current ? { ...current, ...change } : current)
+    if (change.reply !== undefined || change.closed !== undefined) reload(n => n + 1)
     updateInbox(data => ({
       ...data,
       unread: Math.max(0, data.unread + delta),
       contacts: data.contacts.map(row => {
-        if (row.id === c.id) return { ...row, ...change, preview: change.reply ?? row.preview, thread: [] }
+        if (row.id === c.id) return { ...row, ...change, ticketStatus: change.closed ? "resolved" : change.reply ? "waiting" : change.closed === false ? (c.reply ? "waiting" : "new") : (row as ContactMessage).ticketStatus, preview: change.reply ?? row.preview, thread: [] }
         if (change.blocked !== undefined && c.sender_id && c.sender_id === row.sender_id) return { ...row, blocked: change.blocked }
         return row
       }),
@@ -244,6 +252,14 @@ export function ContactTicketPage({
             </Button>
           </span>
         </div>
+        {c.workflow && <TicketWorkflow key={c.workflow.version + ":" + revision} workflow={c.workflow} closed={c.closed} id={c.id}
+          onConflict={() => { setError("این تیکت تغییر کرده. اطلاعات تازه را بررسی کن."); reload(n => n + 1) }}
+          onSave={workflow => {
+            setOlder(current => current ? { ...current, workflow } : current)
+            commit({ ticketStatus: workflow.status, assignee: workflow.assignee })
+          }}
+        />}
+        {lookupFailed && <Button variant="outline" onClick={() => reload(n => n + 1)}>تلاش دوباره برای دریافت وضعیت</Button>}
         <div className="space-y-2 px-4 py-4 sm:px-5">
           {(c.thread?.length ? c.thread : [{ id: c.id, sender: "user" as const, message: c.message, created_at: c.created_at }]).map((m) => (
             <div key={m.id} className={cn("flex", m.sender === "admin" ? "justify-start" : "justify-end")}>
@@ -262,6 +278,7 @@ export function ContactTicketPage({
             <label htmlFor={"contact-reply-" + c.id} className="text-sm font-medium">
               جواب توی همین تیکت
             </label>
+            {!busyReply && <QuickReplies draft={draft} insert={setDraft} />}
             <Textarea disabled={busyReply} id={"contact-reply-" + c.id} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} rows={4} className="mt-2 text-base" placeholder="جوابت رو اینجا بنویس" />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Button size="sm" loading={busyReply} disabled={!draft.trim()} onClick={saveReply}>
@@ -313,9 +330,10 @@ export function ContactsPage(props: InboxProps) { return <InboxPage {...props} o
 // tickets with their messages, so approving a claim and answering
 // its buyer happen in the same section.
 export function OrdersPage(props: InboxProps) {
+  const { role } = useAdminApp()
   return (
     <div className="space-y-4">
-      <PurchaseClaimsCard />
+      {role !== "support" && <PurchaseClaimsCard />}
       <InboxPage {...props} orders />
     </div>
   )
@@ -324,14 +342,23 @@ export function OrdersPage(props: InboxProps) {
 // General messages and product orders are separate admin sections;
 // this list renders one or the other, never both.
 function InboxPage({ slug, contacts, totalContacts, unread, inboxMore, orders }: InboxProps & { orders: boolean }) {
-  const { updateInbox, setUnread } = useAdminApp()
+  const { updateInbox, setUnread, filter, username } = useAdminApp()
+  const [status, setStatus] = useState("")
+  const [assignment, setAssignment] = useState("")
   const [markFailed, setMarkFailed] = useState(false)
   const [busyAll, setBusyAll] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [contactQuery, setContactQuery] = useState("")
   const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!filter) return
+    setStatus([...Object.keys(statuses), "open", "unanswered"].includes(filter) ? filter : "")
+    setAssignment("")
+    setOnlyUnread(filter === "unread")
+    setContactQuery(filter.startsWith("find:") ? filter.slice(5) : "")
+  }, [filter])
   const query = contactQuery.trim()
-  const filtered = Boolean(query || onlyUnread)
+  const filtered = Boolean(query || onlyUnread || status || assignment)
   const [results, setResults] = useState<ContactMessage[]>([])
   const [more, setMore] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -344,7 +371,7 @@ function InboxPage({ slug, contacts, totalContacts, unread, inboxMore, orders }:
     setLoading(true)
     setFailed(false)
     try {
-      const params = new URLSearchParams({ q: query, unread: onlyUnread ? "1" : "0", order: orders ? "1" : "0", offset: String(offset) })
+      const params = new URLSearchParams({ status, assignment, q: query, unread: onlyUnread ? "1" : "0", order: orders ? "1" : "0", offset: String(offset) })
       const res = await fetch("/api/admin/inbox?" + params, { signal: ctl.signal })
       if (!res.ok) throw new Error()
       const data: { rows: ContactMessage[]; more: boolean } = await res.json()
@@ -377,7 +404,7 @@ function InboxPage({ slug, contacts, totalContacts, unread, inboxMore, orders }:
       clearTimeout(timer)
       pending.current?.abort()
     }
-  }, [query, onlyUnread, unread, orders])
+  }, [query, onlyUnread, unread, orders, status, assignment])
 
   const shownContacts = filtered ? results : contacts
   const hasMore = filtered ? more : inboxMore ?? (contacts.length < totalContacts)
@@ -407,6 +434,17 @@ function InboxPage({ slug, contacts, totalContacts, unread, inboxMore, orders }:
               aria-label={orders ? "جست‌وجو در سفارش‌ها، کاربران و سفره‌ها" : "جست‌وجو در همهٔ پیام‌ها، کاربران و سفره‌ها"}
             />
           </div>
+          <select aria-label="فیلتر وضعیت" className={selectClass} value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="">همهٔ وضعیت‌ها</option>
+            <option value="open">همهٔ بازها</option>
+            <option value="unanswered">بی‌پاسخ</option>
+            {Object.entries(statuses).map(([v,label]) => <option key={v} value={v}>{label}</option>)}
+          </select>
+          <select aria-label="فیلتر مسئول" className={selectClass} value={assignment} onChange={e => setAssignment(e.target.value)}>
+            <option value="">همهٔ مسئولان</option>
+            {username && <option value="mine">سپرده‌شده به من</option>}
+            <option value="unassigned">بدون مسئول</option>
+          </select>
           <Button
             variant={onlyUnread ? "secondary" : "ghost"}
             size="sm"
